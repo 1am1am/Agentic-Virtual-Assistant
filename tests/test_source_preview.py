@@ -6,7 +6,7 @@ from unittest.mock import patch
 import antigravity_reader as reader
 import gemini_provider
 from participation import quiz_or_survey
-from source_reader import FetchError, hcmus_calendar_entry
+from source_reader import FetchError, facebook_post_text, hcmus_calendar_entry
 
 URL = 'https://example.com/bai-trac-nghiem'
 SOURCE = 'Bài trắc nghiệm trực tuyến\nHạn hoàn thành: 20/11/2026.\n10 câu trắc nghiệm, thời gian làm bài 15 phút.'
@@ -21,6 +21,24 @@ def interaction():
 
 
 class PublicLinkTests(unittest.TestCase):
+    def test_facebook_requires_the_exact_post_and_a_complete_caption(self):
+        url = 'https://web.facebook.com/osa.hcmus/posts/pfbidExample'
+        identity = {'id': 'story-id', 'post_id': '1234'}
+        def node(caption):
+            content = {**identity, 'message': {'text': caption}}
+            return {'node_v2': {**identity, '__typename': 'Story', 'permalink_url': url,
+                                'comet_sections': {'content': {'story': content}}}}
+        def page(*data):
+            return '<meta property="og:description" content="Teaser">' + ''.join(
+                '<script type="application/json">' + json.dumps(item) + '</script>' for item in data)
+        self.assertEqual(facebook_post_text(page(node(SOURCE)), url.replace('web.facebook', 'www.facebook') + '/?mibextid=example'), SOURCE)
+        self.assertEqual(facebook_post_text(page(node(SOURCE)), 'https://web.facebook.com/osa.hcmus/posts/bai-goc/1234/'), SOURCE)
+        self.assertIsNone(facebook_post_text(page(node(SOURCE)), url + 'Other'))
+        self.assertIsNone(facebook_post_text(page(node(SOURCE)), url, input_url=url + 'Other'))
+        self.assertIsNone(facebook_post_text(page(node(SOURCE + '…')), url))
+        self.assertIsNone(facebook_post_text(page(node(SOURCE), node(SOURCE + ' Bản khác.')), url))
+        self.assertIsNone(facebook_post_text(page(), url))
+
     def test_hcmus_event_metadata_belongs_to_the_exact_official_event(self):
         url = 'https://hcmus.edu.vn/event/hoi-thao/'
         event = {'@type': 'Event', 'url': url, 'name': 'Hội thảo',

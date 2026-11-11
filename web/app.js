@@ -134,7 +134,7 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
     if (raw) { try { const old = JSON.parse(raw); if (!old || old.busy?.length !== state.busy.length || old.preferences?.length !== state.preferences.length) notice('Một phần dữ liệu đã lưu không hợp lệ và được bỏ qua. Hãy rà soát lịch bận.'); } catch { notice('Không đọc được dữ liệu đã lưu. Hãy nhập và rà soát lại lịch bận.'); } }
   } catch { notice('Không đọc được bộ nhớ trình duyệt. Bạn vẫn dùng được trong phiên này.'); }
   const clearResult = (message = '') => { state.revision++; state.result = null; show('result-section',false); show('result-content',false); show('result-empty',true); text('result-empty',message); publish(); };
-  const clearExtraction = () => { state.extraction = null; state.selfPaced=false; $('time-confirmed').checked = false; show('review-section',false); show('review-content',false); show('review-empty',true); show('paste-instead',false); text('review-state','Bản nháp'); clearResult(); };
+  const clearExtraction = () => { state.extraction = null; state.selfPaced=false; $('time-confirmed').checked = false; show('review-section',false); show('review-content',false); show('review-empty',true); show('source-unavailable',false); text('review-state','Bản nháp'); clearResult(); };
   const renderBusy = () => {
     $('busy-list').replaceChildren();
     state.busy.forEach(item => {
@@ -177,7 +177,15 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
     location.hash='assistant';publish();$('extract-form').requestSubmit();
   });
   ['announcement','source-url'].forEach(id=>$(id).addEventListener('input',()=>{if(id==='announcement')$('source-url').value=state.previewUrl;clearExtraction();}));
-  $('paste-instead').addEventListener('click',()=>{const prepared=prepareInput($('announcement').value);setMode('TEXT');$('source-url').value=prepared.mode==='URL'?prepared.payload:(prepared.source_url||'');$('announcement').focus();});
+  $('paste-instead').addEventListener('click',()=>{
+    const sourceUrl=state.previewUrl;
+    setMode('TEXT');
+    state.previewUrl=sourceUrl;
+    $('source-url').value=sourceUrl;
+    $('announcement').value='';
+    $('announcement').focus();
+    publish();
+  });
   $('demo-button').addEventListener('click',()=>{
     setMode('TEXT'); const date=new Date(Date.now()+7*3600000+3*86400000).toISOString().slice(0,10).split('-').reverse().join('/');
     $('announcement').value='VÍ DỤ MINH HỌA — KHÔNG PHẢI THÔNG BÁO THẬT\nCùng tham gia Workshop AI — Từ ý tưởng đến ứng dụng vào ngày '+date+', từ 08:30 đến 11:00, tại Hội trường I, cơ sở Nguyễn Văn Cừ.\nMang laptop để thực hành nhé!';
@@ -228,13 +236,14 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
     event.preventDefault();if(state.pending)return;
     const raw=$('announcement').value;
     if([...raw].length>100000){clearExtraction();error('Thông báo tối đa 100.000 ký tự.');return;}
-    const prepared=state.mode==='TEXT'?{mode:'TEXT',payload:raw,source_url:$('source-url').value||null}:prepareInput(raw);
+    const onlyUrl=/^https?:\/\//i.test(raw.trim())&&validSource(raw.trim());
+    const prepared=state.mode==='TEXT'&&!onlyUrl?{mode:'TEXT',payload:raw,source_url:$('source-url').value||null}:prepareInput(raw);
     if(prepared.error){error(prepared.error);return;}
     if(!prepared.payload.trim()){error('Hãy dán toàn văn thông báo.');return;}
     if(prepared.mode==='TEXT'&&/^https?:\/\/\S+$/.test(prepared.payload.trim())){error('Hãy dán nội dung bài đăng, thay vì chỉ link.');return;}
     if(!prepared.source_url&&prepared.mode==='TEXT')prepared.source_url=$('source-url').value||null;
     if(!validSource(prepared.mode==='URL'?prepared.payload:(prepared.source_url||''))){error('Cần link http:// hoặc https:// hợp lệ.');return;}
-    clearExtraction();state.previewUrl='';show('source-preview',false);error('');const revision=state.revision;setPending(true,prepared.mode==='URL'?'Đang đọc nguồn và thông báo…':'Đang đọc thông báo…');
+    clearExtraction();state.previewUrl=prepared.source_url||'';show('source-preview',false);error('');const revision=state.revision;setPending(true,prepared.mode==='URL'?'Đang đọc nguồn và thông báo…':'Đang đọc thông báo…');
     try {
       const data=await request('/api/import',prepared);
       if(revision!==state.revision)return;
@@ -252,10 +261,25 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
         $('source-preview').scrollIntoView?.({block:'center'});
         return;
       }
+      if (data.status === 'FETCH_FAILED' && prepared.mode === 'URL') {
+        const url = prepared.payload;
+        const host = new URL(url).hostname;
+        const facebook = host === 'fb.watch' || host === 'facebook.com' || host.endsWith('.facebook.com');
+        state.previewUrl = url;
+        $('source-url').value = url;
+        $('source-unavailable-link').href = url;
+        text('api-route-status', data.message || 'Chưa đọc được toàn văn bài đăng.');
+        text('source-unavailable-message', facebook
+          ? 'Mở bài Facebook, bấm Xem thêm nếu có rồi sao chép toàn bộ nội dung vào đây.'
+          : 'Mở bài gốc, sao chép nội dung rồi dán vào đây.');
+        show('source-unavailable', true);
+        $('source-unavailable').scrollIntoView?.({block:'center'});
+        return;
+      }
       if(data.status!=='READY'){
         text('api-route-status',data.message||'Chưa đọc được thông báo.');
         error(data.status==='EXTRACTION_FAILED'?(/hết.*(?:lượt|hạn mức)|giới hạn/.test(data.message||'')?'Lượt đọc đang tạm giới hạn. Bạn thử lại sau nhé.':'Chưa đọc được thông báo lần này. Bạn thử lại sau nhé.'):(data.message||'Chưa đọc được thông báo.'));
-        show('paste-instead',data.status==='FETCH_FAILED');return;
+        return;
       }
       const a=data.activity, keys=['activity_id','title','source_text','source_url','location','start_time','end_time','review_status','data_flags','criterion_id','points_value'];
       if(!a||Object.keys(a).length!==11||keys.some(key=>!Object.hasOwn(a,key))||a.review_status!=='DRAFT'||!Array.isArray(a.data_flags)||typeof a.source_text!=='string')throw new Error('Bản nháp sai cấu trúc. Chưa xác nhận thông tin nào.');

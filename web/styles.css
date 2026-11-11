@@ -1228,9 +1228,6 @@ summary:hover {
   color:#b47787;
   border-color:#f0d7df
 }
-.fallback-button {
-  margin:0 0 20px
-}
 .source-intro {
   margin:5px 0 26px
 }
@@ -2968,7 +2965,10 @@ select {
 }
 .participation-note strong { font-size: 15px; }
 .participation-note span:empty { display: none; }
-.participation-note a, .source-preview a { text-decoration: underline; }
+.participation-note a, .source-preview a, .source-unavailable a { text-decoration: underline; }
 .post-tag.quiz-tag { background: #f2edf8; color: #5c496e; }
 .source-preview { margin-bottom: 18px; }
 .source-preview p { margin: 5px 0; }
+.source-unavailable { color: #634f33; font-size: 13px; }
+.source-unavailable p { margin: 4px 0 8px; }
+.source-unavailable-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }

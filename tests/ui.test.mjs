@@ -249,6 +249,28 @@ test('Antigravity link preview requires review and stays attached after text edi
   app.calls.at(-1).respond({status:'EXTRACTION_FAILED'}); await readText;
 });
 
+test('an unreadable Facebook post shows paste guidance and preserves the original source', async () => {
+  const app = mount();
+  const url = 'https://web.facebook.com/osa.hcmus/posts/pfbidExample';
+  app.get('announcement').value = url;
+  const attempt = app.get('extract-form').fire('submit');
+  app.calls.at(-1).respond({status:'FETCH_FAILED',activity:null});
+  await attempt;
+  assert.equal(app.get('error').hidden,true);
+  assert.equal(app.get('source-unavailable').hidden,false);
+  assert.equal(app.get('source-unavailable-link').href,url);
+  assert.match(app.get('source-unavailable-message').textContent,/Xem thêm/);
+  await app.get('paste-instead').fire('click');
+  assert.equal(app.get('announcement').value,'');
+  app.get('announcement').value = 'Nội dung bài Facebook đã sao chép';
+  await app.get('announcement').fire('input');
+  const read = app.get('extract-form').fire('submit');
+  assert.equal(app.calls.at(-1).payload.mode,'TEXT');
+  assert.equal(app.calls.at(-1).payload.source_url,url);
+  app.calls.at(-1).respond({status:'EXTRACTION_FAILED'});
+  await read;
+});
+
 test('a self-paced quiz renders its deadline without event time controls', async () => {
   const app = mount();
   app.get('announcement').value = 'Bài trắc nghiệm';

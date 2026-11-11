@@ -1,8 +1,7 @@
 """Bounded read-only public-article adapter for CampusQuest URL imports.
 
-Static article containers and the CTSV public article API are supported.
-Dynamic/authenticated social pages fail closed; this adapter does not claim to
-operate a rendered browser, expand Facebook captions or perform OCR.
+Supports static articles, the public CTSV API, and exact Facebook posts
+whose public page includes the full caption in its initial response.
 """
 from datetime import datetime, timezone
 import hashlib
@@ -21,6 +20,8 @@ from urllib.parse import urlsplit, urljoin, quote
 
 MAX_ACTIONS, TIMEOUT, MAX_BYTES = 12, 60, 2 * 1024 * 1024
 _DNS_SLOTS = threading.BoundedSemaphore(4)
+FACEBOOK_HOSTS = {'facebook.com', 'www.facebook.com', 'web.facebook.com', 'm.facebook.com'}
+FACEBOOK_UNAVAILABLE = 'Chưa lấy được toàn văn bài Facebook. Hãy mở bài, bấm Xem thêm nếu có rồi sao chép nội dung.'
 
 
 class FetchError(RuntimeError):
@@ -111,12 +112,14 @@ class PublicPostReader:
         self.actions = 0
         self.deadline = deadline or time.monotonic() + TIMEOUT
 
-    def get(self, url):
+    def get(self, url, *, allowed_hosts=None):
         for _ in range(MAX_ACTIONS):
             self.actions += 1
             if self.actions > MAX_ACTIONS or time.monotonic() >= self.deadline:
                 raise FetchError('Đọc nguồn quá giới hạn. Bạn thử lại hoặc dán toàn văn.')
             parsed, host, port, address = public_target(url, self.deadline - time.monotonic())
+            if allowed_hosts is not None and host not in allowed_hosts:
+                raise FetchError('Nguồn chuyển hướng ra ngoài website của bài đăng.')
             remaining = self.deadline - time.monotonic()
             if remaining <= 0:
                 raise FetchError('Đọc nguồn quá thời gian chờ.')
@@ -154,8 +157,17 @@ class PublicPostReader:
 
     def read_post(self, url):
         parsed, host, _, _ = public_target(url)
+        if host in FACEBOOK_HOSTS and (
+            _facebook_post_key(url) or re.fullmatch(r'/share/p/[A-Za-z0-9]+/?', parsed.path)
+        ):
+            raw, resolved, mime = self.get(url, allowed_hosts=FACEBOOK_HOSTS)
+            text = facebook_post_text(raw, resolved, input_url=url) if 'text/html' in mime else None
+            if text is None:
+                raise FetchError(FACEBOOK_UNAVAILABLE)
+            return {'text': text, 'resolved_url': resolved, 'complete': True,
+                    'correct_post': True, 'media_text_required': False}
         if host == 'facebook.com' or host.endswith('.facebook.com') or host == 'fb.watch':
-            raise FetchError('Chưa xác minh được toàn caption Facebook trong bộ đọc hiện tại. Hãy mở bài, chọn Xem thêm rồi dán toàn văn.')
+            raise FetchError(FACEBOOK_UNAVAILABLE)
         if re.search(r'/(?:login|signin|register)(?:/|$)', parsed.path, re.I) or parsed.path in ('', '/'):
             raise FetchError('Cần link của một bài đăng cụ thể, không phải trang chủ hoặc trang đăng nhập.')
         if host == 'ctsv.hcmus.edu.vn' and re.fullmatch(r'/news/[\w-]+/?', parsed.path):
@@ -187,6 +199,82 @@ class PublicPostReader:
             raise FetchError('Caption chưa đầy đủ hoặc thông tin nằm trong ảnh. Hãy dán toàn văn.')
         text = (parser.title().strip() + '\n\n' + body).strip()
         return {'text': text, 'resolved_url': resolved, 'complete': True, 'correct_post': True, 'media_text_required': False}
+
+
+def _facebook_post_key(url):
+    if not isinstance(url, str):
+        return None
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme not in ('http', 'https') or parsed.hostname not in FACEBOOK_HOSTS or parsed.username or parsed.password:
+            return None
+    except ValueError:
+        return None
+    match = re.fullmatch(r'/([\w.%-]+)/posts/(?:[^/]+/)?(pfbid[A-Za-z0-9]+|[0-9]+)/?', parsed.path)
+    return (match[1].lower(), match[2]) if match else None
+
+
+class _FacebookScripts(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.blocks = []
+        self.capture = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'script' and dict(attrs).get('type') == 'application/json':
+            self.capture = True
+
+    def handle_data(self, data):
+        if self.capture:
+            self.blocks.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == 'script':
+            self.capture = False
+
+
+def facebook_post_text(html, url, *, input_url=None):
+    """Use the exact post's Story, never an Open Graph excerpt or a linked post."""
+    target = _facebook_post_key(url)
+    if target is None:
+        return None
+    requested = _facebook_post_key(input_url)
+    parser = _FacebookScripts()
+    parser.feed(html)
+    captions = set()
+    for block in parser.blocks:
+        try:
+            pending = [json.loads(block)]
+        except (ValueError, RecursionError):
+            continue
+        while pending:
+            value = pending.pop()
+            if isinstance(value, list):
+                pending.extend(value)
+            if not isinstance(value, dict):
+                continue
+            pending.extend(value.values())
+            story = value.get('node_v2')
+            if not isinstance(story, dict) or story.get('__typename') != 'Story':
+                continue
+            post_id = story.get('post_id')
+            key = _facebook_post_key(story.get('permalink_url'))
+            if key is None or not isinstance(post_id, str) or not post_id.isdecimal():
+                continue
+            identities = {key, (key[0], post_id)}
+            if target not in identities or (requested and requested not in identities):
+                continue
+            try:
+                content = story['comet_sections']['content']['story']
+                caption = content['message']['text']
+                if content['post_id'] != post_id or content['id'] != story['id']:
+                    continue
+            except (KeyError, TypeError):
+                continue
+            if isinstance(caption, str) and 30 <= len(caption.strip()) <= 100000:
+                if not re.search(r'(?:\.\.\.|…|xem thêm|see more)\s*$', caption, re.I):
+                    captions.add((post_id, caption))
+    return next(iter(captions))[1] if len(captions) == 1 else None
 
 
 class ArticleText(HTMLParser):

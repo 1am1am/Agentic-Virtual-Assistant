@@ -21,7 +21,7 @@ Chế độ Ollama dùng qwen3:4b-instruct, think=false, context 16.384. Mỗi l
 
 ## Đọc nguồn
 
-Bộ đọc HTTP dùng adapter bài CTSV, dữ liệu Event công khai trên trang lịch HCMUS và nội dung article tĩnh. Tối đa 12 thao tác mạng, 60 giây, 2 MiB; kiểm tra URL và DNS từng redirect, chặn mọi địa chỉ không công khai, kết nối IP đã kiểm tra, giữ hostname TLS. Không gửi cookie hay tự mở các link trong bài. Khi không chứng minh được đúng bài/toàn văn thì trả FETCH_FAILED.
+Bộ đọc HTTP dùng adapter bài CTSV, dữ liệu Event công khai trên trang lịch HCMUS và nội dung article tĩnh. Với bài Facebook, bộ đọc so khớp permalink và ID bài rồi lấy caption đầy đủ từ dữ liệu có cấu trúc trên trang công khai. Chuyển hướng của Facebook giới hạn trong các host Facebook được hỗ trợ. Bộ đọc giới hạn 12 thao tác mạng, 60 giây và 2 MiB. Mỗi redirect được kiểm tra URL và DNS. Kết nối dùng IP công khai đã kiểm tra và giữ hostname TLS. Khi không xác minh được đúng bài và toàn văn, bộ đọc trả FETCH_FAILED.
 
 Nếu HTTP chưa đọc được bài, `antigravity_reader.py` có thể gọi URL Context cho một link công khai trong tối đa 50 giây, nằm trong ngân sách đọc nguồn 60 giây. Bộ đọc kiểm tra tool call và kết quả truy xuất cùng trỏ đúng URL. Google trả bản chép qua model, nên `/api/import` đính `source_preview` vào `FETCH_FAILED` và giữ `activity=null`. Giao diện đặt văn bản vào ô nhập, giữ link gốc và chờ người dùng đối chiếu rồi gửi TEXT. Hai tuyến Antigravity chia sẻ thời gian nghỉ sau lỗi quota. Preview theo URL lưu trong RAM tối đa 5 phút. Bài bị chặn hoặc thiếu nội dung yêu cầu dán toàn văn.
 
