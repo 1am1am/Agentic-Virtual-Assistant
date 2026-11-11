@@ -4,7 +4,8 @@
 
 ## Phạm vi sản phẩm
 
-- **Khám phá:** bảng tin dạng bài đăng từ website Phòng CTSV, Đoàn – Hội và lịch sự kiện HCMUS. Tìm theo từ khóa, lọc nguồn, seminar/workshop, trắc nghiệm và khảo sát, hoặc bài có nhắc ĐRL.
+- **Khám phá:** bảng tin từ Phòng CTSV, Đoàn – Hội, lịch sự kiện HCMUS và bài cộng đồng. Tìm theo từ khóa, lọc nguồn, seminar/workshop, trắc nghiệm và khảo sát, hoặc bài có nhắc ĐRL.
+- **Thêm thông báo:** nhập tiêu đề, nội dung và tùy chọn thời gian hoặc link bài gốc. Bấm **Đăng thông báo** để mọi người dùng cùng máy chủ thấy bài ở nguồn **Cộng đồng**. Bạn có thể mở bài để đọc và so lịch sau khi đăng.
 - **Đang theo dõi:** lưu bài bằng nút tim trên trình duyệt hiện tại. Theo dõi không có nghĩa đã đăng ký tham gia.
 - **Đọc thông báo:** một ô nhận toàn văn, link một bài đăng hoặc cả hai. Link đăng ký trong nội dung được giữ làm dữ liệu, không tự mở để đăng ký.
 - **Duyệt và so lịch:** AI đề xuất bản nháp, máy kiểm chứng căn cứ, sinh viên sửa/xác nhận rồi so với các khoảng bận đã nhập.
@@ -14,25 +15,49 @@ Phạm vi không bao gồm tìm tài liệu học phần, tự đăng ký, tự 
 
 ## Chạy trên máy
 
-Cần Python 3.10+. Sao chép `.env.example` sang `.env` và điền `GEMINI_API_KEY` trong file đó. Sau đó chạy:
+Cần Python 3.10+. Nếu chưa có mã nguồn, tải về rồi mở terminal tại thư mục dự án.
+
+```bash
+git clone https://github.com/1am1am/Agentic-Virtual-Assistant.git
+cd Agentic-Virtual-Assistant
+```
+
+### Đặt API key Gemini
+
+1. Tạo API key trong [Google AI Studio](https://aistudio.google.com/apikey).
+2. Nếu dự án chưa có `.env`, tạo từ file mẫu. Chạy một lần:
+
+```bash
+cp -n .env.example .env
+chmod 600 .env
+```
+
+3. Mở `.env` và điền giá trị sau dấu `=` ở dòng `GEMINI_API_KEY=`. Git bỏ qua `.env`; file `.env.example` được commit với key để trống.
+
+### Khởi động và dừng
 
 ```bash
 python3 scripts/run_local.py
 ```
 
-Mở [CampusQuest](http://127.0.0.1:8765/). Cấu hình Gemini mặc định dùng `gemini-3.5-flash-lite` và xử lý trên Google. Để chọn Ollama, đặt `CAMPUSQUEST_AI_PROVIDER=ollama`. Launcher có thể khởi động Ollama nếu đã cài, mặc định với model `qwen3:4b-instruct`.
+Mở [CampusQuest](http://127.0.0.1:8765/). Giữ terminal đang chạy. Để dừng, nhấn **Ctrl+C** trong terminal đó. Sau khi đổi API key, dừng rồi chạy lại lệnh trên.
+
+Gemini mặc định dùng `gemini-3.5-flash-lite`. Để dùng Ollama, đặt `CAMPUSQUEST_AI_PROVIDER=ollama` trong `.env`. Launcher có thể khởi động Ollama nếu đã cài và mặc định dùng model `qwen3:4b-instruct`.
 
 Khi Gemini trả 429 hoặc 503, `GEMINI_FALLBACK=antigravity` cho phép một lần thử dự phòng trong thời gian chờ. Mỗi tuyến có thời gian nghỉ sau lỗi hạn mức. Nếu cả hai tuyến không khả dụng, bảng tin và lịch bận vẫn dùng được. Bản nháp TEXT có tên và khoảng giờ đã kiểm tra được tái sử dụng trong bộ nhớ tối đa một giờ khi nội dung và link nguồn giống hệt. Đặt `GEMINI_FALLBACK=off` để tắt Antigravity.
 
-Trên máy đã thiết lập phiên dịch vụ người dùng `campusquest.service`:
+### Máy đã cài dịch vụ systemd
+
+Dùng các lệnh này trên Linux nếu máy đã có `campusquest.service`:
 
 ```bash
+systemctl --user start campusquest
 systemctl --user status campusquest
 systemctl --user restart campusquest
 systemctl --user stop campusquest
 ```
 
-Đây là dịch vụ phiên hiện tại, chưa thiết lập tự khởi động khi đăng nhập. Không chạy thêm launcher khi cổng 8765 đã được dịch vụ chiếm.
+Sau khi đổi `.env`, dùng lệnh `restart`. Chạy một trong hai cách trên cổng 8765 để tránh trùng cổng.
 
 ## Chạy demo online trên Render
 
@@ -45,7 +70,9 @@ Backend chạy với một worker. `CAMPUSQUEST_DAILY_LIMIT` giới hạn yêu c
 
 ## Dữ liệu và giới hạn
 
-Bảng tin làm mới bằng nút “Cập nhật”; chưa có đồng bộ nền hay thông báo đẩy. Lưu cache công khai tại `data/activities.local.json`, không đưa lên Git. Ngày đăng bài khác ngày diễn ra; bài cũ vẫn có thể xuất hiện. Khi một nguồn lỗi, giữ bản cache và hiện trạng thái cũ.
+Bấm **Cập nhật tin** để làm mới nguồn trường. Cache nguồn nằm ở `data/activities.local.json`. Bài cộng đồng lưu trong `data/community.local.sqlite3` và bảng tin lấy 100 bài cộng đồng mới nhất. Có thể đặt `CAMPUSQUEST_COMMUNITY_DB` tới file SQLite trên ổ lưu bền vững khi triển khai. Hệ thống giữ bài qua lần dừng và chạy lại khi file SQLite còn trên đĩa. Cả cache và SQLite cục bộ đều được Git bỏ qua.
+
+Render Free xóa dữ liệu trên đĩa cục bộ khi khởi động lại, ngủ hoặc triển khai lại. [Lưu trữ trên Render Free](https://render.com/docs/free#local-files-lost-on-redeploy)
 
 Bộ đọc HTTP xử lý bài tĩnh, API CTSV, dữ liệu lịch sự kiện chính thức trên trang HCMUS và bài Facebook công khai có toàn văn trong trang. Nếu chưa lấy được toàn văn trực tiếp, Antigravity URL Context có thể thử đọc một bài công khai. CampusQuest kiểm tra đúng URL và trạng thái đọc của Google, sau đó đặt bản chép phần nhìn thấy được vào ô nhập để người dùng đối chiếu và bổ sung từ bài gốc. Khi người dùng tiếp tục, phần đã duyệt được xử lý theo luồng TEXT. Nếu bài cần đăng nhập hoặc chỉ có ảnh/video, app đưa người dùng về bài gốc để sao chép nội dung và giữ link nguồn. URL được gửi tới Google khi dùng tuyến Antigravity. Đặt `GEMINI_URL_READER=off` để tắt.
 

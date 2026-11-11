@@ -56,20 +56,30 @@ def source_time(body):
     return None
 
 
+def feed_record(source, item_id, title, url, body, published, start=None, end=None, source_schedule=None, time_label=None):
+    mention=next((line for line in body.splitlines() if re.search(r'điểm rèn luyện|\bĐRL\b',unicodedata.normalize('NFC',line),re.I)),None)
+    academic=bool(re.search(r'seminar|workshop|talkshow|hội thảo|hội nghị|chuyên đề|tập huấn',unicodedata.normalize('NFC',title),re.I))
+    text = title + '\n\n' + body
+    if time_label:
+        text += '\n\nThời gian: ' + time_label
+    if source_schedule:
+        text += '\n\n' + source_schedule
+    return {'id':item_id,'title':title,'url':url,
+        'source_id':source['id'],'source_name':source['name'],'source_short':source['short'],
+        'published_at':published,'text':text,'excerpt':body[:260],
+        'mentions_drl':bool(mention),'drl_evidence':mention[:500] if mention else None,
+        'academic':academic,'start':start,'end':end,'source_time':time_label or source_time(body),
+        'participation':quiz_or_survey(title, body)}
+
+
 def _record(source,title,url,body,published=None,start=None,end=None,source_schedule=None):
     p=urlsplit(url)
     if p.scheme!='https' or p.hostname!=urlsplit(source['url']).hostname or p.username or p.password:
         raise ValueError('Article link must remain on its official source')
     title=plain(title)[:300];body=plain(body)
     if not title:raise ValueError('Missing title')
-    mention=next((line for line in body.splitlines() if re.search(r'điểm rèn luyện|\bĐRL\b',unicodedata.normalize('NFC',line),re.I)),None)
-    academic=bool(re.search(r'seminar|workshop|talkshow|hội thảo|hội nghị|chuyên đề|tập huấn',unicodedata.normalize('NFC',title),re.I))
-    return {'id':hashlib.sha256(url.encode()).hexdigest()[:24],'title':title,'url':url,
-        'source_id':source['id'],'source_name':source['name'],'source_short':source['short'],
-        'published_at':published,'text':title+'\n\n'+body+('\n\n'+source_schedule if source_schedule else ''),'excerpt':body[:260],
-        'mentions_drl':bool(mention),'drl_evidence':mention[:500] if mention else None,
-        'academic':academic,'start':start,'end':end,'source_time':source_time(body),
-        'participation':quiz_or_survey(title, body)}
+    return feed_record(source, hashlib.sha256(url.encode()).hexdigest()[:24], title, url, body, published,
+                       start, end, source_schedule)
 
 
 def parse_source(source,raw):

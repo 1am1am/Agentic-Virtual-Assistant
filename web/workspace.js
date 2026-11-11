@@ -5,6 +5,7 @@ if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()
   const hash=location.hash.slice(1),view=['assistant','schedule','sources','help','following'].includes(hash)?hash:'feed';
   const titles={feed:['Khám phá','Khám phá một điều mới ✧','Hoạt động, seminar và những trải nghiệm đáng để thử.'],following:['Đang theo dõi','Những điều bạn đang quan tâm ♡','Xem lại bài đã lưu, đối chiếu nguồn và sắp xếp lịch tham gia.'],assistant:['Đọc thông báo','Hoạt động tiếp theo của bạn ✧','Dán thông báo, link bài đăng hoặc cả hai vào cùng một chỗ.'],schedule:['Lịch bận','Dành chỗ cho điều quan trọng ♡','Thêm lịch học và những cuộc hẹn cần giữ.'],sources:['Nguồn tin','Ghé những nơi bạn tin ✧','Các kênh chính thống của HCMUS, ở cùng một chỗ.'],help:['Hướng dẫn','Có CampusQuest đi cùng ♡','Một chút hướng dẫn trước khi bắt đầu.']};
   $('breadcrumb-title').textContent=titles[view][0];$('page-title').textContent=titles[view][1];$('page-description').textContent=titles[view][2];
+  $('read-announcement-link').hidden=view==='assistant';
   $('workspace-grid').setAttribute('data-view',view);$('main').hidden=view==='schedule';
   ['feed','following','assistant','sources','help'].forEach(name=>{$(name+'-view').hidden=name!==view;});
   $('schedule-column').hidden=!['assistant','schedule'].includes(view);$('schedule-column').setAttribute('role',view==='schedule'?'main':'complementary');$('skip-to-main').setAttribute('href',view==='schedule'?'#schedule-column':'#main');

@@ -64,7 +64,7 @@ class HostedApp:
             return reply(403, 'Chỉ nhận yêu cầu từ CampusQuest.')
         method = env.get('REQUEST_METHOD')
         allowed_get = set(STATIC) | {'/api/activities', '/api/health'}
-        allowed_post = {'/api/import', '/api/review-check', '/api/activities/refresh'}
+        allowed_post = {'/api/import', '/api/review-check', '/api/activities/refresh', '/api/activities/community'}
         if not (method == 'GET' and path in allowed_get or method == 'POST' and path in allowed_post):
             return reply(404, 'Không tìm thấy.')
         body = None

@@ -1,4 +1,4 @@
-"""Loopback-only stateless PoC HTTP server (Python standard library)."""
+"""Loopback-only PoC HTTP server (Python standard library)."""
 import importlib
 import ipaddress
 import json
@@ -20,6 +20,8 @@ STATIC['/fonts/mali.ttf'] = ('fonts/mali.ttf', 'font/ttf')
 
 VERSION = '0.4.0'
 READ_TIMEOUT = 5
+POST_PATHS = {'/api/extract', '/api/check', '/api/import', '/api/review-check',
+              '/api/activities/refresh', '/api/activities/community'}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -97,7 +99,7 @@ class Handler(BaseHTTPRequestHandler):
     def method_not_allowed(self):
         self.close_connection = True
         self.send_response(405)
-        allowed = 'POST' if urlsplit(self.path).path in ('/api/extract', '/api/check', '/api/import', '/api/review-check', '/api/activities/refresh') else 'GET'
+        allowed = 'POST' if urlsplit(self.path).path in POST_PATHS else 'GET'
         self.send_header('Allow', allowed)
         data = b'{"error": "Method not allowed"}'
         self.send_header('Content-Type', 'application/json; charset=utf-8')
@@ -107,7 +109,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     def do_POST(self):
-        if self.path not in ('/api/extract', '/api/check', '/api/import', '/api/review-check', '/api/activities/refresh'):
+        if self.path not in POST_PATHS:
             self.close_connection = True
             if self.path in STATIC or self.path in ('/api/health', '/api/activities'):
                 return self.method_not_allowed()
@@ -141,6 +143,13 @@ class Handler(BaseHTTPRequestHandler):
                                  parse_constant=invalid_constant)
             if not isinstance(payload, dict):
                 raise ValueError('JSON payload must be an object')
+            if self.path == '/api/activities/community':
+                from community import publish
+                try:
+                    item, created = publish(payload)
+                except ValueError as exc:
+                    return self.respond(400, {'error': str(exc)})
+                return self.respond(201 if created else 200, {'item': item, 'created': created})
             result = self.process_payload(payload)
             self.respond(200, result)
         except (ValueError, UnicodeError, RecursionError, TimeoutError):
@@ -154,7 +163,8 @@ class Handler(BaseHTTPRequestHandler):
         import assistant_core as core
         if self.path == '/api/activities/refresh':
             from activities import refresh
-            return refresh()
+            from community import with_community
+            return with_community(refresh())
         if self.path == '/api/import':
             from import_cache import import_cached
             from participation import quiz_or_survey
@@ -198,11 +208,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path in ('/api/extract', '/api/check', '/api/import', '/api/review-check', '/api/activities/refresh'):
+        if path in POST_PATHS:
             return self.method_not_allowed()
         if path == '/api/activities':
             from activities import snapshot
-            return self.respond(200, snapshot())
+            from community import with_community
+            return self.respond(200, with_community(snapshot()))
         if path in STATIC:
             filename, mime = STATIC[path]
             data = (WEB_ROOT / filename).read_bytes()

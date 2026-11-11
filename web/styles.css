@@ -2972,3 +2972,16 @@ select {
 .source-unavailable { color: #634f33; font-size: 13px; }
 .source-unavailable p { margin: 4px 0 8px; }
 .source-unavailable-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+
+.announcement-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 14px; }
+.announcement-actions .text-button { white-space: nowrap; }
+.publish-dialog { max-width: 620px; }
+.publish-dialog .dialog-top { margin-bottom: 0; }
+.publish-dialog .post-meta { font-size: 13px; margin: 0 0 18px; }
+.publish-dialog label small { color: #715e6b; font-weight: 400; }
+.publish-dialog .dialog-actions { justify-content: flex-end; }
+.post-card.source-community:before { background: #82a083; }
+.source-community .post-source-avatar { background: #e9f2e8; color: #47674a; }
+@media (max-width: 700px) {
+  .announcement-actions { justify-content: flex-start; }
+}

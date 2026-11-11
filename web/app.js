@@ -170,10 +170,11 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
   window.addEventListener('campusquest:import', event=>{
     if(state.pending)return;
     const item=event.detail;
-    if(!item||!validSource(item.url)||!item.url)return;
+    if(!item||(item.url&&!validSource(item.url)))return;
     if(typeof item.text==='string'&&item.text.trim()){
-      setMode('TEXT');$('announcement').value=item.text;$('source-url').value=item.url;
-    }else{setMode('AUTO');$('announcement').value=item.url;$('source-url').value='';}
+      setMode('TEXT');$('announcement').value=item.text;$('source-url').value=item.url||'';
+    }else if(item.url){setMode('AUTO');$('announcement').value=item.url;$('source-url').value='';}
+    else return;
     location.hash='assistant';publish();$('extract-form').requestSubmit();
   });
   ['announcement','source-url'].forEach(id=>$(id).addEventListener('input',()=>{if(id==='announcement')$('source-url').value=state.previewUrl;clearExtraction();}));

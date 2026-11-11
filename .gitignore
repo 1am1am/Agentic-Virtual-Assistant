@@ -5,6 +5,7 @@ __pycache__/
 .env.*
 !.env.example
 data/*.local.json
+data/*.local.sqlite3*
 artifacts/
 *.log
 .DS_Store

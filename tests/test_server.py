@@ -2,6 +2,7 @@
 import http.client
 import importlib
 import json
+import tempfile
 import threading
 import unittest
 from unittest.mock import patch
@@ -52,6 +53,28 @@ class ServerTests(unittest.TestCase):
         code, _, data = self.post('/api/check', payload)
         self.assertEqual(code, 200)
         self.assertEqual(json.loads(data)['status'], 'clear')
+
+    def test_community_post_is_shared_and_duplicate_submission_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict('os.environ', {
+            'CAMPUSQUEST_COMMUNITY_DB': str(Path(folder) / 'community.sqlite3'),
+        }):
+            self.start_server()
+            path = '/api/activities/community'
+            payload = {'title': 'Seminar cộng đồng', 'text': 'Chia sẻ kinh nghiệm làm đồ án.', 'time_label': '09:00 ngày 20/11'}
+            code, _, raw = self.post(path, payload)
+            self.assertEqual(code, 201)
+            item = json.loads(raw)['item']
+            self.assertIsNone(item['url'])
+            self.assertEqual(item['source_id'], 'community')
+            self.assertEqual(item['source_time'], payload['time_label'])
+            code, _, raw = self.request('GET', '/api/activities')
+            self.assertEqual(code, 200)
+            self.assertIn(item, json.loads(raw)['items'])
+            code, _, raw = self.post(path, payload)
+            self.assertEqual(code, 200)
+            self.assertEqual(json.loads(raw), {'item': item, 'created': False})
+            self.assertEqual(self.post(path, {**payload, 'url': 'javascript:alert(1)'})[0], 400)
+            self.assertEqual(self.post(path, {**payload, 'text': '   '})[0], 400)
 
     def test_invalid_json_schema_and_body_limits_are_structured_errors(self):
         self.start_server()
