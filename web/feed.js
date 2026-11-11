@@ -5,7 +5,7 @@ function safeActivity(item) {
   try {const url=new URL(item.url);return url.protocol==='https:'&&url.hostname===SOURCE_HOSTS[item.source_id]&&!url.username&&!url.password;}catch{return false;}
 }
 function parseFollowing(raw) {
-  try {if(typeof raw!=='string'||raw.length>2000000)return [];const data=JSON.parse(raw);if(!Array.isArray(data))return [];const ids=new Set();return data.filter(item=>safeActivity(item)&&!ids.has(item.id)&&ids.add(item.id)).slice(0,300).map(item=>({id:item.id,title:item.title,url:item.url,source_id:item.source_id,source_name:String(item.source_name||'').slice(0,100),source_short:String(item.source_short||'').slice(0,3),published_at:typeof item.published_at==='string'?item.published_at:null,mentions_drl:item.mentions_drl===true,academic:item.academic===true,start:typeof item.start==='string'?item.start:null,end:typeof item.end==='string'?item.end:null,excerpt:String(item.excerpt||'').slice(0,300)}));}catch{return [];}
+  try {if(typeof raw!=='string'||raw.length>2000000)return [];const data=JSON.parse(raw);if(!Array.isArray(data))return [];const ids=new Set();return data.filter(item=>safeActivity(item)&&!ids.has(item.id)&&ids.add(item.id)).slice(0,300).map(item=>({id:item.id,title:item.title,url:item.url,source_id:item.source_id,source_name:String(item.source_name||'').slice(0,100),source_short:String(item.source_short||'').slice(0,3),published_at:typeof item.published_at==='string'?item.published_at:null,mentions_drl:item.mentions_drl===true,academic:item.academic===true,start:typeof item.start==='string'?item.start:null,end:typeof item.end==='string'?item.end:null,source_time:typeof item.source_time==='string'?item.source_time.slice(0,240):null,excerpt:String(item.excerpt||'').slice(0,300)}));}catch{return [];}
 }
 function filterActivities(items,{query='',source='all',category='all'}={}) {
   const fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase();
@@ -50,7 +50,17 @@ if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()
     if(!tags.children.length)tags.append(make('span','Trải nghiệm & cộng đồng','community-tag'));
     const title=make('button',item.title,'post-title');title.type='button';title.addEventListener('click',()=>openDetail(item));
     const excerpt=make('p',item.excerpt||'Theo lịch sự kiện công khai của trường. Đối tượng và điều kiện tham gia cần xem ở bài gốc.','post-excerpt');
-    const when=make('div',item.start?'◷ '+stamp(item.start,true)+(item.end?' → '+stamp(item.end,true):''):'◷ Xem thời gian trong bài','post-time');
+    const when=make('div','','post-time');
+    const clock=make('span','◷','post-time-icon');clock.setAttribute('aria-hidden','true');
+    const timeBody=make('div','','post-time-copy');
+    timeBody.append(make('span','Thời gian','post-time-label'));
+    if (item.start) {
+      timeBody.append(make('strong', stamp(item.start, true), 'post-time-value'));
+      if (item.end) timeBody.append(make('span', 'Đến ' + stamp(item.end, true), 'post-time-end'));
+    } else {
+      timeBody.append(make('strong', item.source_time || 'Xem lịch trong bài đăng', 'post-time-value'));
+    }
+    when.append(clock,timeBody);
     body.append(tags,title,excerpt,when);
     const footer=make('div','','post-card-footer');
     const link=make('a','Bài gốc ↗','post-original');link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';

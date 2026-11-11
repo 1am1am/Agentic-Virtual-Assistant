@@ -2,7 +2,9 @@
 
 Ngày kiểm tra: 12/11/2026 (Asia/Ho_Chi_Minh). Các quan sát dưới đây không thay thế benchmark dữ liệu thực tế có nhãn.
 
-## Máy và runtime
+## Đợt kiểm tra Ollama ban đầu
+
+### Máy và runtime
 
 - Ryzen 7 7735HS, RAM khoảng 16 GB, RTX 3050 Laptop 6 GB VRAM.
 - Ollama tại `~/.local/opt/ollama/bin/ollama`; qwen2.5:1.5b được giữ lại.
@@ -33,3 +35,11 @@ Không thể kết luận 4B ổn chỉ từ việc model chạy được. Các 
 Sampling mới dùng temperature 0.7, top_p 0.8, top_k 20, min_p 0, seed 42; xem [hướng dẫn Qwen](https://github.com/QwenLM/Qwen3/blob/main/docs/source/getting_started/quickstart.md). Mỗi gọi có timeout 45 giây, tối đa một lần sửa cấu trúc với lỗi và đầu ra trước; không fallback quy tắc trong luồng mới. Không công bố những thử này thành tỷ lệ đúng vì mẫu nhỏ và prompt được điều chỉnh trong quá trình thử.
 
 4B hiện là cấu hình chạy thử phù hợp dung lượng máy, **chưa đủ bằng chứng về độ tin cậy để thương mại hóa**. Cần so sánh model lớn hơn trên cùng corpus và ngân sách thời gian, cùng đo độ trễ/VRAM, trước khi chọn bản chính thức. Không tự nhận đã chạy đủ 14 bài nguồn/71 tình huống thiết kế trên Miro. Script `evaluate_live_ai.py` chỉ thử pipeline title/location cũ, không đánh giá Agent v2.
+
+
+## Bản Gemini và giao diện thời gian
+
+- Flash-Lite qua server thực đã trích xuất tên, khoảng giờ và địa điểm của sự kiện ICACS từ lịch HCMUS trong khoảng 3,1 giây. Lần nhập lại cùng nội dung trả kết quả từ RAM khoảng 1 ms. Lần thử trước cũng tạo được bản nháp qua tuyến Antigravity.
+- Bài workshop CTSV cho thấy lỗi đối chiếu dấu tiếng Việt NFC/NFD. Bộ kiểm chứng sau sửa nhận được tên, giờ bắt đầu và địa điểm từ đầu ra thử. Giờ kết thúc để trống vì bài không nêu.
+- Đồng bộ thấy 22 bài từ ba nguồn và 15 bài có thời gian hiển thị từ lịch hoặc dòng trong bài. Số lượng thay đổi theo nguồn.
+- Kiểm thử tự động đã qua 81 Python, 30 Node và 16 ca hồi quy. Luồng hết quota, cache và cổng Render được kiểm tra tự động. Chưa có địa chỉ Render đã triển khai.

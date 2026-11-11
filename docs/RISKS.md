@@ -7,7 +7,7 @@
 | Hạn đăng ký/check-in/nhiều buổi | Phân vai và gắn cờ, không gộp min/max | Ngôn ngữ lạ vẫn có thể làm sai vai trò; chưa đánh giá đủ 71 ca |
 | URL sai/không đủ toàn văn | FETCH_FAILED, đề nghị dán toàn văn | HTTP adapter chưa có tương tác browser; Facebook chưa đọc tự động |
 | URL trỏ mạng riêng/redirect/DNS đổi | Chặn địa chỉ không public, pin IP và kiểm tra lại từng redirect | Cần rà soát độc lập trước triển khai rộng |
-| Prompt injection trong bài | Nguồn là dữ liệu; model không có shell/công cụ | Có thể làm méo đề xuất; cần người duyệt |
+| Prompt injection trong bài | Nguồn được xem là dữ liệu. Tuyến Antigravity tắt mạng và yêu cầu trích xuất theo schema | Có thể làm méo đề xuất; cần người duyệt |
 | Tin cũ hoặc nguồn thay đổi | Hiện ngày đăng, link gốc, thời điểm cập nhật/cache cũ | Bảng tin không đảm bảo toàn bộ nguồn hoặc còn hạn |
 | Bài nhắc ĐRL | Nhãn và câu nguồn, không xác nhận điểm được cấp | Nội dung có thể nói điểm bị trừ hoặc quy định chung |
 | Lịch thiếu/không xác nhận | Chưa đủ dữ liệu, không kết luận rảnh | Xác nhận lịch chỉ do sinh viên tự khai |
@@ -18,6 +18,6 @@
 
 Bộ đọc nguồn chỉ GET, không đăng nhập, đăng ký, gửi biểu mẫu hay thay đổi bài đăng. Bảng tin không lấy mạng xã hội tự động. Lựa chọn xử lý trùng lịch không xóa lịch bận hoặc đăng ký thay sinh viên.
 
-Nội dung xử lý trong RAM và gửi tới Ollama cục bộ. Cache nguồn công khai và audit hash không đưa lên Git. Không hứa xóa an toàn bộ nhớ model/OS cache. Nhóm cần đồng ý và ẩn danh khi đánh giá với sinh viên thật; không đưa dữ liệu riêng tư vào fixture hay công bố phản hồi giả.
+Chế độ Ollama xử lý thông báo trên máy. Chế độ Gemini gửi toàn văn thông báo tới Google và lưu tác vụ khi dùng Antigravity. Google có thể dùng nội dung gói miễn phí để cải thiện dịch vụ. Cache nguồn công khai và audit hash không đưa lên Git. Không hứa xóa an toàn bộ nhớ model/OS cache. Nhóm cần đồng ý và ẩn danh khi đánh giá với sinh viên thật; không đưa dữ liệu riêng tư vào fixture hay công bố phản hồi giả.
 
 Ca cần duy trì: nguồn có chỉ dẫn độc hại, HTML/script, ngày không có năm/ngày vô hiệu, deadline cạnh giờ diễn ra, nhiều buổi và đổi lịch, model bỏ trích dẫn/sai kiểu, URL private/DNS hỗn hợp/redirect, lịch chạm đầu mút/lịch thiếu, nguồn lỗi giữ cache, dữ liệu sửa làm kết quả cũ mất hiệu lực.

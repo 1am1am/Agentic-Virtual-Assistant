@@ -22,6 +22,8 @@ def find_ollama():
 
 
 def main():
+    from runtime_config import load_local_settings
+    load_local_settings()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--model', default=os.environ.get('NHIP_MODEL', 'qwen3:4b-instruct'))
@@ -29,13 +31,21 @@ def main():
     args = parser.parse_args()
     os.environ['NHIP_MODEL'] = args.model
     try:
-        endpoint, _ = ai_provider._configuration()
+        provider = ai_provider.active_provider()
+        endpoint = ai_provider._configuration()[0] if provider == 'ollama' else None
         server = create_server(port=args.port)
     except (ValueError, OSError, OverflowError) as exc:
         parser.exit(1, f'Không thể khởi động: {exc}\nCổng {args.port} có thể đang được sử dụng.\n')
     process = None
     log = None
     try:
+        if provider == 'gemini':
+            status = ai_provider.proposal_status()
+            print(f'CampusQuest đang chạy: http://127.0.0.1:{args.port}', flush=True)
+            print('AI Gemini · ' + status['model'] + (' · đã kết nối' if status['available'] else ' · chưa kết nối'), flush=True)
+            print('Ctrl+C để dừng. Không khởi động Ollama trong chế độ Gemini.', flush=True)
+            server.serve_forever()
+            return
         try:
             ai_provider._request('/api/tags', 1)
         except (OSError, ValueError):

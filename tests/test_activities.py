@@ -29,3 +29,8 @@ class FeedTests(unittest.TestCase):
     def test_rss_refuses_external_article_links_and_entities(self):
         with self.assertRaises(ValueError):activities.parse_source(activities.SOURCES[1],'<!DOCTYPE rss><rss/>')
         with self.assertRaises(ValueError):activities.parse_source(activities.SOURCES[1],'<rss><channel><item><title>Workshop</title><link>https://evil.test/post</link></item></channel></rss>')
+
+    def test_time_preview_uses_labeled_event_time_not_deadline_or_publication(self):
+        body='Thời gian đăng ký: 01/11/2026\n- Thời gian tổ chức: 13g30 ngày 08/11/2026.\nĐịa điểm: Hội trường A'
+        self.assertEqual(activities.source_time(body),'13g30 ngày 08/11/2026.')
+        self.assertIsNone(activities.source_time('Đăng ngày 01/11/2026\nThời gian đăng ký: 02/11/2026'))

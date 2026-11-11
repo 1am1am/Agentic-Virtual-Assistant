@@ -40,6 +40,21 @@ def relevant(title):
     return bool(re.search(r'workshop|seminar|talkshow|chuyên đề|tập huấn|hội thảo|hội nghị|cuộc thi|ngày hội|hiến máu|tình nguyện|chiến dịch|giao lưu|sinh hoạt|cộng đồng|uprace|hoạt động|bookathon',title,re.I))
 
 
+def source_time(body):
+    """Copy the labeled event-time line, never a publication/registration date."""
+    lines=body.splitlines()
+    for index,line in enumerate(lines):
+        normalized=unicodedata.normalize('NFC',line)
+        match=re.match(r'^\s*(?:[-–•]|\d+[.)])?\s*thời gian(?:\s+(?:tổ chức|diễn ra))?\s*[:：]\s*(.*)',normalized,re.I)
+        if match:
+            value=match.group(1).strip()
+            if not value:
+                value=next((entry.strip() for entry in lines[index+1:index+4] if entry.strip()),'')
+            if re.search(r'\d|sẽ thông báo|chưa',value,re.I):
+                return value[:240]
+    return None
+
+
 def _record(source,title,url,body,published=None,start=None,end=None,source_schedule=None):
     p=urlsplit(url)
     if p.scheme!='https' or p.hostname!=urlsplit(source['url']).hostname or p.username or p.password:
@@ -52,7 +67,7 @@ def _record(source,title,url,body,published=None,start=None,end=None,source_sche
         'source_id':source['id'],'source_name':source['name'],'source_short':source['short'],
         'published_at':published,'text':title+'\n\n'+body+('\n\n'+source_schedule if source_schedule else ''),'excerpt':body[:260],
         'mentions_drl':bool(mention),'drl_evidence':mention[:500] if mention else None,
-        'academic':academic,'start':start,'end':end}
+        'academic':academic,'start':start,'end':end,'source_time':source_time(body)}
 
 
 def parse_source(source,raw):

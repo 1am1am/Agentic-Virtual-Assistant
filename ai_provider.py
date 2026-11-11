@@ -121,6 +121,20 @@ def status():
     return result
 
 
+def active_provider():
+    provider = os.environ.get('CAMPUSQUEST_AI_PROVIDER', 'ollama').strip().lower()
+    if provider not in ('ollama', 'gemini'):
+        raise ValueError('CAMPUSQUEST_AI_PROVIDER phải là ollama hoặc gemini.')
+    return provider
+
+
+def proposal_status():
+    if active_provider() == 'gemini':
+        import gemini_provider
+        return gemini_provider.status()
+    return {**status(), 'provider': 'ollama', 'processing': 'local'}
+
+
 def validate_output(value, text):
     """Require exact source spans, a strict schema, and evidence containing values."""
     keys = {'title', 'location'}

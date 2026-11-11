@@ -11,14 +11,16 @@ import os
 from pathlib import Path
 import re
 import time
+import unicodedata
 
 import ai_provider
+from gemini_provider import GeminiError
 
 MAX_TEXT = 100_000
 MAX_PROPOSAL = 65_536
 TIMEOUT = 45
 CONTEXT = 16384
-PROMPT_VERSION = 'campusquest-frame5-v2.2'
+PROMPT_VERSION = 'campusquest-frame5-v2.3'
 FIELDS = {'title', 'location', 'start_time', 'end_time', 'duration', 'criterion_id', 'points_value'}
 ROLES = ['TITLE', 'LOCATION', 'EVENT_START', 'EVENT_END', 'REGISTRATION', 'CHECK_IN', 'PARTICIPATION_WINDOW', 'DURATION', 'REVISION', 'CRITERION', 'POINTS']
 TIME_FIELDS = ('start_time', 'end_time')
@@ -192,9 +194,10 @@ def propose(raw):
     if not ai_provider._INFERENCE_SLOT.acquire(blocking=False):
         raise ExtractionError('AI đang bận. Bạn thử lại sau nhé.')
     try:
+        provider = ai_provider.active_provider()
         errors = []
         previous = None
-        for attempt in range(2):
+        for _ in range(2):
             user = {'untrusted_source_text': raw, 'repair_structure_errors': errors}
             messages = [{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': json.dumps(user, ensure_ascii=False)}]
             if previous is not None:
@@ -203,18 +206,25 @@ def propose(raw):
                                   'Use the original source and the errors above; do not invent facts.'}])
             # UTF-8 bytes are a conservative upper bound for a byte-fallback
             # tokenizer. Reject instead of silently truncating any source text.
-            if len(json.dumps(messages, ensure_ascii=False).encode()) + 2500 + 256 > CONTEXT:
+            context = 1_000_000 if provider == 'gemini' else CONTEXT
+            reserve = 8192 if provider == 'gemini' else 2500
+            if len(json.dumps(messages, ensure_ascii=False).encode()) + reserve + 256 > context:
                 raise ExtractionError('Nội dung vượt ngữ cảnh đã cấu hình cho model. Cần model/ngữ cảnh lớn hơn; bài không bị cắt ngắn.')
             try:
-                response = ai_provider._request('/api/chat', TIMEOUT, {
-                    'model': ai_provider._configuration()[1], 'stream': False, 'think': False,
-                    'format': PROPOSAL_SCHEMA, 'messages': messages,
-                    # Qwen's recommended non-greedy instruct sampling avoids
-                    # repetition. Semantic evidence is still verified locally.
-                    'options': {'temperature': .7, 'top_p': .8, 'top_k': 20, 'min_p': 0,
-                                'seed': 42, 'num_predict': 2500, 'num_ctx': CONTEXT}, 'keep_alive': '15m'})
+                if provider == 'gemini':
+                    from gemini_provider import chat
+                    response = chat(messages, PROPOSAL_SCHEMA, TIMEOUT)
+                else:
+                    response = ai_provider._request('/api/chat', TIMEOUT, {
+                        'model': ai_provider._configuration()[1], 'stream': False, 'think': False,
+                        'format': PROPOSAL_SCHEMA, 'messages': messages,
+                        'options': {'temperature': .7, 'top_p': .8, 'top_k': 20, 'min_p': 0,
+                                    'seed': 42, 'num_predict': 2500, 'num_ctx': CONTEXT}, 'keep_alive': '15m'})
+            except GeminiError as exc:
+                raise ExtractionError(str(exc)) from None
             except (OSError, ValueError, TypeError, KeyError, RecursionError) as exc:
                 raise ExtractionError('Không trích xuất được bằng AI. Kiểm tra Ollama/model rồi thử lại.') from exc
+            content = None
             try:
                 content = response['message']['content']
                 if not isinstance(content, str) or len(content.encode()) > MAX_PROPOSAL:
@@ -223,26 +233,64 @@ def propose(raw):
                 return validate_proposal(value)
             except (ValueError, TypeError, KeyError, RecursionError) as exc:
                 errors = [str(exc)[:500]]
-                previous = content if isinstance(response.get('message'), dict) and isinstance(response['message'].get('content'), str) and len(response['message']['content'].encode()) <= MAX_PROPOSAL else None
+                previous = content if isinstance(content, str) and len(content.encode()) <= MAX_PROPOSAL else None
+                if isinstance(response, dict) and response.get('used_fallback'):
+                    raise ExtractionError('Kết quả đọc dự phòng không đúng cấu trúc. Chưa tạo bản nháp.') from None
         raise ExtractionError('AI trả dữ liệu sai cấu trúc sau hai lần. Chưa tạo bản nháp.')
     finally:
         ai_provider._INFERENCE_SLOT.release()
+
+
+def _canonical_source(raw):
+    """NFC search view with offsets into the unchanged original Vietnamese text.
+
+    Only canonical Unicode equivalence is accepted. No accent removal, case
+    folding, punctuation repair or fuzzy quote matching takes place.
+    """
+    clusters = []
+    for index, char in enumerate(raw):
+        if clusters and unicodedata.combining(char):
+            clusters[-1][1] = index + 1
+        else:
+            clusters.append([index, index + 1])
+    text, offsets = [], []
+    for start, end in clusters:
+        normalized = unicodedata.normalize('NFC', raw[start:end])
+        text.append(normalized)
+        offsets.extend([(start, end)] * len(normalized))
+    return ''.join(text), offsets
 
 
 def _spans(evidence, raw):
     if not evidence:
         raise ValueError('Missing evidence')
     spans = []
+    canonical = None
     for item in evidence:
         quote, occurrence = item['quote'], item['occurrence']
         if not quote or not quote.strip():
             raise ValueError('Empty evidence')
-        offset = -1
-        for _ in range(occurrence):
-            offset = raw.find(quote, offset + 1)
-            if offset < 0:
-                raise ValueError('Quote occurrence absent from source')
-        spans.append((offset, offset + len(quote), quote))
+        if unicodedata.is_normalized('NFC', raw) and unicodedata.is_normalized('NFC', quote):
+            offset = -1
+            for _ in range(occurrence):
+                offset = raw.find(quote, offset + 1)
+                if offset < 0:
+                    raise ValueError('Quote occurrence absent from source')
+            start, end = offset, offset + len(quote)
+        else:
+            if canonical is None:
+                canonical = _canonical_source(raw)
+            normalized, offsets = canonical
+            needle = unicodedata.normalize('NFC', quote)
+            offset = -1
+            for _ in range(occurrence):
+                offset = normalized.find(needle, offset + 1)
+                if offset < 0:
+                    raise ValueError('Quote occurrence absent from source')
+            start, end = offsets[offset][0], offsets[offset + len(needle) - 1][1]
+            if unicodedata.normalize('NFC', raw[start:end]) != needle:
+                raise ValueError('Quote is not canonically identical')
+        spans.append((start, end, raw[start:end]))
     return spans
 
 
@@ -277,7 +325,7 @@ def _time_value(candidate, spans):
         index = refs['period']
         if type(index) is not int or not 0 <= index < len(spans):
             raise ValueError('Period lacks evidence')
-        q = spans[index][2].casefold()
+        q = unicodedata.normalize('NFC', spans[index][2]).casefold()
         normal = period.casefold()
         if normal in ('pm', 'chiều', 'tối', 'trưa'):
             if not re.search(r'\bpm\b|chiều|tối|trưa', q) or not 1 <= hour <= 12:
@@ -303,7 +351,7 @@ def _supported(candidate, raw, session_spans=None):
     expected = {'title': 'TITLE', 'location': 'LOCATION', 'start_time': 'EVENT_START', 'end_time': 'EVENT_END', 'duration': 'DURATION', 'criterion_id': 'CRITERION', 'points_value': 'POINTS'}
     if role != expected[field]:
         raise ValueError('Wrong semantic role')
-    quote = '\n'.join(s[2] for s in spans)
+    quote = unicodedata.normalize('NFC', '\n'.join(s[2] for s in spans))
     if field in TIME_FIELDS:
         # A deadline/check-in quote on its own must never become an event.
         if re.search(r'đăng ký|registration|deadline|check[ -]?in|hạn chót', quote, re.I) and not re.search(r'diễn ra|thời gian tổ chức|bắt đầu|kết thúc|tổ chức lúc', quote, re.I):
@@ -312,7 +360,7 @@ def _supported(candidate, raw, session_spans=None):
     if field in ('title', 'location'):
         if not isinstance(value, str) or not value.strip() or len(value) > 300:
             raise ValueError('Invalid source span')
-        collapse = lambda text: ' '.join(text.split())
+        collapse = lambda text: ' '.join(unicodedata.normalize('NFC', text).split())
         normalized = collapse(value)
         if not any(normalized in collapse(s[2]) for s in spans):
             raise ValueError('Value not supported by literal source span')
@@ -351,6 +399,8 @@ def activity_from_proposal(raw, source_url, proposal):
         output = {}
         for candidate in candidates:
             field = candidate['field']
+            if field in TIME_FIELDS and candidate['role'] in ('REGISTRATION', 'CHECK_IN', 'PARTICIPATION_WINDOW', 'REVISION'):
+                continue  # Context dates must not invalidate a supported event date.
             try:
                 value, spans = _supported(candidate, raw, session_spans)
                 output.setdefault(field, []).append((value, spans))
@@ -379,11 +429,13 @@ def activity_from_proposal(raw, source_url, proposal):
         try:
             session_spans = _spans(session['evidence'], raw)
         except ValueError:
-            unresolved = True
-            flag('start_time', 'MISSING', 'UNVERIFIED_SESSION_EVIDENCE')
+            if session['kind'] != 'WINDOW':
+                for field in ('location', *TIME_FIELDS):
+                    unsupported.add(field)
+                    flag(field, 'MISSING', 'UNVERIFIED_SESSION_EVIDENCE')
             continue
         values = checked(session['candidates'], session_spans)
-        signature = (session['kind'], tuple(sorted((k, tuple(str(value) for value, _ in v)) for k, v in values.items())))
+        signature = (session['kind'], tuple(sorted((k, tuple(sorted({str(value) for value, _ in v}))) for k, v in values.items())))
         if signature in signatures:
             continue
         signatures.add(signature)
@@ -391,7 +443,7 @@ def activity_from_proposal(raw, source_url, proposal):
         unresolved |= session['kind'] == 'UNRESOLVED'
     fixed = [s for s in sessions if s[0] == 'FIXED']
     if len(fixed) > 1 or unresolved:
-        choices = [json.dumps({key: [value for value, _ in values] for key, values in session[1].items()}, ensure_ascii=False) for session in sessions]
+        choices = [json.dumps({'kind': session[0], **{key: [value for value, _ in values] for key, values in session[1].items()}}, ensure_ascii=False) for session in sessions]
         for field in ('location', *TIME_FIELDS):
             flag(field, 'MISSING', 'MULTIPLE_SESSIONS', values=choices)
     elif len(fixed) == 1:
@@ -480,7 +532,9 @@ def import_activity(mode, payload, source_url=None, *, reader=None):
         result = {'status': 'EXTRACTION_FAILED', 'activity': None, 'message': str(exc)}
     # Internal provenance only: no metadata is added to the Activity contract.
     metadata = {'at': datetime.now().isoformat(timespec='seconds'), 'prompt_version': PROMPT_VERSION,
-                'model': os.environ.get('NHIP_MODEL', 'qwen3:4b-instruct'), 'mode': mode, 'status': result['status'],
+                'provider': os.environ.get('CAMPUSQUEST_AI_PROVIDER', 'ollama'),
+                'model': os.environ.get('GEMINI_MODEL', 'gemini-3.5-flash-lite') if os.environ.get('CAMPUSQUEST_AI_PROVIDER') == 'gemini' else os.environ.get('NHIP_MODEL', 'qwen3:4b-instruct'),
+                'mode': mode, 'status': result['status'],
                 'source_sha256': hashlib.sha256(raw.encode()).hexdigest() if raw is not None else None,
                 'elapsed_seconds': round(time.monotonic() - started, 3)}
     if mode == 'URL' and 'snapshot' in locals():

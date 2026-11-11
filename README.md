@@ -1,6 +1,6 @@
 # CampusQuest
 
-**Your Campus · Your Journey** — PoC giúp sinh viên HCMUS tìm hoạt động, theo dõi bài đăng, đọc thông tin bằng AI cục bộ và đối chiếu lịch bận. Giao diện tiếng Việt, màu pastel, chữ viết tay Mali có dấu tiếng Việt; dữ liệu ngày giờ dùng font rõ ràng.
+**Your Campus · Your Journey** — PoC giúp sinh viên HCMUS tìm hoạt động, theo dõi bài đăng, đọc thông tin bằng AI và đối chiếu lịch bận. Giao diện tiếng Việt, màu pastel, chữ viết tay Mali có dấu tiếng Việt; dữ liệu ngày giờ dùng font rõ ràng.
 
 ## Phạm vi sản phẩm
 
@@ -14,21 +14,15 @@ Phạm vi không bao gồm tìm tài liệu học phần, tự đăng ký, tự 
 
 ## Chạy trên máy
 
-Cần Python 3.10+, Ollama và model đã tải. Không cần thư viện Python bên ngoài.
+Cần Python 3.10+. Sao chép `.env.example` sang `.env` và điền `GEMINI_API_KEY` trong file đó. Sau đó chạy:
 
 ```bash
-cd /home/dblam/Projects/Agentic-Virtual-Assistant
 python3 scripts/run_local.py
 ```
 
-Mở **http://127.0.0.1:8765/**. Launcher tìm Ollama trong PATH hoặc `~/.local/opt/ollama/bin/ollama`, chỉ khởi động tiến trình khi chưa có dịch vụ, và dừng tiến trình do nó tạo khi Ctrl+C. Mặc định `qwen3:4b-instruct`; model chưa có thì tải:
+Mở [CampusQuest](http://127.0.0.1:8765/). Cấu hình Gemini mặc định dùng `gemini-3.5-flash-lite` và xử lý trên Google. Để chọn Ollama, đặt `CAMPUSQUEST_AI_PROVIDER=ollama`. Launcher có thể khởi động Ollama nếu đã cài, mặc định với model `qwen3:4b-instruct`.
 
-```bash
-/home/dblam/.local/opt/ollama/bin/ollama pull qwen3:4b-instruct
-python3 scripts/run_local.py --model qwen3:4b-instruct
-```
-
-Nếu đã có Ollama, có thể dùng `python3 server.py --port 8765`. Cấu hình tương thích `NHIP_MODEL` và `NHIP_OLLAMA_URL` được giữ trong backend; xem `ai_provider.py` để biết tên biến chính xác. Luồng mới không tạo bản nháp thay thế khi AI lỗi.
+Khi Gemini trả 429 hoặc 503, `GEMINI_FALLBACK=antigravity` cho phép một lần thử dự phòng trong thời gian chờ. Mỗi tuyến có thời gian nghỉ sau lỗi hạn mức. Nếu cả hai tuyến không khả dụng, bảng tin và lịch bận vẫn dùng được. Bản nháp TEXT có tên và khoảng giờ đã kiểm tra được tái sử dụng trong bộ nhớ tối đa một giờ khi nội dung và link nguồn giống hệt. Đặt `GEMINI_FALLBACK=off` để tắt Antigravity.
 
 Trên máy đã thiết lập phiên dịch vụ người dùng `campusquest.service`:
 
@@ -40,13 +34,22 @@ systemctl --user stop campusquest
 
 Đây là dịch vụ phiên hiện tại, chưa thiết lập tự khởi động khi đăng nhập. Không chạy thêm launcher khi cổng 8765 đã được dịch vụ chiếm.
 
+## Chạy demo online trên Render
+
+1. Tạo Blueprint từ repo GitHub và chọn gói Free trong `render.yaml`.
+2. Nhập `GEMINI_API_KEY` vào mục Environment của Render. Giữ key ngoài Git và giao diện.
+3. Mở địa chỉ Render cấp, dùng tên `campusquest` và `CAMPUSQUEST_DEMO_CODE` do Render sinh. Chia sẻ mã với nhóm dùng thử.
+4. Bấm **Cập nhật tin** để lấy bài khi cache chưa có.
+
+Backend chạy với một worker. `CAMPUSQUEST_DAILY_LIMIT` giới hạn yêu cầu nhập trong từng phiên tiến trình. Khi dịch vụ khởi động lại, bộ đếm và cache có thể mất. Quota phía Google vẫn áp dụng. Gói Free ngủ sau 15 phút không hoạt động và lần mở tiếp theo có thể mất khoảng một phút. [Giới hạn Render Free](https://render.com/docs/free)
+
 ## Dữ liệu và giới hạn
 
 Bảng tin làm mới bằng nút “Cập nhật”; chưa có đồng bộ nền hay thông báo đẩy. Lưu cache công khai tại `data/activities.local.json`, không đưa lên Git. Ngày đăng bài khác ngày diễn ra; bài cũ vẫn có thể xuất hiện. Khi một nguồn lỗi, giữ bản cache và hiện trạng thái cũ.
 
 Đọc URL hiện dùng bộ đọc HTTP cho nội dung bài tĩnh và adapter API CTSV. Nó chưa thay thế browser agent có khả năng mở “Xem thêm” theo toàn bộ Frame 5. Trang cần đăng nhập, JavaScript, CAPTCHA, caption Facebook hoặc nội dung chỉ trong ảnh/video sẽ yêu cầu dán toàn văn. Không vượt qua hạn chế truy cập, không tự đi theo link liên quan.
 
-Lịch bận, lựa chọn xử lý trùng lịch và bài theo dõi lưu trong localStorage. Nội dung gửi tới Ollama trên máy; lịch bận không gửi tới nguồn tin. Dùng mục hướng dẫn để xóa dữ liệu đã lưu trên máy dùng chung. So lịch chưa tính di chuyển.
+Lịch bận, lựa chọn xử lý trùng lịch và bài theo dõi lưu trong localStorage. Nội dung thông báo gửi tới Google khi dùng Gemini. Antigravity yêu cầu Google lưu tác vụ. Google có thể dùng nội dung gói miễn phí để cải thiện dịch vụ. Lịch bận chỉ dùng để so lịch tại backend và không gửi tới nhà cung cấp AI. [Điều khoản Gemini API](https://ai.google.dev/gemini-api/terms) Dùng mục hướng dẫn để xóa dữ liệu đã lưu trên máy dùng chung. So lịch chưa tính di chuyển.
 
 ## Hợp đồng PoC
 

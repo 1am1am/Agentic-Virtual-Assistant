@@ -2921,3 +2921,28 @@ select {
     font-size:9px
   }
 }
+
+/* Calm navigation and a visible event-time block. */
+.sidebar .brand {margin-bottom:32px}
+.sidebar-bottom .connection-check {width:max-content;border-top:0;padding:8px 10px;color:#6e8175}
+.connection-check .status-dot {display:none}
+.connection-tick {display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#edf4ee;color:#50775c;font:13px var(--sans)}
+.connection-check .status-dot:not(.online) ~ .connection-tick {background:#f5eadf;color:#8d653f;font-size:0}
+.connection-check .status-dot:not(.online) ~ .connection-tick::after {content:'·';font:20px/1 var(--sans)}
+.sidebar-bottom>.nav-item {margin-bottom:0}
+.post-card-head {padding-bottom:17px}
+.post-title {font-size:19px;line-height:1.55;color:#594452}
+.post-excerpt {font-size:12px;line-height:1.8}
+.post-time {display:flex;gap:12px;align-items:flex-start;margin:19px 0 6px;padding:16px 14px;border:1px solid #e9d8e2;border-radius:13px;background:#fcf4f8;color:#6b4b60}
+.post-time-icon {display:grid;place-items:center;flex-shrink:0;width:34px;height:34px;border:1px solid #ead1dd;border-radius:10px;background:#fffafc;font:23px var(--hand);color:#ad7894}
+.post-time-copy {min-width:0}
+.post-time-label {display:block;font:10px var(--sans);color:#98798c;margin-bottom:7px}
+.post-time-value {display:block;font:500 14px/1.75 var(--sans);color:#65475b;overflow-wrap:anywhere}
+.post-time-end {display:block;font:12px/1.6 var(--sans);color:#71596a;margin-top:3px}
+.review-tools {display:flex;gap:14px;align-items:center}
+.review-tools .text-button {font-size:13px}
+.session-choice {padding:15px 17px;background:#f9f1f5;border:1px solid #eddae4;border-radius:12px;margin:15px 0}
+.session-choice label {margin-top:0;font-size:18px}
+.session-choice select {width:100%;min-width:0;padding:12px;font:12px var(--sans);color:#614857;background:#fffdfd;border:1px solid #dec5d3;border-radius:8px}
+@media(max-width:1000px){.post-title{font-size:18px}.post-time-value{font-size:13px}.post-time{padding:14px 12px}}
+@media(max-width:700px){.sidebar .brand{margin-bottom:0}.post-title{font-size:20px}.post-time-value{font-size:14px}.post-time-label{font-size:11px}.post-time{padding:17px 14px}.review-tools{gap:8px}.review-tools .text-button{font-size:12px}}

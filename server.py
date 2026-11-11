@@ -17,7 +17,7 @@ for _weight in (400, 500, 600, 700):
     STATIC[f'/fonts/be-vietnam-{_weight}.ttf'] = (f'fonts/be-vietnam-{_weight}.ttf', 'font/ttf')
 STATIC['/fonts/mali.ttf'] = ('fonts/mali.ttf', 'font/ttf')
 
-VERSION = '0.2.0'
+VERSION = '0.3.0'
 READ_TIMEOUT = 5
 
 
@@ -155,8 +155,8 @@ class Handler(BaseHTTPRequestHandler):
             from activities import refresh
             return refresh()
         if self.path == '/api/import':
-            from agent_v2 import import_activity
-            return import_activity(payload.get('mode'), payload.get('payload'), payload.get('source_url'))
+            from import_cache import import_cached
+            return import_cached(payload.get('mode'), payload.get('payload'), payload.get('source_url'))
         if self.path == '/api/review-check':
             from campus_schedule import compare_reviewed
             return compare_reviewed(payload)
@@ -194,9 +194,9 @@ class Handler(BaseHTTPRequestHandler):
         if path != '/api/health':
             return self.respond(404, {'error': 'Not found'})
         try:
-            ai = importlib.import_module('ai_provider').status()
+            ai = importlib.import_module('ai_provider').proposal_status()
         except Exception:
-            ai = {'available': False, 'reason': 'AI provider unavailable; rules baseline'}
+            ai = {'available': False, 'reason': 'AI provider unavailable'}
         self.respond(200, dict(ok=True, engine='agent-v2', version=VERSION, ai=ai))
 
 
@@ -212,6 +212,8 @@ def create_server(host='127.0.0.1', port=0):
 
 
 def main():
+    from runtime_config import load_local_settings
+    load_local_settings()
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--host', default='127.0.0.1')

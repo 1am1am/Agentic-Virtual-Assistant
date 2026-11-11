@@ -81,11 +81,42 @@ function resultReason(data) {
   if (data.reason === 'A busy interval is missing or invalid; review the complete schedule') return 'Có khoảng bận thiếu hoặc sai thời gian. Hãy rà soát lại lịch của bạn.';
   return 'Bạn cần xác nhận ngày giờ hoạt động và đánh dấu đã rà soát lịch bận trước khi so lịch.';
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { toISO, toLocal, validateEvent, validSource, parseSaved, translateWarnings, resultReason, prepareInput };
+function sessionOptions(flags) {
+  if(!Array.isArray(flags)||flags.some(flag=>String(flag.detail).includes('REVISION')))return [];
+  const options=[],seen=new Set();
+  for(const flag of flags.filter(flag=>String(flag.detail).includes('MULTIPLE_SESSIONS'))){
+    for(const raw of Array.isArray(flag.values)?flag.values:[]){
+      if(typeof raw!=='string'||raw.length>12000)continue;
+      try{
+        const item=JSON.parse(raw);if(item.kind!=='FIXED')continue;
+        const one=key=>Array.isArray(item[key])&&item[key].length===1&&typeof item[key][0]==='string'?item[key][0]:'';
+        const value={start:one('start_time'),end:one('end_time'),location:one('location')};
+        if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value.start)||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value.end)||validateEvent({title:'Buổi tham gia',...value}).length)continue;
+        const key=JSON.stringify(value);if(!seen.has(key)){seen.add(key);options.push(value);}
+      }catch{}
+    }
+  }
+  return options.slice(0,200);
+}
+function reviewWarnings(flags) {
+  const core=(Array.isArray(flags)?flags:[]).filter(flag=>['title','location','start_time','end_time'].includes(flag.field));
+  const messages=[];
+  for(const flag of core){
+    const label={title:'tên hoạt động',start_time:'giờ bắt đầu',end_time:'giờ kết thúc',location:'địa điểm'}[flag.field];
+    if(String(flag.detail).includes('REVISION'))messages.push('Bài có đổi lịch hoặc hoãn/hủy. Bạn cần đối chiếu lại.');
+    else if(String(flag.detail).includes('MULTIPLE_SESSIONS'))messages.push('Có nhiều buổi tham gia. Hãy chọn một buổi để so lịch.');
+    else if(String(flag.detail).includes('UNVERIFIED'))messages.push('AI chưa đối chiếu được '+label+' với nguyên văn bài đăng.');
+    else if(String(flag.detail).includes('NOT_FIXED_SESSION'))messages.push('Chưa tách được lịch của một buổi cụ thể.');
+    else if(flag.status==='CONFLICT')messages.push('Có thông tin khác nhau về '+label+'. Hãy đối chiếu nguồn.');
+    else messages.push('Chưa lấy được '+label+' từ bài đăng.');
+  }
+  return [...new Set(messages)];
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = { toISO, toLocal, validateEvent, validSource, parseSaved, translateWarnings, resultReason, prepareInput, sessionOptions, reviewWarnings };
 
 if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', () => {
   const $ = id => document.getElementById(id);
-  const state = { busy: [], preferences: [], extraction: null, result: null, revision: 0, pending: false, mode: 'AUTO' };
+  const state = { busy: [], preferences: [], extraction: null, result: null, revision: 0, pending: false, mode: 'AUTO', sessions: [] };
   const storageKey = 'campusquest.personal.v1';
   const text = (id, value) => { $(id).textContent = value; };
   const show = (id, value) => { $(id).hidden = !value; };
@@ -129,6 +160,7 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
     const controller = new AbortController(); const timer=setTimeout(()=>controller.abort(),170000);
     try {
       const response=await fetch(path,{method:payload===undefined?'GET':'POST',headers:payload===undefined?{}:{'Content-Type':'application/json'},...(payload===undefined?{}:{body:JSON.stringify(payload)}),signal:controller.signal});
+      if (response.status === 429) throw new Error('Lượt đọc đang tạm giới hạn. Bạn thử lại sau nhé.');
       let data;try {data=await response.json();} catch {throw new Error('Máy chủ trả về dữ liệu không đọc được.');}
       if (!response.ok) throw new Error('Chưa xử lý được yêu cầu. Hãy kiểm tra dữ liệu và thử lại.');
       return data;
@@ -151,17 +183,16 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
     $('announcement').value='VÍ DỤ MINH HỌA — KHÔNG PHẢI THÔNG BÁO THẬT\nCùng tham gia Workshop AI — Từ ý tưởng đến ứng dụng vào ngày '+date+', từ 08:30 đến 11:00, tại Hội trường I, cơ sở Nguyễn Văn Cừ.\nMang laptop để thực hành nhé!';
     $('source-url').value=''; clearExtraction(); error(''); publish(); $('announcement').focus();
   });
-  const flagMessage = flag => {
-    const label={title:'tên hoạt động',start_time:'giờ bắt đầu',end_time:'giờ kết thúc',location:'địa điểm'}[flag.field] || flag.field;
-    if(flag.detail.includes('MULTIPLE_SESSIONS'))return 'Có nhiều buổi. Hãy chọn một buổi trước khi so lịch.';
-    if(flag.detail.includes('REVISION'))return 'Nguồn có đổi lịch hoặc hoãn/hủy. Bạn cần xác minh lại.';
-    if(flag.detail.includes('NOT_FIXED_SESSION'))return 'Chưa xác định được một buổi có lịch cố định.';
-    if(flag.detail.includes('UNVERIFIED'))return 'Chưa xác minh được '+label+'. Hãy xem lại nguồn.';
-    if(flag.status==='CONFLICT')return 'Nguồn có thông tin khác nhau về '+label+'.';
-    return 'Chưa rõ '+label+'.';
-  };
-  const renderReviewWarnings = () => list('extract-warnings',[...new Set((state.extraction?.data_flags||[])
-    .filter(flag=>['title','location','start_time','end_time'].includes(flag.field)).map(flagMessage))]);
+  const renderReviewWarnings = () => list('extract-warnings',reviewWarnings(state.extraction?.data_flags));
+  $('reanalyze-button').addEventListener('click',()=>{if(!state.pending)$('extract-form').requestSubmit();});
+  $('session-select').addEventListener('change',()=>{
+    const selected=state.sessions[Number($('session-select').value)];
+    if($('session-select').value===''||!selected||!state.extraction)return;
+    $('event-start').value=selected.start;$('event-end').value=selected.end;$('event-location').value=selected.location;
+    state.extraction.data_flags=state.extraction.data_flags.filter(flag=>!['start_time','end_time','location'].includes(flag.field));
+    $('time-confirmed').checked=false;$('schedule-confirmed').checked=false;
+    renderReviewWarnings();list('review-issues',[]);clearResult();text('review-state','Đã chọn buổi · Cần duyệt');
+  });
   $('extract-form').addEventListener('submit',async event=>{
     event.preventDefault();if(state.pending)return;
     const raw=$('announcement').value;
@@ -177,18 +208,27 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
       const data=await request('/api/import',prepared);
       if(revision!==state.revision)return;
       if(!data||!['READY','INPUT_ERROR','FETCH_FAILED','EXTRACTION_FAILED'].includes(data.status))throw new Error('Phản hồi không hợp lệ. Chưa tạo bản nháp.');
-      if(data.status!=='READY'){error(data.message||'Chưa đọc được thông báo.');show('paste-instead',data.status==='FETCH_FAILED');return;}
+      if(data.status!=='READY'){
+        text('api-route-status',data.message||'Chưa đọc được thông báo.');
+        error(data.status==='EXTRACTION_FAILED'?(/hết.*(?:lượt|hạn mức)|giới hạn/.test(data.message||'')?'Lượt đọc đang tạm giới hạn. Bạn thử lại sau nhé.':'Chưa đọc được thông báo lần này. Bạn thử lại sau nhé.'):(data.message||'Chưa đọc được thông báo.'));
+        show('paste-instead',data.status==='FETCH_FAILED');return;
+      }
       const a=data.activity, keys=['activity_id','title','source_text','source_url','location','start_time','end_time','review_status','data_flags','criterion_id','points_value'];
       if(!a||Object.keys(a).length!==11||keys.some(key=>!Object.hasOwn(a,key))||a.review_status!=='DRAFT'||!Array.isArray(a.data_flags)||typeof a.source_text!=='string')throw new Error('Bản nháp sai cấu trúc. Chưa xác nhận thông tin nào.');
       state.extraction=a;
       $('event-title').value=a.title||'';$('event-start').value=a.start_time||'';$('event-end').value=a.end_time||'';$('event-location').value=a.location||'';
       text('source-text',a.source_text);text('source-reference',a.source_url||'Nội dung bạn đã dán');
       renderReviewWarnings();
+      state.sessions=sessionOptions(a.data_flags);$('session-select').replaceChildren();
+      const initial=element('option','Chọn một buổi…');initial.value='';$('session-select').append(initial);
+      state.sessions.forEach((item,index)=>{const option=element('option',stamp(item.start)+' → '+stamp(item.end)+(item.location?' · '+item.location:''));option.value=String(index);$('session-select').append(option);});
+      show('session-choice',state.sessions.length>0);
+      text('extraction-engine',[a.title,a.start_time,a.end_time,a.location].some(Boolean)?'Thông tin đã được đọc · Bạn duyệt trước':'AI chưa lấy được thông tin chính. Bạn có thể đọc lại hoặc đối chiếu bài gốc.');
       $('evidence').replaceChildren();
       a.data_flags.filter(flag=>flag.detail.includes('raw[')).forEach(flag=>{$('evidence').append(element('dt',{title:'Tên',location:'Nơi',start_time:'Bắt đầu',end_time:'Kết thúc'}[flag.field]||flag.field),element('dd',flag.detail));});
       const points=[];if(a.points_value!==null)points.push('Nguồn ghi '+a.points_value+' điểm ĐRL');if(a.criterion_id!==null)points.push('tiêu chí '+a.criterion_id);
       text('points-note',points.join(' · '));show('points-note',!!points.length);
-      $('time-confirmed').checked=false;updateIssues();text('review-state','Cần bạn duyệt');show('review-empty',false);show('review-section',true);show('review-content',true);
+      $('time-confirmed').checked=false;list('review-issues',[]);text('review-state','Cần bạn duyệt');show('review-empty',false);show('review-section',true);show('review-content',true);
       if(!$('assistant-view').hidden)$('review-section').scrollIntoView?.({block:'start'});
     } catch(err){error(err.message);} finally {state.mode='AUTO';setPending(false);}
   });
@@ -226,7 +266,12 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
   });
   document.querySelectorAll('[data-choice]').forEach(button=>button.addEventListener('click',()=>{if(state.result?.status!=='conflict')return;const values=eventValues('event');state.preferences.push({title:values.title,start:toISO(values.start),end:toISO(values.end),choice:button.dataset.choice});state.preferences=state.preferences.slice(-300);save();text('preference','Đã ghi nhận: '+button.dataset.choice+'. Lịch bận và kết quả trùng vẫn được giữ.');}));
   $('reset-data').addEventListener('click',()=>{if(!window.confirm('Xóa lịch bận và lựa chọn đã lưu trong trình duyệt này?'))return;state.busy=[];state.preferences=[];$('schedule-confirmed').checked=false;clearExtraction();$('extract-form').reset();$('review-form').reset();$('busy-form').reset();renderBusy();window.dispatchEvent?.(new Event('campusquest:reset'));try{localStorage.removeItem(storageKey);localStorage.removeItem('nhip-hoc.personal.v1');notice('Đã xóa dữ liệu đã lưu.');}catch{notice('Đã xóa phiên này nhưng trình duyệt không cho phép xóa bộ nhớ.');}});
-  const refreshHealth=async()=>{try{const data=await request('/api/health');if(!data.ok)throw new Error();text('connection-status','Máy chủ đã kết nối');$('connection-dot').className='status-dot online';text('engine-status',data.ai?.available?'AI trên máy · '+data.ai.model:'Ollama chưa sẵn sàng');}catch{text('connection-status','Chưa kết nối máy chủ');$('connection-dot').className='status-dot warning';text('engine-status','Mở lại máy chủ để sử dụng.');}};
+  const refreshHealth=async()=>{try{const data=await request('/api/health');if(!data.ok)throw new Error();
+    text('connection-status',data.ai?.available?'Đang sẵn sàng':'Cần kiểm tra kết nối');$('connection-dot').className='status-dot '+(data.ai?.available?'online':'warning');
+    text('engine-status',data.ai?.available?(data.ai.provider==='gemini'?'Gemini · ':'Ollama · ')+data.ai.model:(data.ai?.reason||'AI chưa sẵn sàng'));
+    text('api-route-status',data.ai?.fallback==='antigravity'?'Dự phòng: Antigravity'+(data.ai.last_route?' · Lần gần nhất: '+data.ai.last_route:''):'');
+    text('ai-data-note',data.ai?.processing==='cloud'?'Nội dung thông báo gửi tới Google để đọc. Tác vụ dự phòng được lưu tại Google. Lịch bận được so trên backend và không gửi tới Google.':'AI xử lý trên máy. Lịch bận và bài theo dõi lưu trên trình duyệt.');
+  }catch{text('connection-status','Chưa kết nối');$('connection-dot').className='status-dot warning';text('engine-status','Mở lại máy chủ để sử dụng.');}};
   $('refresh-health').addEventListener('click',refreshHealth);renderBusy();setPending(false);
   if(location.protocol==='file:'){show('file-notice',true);text('connection-status','Đang mở file');}else refreshHealth();
 });

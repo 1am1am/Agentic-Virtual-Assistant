@@ -279,10 +279,10 @@ class ServerTests(unittest.TestCase):
     def test_health_delegates_provider_status_without_echoing_failures(self):
         from unittest.mock import patch
         self.start_server()
-        with patch('ai_provider.status', return_value={'available': True, 'model': 'test-local'}):
+        with patch('ai_provider.proposal_status', return_value={'available': True, 'model': 'test-local'}):
             self.assertEqual(json.loads(self.request('GET', '/api/health')[2])['ai'],
                              {'available': True, 'model': 'test-local'})
-        with patch('ai_provider.status', side_effect=RuntimeError('PRIVATE')):
+        with patch('ai_provider.proposal_status', side_effect=RuntimeError('PRIVATE')):
             code, _, data = self.request('GET', '/api/health')
             self.assertEqual(code, 200)
             self.assertFalse(json.loads(data)['ai']['available'])
@@ -311,7 +311,7 @@ class ServerTests(unittest.TestCase):
         obj = json.loads(data)
         self.assertTrue(obj['ok'])
         self.assertEqual(obj['engine'], 'agent-v2')
-        self.assertEqual(obj['version'], '0.2.0')
+        self.assertEqual(obj['version'], '0.3.0')
         self.assertIn('ai', obj)
         self.assertIn("default-src 'self'", headers['Content-Security-Policy'])
         self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')

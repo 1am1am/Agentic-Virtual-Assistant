@@ -36,3 +36,17 @@ test('an explicit source post is read, while registration links stay in the past
  const caption='Workshop diễn ra 20/11/2026. Đăng ký https://forms.gle/reg. Xem thêm tại https://example.com/info';
  assert.equal(prepareInput(caption).mode,'TEXT');assert.equal(prepareInput(caption).payload,caption);
 });
+
+const {sessionOptions,reviewWarnings}=require('../web/app.js');
+test('session choices contain only fixed, complete, deduplicated reviewed alternatives',()=>{
+ const fixed=JSON.stringify({kind:'FIXED',start_time:['2026-11-20T08:30'],end_time:['2026-11-20T11:00'],location:['Hội trường A']});
+ const window=JSON.stringify({kind:'WINDOW',start_time:['2026-11-20T08:30'],end_time:['2026-11-20T11:00']});
+ const flags=[{field:'start_time',detail:'MULTIPLE_SESSIONS',values:[fixed,window,fixed,'invalid']}];
+ assert.deepEqual(sessionOptions(flags),[{start:'2026-11-20T08:30',end:'2026-11-20T11:00',location:'Hội trường A'}]);
+ assert.deepEqual(sessionOptions([...flags,{detail:'REVISION_REQUIRES_REVIEW'}]),[]);
+});
+test('failed extraction warnings identify AI matching failure without questioning the source',()=>{
+ const flags=['start_time','end_time'].map(field=>({field,detail:'MULTIPLE_SESSIONS',status:'MISSING'}));
+ assert.equal(reviewWarnings(flags).length,1);
+ assert.match(reviewWarnings([{field:'title',detail:'UNVERIFIED_EVIDENCE'}])[0],/AI.*nguyên văn/);
+});
