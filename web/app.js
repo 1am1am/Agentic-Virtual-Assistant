@@ -188,16 +188,18 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
     list('extract-warnings', reviewWarnings(state.selfPaced ? flags.filter(flag => flag.field === 'title' || String(flag.detail).includes('REVISION')) : flags));
   };
   const renderParticipation = (participation, sourceUrl) => {
-    const labels = {quiz:'Trắc nghiệm', survey:'Khảo sát', assignment:'Bài thu hoạch'};
+    const labels = {quiz:'Trắc nghiệm', survey:'Khảo sát', assignment:'Bài thu hoạch', contest:'Cuộc thi trực tuyến'};
     const label = participation && labels[participation.kind];
     state.selfPaced = Boolean(label && participation.self_paced);
     show('participation-note', Boolean(label));
     show('event-time-fields', !state.selfPaced);
+    show('event-location-label', !state.selfPaced);
+    show('event-location', !state.selfPaced);
     show('time-confirmation', !state.selfPaced);
     show('review-actions', !state.selfPaced);
     if (!label) return;
     text('participation-title', label + (state.selfPaced ? ' · Tự chọn giờ làm' : ''));
-    text('participation-deadline', participation.deadline ? 'Hạn / thời gian làm: ' + participation.deadline : '');
+    text('participation-deadline', participation.deadline ? (participation.kind === 'contest' ? 'Thời gian dự thi: ' : 'Hạn / thời gian làm: ') + participation.deadline : '');
     const details = [];
     if (participation.questions) details.push(participation.questions + ' câu');
     if (participation.duration_minutes) details.push(participation.duration_minutes + ' phút làm bài');
@@ -205,6 +207,13 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
     const hasSource = Boolean(sourceUrl && validSource(sourceUrl));
     if (hasSource) $('participation-source').href = sourceUrl;
     show('participation-source', hasSource);
+    const actionUrl = participation.action_url;
+    const hasAction = typeof actionUrl === 'string' && actionUrl.startsWith('https://') && validSource(actionUrl);
+    if (hasAction) {
+      $('participation-action').href = actionUrl;
+      text('participation-action', participation.kind === 'contest' ? 'Mở link dự thi ↗' : 'Mở link làm bài ↗');
+    }
+    show('participation-action', hasAction);
   };
   $('reanalyze-button').addEventListener('click',()=>{if(!state.pending)$('extract-form').requestSubmit();});
   $('session-select').addEventListener('change',()=>{

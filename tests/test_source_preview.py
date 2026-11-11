@@ -70,6 +70,17 @@ class PublicLinkTests(unittest.TestCase):
 
 
 class ParticipationTests(unittest.TestCase):
+    def test_online_contest_preserves_emoji_label_window_and_azota_link(self):
+        title = 'CUỘC THI TRỰC TUYẾN TÌM HIỂU PHÁP LUẬT NĂM 2026'
+        window = 'Từ 09 giờ 00 ngày 09/11/2026 đến hết ngày 13/11/2026.'
+        post = f'{title}\n📅THỜI GIAN DỰ THI:\n{window}\n🔗LINK THAM GIA DỰ THI:\nhttps://azota.vn/de-thi/example'
+        self.assertEqual(quiz_or_survey(title, post), {
+            'kind': 'contest', 'self_paced': True, 'deadline': window, 'questions': None,
+            'duration_minutes': None, 'action_url': 'https://azota.vn/de-thi/example',
+        })
+        single_session = post.replace(window, '09 giờ 00 ngày 09/11/2026.')
+        self.assertFalse(quiz_or_survey(title, single_session)['self_paced'])
+
     def test_quiz_keeps_deadline_duration_and_question_count_separate(self):
         self.assertEqual(quiz_or_survey(None, SOURCE), {
             'kind': 'quiz', 'self_paced': True, 'deadline': '20/11/2026.', 'questions': 10, 'duration_minutes': 15,

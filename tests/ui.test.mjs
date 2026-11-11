@@ -258,5 +258,21 @@ test('a self-paced quiz renders its deadline without event time controls', async
   assert.equal(app.get('participation-note').hidden,false);
   assert.match(app.get('participation-deadline').textContent,/20\/11\/2026/);
   assert.equal(app.get('event-time-fields').hidden,true);
+  assert.equal(app.get('event-location').hidden,true);
   assert.equal(app.get('review-actions').hidden,true);
+});
+
+test('an online contest displays its participation window and uses the exam link as an action', async () => {
+  const app = mount();
+  const url = 'https://azota.vn/de-thi/example';
+  const title = 'Cuộc thi trực tuyến tìm hiểu pháp luật';
+  app.get('announcement').value = title;
+  const pending = app.get('extract-form').fire('submit');
+  app.calls.at(-1).respond({status:'READY',activity:{activity_id:'DRAFT-contest',title,source_text:title,source_url:null,location:null,start_time:null,end_time:null,review_status:'DRAFT',data_flags:[{field:'location',detail:'NOT_IN_SOURCE'}],criterion_id:null,points_value:null},participation:{kind:'contest',self_paced:true,deadline:'Từ 09 giờ 00 ngày 09/11/2026 đến hết ngày 13/11/2026.',action_url:url}});
+  await pending;
+  assert.match(app.get('participation-deadline').textContent,/Thời gian dự thi: .*13\/11\/2026/);
+  assert.equal(app.get('participation-action').href,url);
+  assert.equal(app.get('participation-source').hidden,true);
+  assert.equal(app.get('extract-warnings').children.length,0);
+  assert.equal(app.get('event-time-fields').hidden,true);
 });

@@ -1,6 +1,6 @@
 'use strict';
 const SOURCE_HOSTS = {ctsv:'ctsv.hcmus.edu.vn',doanhoi:'doantn.hcmus.edu.vn',hcmus:'hcmus.edu.vn'};
-const PARTICIPATION_LABELS = {quiz:'Trắc nghiệm', survey:'Khảo sát', assignment:'Bài thu hoạch'};
+const PARTICIPATION_LABELS = {quiz:'Trắc nghiệm', survey:'Khảo sát', assignment:'Bài thu hoạch', contest:'Cuộc thi trực tuyến'};
 const CATEGORIES = ['all', 'drl', 'academic', 'quiz'];
 function participationOf(item) {
   const value = item?.participation;
@@ -70,7 +70,7 @@ if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()
     const clock=make('span','◷','post-time-icon');clock.setAttribute('aria-hidden','true');
     const timeBody=make('div','','post-time-copy');
     const selfPaced = participation?.self_paced && !item.start;
-    timeBody.append(make('span',selfPaced ? 'Hạn / thời gian làm' : 'Thời gian','post-time-label'));
+    timeBody.append(make('span',selfPaced ? (participation.kind === 'contest' ? 'Thời gian dự thi' : 'Hạn / thời gian làm') : 'Thời gian','post-time-label'));
     if (selfPaced) {
       timeBody.append(make('strong',participation.deadline || 'Xem hạn trong bài gốc','post-time-value'));
       const details = [];

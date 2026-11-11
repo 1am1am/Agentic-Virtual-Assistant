@@ -20,7 +20,7 @@ MAX_TEXT = 100_000
 MAX_PROPOSAL = 65_536
 TIMEOUT = 45
 CONTEXT = 16384
-PROMPT_VERSION = 'campusquest-frame5-v2.4'
+PROMPT_VERSION = 'campusquest-frame5-v2.5'
 FIELDS = {'title', 'location', 'start_time', 'end_time', 'duration', 'criterion_id', 'points_value'}
 ROLES = ['TITLE', 'LOCATION', 'EVENT_START', 'EVENT_END', 'REGISTRATION', 'CHECK_IN', 'PARTICIPATION_WINDOW', 'DURATION', 'REVISION', 'CRITERION', 'POINTS']
 TIME_FIELDS = ('start_time', 'end_time')
@@ -513,11 +513,14 @@ def parse_activity(source_text, source_url=None):
     activity = activity_from_proposal(source_text, url, propose(source_text))
     participation = quiz_or_survey(activity['title'], source_text)
     if participation and participation['self_paced']:
+        activity['data_flags'] = [
+            flag for flag in activity['data_flags']
+            if flag['field'] not in TIME_FIELDS or 'REVISION' in flag['detail']
+        ]
         for field in TIME_FIELDS:
             activity[field] = None
-            flags = activity['data_flags']
-            if not any(flag['field'] == field and flag['detail'] == 'NOT_FIXED_SESSION' for flag in flags):
-                flags.append({'field': field, 'status': 'MISSING', 'detail': 'NOT_FIXED_SESSION', 'values': []})
+            if not any(flag['field'] == field for flag in activity['data_flags']):
+                activity['data_flags'].append({'field': field, 'status': 'MISSING', 'detail': 'NOT_FIXED_SESSION', 'values': []})
     return activity
 
 
