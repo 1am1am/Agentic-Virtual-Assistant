@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#005aab">
+  <title>Nhịp học · Trợ lý hoạt động HCMUS–VNUHCM</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Đến nội dung chính</a>
+<div class="workspace">
+  <aside class="sidebar" aria-label="Quy trình và trạng thái">
+    <a class="brand" href="#main">Nhịp học<span>Trợ lý hoạt động · HCMUS–VNUHCM</span></a>
+    <div class="workspace-label">KHÔNG GIAN CÁ NHÂN</div>
+    <nav aria-label="Các bước làm việc"><ol class="steps">
+      <li><a href="#input-section"><span class="step-number">01</span><span>Nhập thông báo<small>Dán nội dung từ nguồn</small></span></a></li>
+      <li><a href="#review-section"><span class="step-number">02</span><span>Đối chiếu thông tin<small>Kiểm tra trước khi so lịch</small></span></a></li>
+      <li><a href="#result-section"><span class="step-number">03</span><span>Kiểm tra trùng lịch<small>Bạn là người quyết định</small></span></a></li>
+    </ol></nav>
+    <div class="sidebar-bottom">
+      <span class="tiny-label">TRẠNG THÁI XỬ LÝ</span>
+      <p id="connection-status" role="status">Đang kiểm tra máy chủ…</p>
+      <p id="engine-status">AI cục bộ nếu có; bộ quy tắc khi AI không sẵn sàng. Luôn cần đối chiếu nguồn.</p>
+      <p class="unofficial">Bản thử nghiệm của sinh viên, không phải sản phẩm chính thức và không đại diện cho HCMUS–VNUHCM.</p>
+    </div>
+  </aside>
+  <div class="content-shell">
+    <header class="topbar"><span>Hoạt động & lịch cá nhân</span><span class="timezone">Giờ Việt Nam · UTC+07:00</span></header>
+    <div class="page-heading"><div><p class="eyebrow">LÀM CHỦ LỊCH CỦA BẠN</p><h1>Thêm một hoạt động,<br>kiểm tra một nhịp lịch.</h1><p>Đọc kỹ nguồn, xác nhận thời gian, rồi quyết định tham gia.</p></div><span class="poc-tag">STUDENT PoC</span></div>
+    <p class="mobile-disclaimer">Bản thử nghiệm của sinh viên, không phải sản phẩm chính thức của HCMUS–VNUHCM. AI cục bộ nếu có; bộ quy tắc khi AI không sẵn sàng. Luôn đối chiếu nguồn.</p>
+    <div id="file-notice" class="notice" hidden>Chạy python3 server.py và mở http://127.0.0.1:8765 để phân tích</div>
+    <div id="error" class="notice error" role="alert" hidden></div>
+    <div id="storage-notice" class="notice" role="status" hidden></div>
+    <p id="processing" class="processing" role="status" aria-live="polite" hidden>Đang xử lý…</p>
+    <div class="columns">
+      <main id="main">
+        <section id="input-section" class="panel" aria-labelledby="input-heading">
+          <div class="section-heading"><div><span class="eyebrow">BƯỚC 01</span><h2 id="input-heading">Thông báo hoạt động</h2></div><span class="quiet-tag">Nhập thủ công</span></div>
+          <form id="extract-form">
+            <label for="announcement">Nội dung thông báo <span class="required">*</span></label>
+            <textarea id="announcement" rows="7" required maxlength="20000" placeholder="Dán nguyên văn thông báo ở đây…&#10;Giữ cả tên hoạt động, ngày giờ, địa điểm và những lưu ý trong bài nguồn."></textarea>
+            <div class="field-heading"><label for="source-url">Liên kết nguồn <span class="optional">(không bắt buộc)</span></label></div>
+            <input id="source-url" type="url" maxlength="2048" placeholder="https://…" aria-describedby="source-help">
+            <p id="source-help" class="help">Chỉ lưu liên kết để đối chiếu. Ứng dụng không đọc trang nguồn hay đăng nhập thay bạn.</p>
+            <div class="actions"><button id="analyze-button" type="submit" class="primary">Phân tích thông báo <span aria-hidden="true">→</span></button><button id="demo-button" type="button" class="text-button">Dùng ví dụ giả định</button></div>
+          </form>
+        </section>
+        <section id="review-section" class="panel" aria-labelledby="review-heading">
+          <div class="section-heading"><div><span class="eyebrow">BƯỚC 02</span><h2 id="review-heading">Đối chiếu với nguồn</h2></div><span id="review-state" class="quiet-tag">Chưa phân tích</span></div>
+          <p id="review-empty" class="empty-note">Thông tin trích xuất sẽ xuất hiện tại đây. Thiếu dữ liệu không có nghĩa là được phép tự điền.</p>
+          <div id="review-content" hidden>
+            <p id="extraction-engine" class="engine-note"></p>
+            <details open><summary>Nội dung nguồn & căn cứ trích xuất</summary><p id="source-reference" class="help"></p><pre id="source-text" class="source-text"></pre><dl id="evidence" class="evidence"></dl></details>
+            <ul id="extract-warnings" class="warnings"></ul>
+            <p class="help">Bạn có thể sửa thông tin bên dưới sau khi đối chiếu. Mọi thay đổi đều yêu cầu xác nhận lại thời gian.</p>
+            <form id="review-form" novalidate>
+              <label for="event-title">Tên hoạt động <span class="required">*</span></label><input id="event-title" maxlength="300" autocomplete="off">
+              <div class="two-fields"><div><label for="event-start">Bắt đầu <span class="required">*</span></label><input id="event-start" type="text" class="datetime-input" placeholder="2026-11-08T07:30" maxlength="26" step="any"></div><div><label for="event-end">Kết thúc <span class="required">*</span></label><input id="event-end" type="text" class="datetime-input" placeholder="2026-11-08T07:30" maxlength="26" step="any"></div></div>
+              <p class="help">Nhập YYYY-MM-DDTHH:mm, ví dụ 2026-11-08T07:30; giữ nguyên giây và phần thập phân nếu có. Asia/Ho_Chi_Minh · UTC+07:00. Mốc trống = chưa rõ; không tự đoán thời lượng.</p>
+              <label for="event-location">Địa điểm <span class="optional">(để trống nếu nguồn chưa rõ)</span></label><input id="event-location" maxlength="300">
+              <ul id="review-issues" class="warnings" aria-live="polite"></ul>
+              <label class="checkbox-label" for="time-confirmed"><input id="time-confirmed" type="checkbox"><span>Tôi đã đối chiếu thông tin thời gian với nguồn</span></label>
+              <button id="check-button" class="primary" type="submit">Kiểm tra trùng lịch <span aria-hidden="true">→</span></button>
+            </form>
+          </div>
+        </section>
+        <section id="result-section" class="panel result-panel" aria-labelledby="result-heading" aria-live="polite">
+          <div class="section-heading"><div><span class="eyebrow">BƯỚC 03</span><h2 id="result-heading">Kết quả so lịch</h2></div></div>
+          <p id="result-empty" class="empty-note">Chưa kiểm tra. Hãy duyệt hoạt động và xác nhận phạm vi lịch bận của bạn.</p>
+          <div id="result-content" hidden><h3 id="result-status"></h3><p id="result-reason"></p><ul id="conflicts" class="conflict-list"></ul><ul id="check-warnings" class="warnings"></ul><p class="help">Chỉ đối chiếu khoảng thời gian đã nhập; không bảo đảm thời gian di chuyển hoặc khả năng đến kịp.</p><div id="conflict-actions" hidden><p class="small-strong">Bạn muốn ghi nhận lựa chọn nào?</p><div class="choice-actions"><button type="button" data-choice="Giữ hoạt động">Giữ hoạt động</button><button type="button" data-choice="Giữ lịch bận">Giữ lịch bận</button><button type="button" data-choice="Xử lý sau">Xử lý sau</button></div><p id="preference" class="help" role="status">Lựa chọn chỉ được ghi nhận; không xóa lịch bận hay làm mất khoảng trùng.</p></div><details><summary>Nhật ký xử lý</summary><ul id="trace" class="trace"></ul></details></div>
+        </section>
+        <section class="panel knowledge" aria-labelledby="knowledge-heading"><div class="section-heading"><div><span class="eyebrow">TRA CỨU CỤC BỘ</span><h2 id="knowledge-heading">Tài liệu & căn cứ</h2></div></div><p class="help">Tìm đoạn tài liệu có nguồn và trang để tự đối chiếu; không phải câu trả lời hay xác nhận chính thức từ nhà trường.</p><form id="knowledge-form"><label for="knowledge-query">Từ khóa cần tra cứu</label><div class="search-row"><input id="knowledge-query" type="search" maxlength="300" required placeholder="Ví dụ: kiểm tra xung đột lịch"><button id="knowledge-button" type="submit">Tra cứu</button></div></form><div id="knowledge-results" aria-live="polite"><p class="empty-note">Chưa có truy vấn. Kết quả sẽ kèm trích đoạn và nguồn tài liệu.</p></div></section>
+      </main>
+      <aside class="schedule-column" aria-labelledby="schedule-heading">
+        <section class="panel schedule-panel"><div class="section-heading"><div><span class="eyebrow">DỮ LIỆU ĐỐI CHIẾU</span><h2 id="schedule-heading">Lịch bận của bạn</h2></div><span id="busy-count" class="count">0</span></div><p class="help">Thêm lịch học, lịch làm việc hoặc khoảng thời gian bạn không thể tham gia.</p><ul id="busy-list" class="busy-list"></ul><p id="busy-empty" class="schedule-empty">Chưa có khoảng bận nào.<br><span>Chưa có dữ liệu ≠ đang rảnh.</span></p>
+          <details id="busy-details" open><summary>Thêm khoảng bận</summary><p class="help">Nhập YYYY-MM-DDTHH:mm, ví dụ 2026-11-08T07:30; có thể thêm :ss và tối đa 6 chữ số thập phân. Tối đa 300 khoảng bận.</p><form id="busy-form" novalidate><label for="busy-title">Tên lịch bận <span class="required">*</span></label><input id="busy-title" maxlength="300" placeholder="Ví dụ: Học trên lớp"><label for="busy-start">Bắt đầu · UTC+07 <span class="required">*</span></label><input id="busy-start" type="text" class="datetime-input" placeholder="2026-11-08T07:30" maxlength="26" step="any"><label for="busy-end">Kết thúc · UTC+07 <span class="required">*</span></label><input id="busy-end" type="text" class="datetime-input" placeholder="2026-11-08T07:30" maxlength="26" step="any"><label for="busy-location">Địa điểm <span class="optional">(tùy chọn)</span></label><input id="busy-location" maxlength="300" placeholder="Phòng học, cơ sở…"><ul id="busy-errors" class="warnings" role="alert"></ul><button class="full-width" id="busy-add" type="submit">+ Thêm vào lịch bận</button></form></details>
+          <div class="coverage"><label class="checkbox-label" for="schedule-confirmed"><input id="schedule-confirmed" type="checkbox"><span>Tôi đã rà soát lịch bận trong thời gian hoạt động (kể cả khi không có khoảng bận nào).</span></label><p class="help">Chỉ các khoảng bạn nhập mới được kiểm tra. Mỗi thay đổi lịch bận yêu cầu xác nhận lại.</p></div>
+        </section>
+        <section class="privacy"><span class="eyebrow">RIÊNG TƯ TRÊN THIẾT BỊ</span><h2>Lịch của bạn, ở máy bạn.</h2><p>Lịch bận và lựa chọn được lưu trong trình duyệt này. Nội dung thông báo được gửi tới máy chủ cục bộ để phân tích; AI cục bộ chỉ chạy khi được cấu hình.</p><p>Dùng máy chung? Hãy xóa dữ liệu sau khi dùng. Đây không phải kho lưu trữ bảo mật hay bản sao lưu.</p><button id="reset-data" type="button" class="danger-button">Xóa dữ liệu đã lưu</button></section>
+      </aside>
+    </div>
+    <footer>Nhịp học · Thử nghiệm hỗ trợ đọc thông báo và đối chiếu lịch. Bạn luôn là người xác nhận cuối cùng.</footer>
+  </div>
+</div>
+</body>
+</html>
