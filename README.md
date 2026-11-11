@@ -4,11 +4,11 @@
 
 ## Phạm vi sản phẩm
 
-- **Khám phá:** bảng tin dạng bài đăng từ website Phòng CTSV, Đoàn – Hội và lịch sự kiện HCMUS. Tìm theo từ khóa, lọc nguồn, seminar/workshop hoặc bài có nhắc ĐRL.
+- **Khám phá:** bảng tin dạng bài đăng từ website Phòng CTSV, Đoàn – Hội và lịch sự kiện HCMUS. Tìm theo từ khóa, lọc nguồn, seminar/workshop, trắc nghiệm và khảo sát, hoặc bài có nhắc ĐRL.
 - **Đang theo dõi:** lưu bài bằng nút tim trên trình duyệt hiện tại. Theo dõi không có nghĩa đã đăng ký tham gia.
 - **Đọc thông báo:** một ô nhận toàn văn, link một bài đăng hoặc cả hai. Link đăng ký trong nội dung được giữ làm dữ liệu, không tự mở để đăng ký.
 - **Duyệt và so lịch:** AI đề xuất bản nháp, máy kiểm chứng căn cứ, sinh viên sửa/xác nhận rồi so với các khoảng bận đã nhập.
-- **Nguồn tin:** lối tắt tới website và fanpage chính thống. Phiên bản này chưa đọc caption Facebook tự động; cần dán toàn văn bài đăng.
+- **Nguồn tin:** lối tắt tới website và fanpage chính thống. Nếu link bị giới hạn, bạn có thể dán toàn văn bài đăng.
 
 Phạm vi không bao gồm tìm tài liệu học phần, tự đăng ký, tự cấp điểm hay dự đoán điểm rèn luyện. Nhãn “Nguồn có nhắc ĐRL” chỉ phản ánh câu chữ của bài gốc, không xác nhận quyền được cộng điểm.
 
@@ -47,7 +47,9 @@ Backend chạy với một worker. `CAMPUSQUEST_DAILY_LIMIT` giới hạn yêu c
 
 Bảng tin làm mới bằng nút “Cập nhật”; chưa có đồng bộ nền hay thông báo đẩy. Lưu cache công khai tại `data/activities.local.json`, không đưa lên Git. Ngày đăng bài khác ngày diễn ra; bài cũ vẫn có thể xuất hiện. Khi một nguồn lỗi, giữ bản cache và hiện trạng thái cũ.
 
-Đọc URL hiện dùng bộ đọc HTTP cho nội dung bài tĩnh và adapter API CTSV. Nó chưa thay thế browser agent có khả năng mở “Xem thêm” theo toàn bộ Frame 5. Trang cần đăng nhập, JavaScript, CAPTCHA, caption Facebook hoặc nội dung chỉ trong ảnh/video sẽ yêu cầu dán toàn văn. Không vượt qua hạn chế truy cập, không tự đi theo link liên quan.
+Bộ đọc HTTP xử lý bài tĩnh, API CTSV và dữ liệu lịch sự kiện chính thức trên trang HCMUS. Nếu chưa lấy được toàn văn trực tiếp, Antigravity URL Context có thể thử đọc một bài công khai. CampusQuest kiểm tra đúng URL và trạng thái đọc của Google, sau đó đặt bản chép phần nhìn thấy được vào ô nhập để người dùng đối chiếu và bổ sung từ bài gốc. Khi người dùng tiếp tục, phần đã duyệt được xử lý theo luồng TEXT. Bài cần đăng nhập, CAPTCHA hoặc chỉ có ảnh/video vẫn có thể cần dán toàn văn. URL được gửi tới Google khi dùng tuyến này. Đặt `GEMINI_URL_READER=off` để tắt.
+
+Trắc nghiệm, khảo sát và bài thu hoạch có thể hiển thị hạn làm, số câu và thời lượng nếu bài công bố. Bài tự chọn giờ làm dùng thời hạn riêng. Nút so lịch dành cho hoạt động có giờ cố định, so với các khoảng bận đã nhập. Danh sách lịch trống cho kết quả chưa đủ dữ liệu.
 
 Lịch bận, lựa chọn xử lý trùng lịch và bài theo dõi lưu trong localStorage. Nội dung thông báo gửi tới Google khi dùng Gemini. Antigravity yêu cầu Google lưu tác vụ. Google có thể dùng nội dung gói miễn phí để cải thiện dịch vụ. Lịch bận chỉ dùng để so lịch tại backend và không gửi tới nhà cung cấp AI. [Điều khoản Gemini API](https://ai.google.dev/gemini-api/terms) Dùng mục hướng dẫn để xóa dữ liệu đã lưu trên máy dùng chung. So lịch chưa tính di chuyển.
 

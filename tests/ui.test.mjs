@@ -32,6 +32,7 @@ function mount({ saved = null, storageThrows = false } = {}) {
   return { get: id => nodes.get(id), fill, calls, writes, choices };
 }
 const event = { title: 'Workshop', start: '2026-11-08T07:30', end: '2026-11-08T11:00', location: '' };
+const savedBusy = { id:'busy-1', title:'Lịch học', start:ui.toISO(event.start), end:ui.toISO(event.end), location:'' };
 async function extract(app) {
   app.get('announcement').value = 'Thông báo thử nghiệm';
   const pending = app.get('extract-form').fire('submit');
@@ -43,7 +44,7 @@ async function extract(app) {
   const app = mount(); await extract(app);
   app.fill('busy', { ...event, title: 'Chưa thêm' });
   await app.get('busy-title').fire('input');
-  app.get('time-confirmed').checked = true; app.get('schedule-confirmed').checked = true;
+  app.get('time-confirmed').checked = true;
   const pending = app.get('review-form').fire('submit');
   const count = app.calls.length;
   if (count > 1) app.calls.at(-1).respond({ status: 'clear', trace: [] });
@@ -70,8 +71,8 @@ test('HTML limits and precision agree with backend fields', () => {
 
 test('runtime preferences retain only the latest 300 choices', async () => {
   const preference = { title: event.title, start: ui.toISO(event.start), end: ui.toISO(event.end), choice: 'Xử lý sau' };
-  const app = mount({ saved: JSON.stringify({ busy: [], preferences: Array(300).fill(preference) }) }); await extract(app);
-  app.get('time-confirmed').checked = true; app.get('schedule-confirmed').checked = true;
+  const app = mount({ saved: JSON.stringify({ busy: [savedBusy], preferences: Array(300).fill(preference) }) }); await extract(app);
+  app.get('time-confirmed').checked = true;
   const pending = app.get('review-form').fire('submit'); app.calls.at(-1).respond({ status: 'conflict', conflicts: [], trace: [] }); await pending;
   await app.choices[0].fire('click');
   assert.equal(app.writes.at(-1).preferences.length, 300);
@@ -87,12 +88,13 @@ test('equal timestamps with different fractional precision are not a positive in
   assert.ok(ui.validateEvent({ ...event, start: '2026-11-08T07:30:00.1', end: '2026-11-08T07:30:00.10' }).some(x => x.includes('sau')));
 });
 
-test('changing the activity interval resets calendar coverage confirmation', async () => {
-  const app = mount(); await extract(app); app.get('schedule-confirmed').checked = true;
-  app.get('event-start').value = '2026-12-01T09:00'; await app.get('event-start').fire('input');
-  assert.equal(app.get('schedule-confirmed').checked, false);
-  app.get('schedule-confirmed').checked = true; await app.get('announcement').fire('input');
-  assert.equal(app.get('schedule-confirmed').checked, false);
+test('an empty schedule is never submitted as confirmed', async () => {
+  const app = mount(); await extract(app); app.get('time-confirmed').checked = true;
+  const pending = app.get('review-form').fire('submit');
+  assert.equal(app.calls.at(-1).payload.schedule_confirmed, false);
+  app.calls.at(-1).respond({status:'insufficient',reason:'Chưa có lịch bận để đối chiếu.'});
+  await pending;
+  assert.equal(app.get('result-reason').textContent,'Chưa có lịch bận để đối chiếu.');
 });
 
 test('overlong corrected fields never reach the backend', async () => {
@@ -113,8 +115,9 @@ test('source edits discard an in-flight extraction and restore controls', async 
 });
 
 test('event edits discard an in-flight check and revoke confirmation', async () => {
-  const app = mount(); await extract(app); app.get('time-confirmed').checked = true; app.get('schedule-confirmed').checked = true;
+  const app = mount({saved:JSON.stringify({busy:[savedBusy],preferences:[]})}); await extract(app); app.get('time-confirmed').checked = true;
   const pending = app.get('review-form').fire('submit');
+  assert.equal(app.calls.at(-1).payload.schedule_confirmed, true);
   assert.equal(app.calls.at(-1).payload.activity.start_time, '2026-11-08T07:30');
   app.get('event-end').value = '2026-11-08T12:00'; await app.get('event-end').fire('input');
   app.calls.at(-1).respond({ status: 'clear' }); await pending;
@@ -126,16 +129,18 @@ test('blocked storage permits adding and clearing session data', async () => {
   const app = mount({ storageThrows: true }); app.fill('busy', event); await app.get('busy-form').fire('submit');
   assert.equal(app.get('busy-count').textContent, '1');
   await app.get('reset-data').fire('click'); assert.equal(app.get('busy-count').textContent, '0');
-  assert.equal(app.get('schedule-confirmed').checked, false);
   assert.match(app.get('storage-notice').textContent, /không cho phép xóa/);
 });
 
-test('busy mutations reset coverage and never auto-confirm availability', async () => {
-  const app = mount(); app.get('schedule-confirmed').checked = true; app.fill('busy', event); await app.get('busy-form').fire('submit');
-  assert.equal(app.get('schedule-confirmed').checked, false);
-  app.get('schedule-confirmed').checked = true;
+test('removing the last busy interval clears the previous comparison', async () => {
+  const app = mount({saved:JSON.stringify({busy:[savedBusy],preferences:[]})}); await extract(app);
+  app.get('time-confirmed').checked = true;
+  const pending = app.get('review-form').fire('submit');
+  app.calls.at(-1).respond({status:'clear'}); await pending;
+  assert.equal(app.get('result-content').hidden,false);
   await app.get('busy-list').children[0].children.at(-1).fire('click');
-  assert.equal(app.get('busy-count').textContent, '0'); assert.equal(app.get('schedule-confirmed').checked, false);
+  assert.equal(app.get('busy-count').textContent,'0');
+  assert.equal(app.get('result-content').hidden,true);
 });
 
 test('invalid preference entries trigger a storage recovery notice', () => {
@@ -223,4 +228,35 @@ test('review validation rejects missing or reversed time but permits an unknown 
   assert.ok(ui.validateEvent({ ...valid, end: '' }).some(x => x.includes('kết thúc')));
   assert.ok(ui.validateEvent({ ...valid, end: valid.start }).some(x => x.includes('sau')));
   assert.ok(ui.validateEvent({ ...valid, end: '2026-11-07T11:00' }).some(x => x.includes('sau')));
+});
+
+
+test('Antigravity link preview requires review and stays attached after text edits', async () => {
+  const app = mount();
+  const url = 'https://example.com/public-post';
+  app.get('announcement').value = url;
+  const readLink = app.get('extract-form').fire('submit');
+  app.calls.at(-1).respond({status:'FETCH_FAILED',activity:null,source_preview:{url,text:'Thông báo bài trắc nghiệm'}});
+  await readLink;
+  assert.equal(app.get('review-section').hidden,true);
+  assert.equal(app.get('source-preview').hidden,false);
+  assert.equal(app.calls.length,1);
+  app.get('announcement').value += '\nHạn nộp: 20/11/2026';
+  await app.get('announcement').fire('input');
+  const readText = app.get('extract-form').fire('submit');
+  assert.equal(app.calls.at(-1).payload.mode,'TEXT');
+  assert.equal(app.calls.at(-1).payload.source_url,url);
+  app.calls.at(-1).respond({status:'EXTRACTION_FAILED'}); await readText;
+});
+
+test('a self-paced quiz renders its deadline without event time controls', async () => {
+  const app = mount();
+  app.get('announcement').value = 'Bài trắc nghiệm';
+  const pending = app.get('extract-form').fire('submit');
+  app.calls.at(-1).respond({status:'READY',activity:{activity_id:'DRAFT-quiz',title:'Bài trắc nghiệm',source_text:'Bài trắc nghiệm',source_url:null,location:null,start_time:null,end_time:null,review_status:'DRAFT',data_flags:[],criterion_id:null,points_value:null},participation:{kind:'quiz',self_paced:true,deadline:'20/11/2026',questions:10,duration_minutes:15}});
+  await pending;
+  assert.equal(app.get('participation-note').hidden,false);
+  assert.match(app.get('participation-deadline').textContent,/20\/11\/2026/);
+  assert.equal(app.get('event-time-fields').hidden,true);
+  assert.equal(app.get('review-actions').hidden,true);
 });

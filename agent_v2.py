@@ -20,7 +20,7 @@ MAX_TEXT = 100_000
 MAX_PROPOSAL = 65_536
 TIMEOUT = 45
 CONTEXT = 16384
-PROMPT_VERSION = 'campusquest-frame5-v2.3'
+PROMPT_VERSION = 'campusquest-frame5-v2.4'
 FIELDS = {'title', 'location', 'start_time', 'end_time', 'duration', 'criterion_id', 'points_value'}
 ROLES = ['TITLE', 'LOCATION', 'EVENT_START', 'EVENT_END', 'REGISTRATION', 'CHECK_IN', 'PARTICIPATION_WINDOW', 'DURATION', 'REVISION', 'CRITERION', 'POINTS']
 TIME_FIELDS = ('start_time', 'end_time')
@@ -91,6 +91,8 @@ Keep quotes concise but include enough context to show the meaning and full date
 Use title_candidates for the main activity title. Sessions are separate event sessions:
 FIXED = one scheduled session, WINDOW = self-paced participation window or registration window,
 UNRESOLVED = session structure unclear. Never combine different sessions into min/max dates.
+An online self-paced quiz, survey, or assignment has a completion window, not an event interval.
+The number of minutes allowed to complete a quiz is not a duration for the whole access window.
 Session candidates include location, start_time, end_time and explicit duration in minutes.
 Separate EVENT_START/EVENT_END from REGISTRATION, CHECK_IN, PARTICIPATION_WINDOW, REVISION.
 A registration deadline or check-in is NOT an event time. Do not turn all dates into sessions.
@@ -498,6 +500,7 @@ def activity_from_proposal(raw, source_url, proposal):
 
 
 def parse_activity(source_text, source_url=None):
+    from participation import quiz_or_survey
     from source_reader import source_url_or_none
     if not isinstance(source_text, str):
         raise TypeError('Nội dung phải là văn bản.')
@@ -507,7 +510,15 @@ def parse_activity(source_text, source_url=None):
     if not source_text.strip():
         empty = {'title_candidates': [], 'sessions': [], 'explicit_numbers': [], 'revisions': [], 'issues': []}
         return activity_from_proposal(source_text, url, empty)
-    return activity_from_proposal(source_text, url, propose(source_text))
+    activity = activity_from_proposal(source_text, url, propose(source_text))
+    participation = quiz_or_survey(activity['title'], source_text)
+    if participation and participation['self_paced']:
+        for field in TIME_FIELDS:
+            activity[field] = None
+            flags = activity['data_flags']
+            if not any(flag['field'] == field and flag['detail'] == 'NOT_FIXED_SESSION' for flag in flags):
+                flags.append({'field': field, 'status': 'MISSING', 'detail': 'NOT_FIXED_SESSION', 'values': []})
+    return activity
 
 
 def import_activity(mode, payload, source_url=None, *, reader=None):

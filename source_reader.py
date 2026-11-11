@@ -6,6 +6,7 @@ operate a rendered browser, expand Facebook captions or perform OCR.
 """
 from datetime import datetime, timezone
 import hashlib
+from html import unescape
 from html.parser import HTMLParser
 import http.client
 import ipaddress
@@ -173,6 +174,10 @@ class PublicPostReader:
         raw, resolved, mime = self.get(url)
         if 'text/html' not in mime:
             raise FetchError('Bộ đọc cần bài viết dạng văn bản; chưa đọc ảnh, video hoặc tệp đính kèm.')
+        calendar_text = hcmus_calendar_entry(raw, resolved)
+        if calendar_text:
+            return {'text': calendar_text, 'resolved_url': resolved, 'complete': True,
+                    'correct_post': True, 'media_text_required': False}
         parser = ArticleText()
         parser.feed(raw)
         body = parser.text()
@@ -243,6 +248,40 @@ class ArticleText(HTMLParser):
 
     def title(self):
         return ' '.join(self.headings)
+
+
+def hcmus_calendar_entry(html, url):
+    """Read a public calendar entry with an exact Event URL on the HCMUS site."""
+    target = urlsplit(url)
+    if target.scheme != 'https' or target.netloc != 'hcmus.edu.vn' or not re.fullmatch(r'/event/[\w-]+/?', target.path):
+        return None
+    entries = []
+    for block in re.findall(r'<script\b[^>]*\btype=["\']application/ld\+json["\'][^>]*>(.*?)</script>', html, re.I | re.S):
+        try:
+            value = json.loads(block)
+        except (ValueError, RecursionError):
+            continue
+        for item in value if isinstance(value, list) else [value]:
+            if isinstance(item, dict) and item.get('@type') == 'Event' and item.get('url') == url:
+                entries.append(item)
+    if len(entries) != 1:
+        return None
+    event = entries[0]
+    name = event.get('name')
+    start, end = event.get('startDate'), event.get('endDate')
+    if event.get('eventStatus') not in (None, 'https://schema.org/EventScheduled'):
+        return None  # Read the article for cancellation or rescheduling details.
+    if not isinstance(name, str) or not name.strip() or not all(isinstance(t, str) for t in (start, end)):
+        return None
+    description = event.get('description') or ''
+    parser = ArticleText(plain=True)
+    parser.feed(description if isinstance(description, str) else '')
+    lines = [unescape(name).strip(), parser.text(), 'Lịch sự kiện do HCMUS công bố:',
+             'Bắt đầu: ' + start, 'Kết thúc: ' + end]
+    venue = event.get('location')
+    if isinstance(venue, dict) and isinstance(venue.get('name'), str) and venue['name'].strip():
+        lines.append('Địa điểm: ' + unescape(venue['name']))
+    return '\n'.join(line for line in lines if line)
 
 
 def acquire_post(url, *, reader=None):

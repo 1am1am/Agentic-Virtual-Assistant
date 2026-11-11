@@ -1,16 +1,29 @@
 'use strict';
 const SOURCE_HOSTS = {ctsv:'ctsv.hcmus.edu.vn',doanhoi:'doantn.hcmus.edu.vn',hcmus:'hcmus.edu.vn'};
+const PARTICIPATION_LABELS = {quiz:'Trắc nghiệm', survey:'Khảo sát', assignment:'Bài thu hoạch'};
+const CATEGORIES = ['all', 'drl', 'academic', 'quiz'];
+function participationOf(item) {
+  const value = item?.participation;
+  if (!value || !Object.hasOwn(PARTICIPATION_LABELS, value.kind)) return null;
+  return {
+    kind: value.kind,
+    self_paced: value.self_paced === true,
+    deadline: typeof value.deadline === 'string' ? value.deadline.slice(0, 240) : null,
+    questions: Number.isInteger(value.questions) && value.questions > 0 && value.questions <= 9999 ? value.questions : null,
+    duration_minutes: Number.isInteger(value.duration_minutes) && value.duration_minutes > 0 && value.duration_minutes <= 999 ? value.duration_minutes : null,
+  };
+}
 function safeActivity(item) {
   if(!item||typeof item!=='object'||typeof item.id!=='string'||!item.id||item.id.length>100||typeof item.title!=='string'||!item.title||item.title.length>300||typeof item.url!=='string')return false;
   try {const url=new URL(item.url);return url.protocol==='https:'&&url.hostname===SOURCE_HOSTS[item.source_id]&&!url.username&&!url.password;}catch{return false;}
 }
 function parseFollowing(raw) {
-  try {if(typeof raw!=='string'||raw.length>2000000)return [];const data=JSON.parse(raw);if(!Array.isArray(data))return [];const ids=new Set();return data.filter(item=>safeActivity(item)&&!ids.has(item.id)&&ids.add(item.id)).slice(0,300).map(item=>({id:item.id,title:item.title,url:item.url,source_id:item.source_id,source_name:String(item.source_name||'').slice(0,100),source_short:String(item.source_short||'').slice(0,3),published_at:typeof item.published_at==='string'?item.published_at:null,mentions_drl:item.mentions_drl===true,academic:item.academic===true,start:typeof item.start==='string'?item.start:null,end:typeof item.end==='string'?item.end:null,source_time:typeof item.source_time==='string'?item.source_time.slice(0,240):null,excerpt:String(item.excerpt||'').slice(0,300)}));}catch{return [];}
+  try {if(typeof raw!=='string'||raw.length>2000000)return [];const data=JSON.parse(raw);if(!Array.isArray(data))return [];const ids=new Set();return data.filter(item=>safeActivity(item)&&!ids.has(item.id)&&ids.add(item.id)).slice(0,300).map(item=>({id:item.id,title:item.title,url:item.url,source_id:item.source_id,source_name:String(item.source_name||'').slice(0,100),source_short:String(item.source_short||'').slice(0,3),published_at:typeof item.published_at==='string'?item.published_at:null,mentions_drl:item.mentions_drl===true,academic:item.academic===true,start:typeof item.start==='string'?item.start:null,end:typeof item.end==='string'?item.end:null,source_time:typeof item.source_time==='string'?item.source_time.slice(0,240):null,participation:participationOf(item),excerpt:String(item.excerpt||'').slice(0,300)}));}catch{return [];}
 }
 function filterActivities(items,{query='',source='all',category='all'}={}) {
   const fold=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase();
   const term=fold(query).trim();
-  return items.filter(item=>safeActivity(item)&&(source==='all'||item.source_id===source)&&(category!=='drl'||item.mentions_drl===true)&&(category!=='academic'||item.academic===true)&&(!term||fold(item.title+' '+item.excerpt+' '+item.source_name).includes(term)));
+  return items.filter(item=>safeActivity(item)&&(source==='all'||item.source_id===source)&&(category!=='drl'||item.mentions_drl===true)&&(category!=='academic'||item.academic===true)&&(category!=='quiz'||participationOf(item))&&(!term||fold(item.title+' '+item.excerpt+' '+item.source_name).includes(term)));
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={safeActivity,parseFollowing,filterActivities};
 if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()=>{
@@ -37,9 +50,11 @@ if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()
     $('post-detail-meta').textContent=active.source_name+' · Đăng '+stamp(active.published_at);
     $('post-detail-text').textContent=active.text||active.excerpt||'Bài này không còn trong bản tin hiện tại. Mở nguồn để xem nội dung mới nhất.';
     $('post-detail-source').href=active.url;
+    $('post-detail-import').textContent=participationOf(active)?.self_paced && !active.start ? 'Đọc bài →' : 'Đọc & so lịch →';
     $('post-detail').showModal();
   };
   const card=item=>{
+    const participation = participationOf(item);
     const article=make('article','','post-card source-'+item.source_id);
     const head=make('div','','post-card-head'),avatar=make('span',item.source_short||'CQ','post-source-avatar');
     const byline=make('div','','post-byline');byline.append(make('strong',item.source_name||'Nguồn trường'),make('small','Đăng '+stamp(item.published_at)));
@@ -47,14 +62,22 @@ if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()
     const body=make('div','','post-card-body'),tags=make('div','','post-tags');
     if(item.mentions_drl){const tag=make('span','✧ Nguồn có nhắc ĐRL','drl-tag');if(item.drl_evidence)tag.title=item.drl_evidence;tags.append(tag);}
     if(item.academic)tags.append(make('span','Học thuật & kỹ năng','academic-tag'));
+    if(participation)tags.append(make('span',PARTICIPATION_LABELS[participation.kind],'post-tag quiz-tag'));
     if(!tags.children.length)tags.append(make('span','Trải nghiệm & cộng đồng','community-tag'));
     const title=make('button',item.title,'post-title');title.type='button';title.addEventListener('click',()=>openDetail(item));
     const excerpt=make('p',item.excerpt||'Theo lịch sự kiện công khai của trường. Đối tượng và điều kiện tham gia cần xem ở bài gốc.','post-excerpt');
     const when=make('div','','post-time');
     const clock=make('span','◷','post-time-icon');clock.setAttribute('aria-hidden','true');
     const timeBody=make('div','','post-time-copy');
-    timeBody.append(make('span','Thời gian','post-time-label'));
-    if (item.start) {
+    const selfPaced = participation?.self_paced && !item.start;
+    timeBody.append(make('span',selfPaced ? 'Hạn / thời gian làm' : 'Thời gian','post-time-label'));
+    if (selfPaced) {
+      timeBody.append(make('strong',participation.deadline || 'Xem hạn trong bài gốc','post-time-value'));
+      const details = [];
+      if (participation.questions) details.push(participation.questions + ' câu');
+      if (participation.duration_minutes) details.push(participation.duration_minutes + ' phút làm bài');
+      if (details.length) timeBody.append(make('span',details.join(' · '),'post-time-end'));
+    } else if (item.start) {
       timeBody.append(make('strong', stamp(item.start, true), 'post-time-value'));
       if (item.end) timeBody.append(make('span', 'Đến ' + stamp(item.end, true), 'post-time-end'));
     } else {
@@ -64,7 +87,7 @@ if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()
     body.append(tags,title,excerpt,when);
     const footer=make('div','','post-card-footer');
     const link=make('a','Bài gốc ↗','post-original');link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';
-    const read=make('button','Đọc & so lịch →','post-read');read.type='button';read.disabled=inference;read.addEventListener('click',()=>sendToAssistant(item));footer.append(link,read);
+    const read=make('button',selfPaced?'Đọc bài →':'Đọc & so lịch →','post-read');read.type='button';read.disabled=inference;read.addEventListener('click',()=>sendToAssistant(item));footer.append(link,read);
     article.append(head,body,footer);return article;
   };
   const empty=(message,link=false)=>{const node=make('div','','feed-empty');node.append(make('span','♡','empty-heart'),make('h3',message));if(link){const a=make('a','Khám phá hoạt động →','text-button');a.href='#feed';node.append(a);}return node;};
@@ -75,7 +98,7 @@ if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()
     $('feed-count').textContent=filtered.length+' bài từ nguồn trường';$('follow-count').textContent=String(following.length);
     $('following-results').replaceChildren();following.forEach(saved=>$('following-results').append(card(items.find(item=>item.id===saved.id)||saved)));
     if(!following.length)$('following-results').append(empty('Lưu một hoạt động bạn thích nhé.',true));
-    ['all','drl','academic'].forEach(value=>{const node=$('filter-'+value);node.className='filter-chip'+(category===value?' active':'');node.setAttribute('aria-pressed',String(category===value));});
+    CATEGORIES.forEach(value=>{const node=$('filter-'+value);node.className='filter-chip'+(category===value?' active':'');node.setAttribute('aria-pressed',String(category===value));});
   };
   const load=async(refresh=false)=>{
     if(pending)return;pending=true;$('feed-refresh').disabled=true;$('feed-refresh').textContent=refresh?'Đang lấy tin…':'Đang tải…';status('');
@@ -90,7 +113,7 @@ if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()
     }catch{status('Chưa tải được bản tin. Bài đã lưu vẫn ở mục Đang theo dõi.');render();}finally{clearTimeout(timer);pending=false;$('feed-refresh').disabled=inference;$('feed-refresh').textContent='↻ Cập nhật tin';}
   };
   $('feed-search').addEventListener('input',render);$('feed-source').addEventListener('change',render);
-  ['all','drl','academic'].forEach(value=>$('filter-'+value).addEventListener('click',()=>{category=value;render();}));
+  CATEGORIES.forEach(value=>$('filter-'+value).addEventListener('click',()=>{category=value;render();}));
   $('feed-refresh').addEventListener('click',()=>load(true));$('post-detail-close').addEventListener('click',()=>$('post-detail').close());
   $('post-detail-import').addEventListener('click',()=>{if(active)sendToAssistant(active);});
   $('post-detail').addEventListener('click',event=>{if(event.target===$('post-detail')){const box=$('post-detail').getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)$('post-detail').close();}});

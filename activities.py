@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
 from source_reader import PublicPostReader, ArticleText
+from participation import quiz_or_survey
 
 CACHE = Path(__file__).resolve().parent / 'data' / 'activities.local.json'
 SOURCES = [
@@ -37,7 +38,7 @@ def plain(html):
 def relevant(title):
     title=unicodedata.normalize('NFC',title)
     if re.search(r'recap|tổng kết|kết quả|danh sách.*đã tham gia',title,re.I):return False
-    return bool(re.search(r'workshop|seminar|talkshow|chuyên đề|tập huấn|hội thảo|hội nghị|cuộc thi|ngày hội|hiến máu|tình nguyện|chiến dịch|giao lưu|sinh hoạt|cộng đồng|uprace|hoạt động|bookathon',title,re.I))
+    return bool(quiz_or_survey(title, '') or re.search(r'workshop|seminar|talkshow|chuyên đề|tập huấn|hội thảo|hội nghị|cuộc thi|ngày hội|hiến máu|tình nguyện|chiến dịch|giao lưu|sinh hoạt|cộng đồng|uprace|hoạt động|bookathon',title,re.I))
 
 
 def source_time(body):
@@ -67,7 +68,8 @@ def _record(source,title,url,body,published=None,start=None,end=None,source_sche
         'source_id':source['id'],'source_name':source['name'],'source_short':source['short'],
         'published_at':published,'text':title+'\n\n'+body+('\n\n'+source_schedule if source_schedule else ''),'excerpt':body[:260],
         'mentions_drl':bool(mention),'drl_evidence':mention[:500] if mention else None,
-        'academic':academic,'start':start,'end':end,'source_time':source_time(body)}
+        'academic':academic,'start':start,'end':end,'source_time':source_time(body),
+        'participation':quiz_or_survey(title, body)}
 
 
 def parse_source(source,raw):

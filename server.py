@@ -3,6 +3,7 @@ import importlib
 import ipaddress
 import json
 import socket
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -17,7 +18,7 @@ for _weight in (400, 500, 600, 700):
     STATIC[f'/fonts/be-vietnam-{_weight}.ttf'] = (f'fonts/be-vietnam-{_weight}.ttf', 'font/ttf')
 STATIC['/fonts/mali.ttf'] = ('fonts/mali.ttf', 'font/ttf')
 
-VERSION = '0.3.0'
+VERSION = '0.4.0'
 READ_TIMEOUT = 5
 
 
@@ -156,7 +157,27 @@ class Handler(BaseHTTPRequestHandler):
             return refresh()
         if self.path == '/api/import':
             from import_cache import import_cached
-            return import_cached(payload.get('mode'), payload.get('payload'), payload.get('source_url'))
+            from participation import quiz_or_survey
+            mode, source = payload.get('mode'), payload.get('payload')
+            started = time.monotonic()
+            result = import_cached(mode, source, payload.get('source_url'))
+            if result['status'] == 'READY':
+                activity = result['activity']
+                participation = quiz_or_survey(activity['title'], activity['source_text'])
+                if participation:
+                    return {**result, 'participation': participation}
+            if mode == 'URL' and result['status'] == 'FETCH_FAILED':
+                from antigravity_reader import enabled, read_preview
+                from source_reader import FetchError, TIMEOUT as SOURCE_TIMEOUT
+                remaining = SOURCE_TIMEOUT - (time.monotonic() - started)
+                if enabled() and remaining > 1:
+                    try:
+                        preview = read_preview(source, min(50, remaining))
+                    except (TypeError, ValueError, FetchError) as exc:
+                        return {**result, 'message': str(exc)}
+                    return {**result, 'source_preview': preview,
+                            'message': 'Đã đọc được bản xem trước. Hãy đối chiếu bài gốc trước khi tiếp tục.'}
+            return result
         if self.path == '/api/review-check':
             from campus_schedule import compare_reviewed
             return compare_reviewed(payload)

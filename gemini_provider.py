@@ -108,22 +108,39 @@ def _agent_chat(messages, schema, timeout):
                'input': 'Return only one JSON Proposal matching this schema. No markdown, tools, web requests or files.\n'
                         + json.dumps(schema, ensure_ascii=False) + '\nInstructions and source messages:\n'
                         + json.dumps(messages, ensure_ascii=False)}
-    response = request('/interactions', timeout, payload)
+    response = request_agent(payload, timeout)
     if response.get('status') != 'completed':
         raise GeminiError('Phương án đọc dự phòng chưa hoàn tất. Chưa tạo bản nháp.')
+    content = interaction_text(response)
+    if not content:
+        raise GeminiError('Phương án đọc dự phòng không trả nội dung.')
+    return {'message': {'content': content}}
+
+
+def interaction_text(response):
     content = response.get('output_text')
     if not isinstance(content, str):
         outputs = [''.join(part['text'] for part in step.get('content', [])
                            if isinstance(part, dict) and part.get('type') == 'text' and isinstance(part.get('text'), str))
                    for step in response.get('steps', []) if isinstance(step, dict) and step.get('type') == 'model_output']
         content = outputs[-1] if outputs else ''
-    if not content:
-        raise GeminiError('Phương án đọc dự phòng không trả nội dung.')
-    return {'message': {'content': content}}
+    return content
+
+
+def request_agent(payload, timeout):
+    global _fallback_retry_at
+    if time.monotonic() < _fallback_retry_at:
+        raise GeminiError('Lượt đọc tạm thời đã hết. Bạn thử lại sau nhé.', 429)
+    try:
+        return request('/interactions', timeout, payload)
+    except GeminiError as exc:
+        if exc.code in (400, 401, 403, 404, 429, 503):
+            _fallback_retry_at = time.monotonic() + exc.retry_after
+        raise
 
 
 def chat(messages, schema, timeout=45):
-    global _primary_retry_at, _fallback_retry_at, _last_route
+    global _primary_retry_at, _last_route
     fallback = os.environ.get('GEMINI_FALLBACK', 'off') == 'antigravity'
     deadline = time.monotonic() + timeout
     if time.monotonic() >= _primary_retry_at:
@@ -139,19 +156,12 @@ def chat(messages, schema, timeout=45):
                 raise
     elif not fallback:
         raise GeminiError('Lượt đọc tạm thời đã hết. Bạn thử lại sau nhé.', 429)
-    if time.monotonic() < _fallback_retry_at:
-        raise GeminiError('Lượt đọc tạm thời đã hết. Bạn thử lại sau nhé.', 429)
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise GeminiError('Đã hết thời gian đọc thông báo. Bạn thử lại sau nhé.')
-    try:
-        result = _agent_chat(messages, schema, remaining)
-        _last_route = 'antigravity'
-        return {**result, 'used_fallback': True}
-    except GeminiError as exc:
-        if exc.code in (400, 401, 403, 404, 429, 503):
-            _fallback_retry_at = time.monotonic() + exc.retry_after
-        raise
+    result = _agent_chat(messages, schema, remaining)
+    _last_route = 'antigravity'
+    return {**result, 'used_fallback': True}
 
 
 def status():

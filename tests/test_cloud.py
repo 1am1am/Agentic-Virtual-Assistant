@@ -79,7 +79,7 @@ class GeminiTests(unittest.TestCase):
             fallback.assert_not_called()
 
     def test_both_quotas_exhausted_stop_without_a_retry_loop(self):
-        with patch.object(gemini,'_model_chat',side_effect=gemini.GeminiError('quota',429)) as primary,patch.object(gemini,'_agent_chat',side_effect=gemini.GeminiError('quota',429)) as fallback:
+        with patch.object(gemini,'_model_chat',side_effect=gemini.GeminiError('quota',429)) as primary,patch.object(gemini,'request',side_effect=gemini.GeminiError('quota',429)) as fallback:
             for _ in range(3):
                 with self.assertRaises(gemini.GeminiError):gemini.chat([],{})
             self.assertEqual(primary.call_count,1);self.assertEqual(fallback.call_count,1)

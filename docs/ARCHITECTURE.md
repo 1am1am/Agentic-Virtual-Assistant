@@ -21,13 +21,15 @@ Chế độ Ollama dùng qwen3:4b-instruct, think=false, context 16.384. Mỗi l
 
 ## Đọc nguồn
 
-Bộ đọc hiện là HTTP có adapter bài CTSV và nội dung article tĩnh. Tối đa 12 thao tác mạng, 60 giây, 2 MiB; kiểm tra URL và DNS từng redirect, chặn mọi địa chỉ không công khai, kết nối IP đã kiểm tra, giữ hostname TLS. Không gửi cookie hay tự mở các link trong bài. Khi không chứng minh được đúng bài/toàn văn thì trả FETCH_FAILED.
+Bộ đọc HTTP dùng adapter bài CTSV, dữ liệu Event công khai trên trang lịch HCMUS và nội dung article tĩnh. Tối đa 12 thao tác mạng, 60 giây, 2 MiB; kiểm tra URL và DNS từng redirect, chặn mọi địa chỉ không công khai, kết nối IP đã kiểm tra, giữ hostname TLS. Không gửi cookie hay tự mở các link trong bài. Khi không chứng minh được đúng bài/toàn văn thì trả FETCH_FAILED.
 
-Đây **chưa phải browser agent đầy đủ** của S2. Không đọc Facebook tự động, không mở nội dung JavaScript “Xem thêm”, không OCR/đọc video, không vượt đăng nhập hay CAPTCHA. Giao diện đề nghị dán toàn văn khi không đọc được.
+Nếu HTTP chưa đọc được bài, `antigravity_reader.py` có thể gọi URL Context cho một link công khai trong tối đa 50 giây, nằm trong ngân sách đọc nguồn 60 giây. Bộ đọc kiểm tra tool call và kết quả truy xuất cùng trỏ đúng URL. Google trả bản chép qua model, nên `/api/import` đính `source_preview` vào `FETCH_FAILED` và giữ `activity=null`. Giao diện đặt văn bản vào ô nhập, giữ link gốc và chờ người dùng đối chiếu rồi gửi TEXT. Hai tuyến Antigravity chia sẻ thời gian nghỉ sau lỗi quota. Preview theo URL lưu trong RAM tối đa 5 phút. Bài bị chặn hoặc thiếu nội dung yêu cầu dán toàn văn.
+
+`participation.py` nhận diện trắc nghiệm, khảo sát và bài thu hoạch từ câu chữ của nguồn. `/api/activities` và `/api/import` có metadata `participation` riêng với loại bài, tự chọn giờ làm, hạn nguồn ghi, số câu và thời lượng. `Activity` giữ đúng 11 trường. Bài tự chọn giờ làm có `start_time` và `end_time` bằng null. Bài có giờ thi cố định vẫn theo luồng so lịch.
 
 ## So lịch
 
-So khoảng `[start,end)`: `max(start1,start2) < min(end1,end2)` là trùng. Chạm đầu mút là không giao. Một cặp trả ConflictResult theo Frame 5 với CONFLICT/NO_CONFLICT/UNCERTAIN, khoảng giao chính xác đến phút, user_decision DECIDE_LATER và checked_at giờ Việt Nam. Wrapper giao diện chỉ kết luận khi người dùng xác nhận thông tin và phạm vi lịch; lịch không hợp lệ hoặc thời gian còn cờ trả insufficient.
+So khoảng `[start,end)`: `max(start1,start2) < min(end1,end2)` là trùng. Chạm đầu mút là không giao. Một cặp trả ConflictResult theo Frame 5 với CONFLICT/NO_CONFLICT/UNCERTAIN, khoảng giao chính xác đến phút, user_decision DECIDE_LATER và checked_at giờ Việt Nam. Giao diện yêu cầu người dùng đối chiếu giờ hoạt động. Bấm so lịch áp dụng cho các khoảng bận đã nhập. Danh sách trống, lịch không hợp lệ hoặc thời gian còn cờ trả `insufficient` trên giao diện.
 
 ## Lưu trữ và API
 

@@ -2924,11 +2924,6 @@ select {
 
 /* Calm navigation and a visible event-time block. */
 .sidebar .brand {margin-bottom:32px}
-.sidebar-bottom .connection-check {width:max-content;border-top:0;padding:8px 10px;color:#6e8175}
-.connection-check .status-dot {display:none}
-.connection-tick {display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#edf4ee;color:#50775c;font:13px var(--sans)}
-.connection-check .status-dot:not(.online) ~ .connection-tick {background:#f5eadf;color:#8d653f;font-size:0}
-.connection-check .status-dot:not(.online) ~ .connection-tick::after {content:'·';font:20px/1 var(--sans)}
 .sidebar-bottom>.nav-item {margin-bottom:0}
 .post-card-head {padding-bottom:17px}
 .post-title {font-size:19px;line-height:1.55;color:#594452}
@@ -2946,3 +2941,34 @@ select {
 .session-choice select {width:100%;min-width:0;padding:12px;font:12px var(--sans);color:#614857;background:#fffdfd;border:1px solid #dec5d3;border-radius:8px}
 @media(max-width:1000px){.post-title{font-size:18px}.post-time-value{font-size:13px}.post-time{padding:14px 12px}}
 @media(max-width:700px){.sidebar .brand{margin-bottom:0}.post-title{font-size:20px}.post-time-value{font-size:14px}.post-time-label{font-size:11px}.post-time{padding:17px 14px}.review-tools{gap:8px}.review-tools .text-button{font-size:12px}}
+
+.account-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.account-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #bb4646;
+}
+.account-status-dot.online { background: #3f8659; }
+.account-status .avatar { display: inline-grid; }
+.participation-note {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1px solid #dfd9e9;
+  border-radius: 10px;
+  background: #f5f1f9;
+  color: #5c496e;
+  font: 13px/1.65 var(--sans);
+}
+.participation-note strong { font-size: 15px; }
+.participation-note span:empty { display: none; }
+.participation-note a, .source-preview a { text-decoration: underline; }
+.post-tag.quiz-tag { background: #f2edf8; color: #5c496e; }
+.source-preview { margin-bottom: 18px; }
+.source-preview p { margin: 5px 0; }

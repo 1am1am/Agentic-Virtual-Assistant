@@ -54,8 +54,11 @@ def compare_reviewed(payload):
     for key in ('confirmed', 'schedule_confirmed'):
         if type(payload.get(key)) is not bool:
             raise ValueError('Cần trạng thái xác nhận hợp lệ.')
-    result = {'status': 'insufficient', 'reason': 'Hãy xác nhận thông tin hoạt động và rà soát lịch bận.', 'conflicts': [], 'trace': []}
-    if not payload['confirmed'] or not payload['schedule_confirmed']:
+    result = {'status': 'insufficient', 'reason': 'Hãy đối chiếu thông tin hoạt động trước khi so lịch.', 'conflicts': [], 'trace': []}
+    if not payload['confirmed']:
+        return result
+    if not payload['schedule_confirmed']:
+        result['reason'] = 'Chưa có lịch bận để đối chiếu.' if not busy else 'Hãy rà soát các khoảng bận trước khi so lịch.'
         return result
     if not isinstance(activity.get('title'), str) or not activity['title'].strip():
         result['reason'] = 'Cần tên hoạt động.'
@@ -70,6 +73,6 @@ def compare_reviewed(payload):
         return result
     conflicts = [item for item in results if item['result'] == 'CONFLICT']
     result.update(status='conflict' if conflicts else 'clear', conflicts=conflicts,
-                  reason='Có khoảng trùng với lịch bận.' if conflicts else 'Không trùng trong lịch bận đã nhập và xác nhận.',
+                  reason='Có khoảng trùng với lịch bận.' if conflicts else 'Không trùng với các khoảng bận đã nhập.',
                   trace=['Đã xác nhận dữ liệu', 'So sánh khoảng [bắt đầu, kết thúc)', 'Chưa tính thời gian di chuyển'])
     return result

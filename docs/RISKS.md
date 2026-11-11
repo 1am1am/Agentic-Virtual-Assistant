@@ -5,7 +5,7 @@
 | AI hiểu sai hoặc thiếu trường | Kiểm chứng quote/ngày/số, gắn cờ và duyệt thủ công | Quote nguyên văn vẫn có thể sai ngữ nghĩa; 4B đã bỏ sót địa điểm trong smoke test |
 | AI lỗi/timeout/không đủ context | EXTRACTION_FAILED, không giả lập thành công | Người dùng cần thử lại hoặc sửa nguồn; model có thể chậm |
 | Hạn đăng ký/check-in/nhiều buổi | Phân vai và gắn cờ, không gộp min/max | Ngôn ngữ lạ vẫn có thể làm sai vai trò; chưa đánh giá đủ 71 ca |
-| URL sai/không đủ toàn văn | FETCH_FAILED, đề nghị dán toàn văn | HTTP adapter chưa có tương tác browser; Facebook chưa đọc tự động |
+| URL sai/không đủ toàn văn | Bản xem trước cần đối chiếu hoặc FETCH_FAILED kèm đề nghị dán toàn văn | Antigravity có thể không đọc được Facebook, trang đăng nhập hoặc nội dung chỉ trong ảnh |
 | URL trỏ mạng riêng/redirect/DNS đổi | Chặn địa chỉ không public, pin IP và kiểm tra lại từng redirect | Cần rà soát độc lập trước triển khai rộng |
 | Prompt injection trong bài | Nguồn được xem là dữ liệu. Tuyến Antigravity tắt mạng và yêu cầu trích xuất theo schema | Có thể làm méo đề xuất; cần người duyệt |
 | Tin cũ hoặc nguồn thay đổi | Hiện ngày đăng, link gốc, thời điểm cập nhật/cache cũ | Bảng tin không đảm bảo toàn bộ nguồn hoặc còn hạn |

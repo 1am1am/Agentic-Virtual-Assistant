@@ -311,7 +311,7 @@ class ServerTests(unittest.TestCase):
         obj = json.loads(data)
         self.assertTrue(obj['ok'])
         self.assertEqual(obj['engine'], 'agent-v2')
-        self.assertEqual(obj['version'], '0.3.0')
+        self.assertEqual(obj['version'], '0.4.0')
         self.assertIn('ai', obj)
         self.assertIn("default-src 'self'", headers['Content-Security-Policy'])
         self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')

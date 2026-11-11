@@ -14,6 +14,6 @@ test('missing and ambiguous source warnings keep their meaning in Vietnamese', (
 
 test('availability explanations distinguish missing data from confirmed no-overlap', () => {
   assert.match(resultReason({status:'clear'}), /đã nhập và xác nhận/);
-  assert.match(resultReason({status:'insufficient'}), /cần xác nhận/);
+  assert.match(resultReason({status:'insufficient'}), /đối chiếu giờ hoạt động và thêm các khoảng bận/);
   assert.match(resultReason({status:'conflict',conflicts:[{}]}), /1 khoảng bận/);
 });
