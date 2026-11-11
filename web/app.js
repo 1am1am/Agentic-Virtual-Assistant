@@ -32,6 +32,21 @@ function toLocal(value) {
   if (!toISO(local)) return '';
   return local + (match[2] && (match[2] !== '00' || match[3]) ? ':' + match[2] + (match[3] || '') : '');
 }
+function prepareInput(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return {error:'Hãy dán thông báo hoặc link bài đăng.'};
+  const urls=[...raw.matchAll(/https?:\/\/[^\s<>"']+/gi)].map(match=>match[0].replace(/[.,;!?\u3002]+$/g,''));
+  const isForm=url=>{try {const u=new URL(url);return /(^|\.)(forms\.gle|forms\.google\.com|docs\.google\.com)$/.test(u.hostname)||/\/forms?\//i.test(u.pathname);}catch{return true;}};
+  const isPost=url=>{try {const u=new URL(url);return ((u.hostname==='facebook.com'||u.hostname.endsWith('.facebook.com'))&&(/\/(posts|share\/p|permalink|story)\b/.test(u.pathname)||u.searchParams.has('story_fbid')))||((u.hostname==='hcmus.edu.vn'||u.hostname.endsWith('.hcmus.edu.vn'))&&u.pathname!=='/'&&!/\.(pdf|png|jpg|jpeg)$/i.test(u.pathname));}catch{return false;}};
+  const explicit=[...raw.matchAll(/^(?:nguồn|link bài(?: đăng)?|bài nguồn)\s*[:：-]\s*(https?:\/\/[^\s<>"']+)/gmi)].map(match=>match[1].replace(/[.,;!?]+$/g,''));
+  if(explicit.length>1)return {error:'Hãy chọn một bài nguồn cho mỗi lần nhập.'};
+  const alone=/^https?:\/\//i.test(raw.trim())&&validSource(raw.trim());
+  const remaining=urls.length===1 ? raw.replace(urls[0],'').trim() : '';
+  const request=urls.length===1 && remaining.length<100 && /^(?:(?:hãy|bạn|giúp|mình|tôi|tui|đọc|xem|phân tích|thông tin|bài|này|đăng|link|nguồn|với|nha|nhé|cho)|[\s:：,!.?–-])+$/iu.test(remaining);
+  const source=explicit[0] || (urls.filter(isPost).length===1?urls.find(isPost):null);
+  if(alone||request){const url=alone?raw.trim():(explicit[0]||urls[0]);if(!validSource(url)||isForm(url))return {error:'Cần link bài đăng, không phải link đăng ký.'};return {mode:'URL',payload:url,source_url:null};}
+  if(source&&(!validSource(source)||isForm(source)))return {error:'Cần link bài nguồn hợp lệ, không phải link đăng ký.'};
+  return {mode:'TEXT',payload:raw,source_url:source};
+}
 function parseSaved(raw) {
   const empty = { busy: [], preferences: [] };
   try {
@@ -46,140 +61,172 @@ function parseSaved(raw) {
     };
   } catch { return empty; }
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { toISO, toLocal, validateEvent, validSource, parseSaved };
+function translateWarnings(values) {
+  const fields = { title: 'tên hoạt động', start: 'ngày giờ bắt đầu', end: 'ngày giờ kết thúc', location: 'địa điểm' };
+  return (Array.isArray(values) ? values : []).filter(value => typeof value === 'string').flatMap(value => {
+    if (value.startsWith('Local AI semantic suggestions') || value.startsWith('Rules fallback:') || value === 'No travel-time or attendance guarantee') return [];
+    if (value.startsWith('Missing: ')) return ['Chưa tìm thấy ' + (fields[value.slice(9)] || 'thông tin') + ' trong nguồn. Bạn cần kiểm tra và bổ sung.'];
+    if (value.startsWith('Conflicting/ambiguous: ')) return ['Có nhiều thông tin khác nhau về ' + (fields[value.slice(23)] || 'thời gian') + '. Hãy đối chiếu lại nguồn.'];
+    if (value.startsWith('Ambiguous or incomplete time:')) return ['Chưa xác định được thời gian hoạt động từ dòng: ' + value.slice(29).trim()];
+    if (value.startsWith('Invalid date/time:')) return ['Ngày giờ trong nguồn chưa hợp lệ: ' + value.slice(18).trim()];
+    if (value.startsWith('Invalid interval:')) return ['Giờ kết thúc chưa sau giờ bắt đầu. Không tự suy đoán hoạt động kéo dài qua đêm.'];
+    if (/duration/i.test(value)) return ['Thời lượng trong nguồn chưa rõ hoặc không hợp lệ. Hãy xác minh giờ kết thúc.'];
+    return [value];
+  });
+}
+function resultReason(data) {
+  if (data.status === 'clear') return 'Không có khoảng trùng trong lịch bận bạn đã nhập và xác nhận.';
+  if (data.status === 'conflict') return 'Hoạt động trùng với ' + (Array.isArray(data.conflicts) ? data.conflicts.length : 0) + ' khoảng bận. Bạn xem chi tiết và chọn cách sắp xếp nhé.';
+  if (data.reason === 'Event requires a complete valid timezone-aware interval') return 'Hãy bổ sung ngày giờ bắt đầu và kết thúc hợp lệ cho hoạt động.';
+  if (data.reason === 'A busy interval is missing or invalid; review the complete schedule') return 'Có khoảng bận thiếu hoặc sai thời gian. Hãy rà soát lại lịch của bạn.';
+  return 'Bạn cần xác nhận ngày giờ hoạt động và đánh dấu đã rà soát lịch bận trước khi so lịch.';
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = { toISO, toLocal, validateEvent, validSource, parseSaved, translateWarnings, resultReason, prepareInput };
 
 if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', () => {
   const $ = id => document.getElementById(id);
-  const storageKey = 'nhip-hoc.personal.v1';
-  const state = { busy: [], preferences: [], extraction: null, result: null, revision: 0, pending: false };
+  const state = { busy: [], preferences: [], extraction: null, result: null, revision: 0, pending: false, mode: 'AUTO' };
+  const storageKey = 'campusquest.personal.v1';
   const text = (id, value) => { $(id).textContent = value; };
-  const show = (id, visible) => { $(id).hidden = !visible; };
-  const strings = value => Array.isArray(value) ? value.map(x => typeof x === 'string' ? x : JSON.stringify(x)) : [];
-  const list = (id, values) => { const target = $(id); target.replaceChildren(); strings(values).forEach(value => { const item = document.createElement('li'); item.textContent = value; target.append(item); }); };
+  const show = (id, value) => { $(id).hidden = !value; };
   const element = (tag, value, className) => { const node = document.createElement(tag); node.textContent = value; if (className) node.className = className; return node; };
-  const notice = message => { text('storage-notice', message); show('storage-notice', true); };
-  const error = message => { text('error', message); show('error', !!message); };
-  const stamp = value => { const local = toLocal(value); if (!local) return 'Chưa rõ'; const [date, time] = local.split('T'); return date.split('-').reverse().join('/') + ' ' + time; };
-  const eventValues = prefix => ({ title: $(prefix + '-title').value.trim(), start: $(prefix + '-start').value, end: $(prefix + '-end').value, location: $(prefix + '-location').value.trim() });
-  const clearResult = (message = 'Dữ liệu đã thay đổi. Hãy kiểm tra lại để có kết quả mới.') => {
-    state.revision += 1; state.result = null; show('result-content', false); show('result-empty', true); text('result-empty', message);
-  };
-  const save = () => { try { localStorage.setItem(storageKey, JSON.stringify({ busy: state.busy, preferences: state.preferences })); } catch { notice('Trình duyệt không cho phép lưu dữ liệu. Bạn vẫn có thể dùng phiên này; dữ liệu có thể mất khi đóng trang.'); } };
+  const list = (id, values) => { $(id).replaceChildren(); (Array.isArray(values) ? values : []).forEach(value => $(id).append(element('li', String(value)))); };
+  const publish = () => window.dispatchEvent?.(new CustomEvent('nhip:state', { detail: state }));
+  const notice = value => { text('storage-notice', value); show('storage-notice', true); };
+  const error = value => { text('error', value); show('error', !!value); if (value) $('error').scrollIntoView?.({block:'center'}); };
+  const stamp = value => { const local = toLocal(value) || value; return typeof local === 'string' && local.includes('T') ? local.slice(0,10).split('-').reverse().join('/') + ' ' + local.slice(11,16) : 'Chưa rõ'; };
+  const eventValues = prefix => ({title: $(prefix+'-title').value.trim(), start: $(prefix+'-start').value, end: $(prefix+'-end').value, location: $(prefix+'-location').value.trim()});
+  const save = () => { try { localStorage.setItem(storageKey, JSON.stringify({busy:state.busy,preferences:state.preferences})); } catch { notice('Không lưu được trên trình duyệt. Bạn vẫn dùng được trong phiên này.'); } };
   try {
-    const raw = localStorage.getItem(storageKey);
+    const raw = localStorage.getItem(storageKey) || localStorage.getItem('nhip-hoc.personal.v1');
     Object.assign(state, parseSaved(raw));
-    if (raw) { try { const parsed = JSON.parse(raw); if (!parsed || !Array.isArray(parsed.busy) || !Array.isArray(parsed.preferences) || parsed.busy.length !== state.busy.length || parsed.preferences.length !== state.preferences.length) notice('Một phần dữ liệu đã lưu không hợp lệ và đã được bỏ qua. Hãy rà soát lại lịch bận.'); } catch { notice('Dữ liệu đã lưu không đọc được. Phiên này bắt đầu với lịch bận trống; bạn cần rà soát lại.'); } }
-  } catch { notice('Không thể đọc bộ nhớ trình duyệt. Ứng dụng vẫn hoạt động trong phiên này.'); }
+    if (raw) { try { const old = JSON.parse(raw); if (!old || old.busy?.length !== state.busy.length || old.preferences?.length !== state.preferences.length) notice('Một phần dữ liệu đã lưu không hợp lệ và được bỏ qua. Hãy rà soát lịch bận.'); } catch { notice('Không đọc được dữ liệu đã lưu. Hãy nhập và rà soát lại lịch bận.'); } }
+  } catch { notice('Không đọc được bộ nhớ trình duyệt. Bạn vẫn dùng được trong phiên này.'); }
+  const clearResult = (message = '') => { state.revision++; state.result = null; show('result-section',false); show('result-content',false); show('result-empty',true); text('result-empty',message); publish(); };
+  const clearExtraction = () => { state.extraction = null; $('time-confirmed').checked = false; $('schedule-confirmed').checked = false; show('review-section',false); show('review-content',false); show('review-empty',true); show('paste-instead',false); text('review-state','Bản nháp'); clearResult(); };
   const renderBusy = () => {
-    const target = $('busy-list'); target.replaceChildren();
+    $('busy-list').replaceChildren();
     state.busy.forEach(item => {
-      const row = document.createElement('li'); row.append(element('strong', item.title), element('p', stamp(item.start) + ' → ' + stamp(item.end) + ' · UTC+07'), element('p', item.location || 'Địa điểm chưa rõ'));
-      const remove = element('button', 'Xóa khoảng bận'); remove.type = 'button'; remove.disabled = state.pending; remove.setAttribute('aria-label', 'Xóa lịch bận ' + item.title);
-      remove.addEventListener('click', () => { if (!window.confirm('Xóa khoảng bận “' + item.title + '”? Bạn sẽ cần kiểm tra lịch lại.')) return; state.busy = state.busy.filter(x => x.id !== item.id); $('schedule-confirmed').checked = false; clearResult(); renderBusy(); save(); }); row.append(remove); target.append(row);
-    }); text('busy-count', String(state.busy.length)); show('busy-empty', state.busy.length === 0);
+      const row = element('li','');
+      row.append(element('strong',item.title),element('p',stamp(item.start)+' → '+stamp(item.end)),element('p',item.location || 'Chưa rõ địa điểm'));
+      const remove = element('button','Xóa khoảng bận'); remove.type='button'; remove.disabled=state.pending; remove.setAttribute('aria-label','Xóa lịch bận '+item.title);
+      remove.addEventListener('click',()=>{ if (!window.confirm('Xóa lịch bận “'+item.title+'”?')) return; state.busy=state.busy.filter(value=>value.id!==item.id); $('schedule-confirmed').checked=false; clearResult(); renderBusy(); save(); });
+      row.append(remove); $('busy-list').append(row);
+    });
+    text('busy-count',String(state.busy.length)); show('busy-empty',!state.busy.length); publish();
   };
-  const updateIssues = () => { const values = eventValues('event'); const issues = validateEvent(values); if (!values.location) issues.push('Địa điểm chưa rõ. Vẫn có thể so thời gian nhưng không thể đánh giá di chuyển.'); list('review-issues', issues); };
-  const setPending = (pending, message = 'Đang xử lý…') => {
-    state.pending = pending; text('processing', message); show('processing', pending);
-    document.querySelectorAll('button').forEach(button => { button.disabled = pending; });
-    document.querySelectorAll('form input, form textarea, #schedule-confirmed').forEach(input => { input.disabled = pending; });
-    $('analyze-button').textContent = pending && message.includes('phân tích') ? 'Đang phân tích…' : 'Phân tích thông báo →';
-    if (location.protocol === 'file:') { $('analyze-button').disabled = true; $('check-button').disabled = true; $('knowledge-button').disabled = true; }
-    $('main').setAttribute('aria-busy', String(pending));
+  const updateIssues = () => { const values=eventValues('event'); list('review-issues',validateEvent(values)); };
+  const setPending = (pending,message='Đang đọc…') => {
+    state.pending=pending; text('processing-message',message); show('processing',pending);
+    document.querySelectorAll('button').forEach(node=>{node.disabled=pending;});
+    document.querySelectorAll('form input, form textarea, #schedule-confirmed').forEach(node=>{node.disabled=pending;});
+    text('analyze-button',pending && message.includes('đọc') ? 'Đang đọc…' : 'Đọc thông báo →');
+    if (location.protocol==='file:') { $('analyze-button').disabled=true; $('check-button').disabled=true; }
+    $('main').setAttribute('aria-busy',String(pending)); publish();
   };
-  const request = async (path, payload) => {
-    if (location.protocol === 'file:') throw new Error('Chạy python3 server.py và mở http://127.0.0.1:8765 để phân tích');
-    const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 90000);
+  const request = async (path,payload) => {
+    if (location.protocol==='file:') throw new Error('Mở ứng dụng qua máy chủ cục bộ để sử dụng.');
+    const controller = new AbortController(); const timer=setTimeout(()=>controller.abort(),170000);
     try {
-      const response = await fetch(path, { method: payload === undefined ? 'GET' : 'POST', headers: payload === undefined ? {} : { 'Content-Type': 'application/json' }, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }), signal: controller.signal });
-      let data; try { data = await response.json(); } catch { throw new Error('Máy chủ trả về dữ liệu không đọc được. Vui lòng thử lại.'); }
-      if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Máy chủ chưa thể xử lý yêu cầu (' + response.status + ').');
+      const response=await fetch(path,{method:payload===undefined?'GET':'POST',headers:payload===undefined?{}:{'Content-Type':'application/json'},...(payload===undefined?{}:{body:JSON.stringify(payload)}),signal:controller.signal});
+      let data;try {data=await response.json();} catch {throw new Error('Máy chủ trả về dữ liệu không đọc được.');}
+      if (!response.ok) throw new Error('Chưa xử lý được yêu cầu. Hãy kiểm tra dữ liệu và thử lại.');
       return data;
-    } catch (err) {
-      if (err.name === 'AbortError') throw new Error('Yêu cầu quá thời gian chờ. Kiểm tra máy chủ cục bộ rồi thử lại.');
-      if (err instanceof TypeError) throw new Error('Không kết nối được máy chủ. Kiểm tra kết nối và chạy python3 server.py; không có kết quả mới được tạo.');
-      throw err;
-    } finally { clearTimeout(timeout); }
+    } catch(err) {if(err.name==='AbortError') throw new Error('Quá thời gian chờ. Chưa tạo kết quả mới.'); if(err instanceof TypeError) throw new Error('Không kết nối được máy chủ cục bộ.'); throw err;} finally {clearTimeout(timer);}
   };
-  const clearExtraction = () => {
-    state.extraction = null; $('time-confirmed').checked = false; $('schedule-confirmed').checked = false; show('review-content', false); show('review-empty', true); text('review-state', 'Cần phân tích'); clearResult();
+  const setMode = mode => { if(state.pending)return;state.mode=mode;clearExtraction();error('');publish(); };
+  window.addEventListener('campusquest:import', event=>{
+    if(state.pending)return;
+    const item=event.detail;
+    if(!item||!validSource(item.url)||!item.url)return;
+    if(typeof item.text==='string'&&item.text.trim()){
+      setMode('TEXT');$('announcement').value=item.text;$('source-url').value=item.url;
+    }else{setMode('AUTO');$('announcement').value=item.url;$('source-url').value='';}
+    location.hash='assistant';publish();$('extract-form').requestSubmit();
+  });
+  ['announcement','source-url'].forEach(id=>$(id).addEventListener('input',()=>{if(id==='announcement')$('source-url').value='';clearExtraction();}));
+  $('paste-instead').addEventListener('click',()=>{const prepared=prepareInput($('announcement').value);setMode('TEXT');$('source-url').value=prepared.mode==='URL'?prepared.payload:(prepared.source_url||'');$('announcement').focus();});
+  $('demo-button').addEventListener('click',()=>{
+    setMode('TEXT'); const date=new Date(Date.now()+7*3600000+3*86400000).toISOString().slice(0,10).split('-').reverse().join('/');
+    $('announcement').value='VÍ DỤ MINH HỌA — KHÔNG PHẢI THÔNG BÁO THẬT\nCùng tham gia Workshop AI — Từ ý tưởng đến ứng dụng vào ngày '+date+', từ 08:30 đến 11:00, tại Hội trường I, cơ sở Nguyễn Văn Cừ.\nMang laptop để thực hành nhé!';
+    $('source-url').value=''; clearExtraction(); error(''); publish(); $('announcement').focus();
+  });
+  const flagMessage = flag => {
+    const label={title:'tên hoạt động',start_time:'giờ bắt đầu',end_time:'giờ kết thúc',location:'địa điểm'}[flag.field] || flag.field;
+    if(flag.detail.includes('MULTIPLE_SESSIONS'))return 'Có nhiều buổi. Hãy chọn một buổi trước khi so lịch.';
+    if(flag.detail.includes('REVISION'))return 'Nguồn có đổi lịch hoặc hoãn/hủy. Bạn cần xác minh lại.';
+    if(flag.detail.includes('NOT_FIXED_SESSION'))return 'Chưa xác định được một buổi có lịch cố định.';
+    if(flag.detail.includes('UNVERIFIED'))return 'Chưa xác minh được '+label+'. Hãy xem lại nguồn.';
+    if(flag.status==='CONFLICT')return 'Nguồn có thông tin khác nhau về '+label+'.';
+    return 'Chưa rõ '+label+'.';
   };
-  $('announcement').addEventListener('input', clearExtraction); $('source-url').addEventListener('input', clearExtraction);
-  $('demo-button').addEventListener('click', () => {
-    $('announcement').value = 'VÍ DỤ GIẢ ĐỊNH — KHÔNG PHẢI THÔNG BÁO THẬT\nTên hoạt động: Workshop AI\nThời gian: 07:30–11:00 ngày 08/11/2026.\nĐịa điểm: Trường ĐH Khoa học tự nhiên, cơ sở Nguyễn Văn Cừ.\nMẫu chỉ dùng để thử phân tích, không thêm lịch bận và không xác nhận đăng ký.';
-    $('source-url').value = ''; clearExtraction(); error(''); $('announcement').focus();
-  });
-  $('extract-form').addEventListener('submit', async e => {
-    e.preventDefault(); if (state.pending) return;
-    const announcement = $('announcement').value.trim(), source = $('source-url').value.trim();
-    if (!announcement) { error('Hãy dán nội dung thông báo trước khi phân tích.'); return; }
-    if ([...announcement].length > 20000) { clearExtraction(); error('Nội dung thông báo tối đa 20.000 ký tự.'); return; }
-    if (!validSource(source)) { error('Liên kết nguồn cần có định dạng http:// hoặc https:// hợp lệ.'); return; }
-    clearExtraction(); error(''); const revision = state.revision; setPending(true, 'Đang phân tích thông báo…');
+  const renderReviewWarnings = () => list('extract-warnings',[...new Set((state.extraction?.data_flags||[])
+    .filter(flag=>['title','location','start_time','end_time'].includes(flag.field)).map(flagMessage))]);
+  $('extract-form').addEventListener('submit',async event=>{
+    event.preventDefault();if(state.pending)return;
+    const raw=$('announcement').value;
+    if([...raw].length>100000){clearExtraction();error('Thông báo tối đa 100.000 ký tự.');return;}
+    const prepared=state.mode==='TEXT'?{mode:'TEXT',payload:raw,source_url:$('source-url').value||null}:prepareInput(raw);
+    if(prepared.error){error(prepared.error);return;}
+    if(!prepared.payload.trim()){error('Hãy dán toàn văn thông báo.');return;}
+    if(prepared.mode==='TEXT'&&/^https?:\/\/\S+$/.test(prepared.payload.trim())){error('Hãy dán nội dung bài đăng, thay vì chỉ link.');return;}
+    if(!prepared.source_url&&prepared.mode==='TEXT')prepared.source_url=$('source-url').value||null;
+    if(!validSource(prepared.mode==='URL'?prepared.payload:(prepared.source_url||''))){error('Cần link http:// hoặc https:// hợp lệ.');return;}
+    clearExtraction();error('');const revision=state.revision;setPending(true,prepared.mode==='URL'?'Đang đọc nguồn và thông báo…':'Đang đọc thông báo…');
     try {
-      const data = await request('/api/extract', { text: announcement, source_url: source });
-      if (revision !== state.revision) return;
-      if (!data || typeof data !== 'object' || !['rules', 'ollama'].includes(data.engine)) throw new Error('Phản hồi trích xuất không hợp lệ. Chưa có thông tin nào được xác nhận.');
-      state.extraction = data; text('source-text', announcement); text('source-reference', source ? 'Liên kết do bạn nhập (chưa được đọc): ' + source : 'Không có liên kết nguồn. Đang đối chiếu với văn bản bạn đã dán.');
-      text('extraction-engine', data.engine === 'ollama' ? 'AI cục bộ · cần đối chiếu nguồn' : 'Bộ quy tắc cục bộ · không dùng AI sinh nội dung (chế độ dự phòng)');
-      const evidence = $('evidence'); evidence.replaceChildren();
-      for (const [key, label] of [['title', 'Tên hoạt động'], ['start', 'Bắt đầu'], ['end', 'Kết thúc'], ['location', 'Địa điểm']]) { evidence.append(element('dt', label), element('dd', typeof data.evidence?.[key] === 'string' && data.evidence[key] ? data.evidence[key] : 'Chưa có căn cứ rõ trong nguồn.')); }
-      $('event-title').value = typeof data.title === 'string' ? data.title : ''; $('event-start').value = toLocal(data.start); $('event-end').value = toLocal(data.end); $('event-location').value = typeof data.location === 'string' ? data.location : '';
-      list('extract-warnings', data.warnings); $('time-confirmed').checked = false; updateIssues(); text('review-state', 'Chờ bạn đối chiếu'); show('review-content', true); show('review-empty', false);
-    } catch (err) { error(err.message); } finally { setPending(false); }
+      const data=await request('/api/import',prepared);
+      if(revision!==state.revision)return;
+      if(!data||!['READY','INPUT_ERROR','FETCH_FAILED','EXTRACTION_FAILED'].includes(data.status))throw new Error('Phản hồi không hợp lệ. Chưa tạo bản nháp.');
+      if(data.status!=='READY'){error(data.message||'Chưa đọc được thông báo.');show('paste-instead',data.status==='FETCH_FAILED');return;}
+      const a=data.activity, keys=['activity_id','title','source_text','source_url','location','start_time','end_time','review_status','data_flags','criterion_id','points_value'];
+      if(!a||Object.keys(a).length!==11||keys.some(key=>!Object.hasOwn(a,key))||a.review_status!=='DRAFT'||!Array.isArray(a.data_flags)||typeof a.source_text!=='string')throw new Error('Bản nháp sai cấu trúc. Chưa xác nhận thông tin nào.');
+      state.extraction=a;
+      $('event-title').value=a.title||'';$('event-start').value=a.start_time||'';$('event-end').value=a.end_time||'';$('event-location').value=a.location||'';
+      text('source-text',a.source_text);text('source-reference',a.source_url||'Nội dung bạn đã dán');
+      renderReviewWarnings();
+      $('evidence').replaceChildren();
+      a.data_flags.filter(flag=>flag.detail.includes('raw[')).forEach(flag=>{$('evidence').append(element('dt',{title:'Tên',location:'Nơi',start_time:'Bắt đầu',end_time:'Kết thúc'}[flag.field]||flag.field),element('dd',flag.detail));});
+      const points=[];if(a.points_value!==null)points.push('Nguồn ghi '+a.points_value+' điểm ĐRL');if(a.criterion_id!==null)points.push('tiêu chí '+a.criterion_id);
+      text('points-note',points.join(' · '));show('points-note',!!points.length);
+      $('time-confirmed').checked=false;updateIssues();text('review-state','Cần bạn duyệt');show('review-empty',false);show('review-section',true);show('review-content',true);
+      if(!$('assistant-view').hidden)$('review-section').scrollIntoView?.({block:'start'});
+    } catch(err){error(err.message);} finally {state.mode='AUTO';setPending(false);}
   });
-  ['event-title', 'event-start', 'event-end', 'event-location'].forEach(id => $(id).addEventListener('input', () => { $('time-confirmed').checked = false; if (id === 'event-start' || id === 'event-end') $('schedule-confirmed').checked = false; clearResult(); updateIssues(); text('review-state', 'Đã sửa · cần xác nhận'); }));
-  $('time-confirmed').addEventListener('change', () => { clearResult(); text('review-state', $('time-confirmed').checked ? 'Đã đối chiếu' : 'Chờ bạn đối chiếu'); });
-  $('schedule-confirmed').addEventListener('change', () => clearResult());
-  ['busy-title', 'busy-start', 'busy-end', 'busy-location'].forEach(id => $(id).addEventListener('input', () => { $('schedule-confirmed').checked = false; clearResult('Bạn đang sửa lịch bận. Hãy thêm khoảng bận, xác nhận phạm vi và kiểm tra lại.'); }));
-  $('busy-form').addEventListener('submit', e => {
-    e.preventDefault(); if (state.pending) return; const values = eventValues('busy'), issues = validateEvent(values); if (state.busy.length >= 300) issues.push('Tối đa 300 khoảng bận. Hãy xóa khoảng không còn dùng trước khi thêm.'); list('busy-errors', issues); if (issues.length) return;
-    state.busy.push({ id: typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : 'busy-' + Date.now() + '-' + Math.random().toString(36).slice(2), title: values.title, start: toISO(values.start), end: toISO(values.end), location: values.location });
-    $('busy-form').reset(); $('schedule-confirmed').checked = false; clearResult(); renderBusy(); save();
-  });
-  $('review-form').addEventListener('submit', async e => {
-    e.preventDefault(); if (state.pending || !state.extraction) return; error(''); clearResult();
-    if (Object.values(eventValues('busy')).some(Boolean)) { $('schedule-confirmed').checked = false; error('Bạn đang sửa lịch bận chưa được thêm. Hãy thêm khoảng bận hoặc xóa các ô nháp trước khi kiểm tra.'); return; }
-    const values = eventValues('event'), confirmed = $('time-confirmed').checked, revision = state.revision;
-    if ([values.title, values.location].some(value => [...value].length > 300)) { error('Tên hoạt động và địa điểm tối đa 300 ký tự.'); return; }
-    setPending(true, 'Đang đối chiếu lịch bận…');
-    try {
-      const data = await request('/api/check', { event: { title: values.title, start: toISO(values.start), end: toISO(values.end), location: values.location, confirmed, time_confirmed: confirmed }, busy: state.busy, schedule_confirmed: $('schedule-confirmed').checked });
-      if (revision !== state.revision) return;
-      if (!data || !['conflict', 'clear', 'insufficient'].includes(data.status)) throw new Error('Phản hồi kiểm tra không hợp lệ; chưa thể kết luận về lịch.');
-      state.result = data; text('result-status', { conflict: 'Trùng lịch', clear: 'Không trùng lịch', insufficient: 'Chưa đủ dữ liệu' }[data.status]); $('result-status').className = 'status-' + data.status;
-      text('result-reason', typeof data.reason === 'string' ? data.reason : 'Hãy đối chiếu lại dữ liệu.'); list('check-warnings', data.warnings);
-      const conflicts = $('conflicts'); conflicts.replaceChildren();
-      if (Array.isArray(data.conflicts)) data.conflicts.forEach(item => { const row = document.createElement('li'); row.append(element('strong', item.title || 'Lịch bận'), element('p', 'Lịch bận: ' + stamp(item.start) + ' → ' + stamp(item.end) + ' · UTC+07'), element('p', 'Khoảng trùng: ' + stamp(item.overlap_start) + ' → ' + stamp(item.overlap_end) + ' · UTC+07')); conflicts.append(row); });
-      list('trace', [...strings(state.extraction.trace), ...strings(data.trace)]); show('conflict-actions', data.status === 'conflict'); text('preference', 'Lựa chọn chỉ được ghi nhận; không xóa lịch bận hay làm mất khoảng trùng.'); show('result-empty', false); show('result-content', true);
-    } catch (err) { error(err.message); } finally { setPending(false); }
-  });
-  document.querySelectorAll('[data-choice]').forEach(button => button.addEventListener('click', () => {
-    if (state.result?.status !== 'conflict') return;
-    const values = eventValues('event'); state.preferences.push({ title: values.title, start: toISO(values.start), end: toISO(values.end), choice: button.dataset.choice }); state.preferences = state.preferences.slice(-300); save();
-    text('preference', 'Đã ghi nhận: ' + button.dataset.choice + '. Kết quả vẫn là Trùng lịch; lịch bận không bị xóa và khoảng trùng chưa được giải quyết.');
+  ['event-title','event-start','event-end','event-location'].forEach(id=>$(id).addEventListener('input',()=>{
+    $('time-confirmed').checked=false;if(id==='event-start'||id==='event-end')$('schedule-confirmed').checked=false;
+    const field={'event-title':'title','event-start':'start_time','event-end':'end_time','event-location':'location'}[id];
+    if(state.extraction)state.extraction.data_flags=state.extraction.data_flags.filter(flag=>flag.field!==field);
+    renderReviewWarnings();
+    clearResult();updateIssues();text('review-state','Đã sửa · Cần duyệt');
   }));
-  $('reset-data').addEventListener('click', () => {
-    if (!window.confirm('Xóa tất cả lịch bận và lựa chọn đã lưu trên trình duyệt này? Thao tác không thể hoàn tác.')) return;
-    state.busy = []; state.preferences = []; $('schedule-confirmed').checked = false; clearExtraction(); $('extract-form').reset(); $('review-form').reset(); $('busy-form').reset(); renderBusy();
-    try { localStorage.removeItem(storageKey); notice('Đã xóa lịch bận và lựa chọn đã lưu trên trình duyệt này.'); } catch { notice('Đã xóa dữ liệu phiên này, nhưng trình duyệt không cho phép xóa bộ nhớ. Hãy xóa dữ liệu trang trong cài đặt trình duyệt nếu cần.'); }
+  $('time-confirmed').addEventListener('change',()=>{clearResult();text('review-state',$('time-confirmed').checked?'Đã đối chiếu':'Cần bạn duyệt');});
+  $('schedule-confirmed').addEventListener('change',()=>clearResult());
+  ['busy-title','busy-start','busy-end','busy-location'].forEach(id=>$(id).addEventListener('input',()=>{$('schedule-confirmed').checked=false;clearResult();}));
+  $('busy-form').addEventListener('submit',event=>{
+    event.preventDefault();if(state.pending)return;const values=eventValues('busy'),issues=validateEvent(values);if(state.busy.length>=300)issues.push('Tối đa 300 khoảng bận.');list('busy-errors',issues);if(issues.length)return;
+    state.busy.push({id:typeof crypto.randomUUID==='function'?crypto.randomUUID():'busy-'+Date.now()+'-'+Math.random(),title:values.title,start:toISO(values.start),end:toISO(values.end),location:values.location});
+    $('busy-form').reset();$('schedule-confirmed').checked=false;clearResult();renderBusy();save();
   });
-  let knowledgeRevision = 0;
-  $('knowledge-query').addEventListener('input', () => { knowledgeRevision += 1; $('knowledge-results').replaceChildren(element('p', 'Từ khóa đã thay đổi. Hãy tra cứu lại để xem căn cứ mới.', 'empty-note')); });
-  $('knowledge-form').addEventListener('submit', async e => {
-    e.preventDefault(); if (state.pending) return; const query = $('knowledge-query').value.trim(); if (!query) return; error(''); $('knowledge-results').replaceChildren(); const revision = ++knowledgeRevision; setPending(true, 'Đang tìm tài liệu cục bộ…');
+  $('review-form').addEventListener('submit',async event=>{
+    event.preventDefault();if(state.pending||!state.extraction)return;error('');clearResult();
+    if(Object.values(eventValues('busy')).some(Boolean)){$('schedule-confirmed').checked=false;error('Bạn đang sửa lịch bận chưa được thêm. Hãy thêm khoảng bận hoặc xóa các ô nháp.');return;}
+    const values=eventValues('event');if([values.title,values.location].some(value=>[...value].length>300)){error('Tên hoạt động và địa điểm tối đa 300 ký tự.');return;}
+    const revision=state.revision;setPending(true,'Đang so lịch bận…');
     try {
-      const data = await request('/api/knowledge?q=' + encodeURIComponent(query));
-      if (revision !== knowledgeRevision) return;
-      const results = Array.isArray(data) ? data : data.results;
-      if (!Array.isArray(results) || results.some(item => !item || typeof item !== 'object')) throw new Error('Phản hồi tra cứu không hợp lệ. Chưa có căn cứ để hiển thị.');
-      if (typeof data.notice === 'string' && data.notice) $('knowledge-results').append(element('p', data.notice, 'help'));
-      if (!results.length) $('knowledge-results').append(element('p', 'Không tìm thấy đoạn phù hợp trong tài liệu cục bộ. Hãy thử từ khóa khác.', 'empty-note'));
-      results.forEach(item => { const article = document.createElement('article'); article.append(element('h3', item.title || 'Tài liệu'), element('p', 'Nguồn: ' + (item.source || 'Chưa rõ') + (item.page !== undefined && item.page !== null ? ' · Trang ' + item.page : '') + (Number.isFinite(item.score) ? ' · Điểm truy hồi: ' + item.score : ''), 'provenance'), element('p', item.excerpt || 'Không có trích đoạn.')); $('knowledge-results').append(article); });
-    } catch (err) { error(err.message); $('knowledge-results').append(element('p', 'Chưa thể tải kết quả tra cứu.', 'empty-note')); } finally { setPending(false); }
+      const activity={...state.extraction,title:values.title,location:values.location||null,start_time:values.start||null,end_time:values.end||null};
+      const data=await request('/api/review-check',{activity,confirmed:$('time-confirmed').checked,schedule_confirmed:$('schedule-confirmed').checked,busy:state.busy.map(item=>({schedule_id:item.id,title:item.title,start_time:toLocal(item.start),end_time:toLocal(item.end),location:item.location}))});
+      if(revision!==state.revision)return;
+      if(!data||!['conflict','clear','insufficient'].includes(data.status))throw new Error('Kết quả so lịch không hợp lệ.');
+      state.result=data;text('result-status',{conflict:'Có lịch trùng rồi',clear:'Không trùng lịch ♡',insufficient:'Cần kiểm tra thêm'}[data.status]);$('result-status').className='status-'+data.status;
+      text('result-reason',data.reason||resultReason(data));list('check-warnings',[]);$('conflicts').replaceChildren();
+      (Array.isArray(data.conflicts)?data.conflicts:[]).forEach(item=>{const row=element('li','');row.append(element('strong',item.reason||'Trùng lịch'),element('p','Khoảng trùng: '+stamp(item.overlap_start)+' → '+stamp(item.overlap_end)));$('conflicts').append(row);});
+      list('trace',Array.isArray(data.trace)?data.trace:[]);show('conflict-actions',data.status==='conflict');text('preference','Lựa chọn chỉ ghi nhận; lịch bận vẫn được giữ.');show('result-empty',false);show('result-section',true);show('result-content',true);
+      if(!$('assistant-view').hidden)$('result-section').scrollIntoView?.({block:'start'});
+    } catch(err){error(err.message);} finally {setPending(false);}
   });
-  renderBusy(); setPending(false);
-  if (location.protocol === 'file:') { show('file-notice', true); text('connection-status', 'Đang mở tệp · chưa có máy chủ'); }
-  else request('/api/health').then(data => { text('connection-status', 'Đã kết nối máy chủ cục bộ'); text('engine-status', data.ai?.available ? 'AI cục bộ sẵn sàng' + (data.ai.model ? ' · ' + data.ai.model : '') + '. Nội dung AI cần được đối chiếu.' : 'AI chưa sẵn sàng. Dùng bộ quy tắc cục bộ; không dùng AI sinh nội dung.'); }).catch(() => { text('connection-status', 'Chưa kết nối được máy chủ'); text('engine-status', 'Chạy python3 server.py và kiểm tra lại kết nối. Không có kết quả giả lập.'); });
-  window.addEventListener('offline', () => text('connection-status', 'Thiết bị báo ngoại tuyến · kiểm tra máy chủ cục bộ'));
+  document.querySelectorAll('[data-choice]').forEach(button=>button.addEventListener('click',()=>{if(state.result?.status!=='conflict')return;const values=eventValues('event');state.preferences.push({title:values.title,start:toISO(values.start),end:toISO(values.end),choice:button.dataset.choice});state.preferences=state.preferences.slice(-300);save();text('preference','Đã ghi nhận: '+button.dataset.choice+'. Lịch bận và kết quả trùng vẫn được giữ.');}));
+  $('reset-data').addEventListener('click',()=>{if(!window.confirm('Xóa lịch bận và lựa chọn đã lưu trong trình duyệt này?'))return;state.busy=[];state.preferences=[];$('schedule-confirmed').checked=false;clearExtraction();$('extract-form').reset();$('review-form').reset();$('busy-form').reset();renderBusy();window.dispatchEvent?.(new Event('campusquest:reset'));try{localStorage.removeItem(storageKey);localStorage.removeItem('nhip-hoc.personal.v1');notice('Đã xóa dữ liệu đã lưu.');}catch{notice('Đã xóa phiên này nhưng trình duyệt không cho phép xóa bộ nhớ.');}});
+  const refreshHealth=async()=>{try{const data=await request('/api/health');if(!data.ok)throw new Error();text('connection-status','Máy chủ đã kết nối');$('connection-dot').className='status-dot online';text('engine-status',data.ai?.available?'AI trên máy · '+data.ai.model:'Ollama chưa sẵn sàng');}catch{text('connection-status','Chưa kết nối máy chủ');$('connection-dot').className='status-dot warning';text('engine-status','Mở lại máy chủ để sử dụng.');}};
+  $('refresh-health').addEventListener('click',refreshHealth);renderBusy();setPending(false);
+  if(location.protocol==='file:'){show('file-notice',true);text('connection-status','Đang mở file');}else refreshHealth();
 });

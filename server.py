@@ -9,9 +9,15 @@ from urllib.parse import parse_qs, urlsplit
 
 WEB_ROOT = Path(__file__).resolve().parent / 'web'
 STATIC = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript'),
-          '/styles.css': ('styles.css', 'text/css')}
+          '/styles.css': ('styles.css', 'text/css'),
+          '/workspace.js': ('workspace.js', 'text/javascript'),
+          '/feed.js': ('feed.js', 'text/javascript'),
+          '/favicon.svg': ('favicon.svg', 'image/svg+xml')}
+for _weight in (400, 500, 600, 700):
+    STATIC[f'/fonts/be-vietnam-{_weight}.ttf'] = (f'fonts/be-vietnam-{_weight}.ttf', 'font/ttf')
+STATIC['/fonts/mali.ttf'] = ('fonts/mali.ttf', 'font/ttf')
 
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 READ_TIMEOUT = 5
 
 
@@ -90,7 +96,7 @@ class Handler(BaseHTTPRequestHandler):
     def method_not_allowed(self):
         self.close_connection = True
         self.send_response(405)
-        allowed = 'POST' if urlsplit(self.path).path in ('/api/extract', '/api/check') else 'GET'
+        allowed = 'POST' if urlsplit(self.path).path in ('/api/extract', '/api/check', '/api/import', '/api/review-check', '/api/activities/refresh') else 'GET'
         self.send_header('Allow', allowed)
         data = b'{"error": "Method not allowed"}'
         self.send_header('Content-Type', 'application/json; charset=utf-8')
@@ -100,9 +106,9 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     def do_POST(self):
-        if self.path not in ('/api/extract', '/api/check'):
+        if self.path not in ('/api/extract', '/api/check', '/api/import', '/api/review-check', '/api/activities/refresh'):
             self.close_connection = True
-            if self.path in STATIC or self.path in ('/api/health', '/api/knowledge'):
+            if self.path in STATIC or self.path in ('/api/health', '/api/activities'):
                 return self.method_not_allowed()
             return self.respond(404, {'error': 'Not found'})
         try:
@@ -110,9 +116,9 @@ class Handler(BaseHTTPRequestHandler):
             if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdecimal():
                 raise ValueError('One valid Content-Length is required')
             length = int(lengths[0])
-            if length > 262144:
+            if length > (524288 if self.path == '/api/import' else 262144):
                 self.close_connection = True
-                return self.respond(413, {'error': 'Request body exceeds 256 KiB'})
+                return self.respond(413, {'error': 'Request body exceeds the endpoint limit'})
             if self.headers.get('Transfer-Encoding'):
                 raise ValueError('Transfer-Encoding is not supported')
             if self.headers.get_content_type() != 'application/json':
@@ -145,6 +151,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def process_payload(self, payload):
         import assistant_core as core
+        if self.path == '/api/activities/refresh':
+            from activities import refresh
+            return refresh()
+        if self.path == '/api/import':
+            from agent_v2 import import_activity
+            return import_activity(payload.get('mode'), payload.get('payload'), payload.get('source_url'))
+        if self.path == '/api/review-check':
+            from campus_schedule import compare_reviewed
+            return compare_reviewed(payload)
         if self.path == '/api/extract':
             text, url = payload.get('text'), payload.get('source_url', '')
             core.validate_extraction(text, url)
@@ -162,8 +177,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path in ('/api/extract', '/api/check'):
+        if path in ('/api/extract', '/api/check', '/api/import', '/api/review-check', '/api/activities/refresh'):
             return self.method_not_allowed()
+        if path == '/api/activities':
+            from activities import snapshot
+            return self.respond(200, snapshot())
         if path in STATIC:
             filename, mime = STATIC[path]
             data = (WEB_ROOT / filename).read_bytes()
@@ -173,22 +191,13 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
-        if path == '/api/knowledge':
-            try:
-                query = parse_qs(urlsplit(self.path).query, max_num_fields=20).get('q', [''])[0]
-                result = importlib.import_module('knowledge').search(query)
-            except ValueError:
-                return self.respond(400, {'error': 'Invalid knowledge query'})
-            except Exception:
-                return self.respond(500, {'error': 'Local search failed'})
-            return self.respond(200, result)
         if path != '/api/health':
             return self.respond(404, {'error': 'Not found'})
         try:
             ai = importlib.import_module('ai_provider').status()
         except Exception:
             ai = {'available': False, 'reason': 'AI provider unavailable; rules baseline'}
-        self.respond(200, dict(ok=True, engine='rules', version=VERSION, ai=ai))
+        self.respond(200, dict(ok=True, engine='agent-v2', version=VERSION, ai=ai))
 
 
 def create_server(host='127.0.0.1', port=0):

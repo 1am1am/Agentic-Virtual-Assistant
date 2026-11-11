@@ -4,6 +4,7 @@ import importlib
 import json
 import threading
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 
@@ -36,6 +37,11 @@ class ServerTests(unittest.TestCase):
         return self.request('POST', path, json.dumps(payload), h)
 
     def test_api_extract_and_check_round_trip(self):
+        # HTTP contract tests must not depend on the workstation's live model.
+        from ai_provider import AIUnavailable
+        fallback = patch('ai_provider.extract', side_effect=AIUnavailable('Test rules fallback'))
+        fallback.start()
+        self.addCleanup(fallback.stop)
         self.start_server()
         code, _, data = self.post('/api/extract', {'text': 'Title: Workshop AI', 'source_url': ''})
         self.assertEqual(code, 200)
@@ -82,17 +88,9 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(code, 404)
             self.assertIn('error', json.loads(data))
 
-    def test_knowledge_query_uses_local_search(self):
-        from urllib.parse import urlencode
-        import knowledge
+    def test_course_search_endpoint_is_removed(self):
         self.start_server()
-        for query in ('', 'abstraction', 'lập trình'):
-            code, _, data = self.request('GET', '/api/knowledge?' + urlencode({'q': query}))
-            self.assertEqual(code, 200)
-            self.assertEqual(json.loads(data), knowledge.search(query))
-        code, _, data = self.request('GET', '/api/knowledge?q=' + 'x' * 301)
-        self.assertEqual(code, 400)
-        self.assertIn('error', json.loads(data))
+        self.assertEqual(self.request('GET', '/api/knowledge?q=test')[0], 404)
 
     def test_routes_and_methods_are_rejected_before_body_processing(self):
         self.start_server()
@@ -207,8 +205,8 @@ class ServerTests(unittest.TestCase):
                 self.assertEqual(code, 500)
                 self.assertIn('error', json.loads(data))
                 self.assertNotIn(b'PRIVATE', data)
-            with patch('knowledge.search', side_effect=RuntimeError('PRIVATE STUDENT TEXT')):
-                code, _, data = self.request('GET', '/api/knowledge?q=PRIVATE')
+            with patch('agent_v2.import_activity', side_effect=RuntimeError('PRIVATE STUDENT TEXT')):
+                code, _, data = self.post('/api/import', {'mode': 'TEXT', 'payload': 'PRIVATE STUDENT TEXT'})
                 self.assertEqual(code, 500)
                 self.assertNotIn(b'PRIVATE', data)
             with patch('orchestration.extract_announcement', side_effect=RuntimeError('PRIVATE STUDENT TEXT')):
@@ -290,14 +288,30 @@ class ServerTests(unittest.TestCase):
             self.assertFalse(json.loads(data)['ai']['available'])
             self.assertNotIn(b'PRIVATE', data)
 
+    def test_activity_import_and_review_contract_are_served_without_lecture_api(self):
+        self.start_server()
+        code, _, data = self.post('/api/import', {'mode': 'TEXT', 'payload': '  '})
+        imported = json.loads(data)
+        self.assertEqual(code, 200)
+        self.assertEqual(imported['status'], 'READY')
+        self.assertEqual(len(imported['activity']), 11)
+        self.assertEqual(imported['activity']['source_text'], '  ')
+        self.assertIsNone(imported['activity']['start_time'])
+        code, _, data = self.post('/api/review-check', {
+            'activity': imported['activity'], 'busy': [],
+            'confirmed': False, 'schedule_confirmed': False})
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(data)['status'], 'insufficient')
+        self.assertEqual(self.request('GET', '/api/knowledge?q=test')[0], 404)
+
     def test_health_and_security_headers(self):
         self.start_server()
         code, headers, data = self.request('GET', '/api/health')
         self.assertEqual(code, 200)
         obj = json.loads(data)
         self.assertTrue(obj['ok'])
-        self.assertEqual(obj['engine'], 'rules')
-        self.assertEqual(obj['version'], '0.1.0')
+        self.assertEqual(obj['engine'], 'agent-v2')
+        self.assertEqual(obj['version'], '0.2.0')
         self.assertIn('ai', obj)
         self.assertIn("default-src 'self'", headers['Content-Security-Policy'])
         self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')

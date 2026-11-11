@@ -25,7 +25,7 @@ function mount({ saved = null, storageThrows = false } = {}) {
   const calls = [], writes = []; let start;
   const document = { getElementById: id => nodes.get(id), createElement: () => new Node(), addEventListener: (_, fn) => { start = fn; }, querySelectorAll: selector => selector === '[data-choice]' ? choices : [...nodes.values(), ...choices] };
   const storage = { getItem: () => { if (storageThrows) throw Error('blocked'); return saved; }, setItem: (_, value) => { if (storageThrows) throw Error('blocked'); writes.push(JSON.parse(value)); }, removeItem: () => { if (storageThrows) throw Error('blocked'); writes.push(null); } };
-  const fetch = (path, options) => path === '/api/health' ? Promise.resolve({ ok: true, json: async () => ({ ai: { available: false } }) }) : new Promise(resolve => calls.push({ path, payload: options.body && JSON.parse(options.body), respond: data => resolve({ ok: true, json: async () => data }) }));
+  const fetch = (path, options) => path === '/api/health' ? Promise.resolve({ ok: true, json: async () => ({ ok: true, ai: { available: false } }) }) : new Promise(resolve => calls.push({ path, payload: options.body && JSON.parse(options.body), respond: data => resolve({ ok: true, json: async () => data }) }));
   runInNewContext(readFileSync(new URL('../web/app.js', import.meta.url), 'utf8'), { document, location: { protocol: 'http:' }, window: { addEventListener() {}, confirm: () => true }, localStorage: storage, fetch, crypto: { randomUUID: () => String(Math.random()) }, URL, AbortController, setTimeout, clearTimeout });
   start();
   const fill = (prefix, values) => Object.entries(values).forEach(([key, value]) => { nodes.get(prefix + '-' + key).value = value; });
@@ -35,7 +35,7 @@ const event = { title: 'Workshop', start: '2026-11-08T07:30', end: '2026-11-08T1
 async function extract(app) {
   app.get('announcement').value = 'Thông báo thử nghiệm';
   const pending = app.get('extract-form').fire('submit');
-  app.calls.at(-1).respond({ ...event, start: ui.toISO(event.start), end: ui.toISO(event.end), engine: 'rules', warnings: [], trace: [] });
+  app.calls.at(-1).respond({status:'READY',activity:{activity_id:'DRAFT-test',title:event.title,source_text:'Thông báo thử nghiệm',source_url:null,location:event.location,start_time:event.start,end_time:event.end,review_status:'DRAFT',data_flags:[],criterion_id:null,points_value:null},message:'Review'});
   await pending;
 }
 
@@ -60,27 +60,12 @@ test('busy entry count cannot exceed the backend limit', async () => {
   assert.match(app.get('busy-errors').children[0].textContent, /300/);
 });
 
-test('knowledge edits hide old retrieval and invalidate an in-flight response', async () => {
-  const app = mount(); app.get('knowledge-query').value = 'lịch';
-  const pending = app.get('knowledge-form').fire('submit');
-  app.get('knowledge-query').value = 'AI'; await app.get('knowledge-query').fire('input');
-  app.calls.at(-1).respond({ results: [{ title: 'Kết quả cũ', source: 'x', page: 1, excerpt: 'cũ' }], notice: 'Nguồn cục bộ' }); await pending;
-  assert.equal(app.get('knowledge-results').children.some(x => x.children?.some(y => y.textContent === 'Kết quả cũ')), false);
-});
-
-test('retrieval displays the backend notice without inventing an AI answer', async () => {
-  const app = mount(); app.get('knowledge-query').value = 'lịch';
-  const pending = app.get('knowledge-form').fire('submit');
-  app.calls.at(-1).respond({ results: [], notice: 'Tài liệu học tập, không phải quy định hiện hành.' }); await pending;
-  assert.ok(app.get('knowledge-results').children.some(x => x.textContent.includes('không phải quy định')));
-});
-
 test('HTML limits and precision agree with backend fields', () => {
   const html = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
   for (const id of ['event-title', 'busy-title', 'event-location', 'busy-location']) assert.match(html.match(new RegExp('<input[^>]*id="' + id + '"[^>]*>'))[0], /maxlength="300"/);
-  assert.match(html.match(/<textarea[^>]*id="announcement"[^>]*>/)[0], /maxlength="20000"/);
+  assert.match(html.match(/<textarea[^>]*id="announcement"[^>]*>/)[0], /maxlength="100000"/);
   assert.match(html.match(/<input[^>]*id="source-url"[^>]*>/)[0], /maxlength="2048"/);
-  for (const id of ['event-start', 'event-end', 'busy-start', 'busy-end']) assert.match(html.match(new RegExp('<input[^>]*id="' + id + '"[^>]*>'))[0], /step="any"/);
+  for (const id of ['event-start', 'event-end', 'busy-start', 'busy-end']) assert.match(html.match(new RegExp('<input[^>]*id="' + id + '"[^>]*>'))[0], /step="60"/);
 });
 
 test('runtime preferences retain only the latest 300 choices', async () => {
@@ -93,9 +78,9 @@ test('runtime preferences retain only the latest 300 choices', async () => {
   assert.equal(app.writes.at(-1).preferences.at(-1).choice, 'Giữ hoạt động');
 });
 
-test('datetime editing accepts the full backend microsecond precision', () => {
+test('datetime controls match Frame 5 minute precision', () => {
   const html = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
-  for (const id of ['event-start', 'event-end', 'busy-start', 'busy-end']) assert.match(html.match(new RegExp('<input[^>]*id="' + id + '"[^>]*>'))[0], /type="text"/);
+  for (const id of ['event-start', 'event-end', 'busy-start', 'busy-end']) assert.match(html.match(new RegExp('<input[^>]*id="' + id + '"[^>]*>'))[0], /type="datetime-local"/);
 });
 
 test('equal timestamps with different fractional precision are not a positive interval', () => {
@@ -130,7 +115,7 @@ test('source edits discard an in-flight extraction and restore controls', async 
 test('event edits discard an in-flight check and revoke confirmation', async () => {
   const app = mount(); await extract(app); app.get('time-confirmed').checked = true; app.get('schedule-confirmed').checked = true;
   const pending = app.get('review-form').fire('submit');
-  assert.equal(app.calls.at(-1).payload.event.start, '2026-11-08T07:30:00+07:00');
+  assert.equal(app.calls.at(-1).payload.activity.start_time, '2026-11-08T07:30');
   app.get('event-end').value = '2026-11-08T12:00'; await app.get('event-end').fire('input');
   app.calls.at(-1).respond({ status: 'clear' }); await pending;
   assert.equal(app.get('result-content').hidden, true);
@@ -160,16 +145,18 @@ test('invalid preference entries trigger a storage recovery notice', () => {
 });
 
 test('oversized announcements do not start an extraction request', async () => {
-  const app = mount(); app.get('announcement').value = 'x'.repeat(20001);
+  const app = mount(); app.get('announcement').value = 'x'.repeat(100001);
   const pending = app.get('extract-form').fire('submit'); const count = app.calls.length;
   if (count) app.calls.at(-1).respond({ engine: 'rules' }); await pending;
-  assert.equal(count, 0); assert.match(app.get('error').textContent, /20.?000/);
+  assert.equal(count, 0); assert.match(app.get('error').textContent, /100.?000/);
 });
 
-test('manual time entry explains the exact format visibly and keeps distinct labels', () => {
-  const html = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
-  assert.ok((html.match(/Nhập YYYY-MM-DDTHH:mm/g) || []).length >= 2);
-  assert.doesNotMatch(html, /aria-label="Ngày giờ theo mẫu/);
+test('composer accepts a source URL and preserves the full pasted announcement', () => {
+  assert.equal(ui.prepareInput('https://ctsv.hcmus.edu.vn/news/workshop').mode, 'URL');
+  const text = 'Tham gia Workshop ngày 20/11/2026. Đăng ký https://forms.gle/test';
+  assert.deepEqual(ui.prepareInput(text), {mode:'TEXT',payload:text,source_url:null});
+  assert.equal(ui.prepareInput('Đọc giúp mình bài này https://www.facebook.com/share/p/abc/').mode, 'URL');
+  assert.ok(ui.prepareInput('https://forms.gle/test').error);
 });
 
 test('local Vietnam datetime converts to an explicit +07:00 ISO value, never host timezone', () => {

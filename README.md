@@ -1,117 +1,78 @@
-# Nhịp học · Trợ lý hoạt động HCMUS–VNUHCM
+# CampusQuest
 
-> **Dự án:** CSC10014 — Tư duy Tính toán (Computational Thinking 2026)  
-> **Khoa Công nghệ Thông tin — Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM**  
-> **Tác giả:** Sinh viên HCMUS–VNUHCM
+**Your Campus · Your Journey** — PoC giúp sinh viên HCMUS tìm hoạt động, theo dõi bài đăng, đọc thông tin bằng AI cục bộ và đối chiếu lịch bận. Giao diện tiếng Việt, màu pastel, chữ viết tay Mali có dấu tiếng Việt; dữ liệu ngày giờ dùng font rõ ràng.
 
----
+## Phạm vi sản phẩm
 
-## Giới thiệu (Overview)
+- **Khám phá:** bảng tin dạng bài đăng từ website Phòng CTSV, Đoàn – Hội và lịch sự kiện HCMUS. Tìm theo từ khóa, lọc nguồn, seminar/workshop hoặc bài có nhắc ĐRL.
+- **Đang theo dõi:** lưu bài bằng nút tim trên trình duyệt hiện tại. Theo dõi không có nghĩa đã đăng ký tham gia.
+- **Đọc thông báo:** một ô nhận toàn văn, link một bài đăng hoặc cả hai. Link đăng ký trong nội dung được giữ làm dữ liệu, không tự mở để đăng ký.
+- **Duyệt và so lịch:** AI đề xuất bản nháp, máy kiểm chứng căn cứ, sinh viên sửa/xác nhận rồi so với các khoảng bận đã nhập.
+- **Nguồn tin:** lối tắt tới website và fanpage chính thống. Phiên bản này chưa đọc caption Facebook tự động; cần dán toàn văn bài đăng.
 
-**Nhịp học** là hệ thống trợ lý ảo cá nhân (Student PoC) giúp sinh viên HCMUS–VNUHCM trích xuất thông tin từ các bài đăng hoạt động, sự kiện ngoại khóa (thời gian, địa điểm, tiêu đề), đối chiếu với lịch bận cá nhân để phát hiện trùng lịch, và tra cứu tài liệu bài giảng môn học có dẫn xuất số trang cụ thể.
+Phạm vi không bao gồm tìm tài liệu học phần, tự đăng ký, tự cấp điểm hay dự đoán điểm rèn luyện. Nhãn “Nguồn có nhắc ĐRL” chỉ phản ánh câu chữ của bài gốc, không xác nhận quyền được cộng điểm.
 
-Hệ thống tuân thủ nghiêm ngặt 8 yêu cầu học thuật (**R1–R8**) của đề tài: kết hợp xử lý AI cục bộ (Ollama), phân tích quy tắc tất định bảo vệ thời gian, minh bạch căn cứ trích xuất, và giao diện web thân thiện chuẩn nhận diện xanh HCMUS.
+## Chạy trên máy
 
----
+Cần Python 3.10+, Ollama và model đã tải. Không cần thư viện Python bên ngoài.
 
-## Điểm nổi bật & Kiến trúc (Key Features)
-
-1. **Giao diện Web thân thiện (HCMUS Blue Theme):**
-   - Thiết kế bằng HTML/CSS/JS thuần, chuẩn màu xanh truyền thống của trường (`#005aab`, `#003b73`).
-   - Quy trình rõ ràng 3 bước: Nhập thông báo $\to$ Đối chiếu & Duyệt $\to$ Kiểm tra trùng lịch.
-   - Tương thích tốt trên máy tính và điện thoại di động, hỗ trợ tiếp cận (ARIA, phím tắt).
-
-2. **Pipeline xử lý kép (Hybrid AI + Deterministic Rules):**
-   - **Thời gian & lịch:** Xử lý bằng thuật toán khoảng tất định (half-open interval), chuyển đổi múi giờ chuẩn Việt Nam (UTC+07:00), không để AI đoán bừa thời gian.
-   - **Tiêu đề & địa điểm:** Trích xuất ngữ nghĩa bằng mô hình ngôn ngữ cục bộ (Ollama Qwen2.5) với cơ chế kiểm tra chứng cứ nghiêm ngặt (chuỗi trích xuất bắt buộc phải xuất hiện nguyên văn trong văn bản gốc).
-   - **Dự phòng thông minh:** Tự động chuyển sang bộ quy tắc nếu Ollama không hoạt động hoặc quá tải.
-
-3. **Tra cứu kiến thức môn học (Knowledge Retrieval with Provenance):**
-   - Tìm kiếm từ vựng trên các đoạn trích từ slide môn Tư duy Tính toán.
-   - Trả về chính xác tên file và số trang nguồn làm chứng cứ, không tự sinh câu trả lời giả.
-
-4. **Bảo mật & Quyền riêng tư:**
-   - Hoạt động 100% trên loopback (`127.0.0.1`), không gửi dữ liệu sinh viên ra đám mây.
-   - Lịch bận lưu cục bộ trên trình duyệt (`localStorage`), có nút xoá dữ liệu nhanh chóng.
-
----
-
-## Cài đặt & Chạy hệ thống (Quick Start)
-
-### 1. Yêu cầu môi trường
-- Python 3.10+ (chỉ sử dụng thư viện chuẩn `stdlib`, không cần `pip install`).
-- Node.js (để chạy bộ kiểm thử giao diện).
-- *(Tùy chọn)* Ollama với mô hình `qwen2.5:1.5b` nếu muốn trải nghiệm trích xuất AI cục bộ.
-
-### 2. Khởi động máy chủ
 ```bash
-python3 server.py --port 8765
+cd /home/dblam/Projects/Agentic-Virtual-Assistant
+python3 scripts/run_local.py
 ```
-Truy cập giao diện tại: **http://127.0.0.1:8765**
 
-### 3. (Tùy chọn) Chạy AI với Ollama
+Mở **http://127.0.0.1:8765/**. Launcher tìm Ollama trong PATH hoặc `~/.local/opt/ollama/bin/ollama`, chỉ khởi động tiến trình khi chưa có dịch vụ, và dừng tiến trình do nó tạo khi Ctrl+C. Mặc định `qwen3:4b-instruct`; model chưa có thì tải:
+
 ```bash
-ollama run qwen2.5:1.5b
-```
-Máy chủ sẽ tự động nhận diện và sử dụng Ollama tại cổng `11434`. Nếu không có Ollama, hệ thống hoạt động hoàn hảo bằng bộ quy tắc tất định.
-
----
-
-## Kiểm thử & Đánh giá (Testing & Verification)
-
-Hệ thống có đầy đủ các bộ kiểm thử tự động đạt 100% tỷ lệ pass:
-
-1. **Bộ kiểm thử đơn vị Python (40 tests):**
-   ```bash
-   python3 -m unittest discover -s tests -v
-   ```
-   Kiểm tra trích xuất quy tắc, thuật toán kiểm tra lịch, suy luận AI cục bộ, xác minh chứng cứ, và bảo mật máy chủ HTTP.
-
-2. **Bộ kiểm thử giao diện Client (24 tests):**
-   ```bash
-   node --test tests/ui.test.mjs
-   ```
-   Kiểm tra logic giao diện, chuyển đổi thời gian UTC+07, phòng vệ lưu trữ, và tương tác người dùng.
-
-3. **Benchmark đánh giá hồi quy (16 cases):**
-   ```bash
-   python3 scripts/evaluate.py
-   ```
-
----
-
-## Cấu trúc thư mục (Project Structure)
-
-```
-Agentic-Virtual-Assistant/
-├── web/
-│   ├── index.html       # Giao diện chính màu xanh HCMUS, chuẩn ngữ nghĩa & trợ năng
-│   ├── styles.css       # Định kiểu responsive, tone xanh #005aab
-│   └── app.js           # Xử lý giao diện, lưu trữ cục bộ, gọi API
-├── assistant_core.py    # Lõi trích xuất quy tắc và giải thuật kiểm tra trùng lịch
-├── ai_provider.py       # Tích hợp Ollama cục bộ với xác minh bằng chứng nguyên văn
-├── orchestration.py     # Điều phối luồng Validate -> Rules -> AI -> Evidence -> Review
-├── knowledge.py         # Tra cứu bài giảng lưu trữ cục bộ kèm số trang
-├── server.py            # Máy chủ HTTP chuẩn stdlib bảo mật cho localhost
-├── docs/
-│   ├── PROJECT_PLAN.md          # Kế hoạch và phạm vi dự án
-│   ├── ACADEMIC_REQUIREMENTS.md # Bản đối chiếu 8 tiêu chí R1-R8
-│   ├── ARCHITECTURE.md          # Sơ đồ và thuyết minh kiến trúc kỹ thuật
-│   └── RISKS.md                 # Danh mục quản trị rủi ro & Red-team cases
-├── scripts/
-│   ├── build_knowledge.py       # Trích xuất chỉ mục bài giảng
-│   └── evaluate.py              # Đánh giá hồi quy 16 kịch bản thực tế
-└── tests/
-    ├── test_core.py
-    ├── test_ai.py
-    ├── test_server.py
-    ├── test_knowledge.py
-    ├── test_benchmark.py
-    └── ui.test.mjs
+/home/dblam/.local/opt/ollama/bin/ollama pull qwen3:4b-instruct
+python3 scripts/run_local.py --model qwen3:4b-instruct
 ```
 
----
+Nếu đã có Ollama, có thể dùng `python3 server.py --port 8765`. Cấu hình tương thích `NHIP_MODEL` và `NHIP_OLLAMA_URL` được giữ trong backend; xem `ai_provider.py` để biết tên biến chính xác. Luồng mới không tạo bản nháp thay thế khi AI lỗi.
 
-## Bản quyền & Tuyên bố miễn trừ
+Trên máy đã thiết lập phiên dịch vụ người dùng `campusquest.service`:
 
-Đây là đồ án nghiên cứu thử nghiệm phục vụ học tập tại HCMUS-VNUHCM. Dự án không phải là ứng dụng chính thức của nhà trường và không thay thế cho các kênh thông báo chính thức.
+```bash
+systemctl --user status campusquest
+systemctl --user restart campusquest
+systemctl --user stop campusquest
+```
+
+Đây là dịch vụ phiên hiện tại, chưa thiết lập tự khởi động khi đăng nhập. Không chạy thêm launcher khi cổng 8765 đã được dịch vụ chiếm.
+
+## Dữ liệu và giới hạn
+
+Bảng tin làm mới bằng nút “Cập nhật”; chưa có đồng bộ nền hay thông báo đẩy. Lưu cache công khai tại `data/activities.local.json`, không đưa lên Git. Ngày đăng bài khác ngày diễn ra; bài cũ vẫn có thể xuất hiện. Khi một nguồn lỗi, giữ bản cache và hiện trạng thái cũ.
+
+Đọc URL hiện dùng bộ đọc HTTP cho nội dung bài tĩnh và adapter API CTSV. Nó chưa thay thế browser agent có khả năng mở “Xem thêm” theo toàn bộ Frame 5. Trang cần đăng nhập, JavaScript, CAPTCHA, caption Facebook hoặc nội dung chỉ trong ảnh/video sẽ yêu cầu dán toàn văn. Không vượt qua hạn chế truy cập, không tự đi theo link liên quan.
+
+Lịch bận, lựa chọn xử lý trùng lịch và bài theo dõi lưu trong localStorage. Nội dung gửi tới Ollama trên máy; lịch bận không gửi tới nguồn tin. Dùng mục hướng dẫn để xóa dữ liệu đã lưu trên máy dùng chung. So lịch chưa tính di chuyển.
+
+## Hợp đồng PoC
+
+Thiết kế hiện hành: **Frame 5, Agent v2** trên [Miro NhomCT](https://miro.com/app/board/uXjVEUedzig=/). Bảng tin và theo dõi là phần mở rộng người dùng yêu cầu, tách khỏi hợp đồng nhập một bài.
+
+`parse_activity(source_text, source_url=None)` trả Activity đúng 11 trường: `activity_id`, `title`, `location`, `start_time`, `end_time`, `source_text`, `source_url`, `review_status`, `data_flags`, `criterion_id`, `points_value`. Ngày giờ chính xác đến phút, giờ Việt Nam. Thông tin thiếu hoặc căn cứ không kiểm chứng được giữ null và gắn cờ. Nhiều buổi cần sinh viên chọn; không gộp min/max thành một buổi.
+
+`import_activity` trả wrapper `READY | INPUT_ERROR | FETCH_FAILED | EXTRACTION_FAILED`. Agent chỉ đề xuất; bộ kiểm chứng kiểm tra JSON, trích dẫn nguyên văn, thành phần ngày giờ và số điểm được ghi rõ. Tối đa một lần sửa cấu trúc đầu ra; không tự thay bằng quy tắc khi AI lỗi. Kiểm chứng nguyên văn chưa chứng minh hiểu đúng ngữ nghĩa, nên luôn cần duyệt.
+
+## Kiểm tra
+
+```bash
+python3 scripts/verify.py
+```
+
+Chạy Python unit/integration tests, Node UI tests và 16 ca quy tắc cũ. Node cần có trên PATH; script cũng nhận Node đi kèm Codex tại đường dẫn đã cấu hình. Các bài kiểm tra mock không đo chất lượng model. 14 bài nguồn và 71 tình huống trên Miro là thiết kế mong đợi, chưa phải bộ benchmark đã được chứng minh hoàn tất.
+
+Chi tiết: [kiến trúc](docs/ARCHITECTURE.md), [phạm vi PoC](docs/PROJECT_PLAN.md), [rủi ro](docs/RISKS.md), [kiểm tra thực tế](docs/LOCAL_VERIFICATION.md), [đối chiếu học thuật](docs/ACADEMIC_REQUIREMENTS.md).
+
+## Mã nguồn
+
+- `activities.py`, `web/feed.js`: lấy bảng tin, lọc và theo dõi.
+- `source_reader.py`: đọc một bài công khai với chặn truy cập mạng nội bộ.
+- `agent_v2.py`: đề xuất AI → kiểm chứng → Activity.
+- `campus_schedule.py`: hợp đồng so lịch chính xác đến phút và cổng xác nhận.
+- `server.py`, `web/`: HTTP loopback và giao diện.
+- `assistant_core.py`, `orchestration.py`, `/api/extract`, `/api/check`: tương thích thử nghiệm quy tắc cũ; giao diện hiện tại dùng `/api/import` và `/api/review-check`.
+
+CampusQuest là PoC sinh viên, chưa phải dịch vụ chính thức của HCMUS hoặc sản phẩm sẵn sàng triển khai công khai.

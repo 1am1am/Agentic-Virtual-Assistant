@@ -1,98 +1,43 @@
-# Architecture and engineering defense
+# CampusQuest — kiến trúc
 
-## Context
+## Các luồng độc lập
 
-    Student browser on this computer
-       | pasted announcement + manual calendar
-       v
-    Nhịp học localhost HTTP service
-       |-> deterministic parser + interval algorithm
-       |-> Ollama numeric-loopback endpoint -> local Qwen model
-       |-> local course excerpt index
-       v
-    Reviewable fields, evidence, uncertainty, exact overlap
+- **Khám phá:** ba endpoint cố định → `activities.py` → chuẩn hóa bài gốc/cache → `/api/activities` → `feed.js`. Không chạy model khi cập nhật bảng tin. Ngày đăng và ngày sự kiện được giữ riêng. Nhãn ĐRL chỉ xuất hiện khi bài chứa cụm từ tương ứng.
+- **Nhập:** composer nhận TEXT/URL → `/api/import` → `source_reader.py` khi cần → `agent_v2.py` → Ollama local → kiểm chứng → wrapper kết quả.
+- **So lịch:** bản nháp được người dùng sửa/xác nhận + khoảng bận + xác nhận phạm vi → `/api/review-check` → `campus_schedule.py` → kết quả và khoảng giao.
 
-No connection is made to Facebook, a campus portal, Google Calendar, or cloud AI. The optional source URL is a reference string, not a fetch target. Model downloads are network setup traffic, not student-data upload. The service is a single-user PoC, not a university-hosted platform.
+`workspace.js` điều hướng hash, trạng thái bước và định dạng ngày Việt Nam. `app.js` quản lý yêu cầu, bản nháp và xác nhận; `feed.js` quản lý bài/theo dõi. Bản nháp không tự trở thành lịch tham gia. Sửa dữ liệu làm kết quả và xác nhận cũ mất hiệu lực.
 
-## Components
+## Hợp đồng Activity và Agent
 
-    web/index.html + styles.css + app.js
-       | JSON requests                      | browser localStorage
-       v                                    v
-    server.py                            busy intervals / preferences
-       |-> orchestration.py
-       |     |-> assistant_core.py (time evidence, review warnings)
-       |     |-> ai_provider.py (bounded local inference)
-       |     `-> literal evidence validation / visible fallback
-       |-> assistant_core.py (validated interval comparison)
-       `-> knowledge.py -> data/knowledge.local.json
+Activity gồm đúng 11 trường theo Frame 5: id băm `DRAFT-` + SHA256(source_text + NUL + source_url hoặc chuỗi rỗng); title/location/start_time/end_time nullable; source_text nguyên vẹn; source_url nullable; review_status DRAFT; data_flags; criterion_id nullable 1..5; points_value nullable số nguyên không âm. Timestamp dạng `yyyy-MM-ddTHH:mm`, giờ Việt Nam. Metadata lấy nguồn/audit nằm ngoài Activity.
 
-scripts/build_knowledge.py creates the ignored local index from user-owned lecture PDFs with exact filename, page and SHA-256 metadata. The public repository contains the builder, not the lecture PDFs or full generated index. Retrieval is lexical and returns source excerpts, not invented answers. English course material works best with its original terms; accent-folding helps token matching but does not translate queries.
+Proposal gồm năm danh sách: title_candidates, sessions, explicit_numbers, revisions, issues. Schema giới hạn kiểu/trường/enum; máy tìm vị trí quote và occurrence trong nguồn, xác minh thành phần thời gian/số, không tin offset do model đề xuất. Tối đa 200 candidates, JSON 64 KiB. Nhiều buổi, thời gian cửa sổ và sửa/hủy lịch yêu cầu xét lại, không tự lấy ngày đầu/cuối. Thời lượng rõ ràng có thể suy ra giờ kết thúc nhưng mâu thuẫn với giờ kết thúc phải gắn cờ.
 
-## Sequence: announcement to schedule result
+Model mặc định qwen3:4b-instruct, think=false, context 16,384; mỗi lần gọi 45 giây, tối đa hai lần chỉ khi cần sửa cấu trúc. Không cắt ngắn nguồn để vừa context; model lỗi/không đủ context trả EXTRACTION_FAILED, không chuyển ngầm sang quy tắc. Nội dung nguồn là dữ liệu không tin cậy, model không có công cụ thực thi.
 
-1. Browser sends text and optional source URL to /api/extract.
-2. Input validation rejects malformed fields and excessive text.
-3. Rules parse explicit dates/times and retain evidence; ambiguity becomes null.
-4. AI receives quoted untrusted announcement data on localhost only. It proposes title/location and exact supporting spans, not authoritative timestamps.
-5. The output must match the schema and its strings must literally occur in the input. It cannot execute tools or open URLs. This guards unsupported values, not semantic correctness.
-6. If AI fails, times out, is busy, or returns unsupported evidence, the result is visibly rules-only.
-7. Browser shows original text, evidence, warnings and editable fields. The student must review.
-8. Browser sends the reviewed event, busy intervals and coverage confirmation to /api/check.
-9. Missing/invalid/unreviewed data -> insufficient. Otherwise compute exact half-open interval overlaps. No-overlap is a time-only conclusion, not travel advice.
-10. Browser invalidates the result whenever underlying fields or calendar data change.
+## Đọc nguồn
 
-## Data contracts
+Bộ đọc hiện là HTTP có adapter bài CTSV và nội dung article tĩnh. Tối đa 12 thao tác mạng, 60 giây, 2 MiB; kiểm tra URL và DNS từng redirect, chặn mọi địa chỉ không công khai, kết nối IP đã kiểm tra, giữ hostname TLS. Không gửi cookie hay tự mở các link trong bài. Khi không chứng minh được đúng bài/toàn văn thì trả FETCH_FAILED.
 
-Event review:
-    title: text, max 300
-    start: offset-aware ISO 8601 timestamp or null
-    end: offset-aware ISO 8601 timestamp or null
-    location: text or null
-    confirmed: boolean
-    time_confirmed: boolean
+Đây **chưa phải browser agent đầy đủ** của S2. Không đọc Facebook tự động, không mở nội dung JavaScript “Xem thêm”, không OCR/đọc video, không vượt đăng nhập hay CAPTCHA. Giao diện đề nghị dán toàn văn khi không đọc được.
 
-Busy interval:
-    id, title, start, end, location
-    concrete dates, not recurring weekly rules
+## So lịch
 
-Extraction response:
-    title, start, end, location, source_url
-    evidence: field -> exact input span
-    warnings: list
-    engine: rules or ollama
-    requires_review: true
-    trace: processing steps, no hidden model reasoning
+So khoảng `[start,end)`: `max(start1,start2) < min(end1,end2)` là trùng. Chạm đầu mút là không giao. Một cặp trả ConflictResult theo Frame 5 với CONFLICT/NO_CONFLICT/UNCERTAIN, khoảng giao chính xác đến phút, user_decision DECIDE_LATER và checked_at giờ Việt Nam. Wrapper giao diện chỉ kết luận khi người dùng xác nhận thông tin và phạm vi lịch; lịch không hợp lệ hoặc thời gian còn cờ trả insufficient.
 
-Comparison response:
-    status: conflict | clear | insufficient
-    reason, warnings, trace
-    conflicts: busy item and exact overlap_start/overlap_end
+## Lưu trữ và API
 
-## Deterministic pseudocode
+| API | Chức năng |
+|---|---|
+| GET /api/activities | Đọc cache bảng tin |
+| POST /api/activities/refresh | Làm mới ba nguồn; cooldown 60 giây, giữ cache khi lỗi |
+| POST /api/import | Nhập TEXT/URL, trả wrapper READY/INPUT_ERROR/FETCH_FAILED/EXTRACTION_FAILED |
+| POST /api/review-check | So lịch sau duyệt |
+| GET /api/health | Tình trạng server/Ollama/model |
 
-    IF event times are missing, invalid, or unreviewed:
-        RETURN insufficient
-    IF calendar coverage is not confirmed:
-        RETURN insufficient
-    IF any busy interval is invalid:
-        RETURN insufficient
-    overlaps = []
-    FOR each busy item B:
-        IF E.start < B.end AND B.start < E.end:
-            APPEND [max(E.start, B.start), min(E.end, B.end)]
-    RETURN conflict if overlaps else clear
+API quy tắc `/api/extract`, `/api/check` được giữ cho tương thích kiểm thử cũ, giao diện không dùng. `/api/knowledge` đã bỏ.
 
-O(n) comparison time; O(k) overlap output for k matches. Source extraction is conservative and not a general natural-language date interpreter. Multi-session notices require explicit disambiguation, not an arbitrary first date.
+Cache bài công khai trong `data/activities.local.json`; audit trong `artifacts/agent-v2-audit.jsonl` chỉ lưu metadata/băm, không toàn văn. Dữ liệu cá nhân và theo dõi trong localStorage. Tên biến môi trường/internal event có tiền tố cũ được giữ để tương thích, không là tên sản phẩm.
 
-## Why these technologies
-
-- Plain HTML/CSS/JS: offline assets, browser-native accessibility, no build chain required.
-- Python standard library: transparent small backend, no package-install burden for deterministic behavior.
-- Qwen2.5 1.5B local experiment: small multilingual model with structured JSON output support through Ollama; this is a resource-conscious starting candidate, not an accuracy guarantee.
-- Rules for dates and overlaps: correctness and repeatability matter more than fluent language.
-- Lexical reference retrieval: inspectable ranking and stable source provenance without an embedding service.
-
-## Main limitations
-
-No production authentication, cloud deployment, multi-user isolation, official campus-data integration, training-point verification or registration automation. A localStorage record is user-entered data, not official evidence. A literal quoted title can still be the wrong title semantically. Student review remains essential. Human evaluation and a labeled representative corpus are separate work, not replaced by synthetic tests.
+HTTP server chỉ bind loopback, kiểm tra Host/Origin, giới hạn body và timeout, chặn đường dẫn static ngoài allowlist. Văn bản nguồn hiển thị bằng textContent. Đây chưa là hạ tầng đa người dùng.
