@@ -12,7 +12,7 @@ node = shutil.which('node') or next((str(path) for path in (
 if not node:
     raise SystemExit('Cần Node.js để chạy kiểm thử giao diện. Cài Node rồi thử lại.')
 for command in ([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-v'],
-                [node, '--test', 'tests/ui.test.mjs', 'tests/workspace.test.mjs', 'tests/feed.test.mjs'],
+                [node, '--test', 'tests/ui.test.mjs', 'tests/workspace.test.mjs', 'tests/feed.test.mjs', 'tests/tracker.test.mjs'],
                 [sys.executable, 'scripts/evaluate.py']):
     print('\n' + ' '.join(command), flush=True)
     subprocess.run(command, cwd=ROOT, check=True)

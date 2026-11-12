@@ -9,9 +9,18 @@
 - **Đang theo dõi:** lưu bài bằng nút tim trên trình duyệt hiện tại. Theo dõi không có nghĩa đã đăng ký tham gia.
 - **Đọc thông báo:** một ô nhận toàn văn, link một bài đăng hoặc cả hai. Link đăng ký trong nội dung được giữ làm dữ liệu, không tự mở để đăng ký.
 - **Duyệt và so lịch:** AI đề xuất bản nháp, máy kiểm chứng căn cứ, sinh viên sửa/xác nhận rồi so với các khoảng bận đã nhập.
+- **Tham gia & đồng bộ lịch:** sau khi duyệt, bấm **Tham gia & thêm vào lịch**. Hoạt động tự vào Lịch bận (khoảng bận có nhãn “tự đồng bộ”), được so với các lịch bận khác, xuất hiện ở mục **Đang theo dõi** với trạng thái tự cập nhật theo giờ (Sắp diễn ra → Đang diễn ra → Chờ bạn xác nhận → Đã tham gia/Không tham gia). Đổi giờ rồi bấm lại sẽ cập nhật đúng khoảng bận đó; bỏ tham gia sẽ gỡ khoảng bận. Nút **Xuất lịch tham gia (.ics)** tạo tệp iCalendar có nhắc trước 1 giờ để nhập vào Google Calendar, Apple Calendar hoặc Outlook.
+- **Điểm rèn luyện dự kiến:** nhập điểm hiện tại của 5 mục, chọn tiêu chí cho từng hoạt động; CampusQuest tính điểm thực nhận theo trần mục, trần tổng 100, tiêu chí một lần/học kỳ, thành tích chỉ tính mức cao nhất, điểm trừ và hạ bậc xếp loại khi bị kỷ luật. Mỗi hoạt động có nhãn **Cộng đủ / Tràn trần / Chưa đủ căn cứ** (mở rộng: **Trừ điểm**), lý do và gợi ý mục còn trống.
 - **Nguồn tin:** lối tắt tới website và fanpage chính thống. Nếu link bị giới hạn, bạn có thể dán toàn văn bài đăng.
 
-Phạm vi không bao gồm tìm tài liệu học phần, tự đăng ký, tự cấp điểm hay dự đoán điểm rèn luyện. Nhãn “Nguồn có nhắc ĐRL” chỉ phản ánh câu chữ của bài gốc, không xác nhận quyền được cộng điểm.
+Phạm vi không bao gồm tìm tài liệu học phần, tự đăng ký hay tự cấp điểm. ĐRL dự kiến là ước tính để lên kế hoạch, không thay kết quả xét chính thức của Khoa/Trường. Nhãn “Nguồn có nhắc ĐRL” chỉ phản ánh câu chữ của bài gốc, không xác nhận quyền được cộng điểm.
+
+### Khi AI chưa đọc được thông báo
+
+- Bài từ lịch sự kiện HCMUS có khối **“Dữ liệu lịch sự kiện do nguồn công bố”** được đọc trực tiếp (không gọi AI) vì giờ bắt đầu/kết thúc là dữ liệu máy do nguồn công bố.
+- Khi AI lỗi tạm thời (hết lượt, quá thời gian, sai cấu trúc), bài có dòng ghi nhãn rõ như `Bắt đầu: … / Kết thúc: …` hoặc `Thời gian: 08:30–11:00 ngày 20/11/2026` vẫn tạo được bản nháp. Bản nháp này đi qua cùng bộ kiểm chứng trích dẫn như đầu ra AI và không được lưu cache.
+- Nếu vẫn chưa đọc được, giao diện nêu lý do cụ thể và cho **Tự nhập thông tin hoạt động**, rồi duyệt, so lịch, tham gia như bình thường.
+- Hai lượt đọc cùng lúc không còn báo lỗi ngay: lượt sau chờ tối đa 30 giây.
 
 ## Chạy trên máy
 
@@ -94,7 +103,7 @@ Thiết kế hiện hành: **Frame 5, Agent v2** trên [Miro NhomCT](https://mir
 python3 scripts/verify.py
 ```
 
-Chạy Python unit/integration tests, Node UI tests và 16 ca quy tắc cũ. Node cần có trên PATH; script cũng nhận Node đi kèm Codex tại đường dẫn đã cấu hình. Các bài kiểm tra mock không đo chất lượng model. 14 bài nguồn và 71 tình huống trên Miro là thiết kế mong đợi, chưa phải bộ benchmark đã được chứng minh hoàn tất.
+Chạy Python unit/integration tests (gồm 16 ca T01–T16 của tài liệu thuật toán ĐRL trong `tests/test_drl_algo.py` và các ca đọc lịch có nhãn trong `tests/test_structured_reader.py`), Node UI tests (gồm `tests/tracker.test.mjs`) và 16 ca quy tắc cũ. Node cần có trên PATH; script cũng nhận Node đi kèm Codex tại đường dẫn đã cấu hình. Các bài kiểm tra mock không đo chất lượng model. 14 bài nguồn và 71 tình huống trên Miro là thiết kế mong đợi, chưa phải bộ benchmark đã được chứng minh hoàn tất.
 
 Chi tiết: [kiến trúc](docs/ARCHITECTURE.md), [phạm vi PoC](docs/PROJECT_PLAN.md), [rủi ro](docs/RISKS.md), [kiểm tra thực tế](docs/LOCAL_VERIFICATION.md), [đối chiếu học thuật](docs/ACADEMIC_REQUIREMENTS.md).
 
@@ -104,6 +113,9 @@ Chi tiết: [kiến trúc](docs/ARCHITECTURE.md), [phạm vi PoC](docs/PROJECT_P
 - `source_reader.py`: đọc một bài công khai với chặn truy cập mạng nội bộ.
 - `agent_v2.py`: đề xuất AI → kiểm chứng → Activity.
 - `campus_schedule.py`: hợp đồng so lịch chính xác đến phút và cổng xác nhận.
+- `structured_reader.py`: đọc dòng lịch có nhãn thành Proposal có trích dẫn, dùng khi bài có dữ liệu lịch do nguồn công bố hoặc khi AI lỗi.
+- `drl_algo.py`: thuật toán ĐRL thực nhận (bộ quy chế 24–25 theo QĐ 1028 và bộ điểm mới dự kiến), `apply_result`, `plan` tính lũy kế; API `GET /api/drl/rules`, `POST /api/drl/estimate`, `POST /api/drl/plan`.
+- `web/tracker.js`: hoạt động tham gia, đồng bộ Lịch bận, theo dõi trạng thái, xuất `.ics` và màn ĐRL dự kiến.
 - `server.py`, `web/`: HTTP loopback và giao diện.
 - `assistant_core.py`, `orchestration.py`, `/api/extract`, `/api/check`: tương thích thử nghiệm quy tắc cũ; giao diện hiện tại dùng `/api/import` và `/api/review-check`.
 

@@ -327,6 +327,32 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(json.loads(data)['status'], 'insufficient')
         self.assertEqual(self.request('GET', '/api/knowledge?q=test')[0], 404)
 
+    def test_drl_rules_estimate_and_plan_endpoints(self):
+        self.start_server()
+        code, _, data = self.request('GET', '/api/drl/rules?rule_set=HCMUS_DRAFT_2026')
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(data)['caps']['3'], 20)
+        self.assertEqual(self.request('GET', '/api/drl/rules?rule_set=X')[0], 400)
+        profile = {'rule_set': 'HCMUS_2020_QD1028', 'scores': {'1': 20, '2': 15, '3': 10, '4': 20, '5': 5},
+                   'window_start': '2024-09-16', 'window_end': '2025-02-23'}
+        act = {'id': 'A1', 'name': 'Hiến máu', 'criterion_id': '4.2', 'date': '2024-11-20', 'evidence': []}
+        code, _, data = self.post('/api/drl/estimate', {'activity': act, 'profile': profile})
+        result = json.loads(data)
+        self.assertEqual((code, result['awarded'], result['new_total'], result['label']), (200, 5, 75, 'Tràn trần'))
+        code, _, data = self.post('/api/drl/estimate', {'activity': act, 'profile': profile, 'planning': False})
+        self.assertEqual(json.loads(data)['label'], 'Chưa đủ căn cứ')
+        code, _, data = self.post('/api/drl/plan', {'activities': [act, {**act, 'id': 'A2', 'criterion_id': '1.9'}], 'profile': profile})
+        plan = json.loads(data)
+        self.assertEqual((code, plan['final_total'], plan['final_grade']), (200, 80, 'Tốt'))
+        code, _, data = self.post('/api/drl/estimate', {'activity': act, 'profile': {**profile, 'penalty': 3}})
+        self.assertEqual(code, 400)
+        self.assertIn('penalty', json.loads(data)['error'])
+        self.assertEqual(self.request('GET', '/api/drl/plan')[0], 405)
+        self.assertEqual(self.post('/api/drl/rules', {})[0], 405)
+        code, headers, _ = self.request('GET', '/tracker.js')
+        self.assertEqual(code, 200)
+        self.assertTrue(headers['Content-Type'].startswith('text/javascript'))
+
     def test_health_and_security_headers(self):
         self.start_server()
         code, headers, data = self.request('GET', '/api/health')
@@ -334,7 +360,7 @@ class ServerTests(unittest.TestCase):
         obj = json.loads(data)
         self.assertTrue(obj['ok'])
         self.assertEqual(obj['engine'], 'agent-v2')
-        self.assertEqual(obj['version'], '0.4.0')
+        self.assertEqual(obj['version'], '0.5.0')
         self.assertIn('ai', obj)
         self.assertIn("default-src 'self'", headers['Content-Security-Policy'])
         self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')

@@ -13,15 +13,18 @@ STATIC = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascri
           '/styles.css': ('styles.css', 'text/css'),
           '/workspace.js': ('workspace.js', 'text/javascript'),
           '/feed.js': ('feed.js', 'text/javascript'),
+          '/tracker.js': ('tracker.js', 'text/javascript'),
           '/favicon.svg': ('favicon.svg', 'image/svg+xml')}
 for _weight in (400, 500, 600, 700):
     STATIC[f'/fonts/be-vietnam-{_weight}.ttf'] = (f'fonts/be-vietnam-{_weight}.ttf', 'font/ttf')
 STATIC['/fonts/mali.ttf'] = ('fonts/mali.ttf', 'font/ttf')
 
-VERSION = '0.4.0'
+VERSION = '0.5.0'
 READ_TIMEOUT = 5
 POST_PATHS = {'/api/extract', '/api/check', '/api/import', '/api/review-check',
-              '/api/activities/refresh', '/api/activities/community'}
+              '/api/activities/refresh', '/api/activities/community',
+              '/api/drl/estimate', '/api/drl/plan'}
+GET_PATHS = {'/api/health', '/api/activities', '/api/drl/rules'}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -111,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path not in POST_PATHS:
             self.close_connection = True
-            if self.path in STATIC or self.path in ('/api/health', '/api/activities'):
+            if self.path in STATIC or urlsplit(self.path).path in GET_PATHS:
                 return self.method_not_allowed()
             return self.respond(404, {'error': 'Not found'})
         try:
@@ -150,6 +153,13 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     return self.respond(400, {'error': str(exc)})
                 return self.respond(201 if created else 200, {'item': item, 'created': created})
+            if self.path in ('/api/drl/estimate', '/api/drl/plan'):
+                import drl_algo
+                try:
+                    handler = drl_algo.api_estimate if self.path == '/api/drl/estimate' else drl_algo.api_plan
+                    return self.respond(200, handler(payload))
+                except ValueError as exc:
+                    return self.respond(400, {'error': str(exc)})
             result = self.process_payload(payload)
             self.respond(200, result)
         except (ValueError, UnicodeError, RecursionError, TimeoutError):
@@ -210,6 +220,13 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path in POST_PATHS:
             return self.method_not_allowed()
+        if path == '/api/drl/rules':
+            import drl_algo
+            query = parse_qs(urlsplit(self.path).query)
+            try:
+                return self.respond(200, drl_algo.catalog(query.get('rule_set', [drl_algo.DEFAULT_RULE_SET])[0]))
+            except ValueError as exc:
+                return self.respond(400, {'error': str(exc)})
         if path == '/api/activities':
             from activities import snapshot
             from community import with_community

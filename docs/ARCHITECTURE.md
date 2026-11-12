@@ -5,6 +5,9 @@
 - **Khám phá:** ba endpoint cố định → `activities.py` → chuẩn hóa bài gốc/cache → `/api/activities` → `feed.js`. Không chạy model khi cập nhật bảng tin. Ngày đăng và ngày sự kiện được giữ riêng. Nhãn ĐRL chỉ xuất hiện khi bài chứa cụm từ tương ứng.
 - **Nhập:** composer nhận TEXT/URL → `/api/import` → `source_reader.py` khi cần → `agent_v2.py` → Gemini hoặc Ollama → kiểm chứng → wrapper kết quả.
 - **So lịch:** bản nháp được người dùng sửa/xác nhận + khoảng bận + xác nhận phạm vi → `/api/review-check` → `campus_schedule.py` → kết quả và khoảng giao.
+- **Tham gia:** nút Tham gia & thêm vào lịch → sự kiện `campusquest:participate` → `tracker.js` lưu bản ghi (localStorage `campusquest.participations.v1`) → `campusquest:busy-sync` → `app.js` thêm/sửa/gỡ khoảng bận có `participation_id` → tự gọi `/api/review-check` với các khoảng bận còn lại (không so hoạt động với chính nó). Trạng thái tính lại mỗi phút theo `[start, end)`.
+- **ĐRL dự kiến:** hồ sơ 5 mục (localStorage `campusquest.drl.v1`) + hoạt động đang tham gia/đã tham gia → `/api/drl/plan` → `drl_algo.py` tính lần lượt theo ngày, mỗi hoạt động thấy hồ sơ sau hoạt động trước. `planning=true` bỏ qua minh chứng nhưng liệt kê thông tin minh chứng cần nộp.
+- **Đọc dự phòng:** `structured_reader.py` tạo Proposal từ dòng có nhãn (Bắt đầu/Kết thúc, Thời gian một ngày hai mốc giờ, Địa điểm, điểm ĐRL ghi rõ). Proposal đi qua `activity_from_proposal` như đầu ra AI. Dùng trước AI cho khối dữ liệu lịch do nguồn công bố; dùng sau AI khi `ExtractionError`. Wrapper `/api/import` có thêm `reader`: `ai | structured | structured_fallback | empty`.
 
 `workspace.js` điều hướng hash, trạng thái bước và định dạng ngày Việt Nam. `app.js` quản lý yêu cầu, bản nháp và xác nhận; `feed.js` quản lý bài/theo dõi. Bản nháp không tự trở thành lịch tham gia. Sửa dữ liệu làm kết quả và xác nhận cũ mất hiệu lực.
 
@@ -40,6 +43,9 @@ So khoảng `[start,end)`: `max(start1,start2) < min(end1,end2)` là trùng. Ch�
 | POST /api/import | Nhập TEXT/URL, trả wrapper READY/INPUT_ERROR/FETCH_FAILED/EXTRACTION_FAILED |
 | POST /api/review-check | So lịch sau duyệt |
 | GET /api/health | Tình trạng kết nối và dịch vụ đọc thông báo |
+| GET /api/drl/rules?rule_set= | Bảng tiêu chí, trần mục, thuộc tính cần tra |
+| POST /api/drl/estimate | Một Activity + StudentProfile → awarded, new_total, label, reason, suggestion, xếp loại |
+| POST /api/drl/plan | Nhiều hoạt động tính lũy kế → tổng và xếp loại dự kiến |
 
 API quy tắc `/api/extract`, `/api/check` được giữ cho tương thích kiểm thử cũ, giao diện không dùng. `/api/knowledge` đã bỏ.
 

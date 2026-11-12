@@ -29,7 +29,9 @@ def import_cached(mode, payload, source_url=None):
             return deepcopy(_CACHE[key][1])
     result = agent_v2.import_activity(mode, payload, source_url)
     a = result.get('activity') or {}
-    complete = result['status'] == 'READY' and all(a.get(k) for k in ('title', 'start_time', 'end_time'))
+    # Bản nháp dự phòng khi AI lỗi không được giữ lại: lần sau AI có thể đọc đầy đủ hơn.
+    complete = (result['status'] == 'READY' and result.get('reader') != 'structured_fallback'
+                and all(a.get(k) for k in ('title', 'start_time', 'end_time')))
     if complete and not any(f.get('field') in ('title', 'start_time', 'end_time') for f in a.get('data_flags', [])):
         size = len(json.dumps(result, ensure_ascii=False).encode())
         if size <= MAX_BYTES:

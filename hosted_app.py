@@ -63,8 +63,9 @@ class HostedApp:
         if (origin and origin != 'https://' + self.hostname) or env.get('HTTP_SEC_FETCH_SITE') == 'cross-site':
             return reply(403, 'Chỉ nhận yêu cầu từ CampusQuest.')
         method = env.get('REQUEST_METHOD')
-        allowed_get = set(STATIC) | {'/api/activities', '/api/health'}
-        allowed_post = {'/api/import', '/api/review-check', '/api/activities/refresh', '/api/activities/community'}
+        allowed_get = set(STATIC) | {'/api/activities', '/api/health', '/api/drl/rules'}
+        allowed_post = {'/api/import', '/api/review-check', '/api/activities/refresh', '/api/activities/community',
+                        '/api/drl/estimate', '/api/drl/plan'}
         if not (method == 'GET' and path in allowed_get or method == 'POST' and path in allowed_post):
             return reply(404, 'Không tìm thấy.')
         body = None

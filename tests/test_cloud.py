@@ -159,3 +159,12 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(first['status'],200)
         self.assertEqual(json.loads(first['body'])['status'],'READY')
         self.assertEqual(self.call('/api/import',method='POST',body=payload)['status'],429)
+
+    def test_drl_and_tracker_routes_are_served_through_the_gateway(self):
+        self.assertEqual(self.call('/tracker.js')['status'],200)
+        self.assertEqual(json.loads(self.call('/api/drl/rules')['body'])['caps']['1'],30)
+        body=json.dumps({'activities':[],'profile':{'scores':{'1':10}}}).encode()
+        out=self.call('/api/drl/plan',method='POST',body=body)
+        self.assertEqual((out['status'],json.loads(out['body'])['final_total']),(200,10))
+        # ĐRL không tiêu tốn lượt đọc thông báo của bản demo.
+        self.assertEqual(self.app.calls,0)

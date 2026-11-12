@@ -56,7 +56,7 @@ function parseSaved(raw) {
     const interval = x => x && typeof x.title === 'string' && typeof x.start === 'string' && typeof x.end === 'string' && x.start.endsWith('+07:00') && x.end.endsWith('+07:00') && !validateEvent({ ...x, start: toLocal(x.start), end: toLocal(x.end) }).length;
     const ids = new Set();
     return {
-      busy: Array.isArray(data.busy) ? data.busy.filter(x => interval(x) && typeof x.id === 'string' && x.id.length > 0 && x.id.length <= 300 && typeof x.location === 'string' && !ids.has(x.id) && ids.add(x.id)).slice(0, 300).map(x => ({ id: x.id, title: x.title, start: x.start, end: x.end, location: x.location })) : [],
+      busy: Array.isArray(data.busy) ? data.busy.filter(x => interval(x) && typeof x.id === 'string' && x.id.length > 0 && x.id.length <= 300 && typeof x.location === 'string' && !ids.has(x.id) && ids.add(x.id)).slice(0, 300).map(x => ({ id: x.id, title: x.title, start: x.start, end: x.end, location: x.location, ...(typeof x.participation_id === 'string' && x.participation_id.length > 0 && x.participation_id.length <= 300 ? { participation_id: x.participation_id } : {}) })) : [],
       preferences: Array.isArray(data.preferences) ? data.preferences.filter(x => interval(x) && ['Giữ hoạt động', 'Giữ lịch bận', 'Xử lý sau'].includes(x.choice)).slice(-300).map(x => ({ title: x.title, start: x.start, end: x.end, choice: x.choice })) : []
     };
   } catch { return empty; }
@@ -80,6 +80,18 @@ function resultReason(data) {
   if (data.reason === 'Event requires a complete valid timezone-aware interval') return 'Hãy bổ sung ngày giờ bắt đầu và kết thúc hợp lệ cho hoạt động.';
   if (data.reason === 'A busy interval is missing or invalid; review the complete schedule') return 'Có khoảng bận thiếu hoặc sai thời gian. Hãy rà soát lại lịch của bạn.';
   return 'Hãy đối chiếu giờ hoạt động và thêm các khoảng bận trước khi so lịch.';
+}
+function extractionFailure(message) {
+  const text = typeof message === 'string' ? message.trim() : '';
+  if (/hết.*(?:lượt|hạn mức)|lượt.*hết|giới hạn|429/i.test(text)) return 'Lượt đọc AI đang tạm giới hạn. Bạn thử lại sau, hoặc tự nhập thông tin hoạt động.';
+  return 'Chưa đọc được thông báo lần này' + (text ? ': ' + text.replace(/[.\s]+$/, '') : '') + '. Bạn có thể thử lại hoặc tự nhập thông tin hoạt động.';
+}
+function manualDraft(raw, sourceUrl) {
+  let hash = 2166136261;
+  for (const char of String(raw) + '\u0000' + String(sourceUrl || '')) { hash ^= char.codePointAt(0); hash = Math.imul(hash, 16777619) >>> 0; }
+  const missing = ['title', 'location', 'start_time', 'end_time'].map(field => ({ field, status: 'MISSING', detail: 'MANUAL_ENTRY', values: [] }));
+  return { activity_id: 'MANUAL-' + hash.toString(16).padStart(8, '0') + '-' + [...String(raw)].length.toString(16), title: null, source_text: String(raw), source_url: sourceUrl || null,
+    location: null, start_time: null, end_time: null, review_status: 'DRAFT', data_flags: missing, criterion_id: null, points_value: null };
 }
 function sessionOptions(flags) {
   if(!Array.isArray(flags)||flags.some(flag=>String(flag.detail).includes('REVISION')))return [];
@@ -107,16 +119,17 @@ function reviewWarnings(flags) {
     else if(String(flag.detail).includes('MULTIPLE_SESSIONS'))messages.push('Có nhiều buổi tham gia. Hãy chọn một buổi để so lịch.');
     else if(String(flag.detail).includes('UNVERIFIED'))messages.push('AI chưa đối chiếu được '+label+' với nguyên văn bài đăng.');
     else if(String(flag.detail).includes('NOT_FIXED_SESSION'))messages.push('Chưa tách được lịch của một buổi cụ thể.');
+    else if(String(flag.detail).includes('MANUAL_ENTRY'))messages.push('Bạn tự nhập '+label+' theo bài gốc.');
     else if(flag.status==='CONFLICT')messages.push('Có thông tin khác nhau về '+label+'. Hãy đối chiếu nguồn.');
     else messages.push('Chưa lấy được '+label+' từ bài đăng.');
   }
   return [...new Set(messages)];
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { toISO, toLocal, validateEvent, validSource, parseSaved, translateWarnings, resultReason, prepareInput, sessionOptions, reviewWarnings };
+if (typeof module !== 'undefined' && module.exports) module.exports = { toISO, toLocal, validateEvent, validSource, parseSaved, translateWarnings, resultReason, prepareInput, sessionOptions, reviewWarnings, extractionFailure, manualDraft };
 
 if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', () => {
   const $ = id => document.getElementById(id);
-  const state = { busy: [], preferences: [], extraction: null, result: null, revision: 0, pending: false, mode: 'AUTO', sessions: [], previewUrl: '', selfPaced: false };
+  const state = { busy: [], preferences: [], extraction: null, result: null, revision: 0, pending: false, mode: 'AUTO', sessions: [], previewUrl: '', selfPaced: false, participation: null, failedInput: null };
   const storageKey = 'campusquest.personal.v1';
   const text = (id, value) => { $(id).textContent = value; };
   const show = (id, value) => { $(id).hidden = !value; };
@@ -134,18 +147,28 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
     if (raw) { try { const old = JSON.parse(raw); if (!old || old.busy?.length !== state.busy.length || old.preferences?.length !== state.preferences.length) notice('Một phần dữ liệu đã lưu không hợp lệ và được bỏ qua. Hãy rà soát lịch bận.'); } catch { notice('Không đọc được dữ liệu đã lưu. Hãy nhập và rà soát lại lịch bận.'); } }
   } catch { notice('Không đọc được bộ nhớ trình duyệt. Bạn vẫn dùng được trong phiên này.'); }
   const clearResult = (message = '') => { state.revision++; state.result = null; show('result-section',false); show('result-content',false); show('result-empty',true); text('result-empty',message); publish(); };
-  const clearExtraction = () => { state.extraction = null; state.selfPaced=false; $('time-confirmed').checked = false; show('review-section',false); show('review-content',false); show('review-empty',true); show('source-unavailable',false); text('review-state','Bản nháp'); clearResult(); };
+  const clearExtraction = () => { state.extraction = null; state.selfPaced=false; state.participation=null; text('participate-status',''); show('manual-entry',false); $('time-confirmed').checked = false; show('review-section',false); show('review-content',false); show('review-empty',true); show('source-unavailable',false); text('review-state','Bản nháp'); clearResult(); };
   const renderBusy = () => {
     $('busy-list').replaceChildren();
     state.busy.forEach(item => {
       const row = element('li','');
+      if (item.participation_id) row.className='linked-busy';
       row.append(element('strong',item.title),element('p',stamp(item.start)+' → '+stamp(item.end)),element('p',item.location || 'Chưa rõ địa điểm'));
-      const remove = element('button','Xóa khoảng bận'); remove.type='button'; remove.disabled=state.pending; remove.setAttribute('aria-label','Xóa lịch bận '+item.title);
-      remove.addEventListener('click',()=>{ if (!window.confirm('Xóa lịch bận “'+item.title+'”?')) return; state.busy=state.busy.filter(value=>value.id!==item.id); clearResult(); renderBusy(); save(); });
+      if (item.participation_id) row.append(element('small','Hoạt động bạn tham gia · tự đồng bộ','linked-tag'));
+      const remove = element('button',item.participation_id?'Bỏ tham gia':'Xóa khoảng bận'); remove.type='button'; remove.disabled=state.pending; remove.setAttribute('aria-label',(item.participation_id?'Bỏ tham gia ':'Xóa lịch bận ')+item.title);
+      remove.addEventListener('click',()=>{
+        if (item.participation_id) { if (!window.confirm('Bỏ tham gia “'+item.title.replace(/^✧ /,'')+'”? Hoạt động sẽ được gỡ khỏi Lịch bận.')) return; window.dispatchEvent(new CustomEvent('campusquest:participation-cancel',{detail:{id:item.participation_id}})); return; }
+        if (!window.confirm('Xóa lịch bận “'+item.title+'”?')) return; state.busy=state.busy.filter(value=>value.id!==item.id); clearResult(); renderBusy(); save(); });
       row.append(remove); $('busy-list').append(row);
     });
     text('busy-count',String(state.busy.length)); show('busy-empty',!state.busy.length); publish();
   };
+  window.addEventListener('campusquest:busy-sync', event => {
+    if (typeof syncBusy !== 'function' || !Array.isArray(event.detail?.records)) return;
+    const out = syncBusy(state.busy, event.detail.records);
+    if (!out.changed) return;
+    state.busy = out.busy; clearResult(); renderBusy(); save();
+  });
   const updateIssues = () => { const values=eventValues('event'); list('review-issues',state.selfPaced ? [] : validateEvent(values)); };
   const setPending = (pending,message='Đang đọc…') => {
     state.pending=pending; text('processing-message',message); show('processing',pending);
@@ -279,9 +302,14 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
       }
       if(data.status!=='READY'){
         text('api-route-status',data.message||'Chưa đọc được thông báo.');
-        error(data.status==='EXTRACTION_FAILED'?(/hết.*(?:lượt|hạn mức)|giới hạn/.test(data.message||'')?'Lượt đọc đang tạm giới hạn. Bạn thử lại sau nhé.':'Chưa đọc được thông báo lần này. Bạn thử lại sau nhé.'):(data.message||'Chưa đọc được thông báo.'));
+        error(data.status==='EXTRACTION_FAILED'?extractionFailure(data.message):(data.message||'Chưa đọc được thông báo.'));
+        if(data.status==='EXTRACTION_FAILED'){state.failedInput={raw:prepared.mode==='TEXT'?prepared.payload:'',url:prepared.mode==='URL'?prepared.payload:(prepared.source_url||null)};show('manual-entry',true);}
         return;
       }
+      showDraft(data);
+    } catch(err){error(err.message);} finally {state.mode='AUTO';setPending(false);}
+  });
+  function showDraft(data) {
       const a=data.activity, keys=['activity_id','title','source_text','source_url','location','start_time','end_time','review_status','data_flags','criterion_id','points_value'];
       if(!a||Object.keys(a).length!==11||keys.some(key=>!Object.hasOwn(a,key))||a.review_status!=='DRAFT'||!Array.isArray(a.data_flags)||typeof a.source_text!=='string')throw new Error('Bản nháp sai cấu trúc. Chưa xác nhận thông tin nào.');
       state.extraction=a;
@@ -293,14 +321,47 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
       const initial=element('option','Chọn một buổi…');initial.value='';$('session-select').append(initial);
       state.sessions.forEach((item,index)=>{const option=element('option',stamp(item.start)+' → '+stamp(item.end)+(item.location?' · '+item.location:''));option.value=String(index);$('session-select').append(option);});
       show('session-choice',!state.selfPaced&&state.sessions.length>0);
-      text('extraction-engine',[a.title,a.start_time,a.end_time,a.location].some(Boolean)?'Thông tin đã được đọc · Bạn duyệt trước':'AI chưa lấy được thông tin chính. Bạn có thể đọc lại hoặc đối chiếu bài gốc.');
+      text('extraction-engine',data.reader==='manual'?'Bạn tự nhập thông tin theo bài gốc · Kiểm tra kỹ trước khi lưu':['structured','structured_fallback'].includes(data.reader)&&data.message?data.message:[a.title,a.start_time,a.end_time,a.location].some(Boolean)?'Thông tin đã được đọc · Bạn duyệt trước':'AI chưa lấy được thông tin chính. Bạn có thể đọc lại hoặc đối chiếu bài gốc.');
       $('evidence').replaceChildren();
       a.data_flags.filter(flag=>flag.detail.includes('raw[')).forEach(flag=>{$('evidence').append(element('dt',{title:'Tên',location:'Nơi',start_time:'Bắt đầu',end_time:'Kết thúc'}[flag.field]||flag.field),element('dd',flag.detail));});
       const points=[];if(a.points_value!==null)points.push('Nguồn ghi '+a.points_value+' điểm ĐRL');if(a.criterion_id!==null)points.push('tiêu chí '+a.criterion_id);
       text('points-note',points.join(' · '));show('points-note',!!points.length);
       $('time-confirmed').checked=false;list('review-issues',[]);text('review-state','Cần bạn duyệt');show('review-empty',false);show('review-section',true);show('review-content',true);
+      updateParticipateButton();
       if(!$('assistant-view').hidden)$('review-section').scrollIntoView?.({block:'start'});
-    } catch(err){error(err.message);} finally {state.mode='AUTO';setPending(false);}
+  }
+  $('manual-entry').addEventListener('click',()=>{
+    if(state.pending||!state.failedInput)return;
+    const input=state.failedInput;error('');
+    showDraft({status:'READY',reader:'manual',activity:manualDraft(input.raw||input.url||'',input.url)});
+    show('manual-entry',false);$('event-title').focus();
+  });
+  const participationValues = () => {
+    const values=eventValues('event');
+    return {id:state.extraction.activity_id,title:values.title,location:values.location,source_url:state.extraction.source_url,
+      start:state.selfPaced?null:toISO(values.start),end:state.selfPaced?null:toISO(values.end),
+      deadline:state.selfPaced?($('participation-deadline').textContent||'').replace(/^[^:]*:\s*/,'')||null:null,
+      source_points:Number.isInteger(state.extraction.points_value)?state.extraction.points_value:null};
+  };
+  function updateParticipateButton() {
+    if(!state.extraction)return;
+    const marked=window.campusquestParticipationIds?.().includes(state.extraction.activity_id);
+    text('participate-button',marked?'↻ Cập nhật lịch tham gia':'♡ Tham gia & thêm vào lịch');
+  }
+  $('participate-button').addEventListener('click',()=>{
+    if(state.pending||!state.extraction)return;error('');
+    const values=eventValues('event');
+    const issues=state.selfPaced?(values.title?[]:['Cần bổ sung tên hoạt động.']):validateEvent(values);
+    if(issues.length){list('review-issues',issues);text('participate-status','Bổ sung thông tin còn thiếu rồi bấm lại nhé.');return;}
+    if(!$('time-confirmed').checked&&!state.selfPaced&&!window.confirm('Bạn đã đối chiếu tên, giờ và địa điểm với bài gốc chưa? Bấm OK để xác nhận và thêm vào lịch.'))return;
+    const detail=participationValues();
+    window.dispatchEvent(new CustomEvent('campusquest:participate',{detail}));
+    const outcome=detail.result;
+    if(!outcome||outcome.error){text('participate-status',outcome?.error||'Chưa lưu được hoạt động tham gia.');return;}
+    state.participation=outcome.record.id;
+    text('participate-status',(outcome.updated?'Đã cập nhật':'Đã thêm')+(state.selfPaced?' vào danh sách tham gia. CampusQuest sẽ nhắc trong mục Đang theo dõi.':' vào Lịch bận và danh sách tham gia. Kết quả so với các lịch bận khác ở bên dưới.'));
+    updateParticipateButton();
+    if(!state.selfPaced){$('time-confirmed').checked=true;text('review-state','Đã đối chiếu · Đã tham gia');$('review-form').requestSubmit();}
   });
   ['event-title','event-start','event-end','event-location'].forEach(id=>$(id).addEventListener('input',()=>{
     $('time-confirmed').checked=false;
@@ -323,7 +384,8 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
     const revision=state.revision;setPending(true,'Đang so lịch bận…');
     try {
       const activity={...state.extraction,title:values.title,location:values.location||null,start_time:values.start||null,end_time:values.end||null};
-      const data=await request('/api/review-check',{activity,confirmed:$('time-confirmed').checked,schedule_confirmed:state.busy.length>0,busy:state.busy.map(item=>({schedule_id:item.id,title:item.title,start_time:toLocal(item.start),end_time:toLocal(item.end),location:item.location}))});
+      const others=state.busy.filter(item=>item.participation_id!==state.extraction.activity_id);
+      const data=await request('/api/review-check',{activity,confirmed:$('time-confirmed').checked,schedule_confirmed:others.length>0,busy:state.busy.filter(item=>item.participation_id!==state.extraction.activity_id).map(item=>({schedule_id:item.id,title:item.title,start_time:toLocal(item.start),end_time:toLocal(item.end),location:item.location}))});
       if(revision!==state.revision)return;
       if(!data||!['conflict','clear','insufficient'].includes(data.status))throw new Error('Kết quả so lịch không hợp lệ.');
       state.result=data;text('result-status',{conflict:'Có lịch trùng rồi',clear:'Không trùng lịch ♡',insufficient:'Cần kiểm tra thêm'}[data.status]);$('result-status').className='status-'+data.status;

@@ -61,7 +61,7 @@ def extract(text):
             'keep_alive': '15m'})
         content = response['message']['content']
         return validate_output(json.loads(content, object_pairs_hook=_unique_object), text)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
         raise AIUnavailable('Local AI failed or evidence validation rejected output: ' + str(exc)) from exc
     finally:
         _INFERENCE_SLOT.release()

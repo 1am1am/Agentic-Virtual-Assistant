@@ -19,6 +19,7 @@ from gemini_provider import GeminiError
 MAX_TEXT = 100_000
 MAX_PROPOSAL = 65_536
 TIMEOUT = 45
+SLOT_WAIT = 30  # giây chờ khi một lượt đọc khác đang chạy
 CONTEXT = 16384
 PROMPT_VERSION = 'campusquest-frame5-v2.5'
 FIELDS = {'title', 'location', 'start_time', 'end_time', 'duration', 'criterion_id', 'points_value'}
@@ -193,8 +194,9 @@ def validate_proposal(value):
 
 
 def propose(raw):
-    if not ai_provider._INFERENCE_SLOT.acquire(blocking=False):
-        raise ExtractionError('AI đang bận. Bạn thử lại sau nhé.')
+    # Chờ lượt đọc đang chạy (ví dụ hai tab cùng bấm Đọc) thay vì báo lỗi ngay.
+    if not ai_provider._INFERENCE_SLOT.acquire(timeout=SLOT_WAIT):
+        raise ExtractionError('AI đang đọc một thông báo khác. Bạn thử lại sau ít phút nhé.')
     try:
         provider = ai_provider.active_provider()
         errors = []
@@ -499,18 +501,8 @@ def activity_from_proposal(raw, source_url, proposal):
     return activity
 
 
-def parse_activity(source_text, source_url=None):
+def _self_paced(activity, source_text):
     from participation import quiz_or_survey
-    from source_reader import source_url_or_none
-    if not isinstance(source_text, str):
-        raise TypeError('Nội dung phải là văn bản.')
-    if len(source_text) > MAX_TEXT:
-        raise ValueError('Nội dung tối đa 100.000 ký tự.')
-    url = source_url_or_none(source_url)
-    if not source_text.strip():
-        empty = {'title_candidates': [], 'sessions': [], 'explicit_numbers': [], 'revisions': [], 'issues': []}
-        return activity_from_proposal(source_text, url, empty)
-    activity = activity_from_proposal(source_text, url, propose(source_text))
     participation = quiz_or_survey(activity['title'], source_text)
     if participation and participation['self_paced']:
         activity['data_flags'] = [
@@ -524,20 +516,75 @@ def parse_activity(source_text, source_url=None):
     return activity
 
 
+def _validated_input(source_text, source_url):
+    from source_reader import source_url_or_none
+    if not isinstance(source_text, str):
+        raise TypeError('Nội dung phải là văn bản.')
+    if len(source_text) > MAX_TEXT:
+        raise ValueError('Nội dung tối đa 100.000 ký tự.')
+    return source_url_or_none(source_url)
+
+
+def _structured_activity(source_text, url):
+    """Bản nháp từ dòng lịch có nhãn; None nếu thiếu giờ đã kiểm chứng."""
+    from structured_reader import structured_proposal
+    proposal = structured_proposal(source_text)
+    if proposal is None:
+        return None
+    activity = activity_from_proposal(source_text, url, proposal)
+    if not activity['start_time'] or not activity['end_time']:
+        return None
+    return _self_paced(activity, source_text)
+
+
+def _parse(source_text, source_url=None):
+    """Trả (Activity, reader). reader: empty | structured | ai."""
+    from structured_reader import is_source_schedule
+    url = _validated_input(source_text, source_url)
+    if not source_text.strip():
+        empty = {'title_candidates': [], 'sessions': [], 'explicit_numbers': [], 'revisions': [], 'issues': []}
+        return activity_from_proposal(source_text, url, empty), 'empty'
+    if is_source_schedule(source_text):
+        # Dữ liệu lịch do nguồn công bố ở dạng máy đọc được: không cần AI đoán lại.
+        activity = _structured_activity(source_text, url)
+        if activity is not None:
+            return activity, 'structured'
+    activity = activity_from_proposal(source_text, url, propose(source_text))
+    return _self_paced(activity, source_text), 'ai'
+
+
+def parse_activity(source_text, source_url=None):
+    return _parse(source_text, source_url)[0]
+
+
 def import_activity(mode, payload, source_url=None, *, reader=None):
     from source_reader import acquire_post, FetchError
     started = time.monotonic()
     raw = payload if mode == 'TEXT' and isinstance(payload, str) else None
+    reader_name = None
     try:
         if mode == 'TEXT':
-            activity = parse_activity(payload, source_url)
+            text, url = payload, source_url
         elif mode == 'URL':
             snapshot = acquire_post(payload, reader=reader)
-            raw = snapshot['text']
-            activity = parse_activity(raw, payload)
+            raw = text = snapshot['text']
+            url = payload
         else:
             raise ValueError('Chọn cách nhập nội dung hoặc link bài đăng.')
-        result = {'status': 'READY', 'activity': activity, 'message': 'Bản nháp đã sẵn sàng để bạn kiểm tra.'}
+        try:
+            activity, reader_name = _parse(text, url)
+            message = 'Bản nháp đã sẵn sàng để bạn kiểm tra.'
+            if reader_name == 'structured':
+                message = 'Đã đọc giờ và địa điểm từ dữ liệu lịch do nguồn công bố. Bạn kiểm tra lại trước khi lưu nhé.'
+        except ExtractionError as exc:
+            # AI lỗi tạm thời: vẫn tạo bản nháp nếu bài có dòng lịch ghi nhãn rõ ràng.
+            activity = _structured_activity(text, _validated_input(text, url))
+            if activity is None:
+                raise
+            reader_name = 'structured_fallback'
+            message = ('AI chưa phản hồi (' + str(exc).rstrip('.') + '). CampusQuest đã đọc các dòng lịch có nhãn rõ ràng; '
+                       'bạn bổ sung phần còn thiếu và đối chiếu bài gốc nhé.')
+        result = {'status': 'READY', 'activity': activity, 'message': message, 'reader': reader_name}
     except (TypeError, ValueError) as exc:
         result = {'status': 'INPUT_ERROR', 'activity': None, 'message': str(exc)}
     except FetchError as exc:
@@ -548,7 +595,7 @@ def import_activity(mode, payload, source_url=None, *, reader=None):
     metadata = {'at': datetime.now().isoformat(timespec='seconds'), 'prompt_version': PROMPT_VERSION,
                 'provider': os.environ.get('CAMPUSQUEST_AI_PROVIDER', 'ollama'),
                 'model': os.environ.get('GEMINI_MODEL', 'gemini-3.5-flash-lite') if os.environ.get('CAMPUSQUEST_AI_PROVIDER') == 'gemini' else os.environ.get('NHIP_MODEL', 'qwen3:4b-instruct'),
-                'mode': mode, 'status': result['status'],
+                'mode': mode, 'status': result['status'], 'reader': reader_name,
                 'source_sha256': hashlib.sha256(raw.encode()).hexdigest() if raw is not None else None,
                 'elapsed_seconds': round(time.monotonic() - started, 3)}
     if mode == 'URL' and 'snapshot' in locals():
