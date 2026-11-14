@@ -1,0 +1,116 @@
+# Frontend and User Interface (shared conventions)
+
+| Item | Value |
+|---|---|
+| Owner of conventions, base layout and shared components | **M1** |
+| Owners of pages | The module owner listed per page (§3) |
+| Requirements | Spec §6.7 usability, security (XSS/CSRF); all page-related requirements |
+| Stack | Jinja2, HTMX (vendored, pinned), Pico.css (chosen Day 1, never mixed with another framework), no JavaScript build step |
+
+**Project context.** CampusQuest Assistant is a server-rendered Python web app (FastAPI + Jinja2 + HTMX) running on localhost for HCMUS students to submit announcements, confirm uncertain AI output, see ĐRL (Điểm Rèn Luyện) estimates, connect Google Calendar, get recommendations and track participation. Nine members build pages for their own modules; this document keeps the UI consistent and safe. There is no admin/moderator area and no chat page.
+
+## 1. Purpose
+One consistent, responsive, Vietnamese UI built by nine people without a frontend specialist.
+
+## 2. Scope and responsibilities
+- M1: `base.html` (navbar: Gợi ý, Hoạt động, Gửi thông báo, Theo dõi, ĐRL của tôi, Lịch; bell partial; open-tasks badge; user menu; flash; footer with regulation version and test banner), CSS, HTMX + CSRF, shared components, error pages, `/_styleguide` (development only).
+- Page owners: templates under `app/web/templates/<module>/`, their partials and routes.
+
+## 3. Page inventory
+
+| Page | Path | Owner | Key elements |
+|---|---|---|---|
+| Home | `/` | M7 | Logged out: value proposition + login. Logged in: "Bạn có N hoạt động cần kiểm tra" (M9 partial), top 5 recommendations, progress mini-bar, upcoming tracked activities |
+| Login / Register | `/login`, `/register` | M1 | |
+| Onboarding | `/onboarding` | M8 (+ M5 step 2, M7 calendar button in step 3) | 3 skippable steps, progress indicator |
+| Submit | `/submit` | M9 | Tabs: Dán nội dung / Đường dẫn / Ảnh poster (P1) |
+| Submission status | `/submissions/{id}` | M9 | Polling partial; outcome cards with "Kiểm tra thông tin" buttons |
+| **Confirmation** | `/confirm/{activity_id}` | M9 | Original text left, fields right; highlighted uncertain fields with reasons; duplicate comparison; actions Đúng / Sửa / Không phải hoạt động / Cùng hoạt động / Khác hoạt động |
+| My tasks | `/tasks` | M9 | Open verification and report tasks with expiry date |
+| Report resolution | `/reports/{task_id}` | M9 | Reported field, suggestions with counts, accept (edit form) / keep |
+| Catalog | `/activities` | M6 | Filters (collapsible on mobile), cards, pagination |
+| Activity detail | `/activities/{id}` | M6 shell | Facts with field source labels, sessions, sources, report banner + buttons (M9), ĐRL panel (M5/M4), "Dành cho bạn" (M7), conflict badge + Track button (M8), revision history (M6) |
+| Recommendations | `/recommendations` | M7 | Filters, ranked items with reasons, warnings, conflict badges, hide / not interested; banner to connect Google Calendar |
+| Calendar | `/calendar` | M7 | Status, connect/reconnect/disconnect, calendar selection (if allowed), "Cập nhật lịch", list of imported busy blocks (times only) |
+| Tracker | `/tracker` | M8 | Grouped by status, allowed actions only, session picker, "Thêm vào Google Calendar" (M7 partial), official result form |
+| Dashboard | `/dashboard` | M5 | Per-category bars: confirmed / current / expected / potential / target; score entry table |
+| Profile | `/profile` | M8 | Profile form, weekly busy grid, one-off slots, timetable paste (P1) |
+| Notifications | `/notifications` | M4 | List with links, mark read / mark all read |
+| Regulation | `/regulation` | M4 | Categories, maxima, rules, citations; test banner |
+| LLM call log | `/dev/llm-logs` | M1 | Development/demo only (flag); purposes, prompt versions, latency, no content |
+
+## 4. Shared components (`app/web/templates/components/`)
+
+| Component | Macro / include | Owner |
+|---|---|---|
+| `activity_card.html` | `activity_card(activity, extras=None)` | M6 |
+| `field_source_label.html` | `field_source(source)` → "AI trích xuất" / "Người dùng xác nhận" | M6 |
+| `activity_form.html` | full activity edit form with highlight support (confirmation, manual form, edits) | M9 |
+| `feedback_panel.html` | `hx-get="/partials/feedback/{id}"` | M9 |
+| `open_tasks.html` | `hx-get="/partials/open-tasks"` | M9 |
+| `badge.html` | `basis_badge`, `confidence_badge`, `status_badge`, `uncertain_badge` | M1 |
+| `conflict_badge.html` | `conflict_badge(conflict)` | M8 |
+| `drl_panel.html` | `hx-get="/partials/drl-panel/{id}"` | M5 + M4 |
+| `for_me_box.html` | `hx-get="/partials/for-me/{id}"` | M7 |
+| `add_to_calendar.html` | `hx-get="/partials/add-to-calendar/{pid}"` | M7 |
+| `track_button.html` | `hx-get="/partials/track-button/{id}"` | M8 |
+| `bell.html` | `hx-get="/partials/bell" hx-trigger="load, every 60s"` | M4 |
+| `empty_state`, `pagination`, `flash`, `form_errors` | macros | M1 |
+
+## 5. Conventions
+
+**Fixed Vietnamese labels:**
+
+| Concept | Label | Style |
+|---|---|---|
+| Explicit ĐRL | "Từ thông báo" | solid badge + ✓ |
+| Estimated | "Ước tính" + tooltip "Chưa được xác nhận chính thức" | outlined badge |
+| Unknown | "Chưa rõ" | grey badge |
+| Official score | "Đã xác nhận" | solid badge + text |
+| Self-reported | "Tự khai" | neutral |
+| AI value | "AI trích xuất" | small grey text |
+| User-confirmed value | "Người dùng xác nhận" | small text + ✓ |
+| Uncertain field | "Cần kiểm tra" + reason | highlighted box (border + icon, not color only) |
+| Reported | "Có người báo thông tin chưa chính xác" | warning banner |
+| Confidence | "Độ tin cậy: Cao / Trung bình / Thấp" | text |
+| Conflict | "Trùng lịch" / "Trùng một phần" / "Chưa rõ thời gian" / "Không trùng lịch" + source ("Lịch học", "Lịch Google", "Hoạt động khác") | text + icon |
+| Calendar | "Kết nối Google Calendar" / "Cập nhật lịch" / "Ngắt kết nối" / "Thêm vào Google Calendar" | buttons |
+
+Dates: `Thứ Bảy, 21/11/2026 · 07:30–11:00` via `|vn_datetime`; date-only → no time; inferred year → "(năm suy đoán)".
+
+**HTMX patterns:** partials return fragments; full pages extend `base.html`; forms use `hx-post` + `hx-swap="outerHTML"` and return the form with errors (422) or a success fragment; long jobs poll every 2 s until the fragment drops the trigger; CSRF via `hx-headers` on `<body>`; no `hx-boost` on file uploads. The OAuth connect button is a normal form POST (full redirect), not HTMX.
+
+**Security:** autoescape everywhere; never `|safe` on user or announcement content; external links `target="_blank" rel="noopener noreferrer nofollow"`; no inline handlers with interpolated data; never display another user's email or name (submitters and reporters are anonymous to others).
+
+**Responsive & accessible:** 360 px wide works; touch targets ≥ 40 px; every field has a `<label>`; WCAG AA contrast; status never by color alone; keyboard navigable; the confirmation screen stacks text above fields on mobile.
+
+**Empty and error states:** every list says what to do next; error fragments show `message_vi` and the request ID.
+
+## 6. Dependencies
+Base layout and components by M1 on Day 3; owners start with static mock data on Day 2–3 and switch to services when stubs land.
+
+## 7. Main flows (UI)
+Spec workflows W1–W9 (doc 00 §6.4). The activity page loads its partials independently so one failing partial does not break the page.
+
+## 8. Error handling and edge cases
+- Partial error → "Không tải được phần này" + retry (`hx-get` again).
+- Session expired during HTMX → `HX-Redirect: /login`.
+- Long titles → CSS line clamp; full text on the detail page.
+- Google OAuth denied/failed → `/calendar` shows the reason and the manual-slot alternative.
+
+## 9. Testing requirements
+- Render tests per page (status 200, key labels present).
+- XSS test: title `<script>alert(1)</script>` escaped on catalog, detail, confirmation, recommendations, tracker, notifications.
+- Manual mobile check (360 px) before MS3 and MS5.
+
+## 10. Files / components
+`app/web/templates/{base,error}.html`, `components/*.html`, `app/web/static/{css/app.css,js/htmx.min.js}`, `app/web/filters.py` (`vn_datetime`, `vn_date`, `points`, `campus_label`, `tag_label`, `category_name`, `field_label`).
+
+## 11. Acceptance criteria
+All pages in §3 follow §5; XSS test passes; mobile check passes; labels exactly as in §5.
+
+## 12. AI coding assistant handoff
+**Your task (page owners):** build your module's pages with `base.html` and shared components; do not create new global CSS or base templates.
+**You may modify:** `app/web/templates/<your module>/**` and your components listed in §4.
+**You must not modify:** `base.html`, other owners' components, global CSS (ask M1), or add JS frameworks/build tools.
+**Hard rules:** autoescape always; labels exactly as §5; usable on mobile; no business logic in templates; never show other users' identities.

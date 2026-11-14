@@ -1,0 +1,103 @@
+# Module M08 — Profile, Schedule, Conflicts & Activity Tracker
+
+| Item | Value |
+|---|---|
+| Owner | **M8** |
+| Reviewer | M7 (conflicts consumer, calendar), M5 (score hooks), M4 (notifications) |
+| Requirements | PRO-01, PRO-04, PRO-05 (P0 note/link; P1 file), PRO-06 (P1), REC-02, TRK-01, TRK-03 (scheduling), TRK-04 (recipients) |
+| Product AI features | None in P0 (deterministic conflict detection). P1: timetable parsing from pasted text (Gemini) |
+| Package | `app/modules/profile/`, `app/modules/tracker/`, `prompts/timetable/` (P1), templates `onboarding/*`, `profile/*`, `tracker/*`, `components/{track_button,conflict_badge}.html` |
+
+**Project context.** CampusQuest Assistant (Python, FastAPI, PostgreSQL, Gemini; localhost) helps HCMUS students plan activities that give ĐRL (Điểm Rèn Luyện). Students record their profile and class schedule (manually, or by connecting Google Calendar — owned by M7), track activities through a lifecycle and get reminders. Profiles, schedules and calendar data are **personal: never sent to an LLM** (only the P1 pasted timetable, with a warning, not stored).
+
+## 1. Purpose
+Own the student profile, terms, manual busy slots, the merged view of busy time, conflict detection, onboarding, the participation lifecycle, reminder scheduling and change-notification recipients.
+
+## 2. Scope and responsibilities
+- Profile, terms (seeded current term), manual busy slots (weekly + one-off), `/profile`.
+- Onboarding wizard: step 1 profile; step 2 embeds M5's score form; step 3 schedule = M7's "Kết nối Google Calendar" button + preview, and/or manual weekly slots.
+- `get_busy_intervals`: manual + Google (via `calendar.list_busy_intervals`) + other planned/registered sessions; self-conflict rule (ADR-12).
+- `detect_conflict` (pure) and `check_conflict`; conflict partial for the activity page.
+- Participation state machine (spec §6.6.9), session selection, role, evidence note/link, `/tracker`, Track button partial; includes M7's add-to-calendar partial from `planned` onward.
+- Calls M5 hooks on attended / confirmed / not_awarded / unattended (same transaction).
+- Reminder scheduling via M4's `notify`/`cancel_pending`; event handlers for changed / cancelled / merged activities.
+- Calls `recommendation.invalidate_user_cache` after profile, slot or participation changes.
+- P1: timetable parsing (`FEATURE_TIMETABLE_PARSE`), evidence upload (`FEATURE_EVIDENCE_UPLOAD`).
+
+## 3. Inputs and outputs
+| Input | Output |
+|---|---|
+| Profile/onboarding/slot forms; pasted timetable (P1) | `student_profiles`, `busy_slots` |
+| Track/transition actions | `participations`, M5 hooks, scheduled notifications |
+| Events from M6 | `activity_changed` notifications, moved participations |
+| `ActivityDTO` + busy intervals | `ConflictResult` |
+
+## 4. Data structures
+Tables: `terms`, `student_profiles`, `busy_slots`, `participations`, `evidence`. DTOs: doc 03 §3.7, §3.10. `data/config/reminders.yaml`: `{deadline_before_hours: [24], start_before_hours: [24, 2], time_unknown_after_days: 3}`.
+
+| From | Allowed to |
+|---|---|
+| interested | planned, withdrawn |
+| planned | registered, withdrawn, attended* |
+| registered | attended*, withdrawn, missed |
+| attended | confirmed, not_awarded, missed (correction) |
+| withdrawn / missed | planned (if activity not ended) |
+| confirmed / not_awarded | — (official points editable on the dashboard, M5) |
+
+\*Only after the (selected) session start; `planned → attended` allowed for students who joined without registering.
+
+## 5. APIs and interfaces
+Doc 03 §4.8 and §4.11. Routes: `/onboarding`, `POST /onboarding/{step}`, `/profile`, `POST /profile/busy-slots`, `POST /profile/busy-slots/{id}/delete`, `/tracker`, `POST /tracker/track/{activity_id}`, `POST /tracker/{pid}/transition`, `POST /tracker/{pid}/evidence`, `/partials/track-button/{activity_id}`, `/partials/conflict/{activity_id}`; P1 `/profile/timetable/parse|confirm`.
+
+## 6. Dependencies
+| Needs | From | When | If late |
+|---|---|---|---|
+| Auth, events, scheduler | M1 | Day 3 | — |
+| `get_activity` | M6 | Day 3 stub | Fixtures |
+| `list_busy_intervals` | M7 | Day 3 stub / Day 8 real | Returns `[]` |
+| Score hooks; score form partial | M5 | Day 6 | No-op stubs; placeholder |
+| `notify`, `cancel_pending` | M4 | Day 6 | Stubs that log |
+| Add-to-calendar partial | M7 | Day 8 | Hidden |
+
+## 7. Main processing flows
+**Busy intervals:** expand weekly slots for each date in [start, end] ∩ term dates (local → UTC); add one-off slots (label "Lịch học: …" / "Lịch bận: …"); add Google intervals (label "Lịch Google"); add sessions (or overall range when no sessions and both times known) of the user's `planned`/`registered` participations except `exclude_activity` (label "Hoạt động: …"); drop Google intervals whose start and end are within ±5 min of a session of `exclude_activity`.
+
+**Conflict detection (pure, spec §6.6.7):**
+1. Options by attendance: `all_sessions` → [all sessions] (or overall range if no sessions and times known); `any_one_session` → each session; `specific_sessions` → selected sessions else each; `unknown` → each session (result capped at `partial`).
+2. An option is timed if every session has a start time and an end (missing end → start + 2 h, noted).
+3. No timed option → `unknown` ("Chưa rõ thời gian nên chưa kiểm tra được trùng lịch").
+4. Overlap is half-open. All options conflict → `conflict`; some → `partial` (feasible sessions listed); none → `no_conflict`. `conflicts_with` lists labels (e.g. "Lịch Google").
+5. Multi-day ranges never block whole days unless the option is one timed continuous range.
+
+**Transition:** owner check → allowed + timing → apply (sessions required for `specific_sessions` when planning) → history → hooks (attended → `on_participation_attended`; confirmed → `record_official_result(points)`; not_awarded → `record_official_result([])`; missed/withdrawn after attended → `on_participation_unattended`) → reminders: (re)schedule on planned/registered/session change, `cancel_pending` on withdrawn/missed/attended → return DTO with `allowed_transitions` and fresh conflict.
+
+**Reminder scheduling:** deadline −24 h (interested/planned); each selected session −24 h and −2 h (planned/registered); time unknown → one `time_unknown` note +3 days after planning. Dedupe key `user:activity:type:session:due_at`; payload includes `activity_end_at` (used by M4's start-up catch-up). Only future `due_at` values are created.
+
+**Handlers:** `ActivityChanged(significant)` → for each planned/registered user except the actor: `activity_changed` with old → new values and "Hãy cập nhật sự kiện trong Google Calendar của bạn nếu đã thêm" → reschedule reminders. `ActivityCancelled` → notify + cancel reminders. `ActivityMerged` → move participations (keep the more advanced status if duplicated).
+
+## 8. Error handling and edge cases
+- Overnight slot → validation error; slot outside term → ignored in expansion.
+- Activity cancelled → participations unchanged; notification asks the user to withdraw.
+- Calendar not connected or expired → manual slots only; conflict message adds "(chưa có lịch Google)".
+- All comparisons use `timeutil.now()`.
+- Many changes at once → one notification per revision (dedupe key includes revision id).
+
+## 9. Testing requirements
+- Pure `detect_conflict`: REC-02 scenarios (a)–(e), S3, S4, S9, boundary (end == start not overlapping), missing end, self-conflict exclusion.
+- State machine table test (all allowed and disallowed transitions).
+- Reminder scheduling with frozen clock (TRK-03); handler recipients only planned/registered (TRK-04); merge moves participations.
+- Authz on `/profile`, `/tracker`, transitions.
+- P1: 3 fixture timetables (fake LLM) + 1 real check.
+
+## 10. Files / components
+`app/modules/profile/{service,schedule,conflicts,onboarding,timetable,web}.py`, `app/modules/tracker/{service,state_machine,reminders,handlers,evidence,web}.py`, `app/models/{profile,tracker}.py`, `prompts/timetable/v1.md` (P1), `data/config/reminders.yaml`, templates `onboarding/{step1,step3}.html`, `profile/*.html`, `tracker/*.html`, `components/{track_button,conflict_badge}.html`, tests.
+
+## 11. Acceptance criteria
+PRO-01, PRO-04, REC-02, TRK-01, TRK-03 (scheduling), TRK-04 rows; S3, S4, S9; onboarding completable in < 3 minutes (with or without Google); tracker shows allowed actions only; no LLM call contains profile, slot or calendar data (privacy suite).
+
+## 12. AI coding assistant handoff
+**Your task:** implement profile, schedule, busy-interval merge, conflict detection, onboarding, tracker, reminder scheduling and handlers above (timetable parsing and file evidence behind flags).
+**You may modify:** files in §10 and their tests; `data/config/reminders.yaml`; review `data/vocab/campuses.yaml` and `faculties.yaml`.
+**You must not modify:** score math (call M5), notification storage/delivery (M4), Google Calendar code (M7), activity data (M6), contracts, schema.
+**Hard rules:** never report "conflict" when times are unknown; status changes only through `transition`; "attended" never means officially confirmed; personal and calendar data never go to the LLM.
+**Definition of done:** §11 passes; conflict scenario table in the PR description.
