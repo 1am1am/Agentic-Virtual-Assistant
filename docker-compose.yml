@@ -1,2 +1,2 @@
 # TODO(M1, T1.1): services app (port 127.0.0.1:8000:8000) and db (pgvector/pgvector:pg16, no published port, volume pgdata).
-# See rules/planning/04_Local_Runtime_and_Demonstration.md §2.
+# See docs/planning/04_Local_Runtime_and_Demonstration.md §2.

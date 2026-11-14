@@ -2,5 +2,5 @@
 
 Owner: M7 | Layer: edge | Status: skeleton (not implemented)
 Composition root / edge code.
-Module doc: rules/modules/M07_Recommendation_and_Google_Calendar.md
+Module doc: docs/modules/M07_Recommendation_and_Google_Calendar.md
 """

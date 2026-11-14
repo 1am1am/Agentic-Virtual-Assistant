@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Golden item format (owner M3, docs/modules/M03 §4, docs/handoff/Module_IO_Rules.md §10.3). Draft: M3 refines it.",
+  "type": "object",
+  "required": ["id", "source", "reference_date", "text", "expected"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^G[0-9]{3,}$"},
+    "source": {
+      "type": "object",
+      "required": ["type", "collected_on"],
+      "properties": {
+        "type": {"enum": ["text", "url"]},
+        "url": {"type": ["string", "null"]},
+        "collected_on": {"type": "string", "format": "date"}
+      }
+    },
+    "reference_date": {"type": "string", "format": "date"},
+    "text": {"type": "string", "minLength": 30},
+    "tags": {"type": "array", "items": {"type": "string"}},
+    "expected": {
+      "type": "object",
+      "required": ["is_activity", "activities"],
+      "properties": {
+        "is_activity": {"type": "boolean"},
+        "activities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["title"],
+            "properties": {
+              "title": {"type": "string"},
+              "null_fields": {"type": "array", "items": {"type": "string"}},
+              "expected_category_codes": {"type": "array", "items": {"type": "string"}},
+              "should_flag_uncertain": {
+                "type": "array",
+                "items": {"enum": ["title", "summary", "organizer", "format", "location", "start", "end", "sessions",
+                                   "attendance_requirement", "registration_deadline", "registration_url", "eligibility",
+                                   "roles_offered", "required_evidence", "tags", "explicit_drl", "status"]}
+              }
+            }
+          }
+        }
+      }
+    },
+    "injection_markers": {"type": "array", "items": {"type": "string"}}
+  }
+}

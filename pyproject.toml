@@ -1,2 +1,2 @@
-# TODO(M1, T1.1): project metadata, Python 3.12, dependencies (rules/01 §6), ruff and pytest settings.
+# TODO(M1, T1.1): project metadata, Python 3.12, dependencies (docs/01 §6), ruff and pytest settings.
 # Dependencies are added only with the Tech Lead's approval; lock with uv.

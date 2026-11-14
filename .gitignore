@@ -1,11 +1,28 @@
+# Python
 __pycache__/
 *.py[cod]
 .venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Secrets and local configuration
 .env
 .env.*
 !.env.example
-data/*.local.json
-data/*.local.sqlite3*
-artifacts/
+
+# Local data (docs/planning/04 §5)
+backups/
+*.dump
+data/uploads/
+reports/eval/*.json
+
+# Tooling and OS
 *.log
+.idea/
+.vscode/
 .DS_Store
+Thumbs.db

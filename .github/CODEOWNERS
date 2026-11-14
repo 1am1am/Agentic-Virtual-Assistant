@@ -1,4 +1,5 @@
-# Replace each role with the member's GitHub handle on Day 1 (rules/planning/02 §4).
+# Replace each role with the member's GitHub handle on Day 1 (docs/planning/02 §1, §4).
+# Until then this file has no effect: every line below is a comment.
 # app/contracts/            -> M1 + affected owners
 # alembic/                  -> M1
 # app/llm/                  -> M1

@@ -1,4 +1,4 @@
-# Owner: M9 (rules/modules/M09 §4, spec §6.6.1).
+# Owner: M9 (docs/modules/M09 §4, spec §6.6.1).
 unsupported_domains: [facebook.com, fb.com, zalo.me, messenger.com, instagram.com, tiktok.com, discord.com]
 limits:
   text_min_chars: 30

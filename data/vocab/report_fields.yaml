@@ -1,1 +1,3 @@
-# Fields users can report with Vietnamese labels (owner M9, rules/modules/M09 §4).
+# ActivityField values users can report with "Báo sai thông tin" (owner M9, docs/modules/M09 §4).
+# Keys must be a subset of ActivityField; labels come from data/vocab/activity_fields.yaml. No free "Khác" entry.
+fields: [title, start, location, format, registration_deadline, registration_url, explicit_drl, eligibility]

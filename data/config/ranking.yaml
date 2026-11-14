@@ -1,4 +1,4 @@
-# Owner: M7 (rules/modules/M07 §4, spec §6.6.7). Document changes in the PR.
+# Owner: M7 (docs/modules/M07 §4, spec §6.6.7). Document changes in the PR.
 weights: {drl: 0.35, preference: 0.20, schedule: 0.15, location: 0.10, urgency: 0.10, certainty: 0.10}
 drl_points_for_full_score: 5
 schedule_fit: {no_conflict: 1.0, partial: 0.6, unknown: 0.5, conflict: 0.0}

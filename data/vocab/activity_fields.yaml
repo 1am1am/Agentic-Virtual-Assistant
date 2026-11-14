@@ -1,0 +1,20 @@
+# Vietnamese label for every ActivityField (owner M1). Keys must equal the ActivityField values
+# (tests/contract/test_vocab_sync.py). Used by the `field_label` filter and the report form.
+# Labels follow docs/modules/Frontend_and_User_Interface.md; on conflict the Frontend doc wins.
+title: "Tên hoạt động"
+summary: "Mô tả"
+organizer: "Đơn vị tổ chức"
+format: "Hình thức"
+location: "Địa điểm"
+start: "Thời gian bắt đầu"
+end: "Thời gian kết thúc"
+sessions: "Các buổi"
+attendance_requirement: "Yêu cầu tham dự"
+registration_deadline: "Hạn đăng ký"
+registration_url: "Đường dẫn đăng ký"
+eligibility: "Đối tượng"
+roles_offered: "Vai trò"
+required_evidence: "Minh chứng"
+tags: "Loại hoạt động"
+explicit_drl: "Điểm rèn luyện"
+status: "Trạng thái"
