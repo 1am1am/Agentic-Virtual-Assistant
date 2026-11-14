@@ -1,0 +1,4 @@
+# Owner: M8 (rules/modules/M08 §4, spec §6.6.11).
+deadline_before_hours: [24]
+start_before_hours: [24, 2]
+time_unknown_after_days: 3

@@ -1,0 +1,2 @@
+# TODO(M1, T1.1): ruff, pytest (unit + integration with a Postgres service), coverage, secret scan.
+# LLM_MODE=fake and GOOGLE_CALENDAR_MODE=fake in CI.

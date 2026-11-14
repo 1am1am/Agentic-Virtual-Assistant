@@ -1,0 +1,6 @@
+"""Test package.
+
+Owner: M3 | Layer: edge | Status: skeleton (not implemented)
+Package marker.
+Module doc: rules/modules/M03_AI_Quality_and_Safety.md
+"""

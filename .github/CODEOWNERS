@@ -1,0 +1,8 @@
+# Replace each role with the member's GitHub handle on Day 1 (rules/planning/02 §4).
+# app/contracts/            -> M1 + affected owners
+# alembic/                  -> M1
+# app/llm/                  -> M1
+# app/modules/calendar/     -> M7 + M1
+# prompts/extraction/       -> M2 + M3
+# data/regulation/          -> M4 + M5
+# app/modules/<module>/     -> that module's owner

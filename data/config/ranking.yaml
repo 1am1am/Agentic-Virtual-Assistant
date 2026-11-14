@@ -1,0 +1,8 @@
+# Owner: M7 (rules/modules/M07 §4, spec §6.6.7). Document changes in the PR.
+weights: {drl: 0.35, preference: 0.20, schedule: 0.15, location: 0.10, urgency: 0.10, certainty: 0.10}
+drl_points_for_full_score: 5
+schedule_fit: {no_conflict: 1.0, partial: 0.6, unknown: 0.5, conflict: 0.0}
+location_fit: {preferred_or_online: 1.0, other: 0.3, unknown: 0.5}
+urgency: {full_within_days: 3, zero_after_days: 14, no_deadline: 0.3}
+certainty: {explicit: 1.0, estimated_medium: 0.6, estimated_low: 0.4, unknown: 0.2}
+preference: {no_interests_default: 0.5, format_bonus: 0.1, embedding_weight: 0.0}

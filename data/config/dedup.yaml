@@ -1,0 +1,4 @@
+# Owner: M6 (rules/modules/M06 §4, spec §6.6.4). Record tuning in the PR.
+weights: {semantic: 0.35, fuzzy_title: 0.15, date: 0.20, organizer: 0.10, location: 0.10, url: 0.10}
+thresholds: {same: 0.85, possible: 0.65}
+blocking: {date_window_days: 7, unknown_date_created_within_days: 30, organizer_fuzzy: 85, max_candidates: 20}

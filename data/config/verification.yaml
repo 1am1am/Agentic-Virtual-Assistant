@@ -1,0 +1,5 @@
+# Owner: M9 (rules/modules/M09 §4).
+task_expiry_days: 14
+report_threshold_users: 2
+auto_apply_when_submitter_deleted: true
+auto_apply_fields: [title, organizer, location, registration_url]

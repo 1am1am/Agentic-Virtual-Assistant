@@ -1,0 +1,10 @@
+# Owner: M9 (rules/modules/M09 §4, spec §6.6.1).
+unsupported_domains: [facebook.com, fb.com, zalo.me, messenger.com, instagram.com, tiktok.com, discord.com]
+limits:
+  text_min_chars: 30
+  text_max_chars: 20000
+  fetched_min_chars: 100
+  timeout_seconds: 10
+  max_bytes: 2097152
+  max_redirects: 3
+user_agent: "CampusQuestBot/1.0 (university course project)"

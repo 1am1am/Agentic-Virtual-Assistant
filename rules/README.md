@@ -8,6 +8,7 @@ Documentation version: **v1.2** (2026-11-13). All documents below match the Prod
 
 | # | Document | For |
 |---|---|---|
+| 0 | [Module_Workflow_Guide.md](Module_Workflow_Guide.md) | Everyone — how the repo is split and how to work module by module (Vietnamese) |
 | 1 | [00_Product_Specification.md](00_Product_Specification.md) | Everyone — requirements (IDs like EXT-02), priorities, acceptance, decisions |
 | 2 | [01_Architecture_Overview.md](01_Architecture_Overview.md) | Everyone — components, data flows, stack, repo layout |
 | 3 | [03_API_and_Integration_Contracts.md](03_API_and_Integration_Contracts.md) | Everyone — **frozen** shared types, service functions, events, gateway, routes |
