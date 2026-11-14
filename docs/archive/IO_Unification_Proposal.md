@@ -1,3 +1,5 @@
+> **Archived.** Superseded by `docs/handoff/Module_IO_Rules.md` v1.3, adopted on 2026-11-14 and merged into doc 01/02/03. Kept for history only; do not follow it.
+
 # Đề xuất thống nhất Input/Output giữa 9 module (CampusQuest v1.2)
 
 | Mục | Giá trị |

@@ -4,7 +4,7 @@
 |---|---|
 | Project | CampusQuest Assistant — localhost web app that helps HCMUS students find, evaluate and track activities that give **ĐRL** (Điểm Rèn Luyện, conduct score) |
 | Document owner | M1 (Tech Lead) |
-| Status | **v1.2** (2026-11-13) — matches `00_Product_Specification.md` v1.2 |
+| Status | **v1.3** (2026-11-14) — matches `00_Product_Specification.md` v1.2; module boundaries follow `handoff/Module_IO_Rules.md` |
 | Related | `02_Database_Design.md`, `03_API_and_Integration_Contracts.md`, `modules/*.md`, `planning/*.md` |
 
 > **Summary.** One Python web application (modular monolith): FastAPI + Jinja2/HTMX pages, PostgreSQL + pgvector, Google Gemini for reading announcements, Google Calendar for free/busy times. It runs on **localhost** with Docker Compose. Nine modules live in one repository and talk only through typed service functions and a small event bus. The LLM only reads **public announcement text**. Personal data (profile, scores, calendar) is processed only by Python on the local machine. There is **no moderator role and no chatbot**: when the AI is unsure, the submitting user confirms.
@@ -154,17 +154,18 @@ Connect: `/calendar/connect` → Google consent (read-only free/busy) → callba
 
 ### 4.5 Participation and scores
 
-`tracker.transition(→ attended)` calls `drl.scores.on_participation_attended(...)` in the same transaction; `→ confirmed` calls `record_official_result(...)`. Direct calls, not events, because score consistency matters.
+After every participation transition, `tracker.transition` calls `drl.sync_participation_scores(snapshot)` in the same transaction; M5 makes the score ledger match the participation's current status (planned estimates, attended estimates, official result). A direct call, not an event, because score consistency matters (ADR-15).
 
 ---
 
 ## 5. Inter-module communication rules
 
-1. **Service calls.** Public functions live in `app/modules/<module>/service.py` and are listed in doc 03. Other modules import only those and `app/contracts`.
+1. **Service calls.** Public functions live in `app/modules/<module>/service.py` and are listed in doc 03 (the `drl` package has two entry files: `regulation.py` for M4 and `service.py` for M5). Other modules import only those and `app/contracts`.
 2. **Events for side effects.** `publish(db, event)` queues on the session; dispatched **after commit**; handlers open their own session, are idempotent, log errors and never raise to the publisher.
 3. **Direct calls for invariants** (participation + score entries; merge + revision; report acceptance + revision).
 4. **No cross-module SQL.** A module queries only its tables (doc 02 §2). Exception: M6 may read the view `activity_drl_filter` (owned by M5).
-5. **Stubs first.** By Day 3 every service function exists and returns contract-valid fixture data.
+5. **Stubs first.** By Day 3 every service function exists and returns contract-valid fixture data (`app/core/stubs.py: load_fixture`).
+6. **Layers.** Calls go only downward through the layers of `handoff/Module_IO_Rules.md` §2; anything that must reach a higher layer is an event (e.g. `UserContextChanged` clears the recommendation cache) (ADR-14).
 
 ---
 
@@ -194,28 +195,29 @@ Rejected: Streamlit (weak auth/routing/jobs), React SPA (second language + build
 ## 7. Repository layout
 
 ```
-campusquest/
+Agentic-Virtual-Assistant/
 ├── pyproject.toml, uv.lock, Makefile, Dockerfile, docker-compose.yml
 ├── .env.example                # every variable, no secrets
-├── AGENTS.md / CLAUDE.md       # copy of docs/handoff/AI_Coding_Ground_Rules.md
+├── AGENTS.md                   # AI coding rules, single source; CLAUDE.md imports it
+├── CHANGELOG.md, .gitattributes, .github/ (CI, CODEOWNERS, PR and issue templates)
 ├── alembic/                    # migrations (single head; M1 merges)
 ├── app/
 │   ├── main.py  config.py  db.py  jobs.py
 │   ├── contracts/              # enums, common, extraction, activity, verification, drl,
 │   │                           #   profile, calendar, recommendation, tracker, notifications, events
-│   ├── core/                   # auth, security, deps, events, errors, timeutil, logging
+│   ├── core/                   # auth, security, deps, events, errors, timeutil, crypto, urls, stubs, logging, middleware
 │   ├── llm/                    # gateway, schema, embeddings, cache, fake, prompts, logging
 │   ├── models/                 # SQLAlchemy ORM, one file per owning module
 │   ├── modules/
 │   │   ├── ingestion/          # service, pipeline, fetcher, ssrf, content, poster(P1), web
-│   │   ├── verification/       # service, tasks, feedback, forms, jobs, web
+│   │   ├── verification/       # service, tasks, feedback, forms, jobs, handlers, web
 │   │   ├── extraction/         # service, prompt, normalize, dates, validate, confidence, vocab
-│   │   ├── catalog/            # service, dedup, merge, fields, search, urls, summary, web
-│   │   ├── drl/                # regulation, regulation_loader, evaluation, tagger, rules_engine,
-│   │   │                       #   explicit, scores, gain, handlers, web
+│   │   ├── catalog/            # service, dedup, merge, fields, search, summary, events, web
+│   │   ├── drl/                # M4: regulation, regulation_loader | M5: service, evaluation, tagger,
+│   │   │                       #   rules_engine, explicit, scores, gain, handlers, jobs | web (both)
 │   │   ├── notifications/      # service, delivery, web
-│   │   ├── recommendation/     # service, eligibility, ranking, explain, config, web
-│   │   ├── calendar/           # service, google_client, oauth, crypto, links, ics, jobs, web
+│   │   ├── recommendation/     # service, eligibility, ranking, explain, config, handlers, web
+│   │   ├── calendar/           # service, google_client, oauth, links, ics, jobs, web
 │   │   ├── profile/            # service, schedule, conflicts, onboarding, timetable(P1), web
 │   │   ├── tracker/            # service, state_machine, reminders, handlers, evidence, web
 │   │   └── quality/            # guardrails, metrics, golden
@@ -229,7 +231,9 @@ campusquest/
 │   └── demo/                   # demo inputs (public announcements only)
 ├── scripts/                    # load_regulation, draft_regulation, run_eval, seed_demo,
 │                               #   warm_replay_cache, delete_user, backup/restore helpers
-└── tests/ unit/ integration/ e2e/ fixtures/
+├── tests/ unit/ integration/ e2e/ contract/ fixtures/
+├── reports/eval/
+└── docs/                       # spec, architecture, contracts, database, modules, planning, handoff, notes
 ```
 
 ---
@@ -307,3 +311,7 @@ One uvicorn worker runs the app and the scheduler. Details: `planning/04_Local_R
 | ADR-11 | `report_count` (spec §6.5.4) is computed from `activity_feedback`, not stored on `activities`, to keep one owner per table | Accepted (v1.2) |
 | ADR-12 | Google Calendar behind `google_client.py` with `GOOGLE_CALENDAR_MODE=real|fake`; Google busy intervals that match the checked activity's own sessions (±5 min) are ignored to avoid self-conflict | Accepted (v1.2) |
 | ADR-13 | Localhost runtime: one process, app bound to 127.0.0.1, `pg_dump` backups, backup laptop | Accepted (v1.2) |
+| ADR-14 | Layered module dependencies: calls go downward only; upward via events (`UserContextChanged` replaces `CalendarSynced` and direct cache invalidation) | Accepted (v1.3) |
+| ADR-15 | One score-sync call `drl.sync_participation_scores(snapshot)` after every participation transition, instead of per-transition hooks | Accepted (v1.3) |
+| ADR-16 | The notifications service builds `dedupe_key` from type + payload ids; callers never format keys | Accepted (v1.3) |
+| ADR-17 | Docker runs PostgreSQL + pgvector for development; the web app runs on the host with `uvicorn --reload`. The full app runs in Docker only on the demo laptop | Accepted (v1.3) |

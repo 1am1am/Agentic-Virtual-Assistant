@@ -6,7 +6,7 @@
 | Team | 9 members, **M1–M9** (names mapped in `02_Team_Responsibilities.md`); **all members code with AI assistants** |
 | Calendar | 15 working days: **D1–D5 Week 1, D6–D10 Week 2, D11–D15 Week 3**. D1 = kickoff |
 | Owner | M1 maintains this plan; changes agreed in stand-up |
-| Version | v1.2 (2026-11-13) |
+| Version | v1.3 (2026-11-14) |
 
 > **Summary.** Week 1 builds the shared foundation and a *walking skeleton* on the demo laptop by D5 (paste text → Gemini extraction → user confirms if unsure → activity → ĐRL evaluation → track). Week 2 completes all P0 features, including Google Calendar and user reports (MVP checkpoint **D7**), then hardens them while P1 starts behind flags. Week 3 finishes P1, freezes features on **D13**, and uses D14–D15 for fixes, rehearsals on the demo and backup laptops, and the demo.
 
@@ -26,7 +26,19 @@
 | **M8** | Profile, schedule, tracker | `modules/M08_Profile_Schedule_and_Tracker.md` | — (P1 timetable parsing) | High |
 | **M9** | Ingestion & user verification | `modules/M09_Ingestion_and_User_Verification.md` | — (P1 poster reading) | High |
 
-Product AI features belong to modules, not to people: every member uses AI coding assistants under `handoff/AI_Coding_Ground_Rules.md`, whether or not their module calls Gemini. All members: **5 real announcements** to M3 by D3, review ≥ 1 PR per day, attend stand-up.
+Product AI features belong to modules, not to people: every member uses AI coding assistants under `AGENTS.md`, whether or not their module calls Gemini. All members: **5 real announcements** to M3 by D3, review ≥ 1 PR per day, attend stand-up.
+
+### 1.1 Calendar
+
+D1 is assumed to be **Monday 16/11/2026**. Confirm the kickoff date on D1 and shift every row if it differs (status in `docs/notes/decisions.md`).
+
+| Week 1 | Date | Week 2 | Date | Week 3 | Date |
+|---|---|---|---|---|---|
+| D1 | Mon 16/11 | D6 | Mon 23/11 | D11 | Mon 30/11 |
+| D2 | Tue 17/11 | D7 (MVP) | Tue 24/11 | D12 | Tue 01/12 |
+| D3 (freeze) | Wed 18/11 | D8 | Wed 25/11 | D13 (feature freeze) | Wed 02/12 |
+| D4 | Thu 19/11 | D9 | Thu 26/11 | D14 (rehearsal) | Thu 03/12 |
+| D5 (skeleton) | Fri 20/11 | D10 | Fri 27/11 | D15 (demo) | Fri 04/12 |
 
 ---
 
@@ -35,7 +47,7 @@ Product AI features belong to modules, not to people: every member uses AI codin
 | ID | Day | Milestone | Exit criteria |
 |---|---|---|---|
 | **MS0** | D1 | Kickoff | Roles confirmed; repo created; everyone ran `make up` or logged a setup issue; Gemini model ID confirmed (D-01); rubric question sent (D-02, D-16); Google Cloud project started (M7) |
-| **MS1** | D3 | Contracts frozen | Contracts v1.2 merged with all owners' approval; initial migration merged; every `service.py` stub returns contract-valid data; TEST regulation loads; official regulation received (D-08); ≥ 20 golden announcements; Google OAuth client works in a smoke script |
+| **MS1** | D3 | Contracts frozen | Contracts v1.3 merged with all owners' approval; initial migration merged; every `service.py` stub returns contract-valid data; TEST regulation loads; official regulation received (D-08); ≥ 20 golden announcements; Google OAuth client works in a smoke script |
 | **MS2** | D5 | Walking skeleton (demo laptop) | Register → paste text → real Gemini extraction → (if uncertain) confirmation screen → published activity → evaluation (TEST or official) → ĐRL panel → Track. ≥ 40 golden items labelled; first eval report |
 | **MS3** | D7 | **MVP checkpoint** | Spec §6.8.1 steps 1–8 run on the demo laptop (thresholds may still be below target); official regulation active; Google Calendar connect works with a test account; CI green with integration + authz + privacy suites |
 | **MS4** | D10 | P0 hardened, P1 in progress | All P0 acceptance (spec §6.8.3) passes; AI thresholds (§6.8.2) met or a documented gap with a fix plan; P1 merged behind flags |
@@ -88,7 +100,7 @@ Each task has one primary owner. "Dep" = task IDs. MS = must be done by that mil
 | ID | Task & deliverables | Dep | Acceptance | Days | MS |
 |---|---|---|---|---|---|
 | T1.1 | Foundation: repo, `pyproject`/`uv.lock`, ruff, pytest, pre-commit, secret scan, CI, Dockerfile, compose (ports on 127.0.0.1), Makefile, CODEOWNERS, PR template, README | — | `make up` → `/health` 200; CI green | D1–D2 | MS0/MS1 |
-| T1.2 | Contracts v1.2 in `app/contracts/` exactly per doc 03 | T1.1 | All owners approved | D2–D3 | **MS1** |
+| T1.2 | Contracts v1.3 in `app/contracts/` exactly per doc 03 | T1.1 | All owners approved | D2–D3 | **MS1** |
 | T1.3 | ORM models (owners review own tables) + `0001_initial` | T1.1 | Every table/constraint in doc 02 | D2–D3 | **MS1** |
 | T1.4 | Stub framework + event bus | T1.2 | App starts; every route in doc 03 §8 renders stub data | D3 | **MS1** |
 | T1.5 | Auth & security: register/login/logout, Argon2, cookies, CSRF, rate limit, localhost redirect, authz framework | T1.3 | AUTH-01/02 | D2–D4 | MS2 |
@@ -152,7 +164,7 @@ Each task has one primary owner. "Dep" = task IDs. MS = must be done by that mil
 | T5.5 | Tagger + prompt | T4.3, T1.6 | Features ⊆ vocabulary | D5–D7 | MS3 |
 | T5.6 | ĐRL panel (with M4) | T5.4 | DRL-04 | D6–D7 | MS3 |
 | T5.7 | Score ledger, targets, dashboard, onboarding step-2 form | T5.3 | PRO-02, PRO-03, TRK-02 | D6–D8 | MS3/MS4 |
-| T5.8 | Participation hooks | T5.7, T8.4 | MVP step 8 | D7–D8 | MS4 |
+| T5.8 | `sync_participation_scores` (participation score sync) | T5.7, T8.4 | MVP step 8 | D7–D8 | MS4 |
 | T5.9 | Review official rules with M4 (second reviewer) | T4.4 | Checklist signed | D5–D6 | MS3 |
 | T5.10 | Accuracy tuning with M3 | T3.6 | ≥ 70% expected category present | D9–D11 | MS4/MS5 |
 

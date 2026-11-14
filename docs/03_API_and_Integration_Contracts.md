@@ -4,7 +4,7 @@
 |---|---|
 | Project | CampusQuest Assistant (ĐRL activity assistant for HCMUS students, localhost) |
 | Document owner | M1 (contract custodian); each module owner co-owns their section |
-| Status | **v1.2 — to be frozen on Day 3 (milestone MS1)** |
+| Status | **v1.3 (2026-11-14) — to be frozen on Day 3 (milestone MS1).** v1.3 adopts the module I/O rules in `handoff/Module_IO_Rules.md` (change list there in §16) |
 | Code location | `app/contracts/*.py` (enums, DTOs, events), `app/modules/<module>/service.py` (public functions) |
 
 > **Summary.** The single source of truth for how modules talk. §2 enums, §3 DTOs, §4 public service functions, §5 events, §6 LLM gateway, §7 Google Calendar client, §8 HTML routes, §9 errors, §10 change process. **If your code needs something not listed here, do not invent it — open a contract change request (§10).** There is no JSON API in P0 (ADR-02).
@@ -20,6 +20,9 @@
 5. Functions acting for a user take `user_id` and touch only that user's rows; otherwise `NotFoundError`.
 6. Functions marked **pure** use no DB or network and are unit-tested.
 7. Vietnamese only in user-facing strings (`message_vi`, explanations, reasons).
+8. Every public function carries one kind label: `[service]`, `[service, commits]`, `[pure]`, `[job]`, `[background]`, `[script]` or `[dependency]` (`handoff/Module_IO_Rules.md` §3).
+9. Calls between modules go only **downward** through the layers of `handoff/Module_IO_Rules.md` §2; upward communication uses events (§5).
+10. Every activity field named across modules is an `ActivityField` value. No `dict` without types, `Any` or tuples cross a module boundary.
 
 ---
 
@@ -77,7 +80,38 @@ class ActivityTag(StrEnum):          # labels in data/vocab/activity_tags.yaml
 
 (Written one member per line in code; compressed here for reading.)
 
-`ActivityField` → DB columns (`app/contracts/activity.py: FIELD_COLUMNS`): `location` = `location_text`, `campus_code`, `online_platform`; `start` = `start_at`, `start_has_time`; every other field = the column of the same name; `status` is used only for cancellation conflicts. ĐRL **features** are strings declared in the active regulation YAML, not an enum (ADR-09).
+New in v1.3:
+
+```python
+class ExtractionStatus(StrEnum):  OK="ok"; NOT_ACTIVITY="not_activity"; INVALID="invalid"; FAILED="failed"
+class LLMPurpose(StrEnum):        EXTRACTION="extraction"; DRL_TAGGER="drl_tagger"; EMBEDDING="embedding"
+                                  REGULATION_DRAFT="regulation_draft"; POSTER="poster"; TIMETABLE="timetable"; CHANGE_SUMMARY="change_summary"
+class LLMCallStatus(StrEnum):     OK="ok"; INVALID_OUTPUT="invalid_output"; ERROR="error"; TIMEOUT="timeout"; RATE_LIMITED="rate_limited"
+class FeedbackStatus(StrEnum):    OPEN="open"; APPLIED="applied"; KEPT="kept"
+class RegulationStatus(StrEnum):  DRAFT="draft"; ACTIVE="active"; ARCHIVED="archived"
+class TermScope(StrEnum):         SEMESTER="semester"; SCHOOL_YEAR="school_year"
+class BusySlotKind(StrEnum):      WEEKLY="weekly"; ONE_OFF="one_off"
+class BusySlotSource(StrEnum):    MANUAL="manual"; TIMETABLE_IMPORT="timetable_import"
+class EvidenceKind(StrEnum):      NOTE="note"; LINK="link"; FILE="file"
+class IntervalKind(StrEnum):      CLASS="class"; BUSY="busy"; GOOGLE="google"; ACTIVITY="activity"
+class ScoreStage(StrEnum):        PLANNED="planned"; ATTENDED="attended"
+class UncertaintyCode(StrEnum):   MISSING="missing"; YEAR_INFERRED="year_inferred"; DATE_UNPARSEABLE="date_unparseable"
+                                  END_BEFORE_START="end_before_start"; EXCERPT_NOT_FOUND="excerpt_not_found"
+                                  CONTRADICTORY_VALUES="contradictory_values"; POINTS_OVER_CATEGORY_MAX="points_over_category_max"
+                                  CATEGORY_UNMAPPED="category_unmapped"; CAMPUS_UNMAPPED="campus_unmapped"
+class WarningCode(StrEnum):       # initial list; additions are additive changes approved by M1
+    TITLE_MISSING="title_missing"; TOO_MANY_ACTIVITIES="too_many_activities"; TEXT_TRUNCATED="text_truncated"
+    YEAR_INFERRED="year_inferred"; DATE_UNPARSEABLE="date_unparseable"; CONTRADICTORY_VALUES="contradictory_values"
+    END_SWAPPED="end_swapped"; END_DROPPED="end_dropped"; SESSION_OUTSIDE_RANGE="session_outside_range"
+    DEADLINE_AFTER_START="deadline_after_start"; POINTS_INVALID="points_invalid"
+    POINTS_OVER_CATEGORY_MAX="points_over_category_max"; CATEGORY_UNMAPPED="category_unmapped"
+    EXCERPT_NOT_FOUND="excerpt_not_found"; TAG_DROPPED="tag_dropped"; CAMPUS_UNMAPPED="campus_unmapped"
+    FACULTY_UNMAPPED="faculty_unmapped"; URL_INVALID="url_invalid"
+```
+
+The `Literal` types of v1.2 (`ExtractionResult.status`, `BusySlotDTO.kind/source`, `RegulationDTO.term_scope`, evidence kind) are replaced by these enums. A `StrEnum` compares equal to its string, so stored values do not change.
+
+`ActivityField` → DB columns (`app/contracts/activity.py: FIELD_COLUMNS`): `location` = `location_text`, `campus_code`, `online_platform`; `start` = `start_at`, `start_has_time`; every other field = the column of the same name; `status` is used only in revisions and feedback. Cancellation conflicts use the boolean flags `UpsertOutcome.cancellation_conflict` / `VerificationPayload.cancellation`, never `FieldConflict(field=status)`. ĐRL **features** are strings declared in the active regulation YAML, not an enum (ADR-09).
 
 `ActivityStatus.DRAFT` is not used by P0 flows; it stays for spec §6.6.9 compatibility.
 
@@ -88,13 +122,17 @@ class ActivityTag(StrEnum):          # labels in data/vocab/activity_tags.yaml
 ### 3.1 Common (`common.py`)
 
 ```python
-class Page(BaseModel, Generic[T]):   items: list[T]; total: int; page: int; page_size: int
-class Interval(BaseModel):           start: datetime; end: datetime; label: str | None = None   # half-open
-class FieldWarning(BaseModel):       field: str; code: str; message: str
-class UncertainField(BaseModel):     field: ActivityField; code: str; message_vi: str          # shown highlighted to the user
+class Page(BaseModel, Generic[T]):   items: list[T]; total: int; page: int; page_size: int   # page starts at 1
+class CurrentUser(BaseModel):        id: UUID; email: str; display_name: str | None             # email shown only to its owner
+class Interval(BaseModel):           start: datetime; end: datetime; kind: IntervalKind; label: str | None = None   # half-open
+class ConflictSource(BaseModel):     kind: IntervalKind; label: str | None
+class FieldWarning(BaseModel):       field: ActivityField | None; code: WarningCode; message_vi: str   # None = whole activity
+class UncertainField(BaseModel):     field: ActivityField; code: UncertaintyCode; message_vi: str     # shown highlighted to the user
+class PointRange(BaseModel):         min: float; max: float
+class Suggestion(BaseModel):         value: str; users: int
 ```
 
-Uncertainty codes (fixed list): `missing`, `year_inferred`, `date_unparseable`, `end_before_start`, `excerpt_not_found`, `contradictory_values`, `points_over_category_max`, `category_unmapped`, `campus_unmapped`.
+`Interval.label` holds only the detail (slot label or activity title); templates add the source label from `kind`: `class` → "Lịch học", `busy` → "Lịch bận", `google` → "Lịch Google", `activity` → "Hoạt động khác".
 
 ### 3.2 Extraction (`extraction.py`)
 
@@ -148,14 +186,14 @@ class NormalizedActivity(BaseModel):
     eligibility: EligibilityConstraints; roles_offered: list[ParticipantRole]; required_evidence: str | None
     tags: list[ActivityTag]; explicit_drl: list[ExplicitDRLClaim]
     is_past_event: bool; is_cancellation_notice: bool; year_inferred: bool
-    confidence_level: ConfidenceLevel; missing_fields: list[str]; warnings: list[FieldWarning]
+    confidence_level: ConfidenceLevel; missing_fields: list[ActivityField]; warnings: list[FieldWarning]
     uncertain_fields: list[UncertainField]
     needs_user_confirmation: bool          # spec §6.6.3 (duplicate part added later by catalog)
-    field_evidence: dict[str, str]         # verified excerpts only
+    field_evidence: dict[ActivityField, str]   # verified excerpts only
 
 class ExtractionResult(BaseModel):
-    raw_announcement_id: UUID; extraction_run_id: UUID | None
-    status: Literal["ok", "not_activity", "invalid", "failed"]
+    raw_announcement_id: UUID; extraction_run_id: UUID | None; prompt_version: str   # e.g. "extraction/v3"
+    status: ExtractionStatus
     is_activity: bool; detection_reason: str | None
     activities: list[NormalizedActivity]; error_message_vi: str | None = None
 ```
@@ -173,6 +211,10 @@ class PipelineOutcome(BaseModel):
 class SubmissionDTO(BaseModel):
     raw_announcement_id: UUID; status: RawStatus; fetch_status: FetchStatus
     fetch_error_vi: str | None; outcomes: list[PipelineOutcome]
+
+class FetchResult(BaseModel):
+    status: FetchStatus; text: str | None; final_url: str | None; published_date: date | None
+    error_code: str | None; error_vi: str | None       # error_code ∈ {UNSUPPORTED_SOURCE, FETCH_FAILED, BLOCKED_URL}
 ```
 
 ### 3.4 Catalog (`activity.py`)
@@ -186,15 +228,15 @@ class ActivitySummaryDTO(BaseModel):
     id: UUID; title: str; summary: str | None; organizer: str | None; format: ActivityFormat | None
     campus_code: str | None; start_at: datetime | None; start_has_time: bool; end_at: datetime | None
     registration_deadline: datetime | None; tags: list[ActivityTag]; status: ActivityStatus
-    overall_basis: OverallBasis | None     # from M5 current evaluation
+    overall_basis: OverallBasis | None     # read from the view activity_drl_filter (owned by M5); None if not evaluated
 
 class ActivityDTO(ActivitySummaryDTO):
     location_text: str | None; online_platform: str | None; sessions: list[SessionDTO]
     attendance_requirement: AttendanceRequirement; registration_url: str | None
     eligibility: EligibilityConstraints; roles_offered: list[ParticipantRole]; required_evidence: str | None
     explicit_drl: list[ExplicitDRLClaim]; confidence_level: ConfidenceLevel
-    missing_fields: list[str]; warnings: list[FieldWarning]; uncertain_fields: list[UncertainField]
-    year_inferred: bool; field_evidence: dict[str, str]
+    missing_fields: list[ActivityField]; warnings: list[FieldWarning]; uncertain_fields: list[UncertainField]
+    year_inferred: bool; field_evidence: dict[ActivityField, str]
     field_sources: dict[ActivityField, ValueSource]
     created_by: UUID | None; confirmed_by: UUID | None; confirmed_at: datetime | None
     canonical_url: str | None; source_urls: list[str]; created_at: datetime; updated_at: datetime
@@ -225,8 +267,15 @@ class ActivitySearchQuery(BaseModel):
 class SimilarityBreakdown(BaseModel):
     semantic: float; fuzzy_title: float; date: float; organizer: float; location: float; url: float; total: float
 
+class DedupFeatures(BaseModel):                       # input of the pure dedup functions (M6; M3 uses it in evaluation)
+    activity_id: UUID | None; title: str; summary: str | None; organizer: str | None
+    start_at: datetime | None; end_at: datetime | None; session_starts: list[datetime]
+    location_text: str | None; campus_code: str | None; online_platform: str | None
+    canonical_url: str | None; embedding: list[float] | None
+
 class FieldConflict(BaseModel):
-    field: ActivityField; existing: Any; new: Any; existing_source: ValueSource
+    field: ActivityField; existing: JsonValue; new: JsonValue; existing_source: ValueSource
+    existing_display_vi: str; new_display_vi: str     # formatted by M6; consumers only display them
 
 class UpsertOutcome(BaseModel):
     decision: DuplicateDecision
@@ -240,7 +289,7 @@ class UpsertOutcome(BaseModel):
     cancellation_conflict: bool          # different-source cancellation notice: NOT applied, ask submitter
     needs_user_confirmation: bool        # created pending, or conflicts/cancellation_conflict present
 
-class FieldChange(BaseModel): field: str; old: Any; new: Any
+class FieldChange(BaseModel): field: ActivityField; old: JsonValue; new: JsonValue
 class RevisionDTO(BaseModel):
     id: UUID; changes: list[FieldChange]; value_source: ValueSource; is_significant: bool; drl_relevant: bool
     change_summary: str | None; reason: RevisionReason; created_at: datetime
@@ -257,7 +306,7 @@ class VerificationPayload(BaseModel):
     conflicts: list[FieldConflict] = []                # CONFLICTING_UPDATE
     cancellation: bool = False                         # CONFLICTING_UPDATE (cancellation notice)
     report_field: ActivityField | None = None          # REPORT_RESOLUTION
-    suggestions: list[tuple[str, int]] = []            # REPORT_RESOLUTION: (suggested value, number of users)
+    suggestions: list[Suggestion] = []                 # REPORT_RESOLUTION: suggested values with user counts
 
 class VerificationTaskDTO(BaseModel):
     id: UUID; type: VerificationTaskType; user_id: UUID; activity_id: UUID; candidate_activity_id: UUID | None
@@ -283,7 +332,7 @@ class ReportDecision(BaseModel):
     decision: Literal["accept", "keep"]; edit: ActivityEdit | None = None   # accept: the corrected value
 
 class FieldReportSummary(BaseModel):
-    field: ActivityField; users: int; suggestions: list[tuple[str, int]]; status: Literal["open", "kept"]
+    field: ActivityField; users: int; suggestions: list[Suggestion]; status: Literal["open", "kept"]
 
 class FeedbackSummary(BaseModel):
     activity_id: UUID; correct_count: int; reports: list[FieldReportSummary]
@@ -303,7 +352,7 @@ class RuleDTO(BaseModel):
     points_min: float | None; points_max: float | None; per_term_cap: float | None
     citation: str; source_text: str; specificity: int
 class RegulationDTO(BaseModel):
-    id: UUID; code: str; name: str; is_test_fixture: bool; term_scope: Literal["semester", "school_year"]
+    id: UUID; code: str; name: str; is_test_fixture: bool; term_scope: TermScope
     categories: list[CategoryDTO]; rules: list[RuleDTO]; features: list[str]; total_max: float = 100
 class RulePassage(BaseModel):   id: UUID; heading: str; text: str; rule_code: str | None; score: float   # P1
 
@@ -327,11 +376,16 @@ class ScoreSummary(BaseModel):
     total_confirmed: float; total_current: float; total_expected_min: float; total_expected_max: float
     total_potential_min: float; total_potential_max: float; target_total: float; gap: float
 class UsefulGain(BaseModel):
-    min: float; max: float; by_category: dict[str, float]; full_categories: list[str]; uncertain: bool
+    min: float; max: float; by_category: dict[str, PointRange]; full_categories: list[str]; uncertain: bool
 class ScoreEntryDTO(BaseModel):
     id: UUID; term_id: UUID; category_code: str; source_type: ScoreSource; points: float
     points_max: float | None; participation_id: UUID | None; superseded: bool; note: str | None
+    stage: ScoreStage | None              # system_estimated only: planned or attended
 class OfficialPoints(BaseModel): category_code: str; points: float
+class ParticipationSnapshot(BaseModel):   # current state of one participation, sent by M8 after every transition
+    participation_id: UUID; user_id: UUID; term_id: UUID; activity_id: UUID
+    status: ParticipationStatus; role: ParticipantRole; evaluation_id: UUID | None   # evaluation at planning
+    official_points: list[OfficialPoints] | None = None                                # required when status=confirmed
 ```
 
 ### 3.7 Profile & schedule (`profile.py`)
@@ -348,16 +402,16 @@ class ProfileUpdate(BaseModel):        # not frozen
     preferred_formats: list[ActivityFormat] | None = None; interest_tags: list[ActivityTag] | None = None
     current_term_id: UUID | None = None
 class BusySlotDTO(BaseModel):
-    id: UUID; term_id: UUID; kind: Literal["weekly", "one_off"]; weekday: int | None
+    id: UUID; term_id: UUID; kind: BusySlotKind; weekday: int | None
     start_time: time | None; end_time: time | None; start_at: datetime | None; end_at: datetime | None
-    label: str | None; source: Literal["manual", "timetable_import"]
+    label: str | None; source: BusySlotSource
 class BusySlotCreate(BaseModel):
-    kind: Literal["weekly", "one_off"]; weekday: int | None = None; start_time: time | None = None
+    kind: BusySlotKind; weekday: int | None = None; start_time: time | None = None
     end_time: time | None = None; start_at: datetime | None = None; end_at: datetime | None = None
     label: str | None = None
 class ConflictResult(BaseModel):
     status: ConflictStatus; feasible_session_ids: list[UUID]; conflicting_session_ids: list[UUID]
-    conflicts_with: list[str]            # e.g. "Lịch học: CTDL", "Lịch Google", "Hoạt động: Ngày hội X"
+    conflicts_with: list[ConflictSource] # shown as "Lịch học: CTDL", "Lịch bận: …", "Lịch Google", "Hoạt động khác: Ngày hội X"
     message_vi: str
 ```
 
@@ -380,11 +434,16 @@ class RecommendationFilters(BaseModel):
     category_codes: list[str] = []; date_from: date | None = None; date_to: date | None = None
     formats: list[ActivityFormat] = []; limit: int = 20
 class RecommendationItem(BaseModel):
-    activity: ActivitySummaryDTO; rank_score: float; components: dict[str, float]
+    activity: ActivitySummaryDTO; rank_score: float; components: RankComponents
     useful_gain: UsefulGain; conflict: ConflictResult; eligibility: EligibilityResult
     reasons_vi: list[str]; warnings_vi: list[str]
 class RecommendationList(BaseModel):
     items: list[RecommendationItem]; target_reached: bool; calendar_connected: bool; generated_at: datetime
+class RankComponents(BaseModel):         # keys equal the weights in data/config/ranking.yaml
+    drl: float; preference: float; schedule: float; location: float; urgency: float; certainty: float
+class ActivityCardExtras(BaseModel):     # input of the activity_card macro
+    conflict: ConflictResult | None = None; useful_gain: UsefulGain | None = None
+    reasons_vi: list[str] = []; warnings_vi: list[str] = []
 ```
 
 ### 3.10 Tracker & notifications (`tracker.py`, `notifications.py`)
@@ -392,7 +451,7 @@ class RecommendationList(BaseModel):
 ```python
 class ParticipationDTO(BaseModel):
     id: UUID; activity: ActivitySummaryDTO; status: ParticipationStatus; role: ParticipantRole
-    selected_session_ids: list[UUID]; has_evidence: bool; status_history: list[dict]; note: str | None
+    selected_session_ids: list[UUID]; has_evidence: bool; status_history: list[StatusHistoryEntry]; note: str | None
     allowed_transitions: list[ParticipationStatus]; conflict: ConflictResult | None
     created_at: datetime; updated_at: datetime
 class TransitionRequest(BaseModel):     # not frozen
@@ -400,7 +459,12 @@ class TransitionRequest(BaseModel):     # not frozen
     role: ParticipantRole | None = None; official_points: list[OfficialPoints] | None = None; note: str | None = None
 class NotificationDTO(BaseModel):
     id: UUID; type: NotificationType; activity_id: UUID | None; title_vi: str; message_vi: str
-    payload: dict; due_at: datetime; read: bool
+    payload: NotificationPayload; due_at: datetime; read: bool
+class StatusHistoryEntry(BaseModel):    status: ParticipationStatus; at: datetime
+class NotificationPayload(BaseModel):   # every id the notifications service needs to build the dedupe key and the link
+    link: str | None = None; task_id: UUID | None = None; session_id: UUID | None = None
+    revision_id: UUID | None = None; field: ActivityField | None = None
+    activity_end_at: datetime | None = None; changes: list[FieldChange] = []
 ```
 
 ---
@@ -418,6 +482,10 @@ def publish(db: Session, event: DomainEvent) -> None      # dispatched after com
 def subscribe(event_type: type[DomainEvent], handler: Callable[[DomainEvent], None]) -> None
 def now() -> datetime; def to_local(dt: datetime) -> datetime; LOCAL_TZ: ZoneInfo
 def encrypt_secret(plain: bytes) -> bytes; def decrypt_secret(token: bytes) -> bytes   # Fernet, CALENDAR_TOKEN_KEY
+def canonicalize_url(url: str) -> str                     # pure; app/core/urls.py — the only URL canonicalizer
+def activity_url(activity_id: UUID) -> str                # pure; PUBLIC_BASE_URL + /activities/{id}
+def safe_next(path: str | None, default: str) -> str      # pure; internal return paths only
+def load_fixture(model: type[T], name: str) -> T          # app/core/stubs.py; stubs return tests/fixtures/contracts/<Model>/<name>.json
 ```
 
 ### 4.2 Ingestion (M9) — `app/modules/ingestion/service.py`
@@ -426,17 +494,20 @@ def encrypt_secret(plain: bytes) -> bytes; def decrypt_secret(token: bytes) -> b
 def submit_text(db, user_id: UUID, text: str, source_url: str | None = None) -> SubmissionDTO   # commits; schedules pipeline
 def submit_url(db, user_id: UUID, url: str) -> SubmissionDTO                                     # commits; may return fetch failure
 def submit_poster(db, user_id: UUID, image: bytes, mime: str) -> SubmissionDTO                   # P1
-def refetch_activity_source(db, user_id: UUID, activity_id: UUID) -> SubmissionDTO               # "Kiểm tra cập nhật"
+def refetch_activity_source(db, user_id: UUID, activity_id: UUID) -> SubmissionDTO               # commits; "Kiểm tra cập nhật"
 def get_submission(db, user_id: UUID, raw_announcement_id: UUID) -> SubmissionDTO
 def get_raw_text(db, raw_announcement_id: UUID) -> str | None                                    # public text for the confirmation screen
-def process_raw_announcement(raw_announcement_id: UUID) -> None                                  # background; own session; idempotent
-def fetch_url(url: str) -> FetchResult      # FetchResult(status, text, final_url, published_date, error_vi)
+def process_raw_announcement(raw_announcement_id: UUID) -> None                                  # background; own session; idempotent; one SAVEPOINT per activity
+def fetch_url(url: str) -> FetchResult      # no db; SSRF-guarded; FetchResult §3.3
 ```
+
+M9 stores `ExtractionResult.prompt_version` in `raw_announcements.extraction_prompt_version` and reuses a `done` raw with the same `content_hash` only when it equals `extraction.current_prompt_version()`; the new raw is linked to the same activities with `catalog.link_source`.
 
 ### 4.3 Extraction (M2) — `app/modules/extraction/service.py`
 
 ```python
 def extract(db, raw: RawAnnouncementDTO) -> ExtractionResult                    # stores ExtractionRun; public text only
+def current_prompt_version() -> str                                             # pure; e.g. "extraction/v3"
 def normalize(output: ExtractionOutputLLM, source_text: str, reference_date: date,
               regulation: RegulationDTO | None) -> list[NormalizedActivity]     # pure
 def parse_local_datetime(value: str, reference_date: date) -> tuple[datetime | None, bool, bool]   # pure → (dt, has_time, year_inferred)
@@ -460,20 +531,26 @@ def list_recommendable_activities(db, now: datetime) -> list[ActivityDTO]       
 def list_revisions(db, activity_id: UUID) -> list[RevisionDTO]
 def publish_activity(db, actor_user_id: UUID, activity_id: UUID, edit: ActivityEdit | None,
                      confirmed_fields: list[ActivityField]) -> ActivityDTO
-    # submitter only; applies edit (source user), marks confirmed fields user-sourced, clears uncertain_fields,
+    # creator's pending activity only (else NotFoundError; not pending → InvalidStateError);
+    # applies edit (source user), marks confirmed fields user-sourced, clears uncertain_fields,
     # sets confirmed_by/at, status published; publishes ActivityPublished
 def merge_into(db, actor_user_id: UUID, from_activity_id: UUID, into_activity_id: UUID,
                field_choices: dict[ActivityField, Literal["existing", "new"]]) -> RevisionDTO | None
     # from must be the actor's pending activity; moves source links; applies chosen "new" values (source user);
     # from → rejected(merged); publishes ActivityMerged (+ ActivityChanged if values changed)
-def apply_user_changes(db, actor_user_id: UUID, activity_id: UUID, edit: ActivityEdit,
+def apply_user_changes(db, actor_user_id: UUID | None, activity_id: UUID, edit: ActivityEdit,
                        reason: RevisionReason) -> RevisionDTO | None
-    # reasons allowed: conflict_resolution, report_correction, submitter_edit; caller checks permission;
+    # reasons allowed: conflict_resolution, report_correction, submitter_edit; caller (M9) checks permission;
+    # actor None only for report_correction auto-applied after the submitter deleted their account;
     # one revision (source user); publishes ActivityChanged if anything changed
 def set_cancelled(db, actor_user_id: UUID | None, activity_id: UUID,
                   source_raw_announcement_id: UUID | None) -> RevisionDTO              # publishes ActivityCancelled
 def reject_activity(db, actor_user_id: UUID | None, activity_id: UUID, reason: RejectReason) -> None
+def find_by_canonical_url(db, url: str, *, viewer_user_id: UUID | None) -> UUID | None    # published/cancelled, or the viewer's pending one
+def link_source(db, activity_id: UUID, raw_announcement_id: UUID, url: str | None) -> None  # idempotent; updates last_seen_at
 # dedup.py, merge.py (pure)
+def dedup_features(activity: NormalizedActivity | ActivityDTO, embedding: list[float] | None,
+                   canonical_url: str | None) -> DedupFeatures
 def similarity(a: DedupFeatures, b: DedupFeatures) -> SimilarityBreakdown
 def decide(sim: SimilarityBreakdown, same_url: bool, dates_disjoint: bool) -> DuplicateDecision
 def merge_plan(existing: ActivityDTO, new: NormalizedActivity, same_url: bool) -> MergePlan   # MergePlan(apply, conflicts, cancellation_conflict)
@@ -491,6 +568,7 @@ def submit_confirmation(db, user_id: UUID, activity_id: UUID, answer: Confirmati
 def submit_feedback(db, user_id: UUID, activity_id: UUID, kind: FeedbackKind,
                     field: ActivityField | None = None, suggested_value: str | None = None) -> FeedbackSummary
 def get_feedback_summary(db, activity_id: UUID, viewer_user_id: UUID | None) -> FeedbackSummary
+def list_reported_activity_ids(db, activity_ids: list[UUID]) -> list[UUID]     # activities showing the report banner; used by M7 warnings
 def answer_report(db, user_id: UUID, task_id: UUID, decision: ReportDecision) -> ConfirmationResult
 def expire_tasks(now: datetime) -> int                                          # job: hourly + start-up
 ```
@@ -508,9 +586,10 @@ def activate_version(db, regulation_version_id: UUID) -> None                   
 def retrieve_rule_passages(db, query: str, k: int = 3) -> list[RulePassage]                   # P1
 # app/modules/notifications/service.py
 def notify(db, user_id: UUID, type: NotificationType, activity_id: UUID | None, title_vi: str, message_vi: str,
-           *, due_at: datetime | None = None, payload: dict | None = None, dedupe_key: str | None = None) -> None
-    # due_at None = now (delivered immediately); duplicates ignored by dedupe_key;
-    # reminders put payload["activity_end_at"] (ISO) so start-up catch-up can drop stale ones
+           *, payload: NotificationPayload, due_at: datetime | None = None) -> None
+    # due_at None = now (delivered immediately); M4 builds dedupe_key from type + payload ids
+    # (handoff/Module_IO_Rules.md §10.4); a duplicate is ignored; a payload missing an id its type needs → ValidationError;
+    # reminders set payload.activity_end_at so start-up catch-up can drop stale ones
 def cancel_pending(db, user_id: UUID, activity_id: UUID, types: list[NotificationType]) -> int   # undelivered only
 def list_notifications(db, user_id: UUID, unread_only: bool = False, limit: int = 30) -> list[NotificationDTO]
 def unread_count(db, user_id: UUID) -> int
@@ -520,7 +599,7 @@ def deliver_due_notifications(now: datetime, *, startup: bool = False) -> int
     # every 15 min; at start-up first cancels undelivered reminders whose payload activity_end_at < now
 ```
 
-### 4.7 ĐRL evaluation & scores (M5)
+### 4.7 ĐRL evaluation & scores (M5) — `app/modules/drl/service.py`
 
 ```python
 def evaluate_activity(db, activity_id: UUID, *, force: bool = False) -> EvaluationDTO | None   # None if no active regulation
@@ -536,11 +615,11 @@ def add_score_entry(db, user_id: UUID, term_id: UUID, category_code: str, points
 def update_score_entry(db, user_id: UUID, entry_id: UUID, points: float, note: str | None) -> ScoreEntryDTO
 def delete_score_entry(db, user_id: UUID, entry_id: UUID) -> None
 def set_target(db, user_id: UUID, term_id: UUID, target_total: float, per_category: dict[str, float] | None = None) -> None
-def on_participation_attended(db, participation_id: UUID, user_id: UUID, term_id: UUID,
-                              evaluation_id: UUID | None, role: ParticipantRole) -> None
-def on_participation_unattended(db, participation_id: UUID) -> None
-def record_official_result(db, participation_id: UUID, user_id: UUID, term_id: UUID,
-                           points: list[OfficialPoints]) -> None                               # empty list = not awarded
+def sync_participation_scores(db, snapshot: ParticipationSnapshot) -> None
+    # called by M8 after every transition, in the same transaction; idempotent. M5 makes the score ledger match the status:
+    # interested/withdrawn/missed → no estimates; planned/registered → stage=planned estimates; attended → stage=attended
+    # estimates; confirmed → estimates superseded + official entries (official_points required); not_awarded → superseded
+def sweep_unevaluated(now: datetime) -> int                                                     # job (app/modules/drl/jobs.py), hourly
 def compute_useful_gain(evaluation: EvaluationDTO | None, summary: ScoreSummary,
                         role: ParticipantRole = ParticipantRole.PARTICIPANT) -> UsefulGain     # pure
 ```
@@ -550,6 +629,7 @@ def compute_useful_gain(evaluation: EvaluationDTO | None, summary: ScoreSummary,
 ```python
 def get_current_term(db) -> TermDTO
 def get_term_for(db, when: datetime | None) -> TermDTO
+def resolve_term(db, user_id: UUID) -> TermDTO                          # profile.current_term_id if set, else get_current_term()
 def get_profile(db, user_id: UUID) -> ProfileDTO                         # creates empty profile if missing
 def update_profile(db, user_id: UUID, update: ProfileUpdate) -> ProfileDTO
 def list_busy_slots(db, user_id: UUID, term_id: UUID) -> list[BusySlotDTO]
@@ -578,9 +658,10 @@ def finish_oauth(db, user_id: UUID, code: str, state: str, expected_state: str,
 def list_calendars(db, user_id: UUID) -> list[CalendarInfo]              # [primary] unless calendar-list scope granted
 def select_calendars(db, user_id: UUID, calendar_ids: list[str]) -> CalendarConnectionDTO   # re-syncs
 def sync_busy_intervals(db, user_id: UUID) -> CalendarSyncResult         # window now → +60 days; replaces rows
-def list_busy_intervals(db, user_id: UUID, start: datetime, end: datetime) -> list[Interval]   # label "Lịch Google"
+def list_busy_intervals(db, user_id: UUID, start: datetime, end: datetime) -> list[Interval]   # kind=GOOGLE, label=None
 def disconnect(db, user_id: UUID) -> None                                # revoke at Google (best effort) + delete rows
 def sync_stale_connections(now: datetime) -> int                         # start-up job: active and older than 24 h
+# finish_oauth, select_calendars, sync_busy_intervals and disconnect publish UserContextChanged(reason="calendar")
 def google_calendar_link(activity: ActivityDTO, session: SessionDTO | None, activity_url: str) -> str | None   # pure; None if no start time
 def build_ics(activity: ActivityDTO, sessions: list[SessionDTO], activity_url: str) -> str                   # pure
 ```
@@ -593,14 +674,14 @@ def get_recommendations(db, user_id: UUID, filters: RecommendationFilters | None
 def explain_for_user(db, user_id: UUID, activity_id: UUID) -> RecommendationItem | None
 def hide_activity(db, user_id: UUID, activity_id: UUID) -> None
 def mark_not_interested(db, user_id: UUID, tag: ActivityTag) -> ProfileDTO        # calls profile.update_profile
-def invalidate_user_cache(user_id: UUID) -> None                                    # called after profile/score/calendar/participation changes
+# v1.3: invalidate_user_cache is private; the cache is cleared by the UserContextChanged handler (§5)
 ```
 
 ### 4.11 Tracker (M8) — `app/modules/tracker/service.py`
 
 ```python
 def track(db, user_id: UUID, activity_id: UUID) -> ParticipationDTO                 # → interested (idempotent)
-def transition(db, user_id: UUID, participation_id: UUID, req: TransitionRequest) -> ParticipationDTO
+def transition(db, user_id: UUID, participation_id: UUID, req: TransitionRequest) -> ParticipationDTO   # calls drl.sync_participation_scores
 def get_participation(db, user_id: UUID, participation_id: UUID) -> ParticipationDTO
 def list_participations(db, user_id: UUID, statuses: list[ParticipationStatus] | None = None) -> list[ParticipationDTO]
 def get_participation_for_activity(db, user_id: UUID, activity_id: UUID) -> ParticipationDTO | None
@@ -624,14 +705,14 @@ def contains_injected_value(output: dict, injected_markers: list[str]) -> bool  
 
 | Event | Fields | Publisher | Subscribers |
 |---|---|---|---|
-| `ActivityPublished` | activity_id | M6 | M5 evaluate |
-| `ActivityChanged` | activity_id, revision_id, changed_fields, significant, drl_relevant, summary_vi, actor_user_id | M6 | M5 re-evaluate if drl_relevant; M8 notify planned/registered users (except the actor) if significant, re-schedule reminders |
-| `ActivityCancelled` | activity_id | M6 | M8 notify + cancel reminders |
-| `ActivityMerged` | from_activity_id, into_activity_id | M6 | M8 move participations; M7 move hidden rows; M9 close tasks of `from` |
+| `ActivityPublished` | activity_id, actor_user_id | M6 | M5 evaluate |
+| `ActivityChanged` | activity_id, revision_id, changed_fields, changes: list[FieldChange], significant, drl_relevant, summary_vi, actor_user_id | M6 (every revision with ≥ 1 change except cancellation) | M5 re-evaluate if drl_relevant; M8 notify planned/registered users (except the actor) if significant, re-schedule reminders |
+| `ActivityCancelled` | activity_id, revision_id, actor_user_id | M6 | M8 notify + cancel reminders |
+| `ActivityMerged` | from_activity_id, into_activity_id, actor_user_id | M6 | M8 move participations; M7 move hidden rows; M9 close tasks of `from` |
 | `RegulationActivated` | regulation_version_id | M4 | M5 re-evaluate published, not-ended activities |
-| `CalendarSynced` | user_id | M7 calendar | M7 recommendation cache invalidation |
+| `UserContextChanged` | user_id, reason ∈ {profile, busy_slots, calendar, scores, target, participation} | M5, M7 calendar, M8 | M7 recommendation clears that user's cache (replaces v1.2 `CalendarSynced` and the public `invalidate_user_cache`) |
 
-Handlers: new session, commit, idempotent, log errors, never raise to the publisher.
+Every event inherits `DomainEvent(occurred_at: datetime)` with `ConfigDict(frozen=True, extra="forbid")`. Handlers live in the subscriber's `handlers.py`: new session, commit, idempotent, log errors, never raise to the publisher.
 
 ---
 
@@ -641,16 +722,16 @@ Handlers: new session, commit, idempotent, log errors, never raise to the publis
 class LLMResult(BaseModel, Generic[T]):
     value: T; model_id: str; prompt_version: str; cache_hit: bool; latency_ms: int
 
-def generate_structured(*, purpose: str, prompt_version: str, system_instruction: str,
+def generate_structured(*, purpose: LLMPurpose, prompt_version: str, system_instruction: str,
                         user_content: str | list[Part], schema: type[T], temperature: float = 0.1,
                         cacheable: bool = True, user_id: UUID | None = None) -> LLMResult[T]
-def generate_text(*, purpose: str, prompt_version: str, system_instruction: str, user_content: str,
+def generate_text(*, purpose: LLMPurpose, prompt_version: str, system_instruction: str, user_content: str,
                   temperature: float = 0.3, cacheable: bool = True) -> LLMResult[str]     # P1 change summary
 def embed_texts(texts: list[str], *, task: Literal["similarity", "retrieval_document", "retrieval_query"]) -> list[list[float]]
-def load_prompt(purpose: str, version: str) -> PromptTemplate
+def load_prompt(purpose: LLMPurpose, version: str) -> PromptTemplate   # version "<purpose>/vN"
 ```
 
-Behavior: `google-genai` `client.models.generate_content(model=GEMINI_MODEL, contents=..., config=GenerateContentConfig(system_instruction=..., response_mime_type="application/json", response_schema=..., temperature=...))` → Pydantic validation → on failure one retry with the error text → `LLMOutputInvalidError`. Retries ×2 on 429/5xx/timeout (30 s) → `LLMUnavailableError`. Cache for `cacheable=True` (never `timetable`). One `llm_call_logs` row per call. `LLM_MODE=real|fake|replay`. Embeddings 768 dims, batch ≤ 100, L2-normalized. No tool calling (no chatbot). **Verify SDK names against the installed version on Day 2 (DEV-07).**
+Behavior: `google-genai` `client.models.generate_content(model=GEMINI_MODEL, contents=..., config=GenerateContentConfig(system_instruction=..., response_mime_type="application/json", response_schema=..., temperature=...))` → Pydantic validation → on failure one retry with the error text → `LLMOutputInvalidError`. Retries ×2 on 429/5xx/timeout (30 s) → `LLMUnavailableError`. Cache for `cacheable=True` (never `timetable`). One `llm_call_logs` row per call, written with cache rows in the gateway's own session and committed independently of the caller. `LLM_MODE=real|fake|replay`. Embeddings 768 dims, batch ≤ 100, L2-normalized. No tool calling (no chatbot). **Verify SDK names against the installed version on Day 2 (DEV-07).**
 
 ---
 
@@ -720,6 +801,7 @@ All routes require login except `/login`, `/register`, `/health`. POST routes ch
 | `NOT_FOUND` | 404 | Missing or not owned (incl. someone else's pending activity) |
 | `UNAUTHENTICATED` | 401 | Login required |
 | `INVALID_TRANSITION` | 409 | Participation state machine violation |
+| `INVALID_STATE` | 409 | Catalog action on an activity in the wrong state (e.g. publishing a non-pending activity) |
 | `TASK_CLOSED` | 409 | Verification task already answered or expired |
 | `NOT_SUBMITTER` | 403 | Action reserved to the activity's submitter |
 | `DUPLICATE_FEEDBACK` | 409 | Same report twice |
@@ -732,6 +814,8 @@ All routes require login except `/login`, `/register`, `/health`. POST routes ch
 | `RATE_LIMITED` | 429 | Login attempts |
 | `INTERNAL` | 500 | Unexpected |
 
+Exception class for each code: `handoff/Module_IO_Rules.md` §8.1. 404 vs 403 rule: §8.2 there (IO-54).
+
 ---
 
 ## 10. Contract change process
@@ -740,4 +824,4 @@ All routes require login except `/login`, `/register`, `/health`. POST routes ch
 2. PR touches `app/contracts/` (+ this document) only, with a migration if needed.
 3. Approval: M1 + owners of every module importing the changed type. Additive changes after Day 3: M1 alone.
 4. Breaking changes after Day 7: team decision in stand-up.
-5. Bump `CONTRACTS_VERSION` (semver) and note it in `CHANGELOG.md`.
+5. Bump `CONTRACTS_VERSION` (semver) and note it in `CHANGELOG.md`. Current version: `1.3.0`.

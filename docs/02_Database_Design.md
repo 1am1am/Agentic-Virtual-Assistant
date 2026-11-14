@@ -6,7 +6,7 @@
 | Document owner | M1 (Tech Lead); each table has a module owner (§2) |
 | Database | PostgreSQL 16 with `vector`, `pgcrypto`, `pg_trgm` extensions |
 | ORM / migrations | SQLAlchemy 2.0 (typed `Mapped[...]`), Alembic |
-| Status | **v1.2** (2026-11-13). The initial migration on Day 3 creates **all tables below** (P1 tables included, unused until enabled) |
+| Status | **v1.3** (2026-11-14). The initial migration on Day 3 creates **all tables below** (P1 tables included, unused until enabled). v1.3 adds `raw_announcements.extraction_prompt_version`, `score_entries.stage` and `overall_basis` in the view `activity_drl_filter` |
 
 > **Summary.** Every table, column, constraint and index. ORM models live in `app/models/<module>.py`. A module writes (and normally reads) only its own tables; others use its service functions (doc 03). Timestamps are `timestamptz` in UTC. Primary keys are UUIDs generated in Python unless noted. v1.2 changes: no roles, no review queue, no chat, no monitoring sources, no audit log; new `verification_tasks`, `activity_feedback`, `calendar_connections`, `calendar_busy_intervals`; activities carry per-field value sources.
 
@@ -23,7 +23,7 @@
 | JSON | `jsonb`, validated by a Pydantic model before write |
 | Arrays | `text[]` / `uuid[]` for small lists |
 | Deletion | Real deletes with cascades; append-only tables never updated except listed flags |
-| Append-only | `raw_announcements` (except `status`, `outcome`), `extraction_runs`, `activity_revisions`, `drl_evaluations` (except `is_current`), `drl_award_options`, `llm_call_logs` |
+| Append-only | `raw_announcements` (except `status`, `outcome`, `extraction_prompt_version`), `extraction_runs`, `activity_revisions`, `drl_evaluations` (except `is_current`), `drl_award_options`, `llm_call_logs` |
 | Points | `numeric(5,2)` |
 | Vectors | `vector(768)` with HNSW index (`vector_cosine_ops`) |
 
@@ -131,7 +131,7 @@ No role column: every user is a student (spec §6.1).
 
 ### 4.2 Ingestion & verification (M9)
 
-**raw_announcements** (append-only except `status`, `outcome`)
+**raw_announcements** (append-only except `status`, `outcome`, `extraction_prompt_version`)
 
 | Column | Type | Notes |
 |---|---|---|
@@ -142,6 +142,7 @@ No role column: every user is a student (spec §6.1).
 | raw_text | text | normalized text; null if fetch failed |
 | content_hash | text | SHA-256 of `raw_text`; index |
 | reference_date | date | publish date if found, else submission date (local) |
+| extraction_prompt_version | text | null; `ExtractionResult.prompt_version` of the last run, e.g. `extraction/v3` (v1.3) |
 | fetch_status | text | CHECK in (`not_applicable`,`ok`,`failed`,`unsupported`,`blocked`) |
 | fetch_error | text | null |
 | status | text | CHECK in (`received`,`processing`,`done`,`failed`) |
@@ -177,7 +178,7 @@ Partial unique index: one `open` task per `(user_id, type, activity_id)`. Index 
 | user_id | uuid | FK users CASCADE |
 | activity_id | uuid | FK activities CASCADE, index |
 | kind | text | CHECK in (`wrong`,`correct`) |
-| field | text | `ActivityField` value; `all` for `correct` feedback |
+| field | text | `ActivityField` value listed in `data/vocab/report_fields.yaml`; `all` for `correct` feedback |
 | suggested_value | text | null; ≤ 300 chars |
 | status | text | CHECK in (`open`,`applied`,`kept`) default `open` |
 | created_at | timestamptz | |
@@ -319,8 +320,8 @@ Partial unique index: one `active` row.
 | activity_id | uuid | FK activities CASCADE, null |
 | type | text | CHECK in (`reminder_deadline`,`reminder_start`,`activity_changed`,`time_unknown`,`verification_needed`,`report_received`) |
 | title_vi, message_vi | text | not null |
-| payload | jsonb | old/new values, session id, task id, link |
-| dedupe_key | text | unique |
+| payload | jsonb | `NotificationPayload` |
+| dedupe_key | text | unique; built by the notifications service from type + payload ids (v1.3) |
 | due_at | timestamptz | when it should appear |
 | delivered_at | timestamptz | null until delivered |
 | read_at | timestamptz | null |
@@ -365,18 +366,19 @@ Indexes: `(user_id, delivered_at desc)`, `(due_at) WHERE delivered_at IS NULL AN
 | participation_id | uuid | FK participations CASCADE, null |
 | award_option_id | uuid | FK SET NULL, null |
 | superseded | boolean | default false |
+| stage | text | null; CHECK in (`planned`,`attended`); set only for `system_estimated` (v1.3) |
 | note | text | null |
 | created_at, updated_at | timestamptz | |
 
-Index `(user_id, term_id, category_code)`; unique `(participation_id, award_option_id) WHERE source_type='system_estimated'` (idempotent hooks).
+Index `(user_id, term_id, category_code)`; unique `(participation_id, award_option_id) WHERE source_type='system_estimated'` (idempotent `sync_participation_scores`).
 
 **term_targets**: PK `(user_id, term_id)`, `target_total numeric(5,2)` default 80 CHECK 0–100, `per_category jsonb`, `updated_at`.
 
-**View `activity_drl_filter`** (owned by M5; M6 may read it for catalog filters):
+**View `activity_drl_filter`** (owned by M5; M6 may read it for catalog filters and the `overall_basis` badge):
 
 ```sql
 CREATE VIEW activity_drl_filter AS
-SELECT e.activity_id, c.code AS category_code, o.basis
+SELECT e.activity_id, e.overall_basis, c.code AS category_code, o.basis
 FROM drl_evaluations e
 JOIN drl_award_options o ON o.evaluation_id = e.id
 LEFT JOIN drl_categories c ON c.id = o.category_id
@@ -499,7 +501,8 @@ No titles, descriptions, attendees or locations are ever stored. Each sync delet
 | `data/vocab/campuses.yaml` | `nvc` (Nguyễn Văn Cừ), `linh_trung` (Linh Trung), `online`, `other` + aliases | M2, M8 |
 | `data/vocab/faculties.yaml` | HCMUS faculty codes, names, aliases | M2, M7, M8 |
 | `data/vocab/activity_tags.yaml` | Interest tags + Vietnamese labels | M2, M7, M8 |
-| `data/vocab/report_fields.yaml` | Fields users can report + Vietnamese labels | M9 |
+| `data/vocab/report_fields.yaml` | `ActivityField` values users can report | M9 |
+| `data/vocab/activity_fields.yaml` | Vietnamese label for every `ActivityField` (v1.3) | M1; all templates, M9 forms |
 | `data/regulation/TEST_fixture.yaml` | Clearly fake regulation | M4 |
 | `data/regulation/hcmus_drl_<ver>.yaml` | Official encoding | M4 after two-person review |
 | `scripts/seed_demo.py` | Current term, demo accounts (`sv1`…`sv4`), ~30 real activities from the golden set | M3 + M4 |

@@ -6,7 +6,7 @@
 | Reviewer | **M5** (mandatory second reviewer of every rule); M8 (notifications consumer) |
 | Requirements | DRL-01, DRL-04 (citations; passages P1), part of DRL-05; TRK-03/TRK-04 delivery, W8 |
 | Product AI features | LLM-assisted drafting of the regulation YAML (human-verified); P1: regulation passage retrieval (embeddings) |
-| Packages | `app/modules/drl/{regulation,regulation_loader,retrieval}.py`, `data/regulation/`, `scripts/{load_regulation,draft_regulation}.py`, `app/modules/notifications/`, templates `drl/regulation.html`, `notifications/*`, `components/bell.html` |
+| Packages | `app/modules/drl/{regulation,regulation_loader,retrieval}.py`, `data/regulation/`, `scripts/{load_regulation,draft_regulation,warm_replay_cache}.py`, `app/modules/notifications/`, templates `drl/regulation.html`, `notifications/*`, `components/bell.html` |
 
 **Project context.** CampusQuest Assistant (Python, FastAPI, PostgreSQL + pgvector, Gemini; localhost) estimates how much ĐRL (Điểm Rèn Luyện: 5 categories with maxima, total ≤ 100) an activity may give. **The official regulation document is the only source of truth; never invent categories, points or rules.** This module turns the document into versioned, citable data. It also owns the in-app notification store and delivery, which other modules use. This pairing balances workload: careful manual rule verification is slow, while the notification service is small.
 
@@ -25,7 +25,7 @@
 - P1: passages + `retrieve_rule_passages` for "Vì sao?" (flag `FEATURE_REGULATION_PASSAGES`).
 
 **Notifications**
-- `notify` with dedupe, `cancel_pending`, list/unread/mark read, delivery job every 15 min + start-up catch-up, bell partial (polls every 60 s), `/notifications` page with links (activity, confirmation screen, report page, tracker).
+- `notify` (builds the `dedupe_key` from type + payload ids; duplicates ignored), `cancel_pending`, list/unread/mark read, delivery job every 15 min + start-up catch-up, bell partial (polls every 60 s), `/notifications` page with links (activity, confirmation screen, report page, tracker).
 
 Out of scope: deciding reminder times and recipients (M8, M9), scoring (M5).
 
@@ -93,7 +93,7 @@ Doc 03 §4.6. CLI: `python scripts/load_regulation.py <file> --activate --approv
 - Σ max ≠ 100 → load with warning; report to the team (document wins).
 - Identical conditions in one category → validator warning; M5 takes higher specificity, then lower `points_min`.
 - New version while evaluations exist → old evaluations untouched.
-- `notify` with an existing `dedupe_key` → ignored (no error).
+- `notify` whose built `dedupe_key` already exists → ignored (no error); a payload missing an id its type needs → `ValidationError`.
 - Activity deleted → notifications cascade.
 
 ## 9. Testing requirements
@@ -103,7 +103,7 @@ Doc 03 §4.6. CLI: `python scripts/load_regulation.py <file> --activate --approv
 - Manual: rule review checklist (one row per rule, both reviewers tick).
 
 ## 10. Files / components
-`app/modules/drl/{regulation,regulation_loader,retrieval}.py`, `app/models/regulation.py`, `scripts/{load_regulation,draft_regulation}.py`, `prompts/regulation_draft/v1.md`, `data/regulation/{TEST_fixture.yaml,hcmus_drl_<ver>.yaml,<ver>_source.md}`, `app/modules/notifications/{service,delivery,web}.py`, `app/models/notifications.py`, templates `drl/regulation.html`, `notifications/list.html`, `components/bell.html`, tests.
+`app/modules/drl/{regulation,regulation_loader,retrieval}.py`, `app/models/regulation.py`, `scripts/{load_regulation,draft_regulation,warm_replay_cache}.py`, `prompts/regulation_draft/v1.md`, `data/regulation/{TEST_fixture.yaml,hcmus_drl_<ver>.yaml,<ver>_source.md}`, `app/modules/notifications/{service,delivery,web}.py`, `app/models/notifications.py`, templates `drl/regulation.html`, `notifications/list.html`, `components/bell.html`, tests.
 
 ## 11. Acceptance criteria
 - TEST fixture loadable by Day 2; official YAML active by Day 6, signed off by M4 + M5 (DRL-01).

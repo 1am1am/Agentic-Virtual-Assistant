@@ -55,8 +55,10 @@ Golden item `data/golden/items/G001.json`:
 ```
 `dup_pairs.json`: `[{"a": "G010", "b": "G011", "same": true}]`. `labelling_guide.md`: times, nulls, attendance, explicit ĐRL, when a field should be flagged uncertain.
 
+Naming (v1.3): expected attributes use `NormalizedActivity` names (`start_date`/`start_time` may be split for labelling and are converted by `golden.py`); `null_fields` uses `NormalizedActivity` attribute names; `should_flag_uncertain` is a list of `ActivityField` values. `data/golden/item.schema.json` validates every item in CI.
+
 ## 5. APIs and interfaces
-Guardrails (doc 03 §4.12). Metrics (pure): `score_extraction(expected, actual) -> ItemScore`, `aggregate(scores) -> MetricsTable`. CLI: `python scripts/run_eval.py --suite extraction|dedup|drl --prompt-version v3 [--limit N] [--llm-mode real|replay]`. Test helpers: `login_as(client, user)`, `freeze_now(...)`, `capture_gateway_payloads()` (from M1), `fake_calendar(intervals)`.
+Guardrails (doc 03 §4.12). Metrics (pure): `score_extraction(expected, actual) -> ItemScore`, `aggregate(scores) -> MetricsTable`. CLI: `python scripts/run_eval.py --suite extraction|dedup|drl --prompt-version v3 [--limit N] [--llm-mode real|replay]`. Test helpers: `login_as(client, user)`, `freeze_now(...)`, `capture_gateway_payloads()` (from M1), `fake_calendar(intervals)`, `load_fixture(Model, name)` (from M1) for contract fixtures in `tests/fixtures/contracts/`.
 
 ## 6. Dependencies
 | Needs | From | When |
@@ -85,10 +87,11 @@ Guardrails (doc 03 §4.12). Metrics (pure): `score_extraction(expected, actual) 
 - Unit tests for guardrails and metrics.
 - Integration (fake LLM, fake Google): text → pending → confirm → published → evaluation; possible duplicate → "same" merges; conflicting update task; two reports → banner + task; calendar connect (fake) → conflict.
 - Authz suite: every user-owned route with a second user (incl. someone else's pending activity, tasks, report pages, calendar pages).
+- Contract suite `tests/contract/`: signature snapshot, layering, fixture validation, vocab sync, events, enum checks (`handoff/Module_IO_Rules.md` §17), from Day 3.
 - E2E `tests/e2e/test_mvp_script.py`: spec §6.8.1 steps 1–8 with fakes; run manually on the demo laptop with real services before milestones.
 
 ## 10. Files / components
-`app/modules/quality/{guardrails,metrics,golden}.py`, `scripts/run_eval.py`, `data/golden/{items/,dup_pairs.json,labelling_guide.md}`, `reports/eval/`, `tests/conftest.py`, `tests/fixtures/{activities.json,users.json,busy_slots.json,calendar/}`, `tests/integration/*`, `tests/e2e/*`, `tests/test_prompt_registry.py` (P1).
+`app/modules/quality/{guardrails,metrics,golden}.py`, `scripts/run_eval.py`, `data/golden/{items/,dup_pairs.json,labelling_guide.md,item.schema.json}`, `scripts/record_llm_fixture.py`, `tests/contract/`, `reports/eval/`, `tests/conftest.py`, `tests/fixtures/{activities.json,users.json,busy_slots.json,calendar/}`, `tests/integration/*`, `tests/e2e/*`, `tests/test_prompt_registry.py` (P1).
 
 ## 11. Acceptance criteria
 - ≥ 40 labelled items with the QA-01 mix by Day 5; ≥ 10 dup pairs by Day 7.
@@ -99,7 +102,7 @@ Guardrails (doc 03 §4.12). Metrics (pure): `score_extraction(expected, actual) 
 
 ## 12. AI coding assistant handoff
 **Your task:** build the evaluation harness, guardrails and test infrastructure above.
-**You may modify:** `app/modules/quality/**`, `scripts/run_eval.py`, `data/golden/**`, `reports/**`, `tests/conftest.py`, `tests/fixtures/**`, `tests/integration/**`, `tests/e2e/**`.
+**You may modify:** `app/modules/quality/**`, `scripts/{run_eval,record_llm_fixture,seed_demo}.py` (`seed_demo` with M4), `data/golden/**`, `reports/**`, `tests/conftest.py`, `tests/fixtures/**`, `tests/integration/**`, `tests/e2e/**`, `tests/contract/**`, `tests/unit/quality/**`.
 **You must not modify:** other modules' production code (open issues for owners), `app/contracts/**`, thresholds in spec §6.8.2.
 **Hard rules:** reproducible metrics (replay mode); labels come from the announcement text only; no student personal data in datasets or fixtures; never paste real calendar data into fixtures.
 **Definition of done:** §11 satisfied; README section "How to run evaluations".

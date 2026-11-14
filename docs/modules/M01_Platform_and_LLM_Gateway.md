@@ -18,8 +18,8 @@ Provide the running app skeleton on localhost, shared infrastructure (config, DB
 - `create_app()`, routers, static files, `base.html` (navbar with bell partial, open-tasks partial slot, flash messages, footer with regulation version), HTMX + CSRF setup, error pages.
 - Settings, DB engine/session, `get_db`, initial Alembic migration (every table in doc 02).
 - Auth: register, login, logout, Argon2, signed session cookie (`COOKIE_SECURE=false` on http), login rate limit, `require_user`, authz test framework. No roles.
-- `AppError` hierarchy, request ID middleware, logging config, event bus, `timeutil`, `encrypt_secret`/`decrypt_secret` (Fernet).
-- Contracts v1.2 in `app/contracts/` and the change process.
+- `AppError` hierarchy, request ID middleware, logging config, event bus, `timeutil`, `encrypt_secret`/`decrypt_secret` (Fernet), `canonicalize_url`/`activity_url`/`safe_next` (`app/core/urls.py`), `load_fixture` for stubs (`app/core/stubs.py`).
+- Contracts v1.3 in `app/contracts/` and the change process; `AGENTS.md` (single source of the AI rules) and `data/vocab/activity_fields.yaml`.
 - LLM gateway: `generate_structured`, `generate_text` (P1), `embed_texts`, prompt loading, cache, call log, `real/fake/replay`, quota guard.
 - `/dev/llm-logs` page (no content), `scripts/delete_user.py`, `make backup` / `make restore`.
 - Integration lead in Week 2: keeps `main` green, runs the demo-laptop setup with M4.
@@ -45,11 +45,11 @@ Doc 03 §4.1 and §6 (binding). Internal helpers: `hash_password`, `verify_passw
 None upstream. Downstream: every module. On Day 3 every module's `service.py` must exist with stubs so `create_app()` starts.
 
 ## 7. Main processing flows
-**Structured generation:** cache key → hit → log + return; `fake` → fixture; `replay` → cache only, miss = `LLMUnavailableError`; else call Gemini with `response_schema` → validate → one retry with the error appended → retries ×2 on 429/5xx/timeout (1 s, 4 s) → log row → cache → `LLMResult`.
+**Structured generation:** cache key → hit → log + return; `fake` → fixture; `replay` → cache only, miss = `LLMUnavailableError`; else call Gemini with `response_schema` → validate → one retry with the error appended → retries ×2 on 429/5xx/timeout (1 s, 4 s) → log row → cache → `LLMResult`. Logs and cache rows are written in the gateway's own session and committed independently of the caller.
 
 **Event bus:** `publish` appends to `db.info["events"]`; SQLAlchemy `after_commit` dispatches; `after_rollback` clears.
 
-**Login:** lowercase email → lock check → Argon2 verify → failures counted (lock 15 min after 5) → cookie → redirect to `/onboarding` if not onboarded, else `/`.
+**Login:** lowercase email → lock check → Argon2 verify → failures counted (lock 15 min after 5) → cookie → redirect to `/`. The home route (M7) redirects to `/onboarding` when the profile is not onboarded, so `app/core` never imports a module (ADR-14).
 
 **Start-up:** `alembic upgrade head` (in the container command) → `create_app()` → register jobs from `app/jobs.py` → run start-up jobs once (notification catch-up, task expiry, stale calendar sync) in a background thread so the first page is not blocked.
 
@@ -68,18 +68,18 @@ None upstream. Downstream: every module. On Day 3 every module's `service.py` mu
 - CI: ruff, pytest with Postgres, coverage, secret scan.
 
 ## 10. Files / components
-`pyproject.toml`, `uv.lock`, `Dockerfile`, `docker-compose.yml`, `.env.example`, `Makefile` (`dev`, `up`, `down`, `test`, `lint`, `db-reset`, `backup`, `restore`), `.github/workflows/ci.yml`, `.pre-commit-config.yaml`, `CODEOWNERS`, `app/{main,config,db,jobs}.py`, `app/core/{deps,security,auth_routes,errors,events,timeutil,crypto,logging,middleware}.py`, `app/llm/{gateway,schema,embeddings,cache,fake,prompts,logging}.py`, `app/contracts/*.py`, `app/models/platform.py`, templates `{base,login,register,error}.html`, `components/{flash,pagination,badge,empty_state,form_errors}.html`, `app/web/filters.py`, `alembic/versions/0001_initial.py`, `scripts/delete_user.py`.
+`pyproject.toml`, `uv.lock`, `Dockerfile`, `docker-compose.yml`, `.env.example`, `Makefile` (`dev`, `up`, `down`, `test`, `lint`, `db-reset`, `backup`, `restore`), `.github/workflows/ci.yml`, `.pre-commit-config.yaml`, `CODEOWNERS`, `app/{main,config,db,jobs}.py`, `app/core/{deps,security,auth_routes,errors,events,timeutil,crypto,urls,stubs,logging,middleware}.py`, `app/llm/{gateway,schema,embeddings,cache,fake,prompts,logging}.py`, `app/contracts/*.py`, `app/models/{base,platform}.py`, templates `base.html`, `error.html`, `auth/{login,register}.html`, `dev/llm_logs.html`, `components/{flash,pagination,badge,empty_state,form_errors}.html`, `app/web/static/**`, `data/vocab/activity_fields.yaml`, `AGENTS.md`, `CLAUDE.md`, `.github/**`, `app/web/filters.py`, `alembic/versions/0001_initial.py`, `scripts/delete_user.py`.
 
 ## 11. Acceptance criteria
 - `make up` on a fresh clone → `http://localhost:8000/health` 200 with `db: ok` (Day 2).
-- Contracts v1.2 merged with all owners' approval; initial migration creates every table in doc 02 (Day 3).
+- Contracts v1.3 merged with all owners' approval; initial migration creates every table in doc 02 (Day 3).
 - AUTH-01/02 acceptance incl. IDOR tests; QA-02: one log row per LLM call, no prompt text or email in logs (test).
 - Gateway: schema-valid extraction output in `real` mode; second identical call is a cache hit; whole test suite runs in `fake`; `replay` works offline.
 - `make backup` + `make restore` round trip tested once (Day 11).
 
 ## 12. AI coding assistant handoff
 **Your task:** implement the platform, local runtime and LLM gateway above (Python 3.12, FastAPI sync routes, SQLAlchemy 2.0, Alembic, Pydantic v2, `google-genai`, Jinja2 + HTMX).
-**You may modify:** `app/core/**`, `app/llm/**`, `app/{main,config,db,jobs}.py`, `app/models/platform.py`, `alembic/**`, base templates and shared `components/`, `app/web/filters.py`, root tooling files, CI, `scripts/delete_user.py`.
+**You may modify:** `app/core/**`, `app/llm/**`, `app/{main,config,db,jobs}.py`, `app/models/{__init__,base,platform}.py`, `alembic/**`, `app/web/templates/{base,error}.html`, `app/web/templates/{auth,dev}/**`, the M1 components (`flash`, `pagination`, `badge`, `empty_state`, `form_errors`), `app/web/static/**`, `app/web/filters.py`, `data/vocab/activity_fields.yaml`, root tooling files, `.github/**`, `AGENTS.md`, `CLAUDE.md`, `tests/unit/{core,llm}/**`, `scripts/delete_user.py`.
 **Keep consistent:** `app/contracts/*` must match doc 03 exactly; tables must match doc 02. On any contradiction, stop and report it.
 **Do not:** add Celery/Redis/LangChain/a JS build or public-hosting config; call Gemini outside `app/llm`; log prompts, tokens or user data; weaken auth to make tests pass.
 **Verify first:** `google-genai` method/config names with a 10-line smoke script (DEV-07).

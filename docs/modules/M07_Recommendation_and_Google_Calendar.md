@@ -15,7 +15,7 @@ Return a ranked, explained list of activities that best close the student's ĐRL
 
 ## 2. Scope and responsibilities
 **Recommendation**
-- Eligibility (pure); ranking pipeline (hard filters → components → weighted score → reasons/warnings); templates; home page, `/recommendations`, "Dành cho bạn" box; hide / not interested; per-user cache (60 s, invalidated on changes); scenario suite (10 synthetic students).
+- Eligibility (pure); ranking pipeline (hard filters → components → weighted score → reasons/warnings); templates; home page, `/recommendations`, "Dành cho bạn" box; hide / not interested; per-user cache (60 s, cleared on `UserContextChanged`); scenario suite (10 synthetic students).
 - P1: interest embeddings (weight in config).
 
 **Google Calendar**
@@ -27,7 +27,7 @@ Return a ranked, explained list of activities that best close the student's ĐRL
 ## 3. Inputs and outputs
 | Input | Output |
 |---|---|
-| Profile, busy intervals (M8), score summary (M5), candidates (M6), evaluations (M5), participations (M8), hidden IDs | `RecommendationList` |
+| Profile, busy intervals (M8), score summary (M5), candidates (M6), evaluations (M5), participations (M8), hidden IDs, reported activity IDs (M9) | `RecommendationList` |
 | User actions | `hidden_activities`; profile update via M8 |
 | OAuth code; Google free/busy responses | `calendar_connections`, `calendar_busy_intervals` |
 | Participation + activity | Google Calendar link, `.ics` |
@@ -58,20 +58,21 @@ Doc 03 §4.9, §4.10, §7. Pure ranking helpers: `components_for(...)`, `rank_sc
 | `get_current_evaluations`, `get_score_summary`, `compute_useful_gain` | M5 | Day 3 stub / Day 6 | Gain = explicit points only |
 | `get_profile`, `get_busy_intervals`, `detect_conflict` | M8 | Day 3 stub / Day 5 | Conflict = unknown |
 | `get_participation` (selected sessions) | M8 | Day 7 | Button per activity start |
+| `list_reported_activity_ids` | M9 | Day 9 | No 'reported' warning |
 | `encrypt_secret`, settings | M1 | Day 3 | — |
 | Google Cloud project + test users | M7 (Day 1–2) | Day 2 | Fake mode; manual slots |
 
 ## 7. Main processing flows
-**Recommendations:** load profile, term, summary, busy intervals [now, +60 d], participations, hidden → candidates minus tracked/hidden, filters → hard filters (ineligible, deadline passed, ended, cancelled) → batch evaluations → per activity: `detect_conflict` on the busy intervals loaded once (candidates exclude tracked activities, so no self-exclusion is needed), `compute_useful_gain`, components, score → target reached → drl weight to preference → sort (score desc, earlier start, id) → reasons (top 2–4) + mandatory warnings (conflict/partial, eligibility unknown, estimated/unknown ĐRL, year inferred, time unknown, **reported as possibly wrong**). Banner "Kết nối Google Calendar để kiểm tra trùng lịch chính xác hơn" if not connected.
+**Recommendations:** load profile, term, summary, busy intervals [now, +60 d], participations, hidden → candidates minus tracked/hidden, filters → hard filters (ineligible, deadline passed, ended, cancelled) → batch evaluations → per activity: `detect_conflict` on the busy intervals loaded once (candidates exclude tracked activities, so no self-exclusion is needed), `compute_useful_gain`, components, score → target reached → drl weight to preference → sort (score desc, earlier start, id) → reasons (top 2–4) + mandatory warnings (conflict/partial, eligibility unknown, estimated/unknown ĐRL, year inferred, time unknown, **reported as possibly wrong** (from `verification.list_reported_activity_ids`)). Banner "Kết nối Google Calendar để kiểm tra trùng lịch chính xác hơn" if not connected.
 
 **Reason templates (examples):** "Có thể giúp bạn thêm {min}–{max} điểm ở {category}, nơi bạn còn thiếu {remaining} điểm." · "{category} của bạn đã đạt tối đa nên hoạt động này không giúp tăng điểm." (warning) · "Không trùng lịch học và Google Calendar." · "Bạn có thể tham gia buổi {session}." · "Diễn ra tại {campus} — cơ sở bạn đã chọn." · "Phù hợp sở thích: {tags_vi}." · "Hạn đăng ký còn {days} ngày."
 
 **Connect Google Calendar:**
 1. `POST /calendar/connect` → `start_oauth` → state + PKCE verifier stored in the signed session → redirect to Google.
 2. Callback: compare `state`; error/denied → message "Bạn chưa cấp quyền. Bạn vẫn có thể nhập lịch bận thủ công." → `exchange_code` → require a refresh token → encrypt and store, scopes, `calendar_ids=["primary"]` → `sync_busy_intervals` → redirect to `/calendar` (or back to onboarding step 3).
-3. Sync: refresh access token (in memory) → free/busy for selected calendars, now → +60 days, `timeZone=Asia/Ho_Chi_Minh` → delete + insert intervals in one transaction → `last_synced_at` → `CalendarSynced`.
+3. Sync: refresh access token (in memory) → free/busy for selected calendars, now → +60 days, `timeZone=Asia/Ho_Chi_Minh` → delete + insert intervals in one transaction → `last_synced_at` → `UserContextChanged(reason="calendar")`.
 4. `invalid_grant` (expired after ~7 days in testing mode, or revoked) → status `expired`, banner "Kết nối Google Calendar đã hết hạn — Kết nối lại"; keep old intervals but label them "có thể đã cũ".
-5. Disconnect: revoke (best effort) → delete connection + intervals → `CalendarSynced`.
+5. Disconnect: revoke (best effort) → delete connection + intervals → `UserContextChanged(reason="calendar")`.
 
 **Add to Google Calendar (CAL-01):** for each selected session (or the activity if no sessions) with a start time: `https://calendar.google.com/calendar/render?action=TEMPLATE&text=…&dates=<UTC start>/<UTC end>&location=…&details=…<activity URL>` (end missing → start + 2 h, noted in details); `.ics` with the same events (`icalendar`, UID = `<session id>@campusquest.local`). No start time → disabled with "Chưa rõ thời gian nên chưa thể thêm vào lịch". Available from `planned` onward.
 
@@ -92,7 +93,7 @@ Doc 03 §4.9, §4.10, §7. Pure ranking helpers: `components_for(...)`, `rank_sc
 - Performance: 1,000 activities, p95 ≤ 2 s.
 
 ## 10. Files / components
-`app/modules/recommendation/{service,eligibility,ranking,explain,config,interest,web}.py`, `app/modules/calendar/{service,google_client,oauth,links,ics,jobs,web}.py`, `app/models/{recommendation,calendar}.py`, `data/config/ranking.yaml`, `scripts/smoke_google_calendar.py`, templates `recommendation/{home,list,item}.html`, `calendar/{settings,preview}.html`, `components/{for_me_box,add_to_calendar}.html`, `tests/fixtures/calendar/default.json`, tests.
+`app/modules/recommendation/{service,eligibility,ranking,explain,config,handlers,web}.py` (P1: `interest.py`), `app/modules/calendar/{service,google_client,oauth,links,ics,jobs,web}.py`, `app/models/{recommendation,calendar}.py`, `data/config/ranking.yaml`, `scripts/smoke_google_calendar.py`, templates `recommendation/{home,list,item}.html`, `calendar/{settings,preview}.html`, `components/{for_me_box,add_to_calendar}.html`, `tests/fixtures/calendar/default.json`, tests.
 
 ## 11. Acceptance criteria
 REC-01, REC-03, REC-04, CAL-01, CAL-02 rows (spec §6.8.3); S3, S5, S9; scenario suite passes; every item shows 2–4 reasons and all mandatory warnings; free/busy sync ≤ 10 s; no calendar titles in the DB; disconnect leaves no calendar rows.

@@ -4,7 +4,7 @@
 |---|---|
 | Project | CampusQuest Assistant (localhost web app for HCMUS ĐRL activities) |
 | Owner | M3 (QA Lead), with M1 for integration |
-| Version | v1.2 (2026-11-13) |
+| Version | v1.3 (2026-11-14) |
 | Related | `00_Product_Specification.md` §6.8, `03_API_and_Integration_Contracts.md`, `01_Three_Week_Execution_Plan.md` |
 
 > **Summary.** Interfaces freeze on D3; every module ships a contract-valid stub that day. Integration happens daily on `main`, with a walking skeleton on the demo laptop by D5 and the full MVP by D7. Tests are layered: pure unit tests (most), integration tests with real Postgres and **fake Gemini and fake Google Calendar**, an authorization suite, a privacy suite, end-to-end tests of the MVP script, and AI evaluation suites. Real Gemini and real Google OAuth are checked manually on the demo laptop at milestones.
@@ -15,7 +15,7 @@
 
 | Day | Frozen | Change rule afterwards |
 |---|---|---|
-| D3 (MS1) | Contracts v1.2, DB schema, events, HTML route list, LLM schemas, Google client protocol | Additive: M1. Breaking: M1 + affected owners |
+| D3 (MS1) | Contracts v1.3, DB schema, events, HTML route list, LLM schemas, Google client protocol | Additive: M1. Breaking: M1 + affected owners |
 | D5 (MS2) | Prompt file format, golden dataset format, fixture formats | Owner + M3 |
 | D7 (MS3) | Page routes and partial names, Vietnamese labels | Owner + M1 |
 | D13 (MS5) | Everything | Bug fixes only, M1 + M3 approval |
@@ -26,6 +26,7 @@
 |---|---|---|---|---|
 | Unit (pure) | Normalization, uncertainty, dedup, merge plan, rule engine, gain/summary, conflicts, ranking, eligibility, state machine, guardrails, SSRF, report threshold, calendar link/ics | pytest | Each owner | Every PR |
 | Unit (DB) | Services with a test DB (transaction rolled back per test) | pytest + Postgres | Each owner | Every PR |
+| Contract | Signature snapshot, layering, fixture validation, vocab sync, events, enum checks (`tests/contract/`) | pytest | M3 + M1 | Every PR from D3 |
 | Integration | Cross-module flows, `LLM_MODE=fake`, `GOOGLE_CALENDAR_MODE=fake` | pytest + TestClient | M3 + owners | Every PR from D7 |
 | Authorization | Every user-owned route with a second user (profile, scores, calendar, tracker, tasks, confirmation, reports, pending activities) | pytest | M3 + M1 | Every PR from D7 |
 | Privacy | Gateway payload inspection across pipeline, evaluation, recommendation and calendar flows; DB has no calendar titles | pytest | M3 | Every PR from D7 |
@@ -86,7 +87,7 @@ Rule: **no real student personal data or real calendar data** in fixtures, seeds
 | catalog → tracker → notifications (events) | M8 |
 | calendar → busy intervals → conflicts | M8 (M7 reviews) |
 | recommendation ← catalog/evaluation/profile/scores/calendar | M7 |
-| tracker → scores (hooks) | M8 |
+| tracker → scores (`sync_participation_scores`) | M8 |
 | regulation → extraction (explicit check) and evaluation | M4 |
 
 ## 6. Handling integration problems

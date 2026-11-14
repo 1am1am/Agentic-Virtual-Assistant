@@ -2,7 +2,7 @@
 
 CampusQuest Assistant is a **localhost** Python web app that helps HCMUS-VNU students discover, evaluate, organize and track activities that contribute to their **ĐRL** (Điểm Rèn Luyện). Gemini reads announcements; when it is unsure, the submitting student confirms; Google Calendar busy times make recommendations schedule-aware. No chatbot, no moderator team, no public hosting. Built by 9 members in 3 weeks, **all coding with AI assistants**.
 
-Documentation version: **v1.2** (2026-11-13). All documents below match the Product Specification v1.2.
+Documentation version: **v1.3** (2026-11-14). Product Specification v1.2; architecture, contracts, database, module and planning documents v1.3 (module I/O rules adopted). Change history: [`../CHANGELOG.md`](../CHANGELOG.md).
 
 ## Read in this order
 
@@ -12,14 +12,16 @@ Documentation version: **v1.2** (2026-11-13). All documents below match the Prod
 | 1 | [00_Product_Specification.md](00_Product_Specification.md) | Everyone — requirements (IDs like EXT-02), priorities, acceptance, decisions |
 | 2 | [01_Architecture_Overview.md](01_Architecture_Overview.md) | Everyone — components, data flows, stack, repo layout |
 | 3 | [03_API_and_Integration_Contracts.md](03_API_and_Integration_Contracts.md) | Everyone — **frozen** shared types, service functions, events, gateway, routes |
-| 4 | [handoff/Module_IO_Rules.md](handoff/Module_IO_Rules.md) | Everyone + every AI assistant — input/output rules at module boundaries: layering, DTOs, field names, transactions, events, errors, per-module contracts (draft v1.3, `[v1.3]` items pending approval) |
+| 4 | [handoff/Module_IO_Rules.md](handoff/Module_IO_Rules.md) | Everyone + every AI assistant — input/output rules at module boundaries: layering, DTOs, field names, transactions, events, errors, per-module contracts (v1.3, adopted) |
 | 5 | [02_Database_Design.md](02_Database_Design.md) | Everyone — tables, ownership, constraints |
 | 6 | Your module doc in [modules/](modules/) | Your own work + AI handoff (§12) |
 | 7 | [planning/01_Three_Week_Execution_Plan.md](planning/01_Three_Week_Execution_Plan.md) | Your tasks, milestones, dependencies |
 | 8 | [planning/02_Team_Responsibilities.md](planning/02_Team_Responsibilities.md) | Roles, RACI, Git workflow, reviews, AI-assistant rules |
 | 9 | [planning/03_Integration_and_Testing.md](planning/03_Integration_and_Testing.md) | Test layers, shared data, checkpoints, demo success |
 | 10 | [planning/04_Local_Runtime_and_Demonstration.md](planning/04_Local_Runtime_and_Demonstration.md) | Localhost setup, Google Cloud project, backups, demo script, fallbacks |
-| 11 | [handoff/AI_Coding_Ground_Rules.md](handoff/AI_Coding_Ground_Rules.md) | Copy to the repo root as `AGENTS.md` / `CLAUDE.md` |
+| 11 | [../AGENTS.md](../AGENTS.md) | AI coding ground rules: single source at the repo root; `CLAUDE.md` imports it |
+| 12 | [notes/decisions.md](notes/decisions.md) | Open decisions, assumptions and GitHub setup status |
+| — | [archive/](archive/) | Superseded documents, kept for history |
 
 ## Module documents
 
@@ -47,6 +49,10 @@ Documentation version: **v1.2** (2026-11-13). All documents below match the Prod
 | D10 | P0 hardened |
 | D13 | **Feature freeze** |
 | D15 | Final demo (demo laptop + backup laptop) |
+
+## What changed in v1.3
+
+Documentation moved from `rules/` to `docs/`; `AGENTS.md` is the single source of the AI rules. The module I/O rules (`handoff/Module_IO_Rules.md`) are adopted and merged into doc 01/02/03, the module docs and planning: layered dependencies, `UserContextChanged` event, one score-sync call `sync_participation_scores`, notification dedupe keys built by M4, `list_reported_activity_ids`, typed payloads and new enums. Planning adds a calendar (D1 assumed Mon 16/11/2026), Conventional Commits and a Windows-friendly setup without `make`. Details: `../CHANGELOG.md`.
 
 ## What changed from v1.0
 

@@ -43,7 +43,7 @@ One consistent, responsive, Vietnamese UI built by nine people without a fronten
 
 | Component | Macro / include | Owner |
 |---|---|---|
-| `activity_card.html` | `activity_card(activity, extras=None)` | M6 |
+| `activity_card.html` | `activity_card(activity, extras: ActivityCardExtras \| None = None)` | M6 |
 | `field_source_label.html` | `field_source(source)` → "AI trích xuất" / "Người dùng xác nhận" | M6 |
 | `activity_form.html` | full activity edit form with highlight support (confirmation, manual form, edits) | M9 |
 | `feedback_panel.html` | `hx-get="/partials/feedback/{id}"` | M9 |
@@ -73,12 +73,12 @@ One consistent, responsive, Vietnamese UI built by nine people without a fronten
 | Uncertain field | "Cần kiểm tra" + reason | highlighted box (border + icon, not color only) |
 | Reported | "Có người báo thông tin chưa chính xác" | warning banner |
 | Confidence | "Độ tin cậy: Cao / Trung bình / Thấp" | text |
-| Conflict | "Trùng lịch" / "Trùng một phần" / "Chưa rõ thời gian" / "Không trùng lịch" + source ("Lịch học", "Lịch Google", "Hoạt động khác") | text + icon |
+| Conflict | "Trùng lịch" / "Trùng một phần" / "Chưa rõ thời gian" / "Không trùng lịch" + source ("Lịch học", "Lịch bận", "Lịch Google", "Hoạt động khác"), detail after a colon ("Lịch học: CTDL") | text + icon |
 | Calendar | "Kết nối Google Calendar" / "Cập nhật lịch" / "Ngắt kết nối" / "Thêm vào Google Calendar" | buttons |
 
 Dates: `Thứ Bảy, 21/11/2026 · 07:30–11:00` via `|vn_datetime`; date-only → no time; inferred year → "(năm suy đoán)".
 
-**HTMX patterns:** partials return fragments; full pages extend `base.html`; forms use `hx-post` + `hx-swap="outerHTML"` and return the form with errors (422) or a success fragment; long jobs poll every 2 s until the fragment drops the trigger; CSRF via `hx-headers` on `<body>`; no `hx-boost` on file uploads. The OAuth connect button is a normal form POST (full redirect), not HTMX.
+**HTMX patterns:** partials return fragments; full pages extend `base.html`; forms use `hx-post` + `hx-swap="outerHTML"` and return the form with errors (422) or a success fragment; long jobs poll every 2 s until the fragment drops the trigger; CSRF via `hx-headers` on `<body>`; no `hx-boost` on file uploads. Cross-module refreshes use the `HX-Trigger` event names in `handoff/Module_IO_Rules.md` §14.2; return paths use a `next` parameter validated by `core.urls.safe_next`. The OAuth connect button is a normal form POST (full redirect), not HTMX.
 
 **Security:** autoescape everywhere; never `|safe` on user or announcement content; external links `target="_blank" rel="noopener noreferrer nofollow"`; no inline handlers with interpolated data; never display another user's email or name (submitters and reporters are anonymous to others).
 
@@ -104,7 +104,7 @@ Spec workflows W1–W9 (doc 00 §6.4). The activity page loads its partials inde
 - Manual mobile check (360 px) before MS3 and MS5.
 
 ## 10. Files / components
-`app/web/templates/{base,error}.html`, `components/*.html`, `app/web/static/{css/app.css,js/htmx.min.js}`, `app/web/filters.py` (`vn_datetime`, `vn_date`, `points`, `campus_label`, `tag_label`, `category_name`, `field_label`).
+`app/web/templates/{base,error}.html`, `auth/`, `dev/`, `components/*.html`, `app/web/static/{css/app.css,vendor/htmx.min.js,vendor/pico.min.css}`, `app/web/filters.py` (`vn_datetime`, `vn_date`, `points`, `campus_label`, `tag_label`, `category_name`, `field_label`).
 
 ## 11. Acceptance criteria
 All pages in §3 follow §5; XSS test passes; mobile check passes; labels exactly as in §5.

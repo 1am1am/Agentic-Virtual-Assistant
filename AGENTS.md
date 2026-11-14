@@ -1,6 +1,6 @@
-# AI Coding Ground Rules — CampusQuest Assistant (v1.2)
+# AI Coding Ground Rules — CampusQuest Assistant (v1.3)
 
-> Copy this file to the repository root as `AGENTS.md` **and** `CLAUDE.md`, and paste it into the custom instructions of any other AI coding tool (spec DEV-01). Give your assistant this file + `docs/handoff/Module_IO_Rules.md` + your module document (`docs/modules/<yours>.md`) + `docs/03_API_and_Integration_Contracts.md` + the tables you own in `docs/02_Database_Design.md`.
+> This file, `AGENTS.md` at the repository root, is the **single source** of the AI coding rules (spec DEV-01). `CLAUDE.md` imports it; Codex, Cursor and GitHub Copilot read it directly (`.github/copilot-instructions.md` and `.cursor/rules/` point here). Edit only this file. Give your assistant this file + `docs/handoff/Module_IO_Rules.md` + your module document (`docs/modules/<yours>.md`) + `docs/03_API_and_Integration_Contracts.md` + the tables you own in `docs/02_Database_Design.md`.
 
 ## 1. What this project is
 
@@ -26,7 +26,7 @@ CampusQuest Assistant is a **localhost** web application for HCMUS-VNU students.
 6. Cross-module side effects use events (dispatched after commit); invariants use direct service calls in one transaction.
 7. Service functions take `db: Session` first and do not commit unless the contract says so.
 8. Only the verification module (M9) asks users questions; the catalog (M6) returns outcomes and applies answers.
-9. Every module boundary follows `docs/handoff/Module_IO_Rules.md`: allowed calls by layer, DTO-only inputs and outputs, `ActivityField` names, commit ownership, events, error classes and the LLM input allowlist. Its `[v1.3]` items apply only once `CONTRACTS_VERSION` is `1.3.0` or higher (§0.3 of that document).
+9. Every module boundary follows `docs/handoff/Module_IO_Rules.md`: allowed calls by layer, DTO-only inputs and outputs, `ActivityField` names, commit ownership, events, error classes and the LLM input allowlist. Contract version: `1.3.0`.
 
 ## 4. AI and data rules (most important)
 
@@ -67,6 +67,7 @@ CampusQuest Assistant is a **localhost** web application for HCMUS-VNU students.
 - [ ] Unit tests for pure logic; integration test for new cross-module behavior.
 - [ ] `ruff` clean; CI green.
 - [ ] No contract, schema or other-module changes (or an approved change request linked).
+- [ ] Commit messages follow `type(scope): Tx.y summary` (`docs/planning/02_Team_Responsibilities.md` §4).
 - [ ] The I/O checklist in `docs/handoff/Module_IO_Rules.md` §18 passes.
 - [ ] No personal or calendar data reaches the LLM; no secrets in code or logs.
 - [ ] The human author can explain every line (DEV-04).

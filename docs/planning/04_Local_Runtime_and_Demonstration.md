@@ -4,7 +4,7 @@
 |---|---|
 | Project | CampusQuest Assistant (localhost web app for HCMUS ĐRL activities) |
 | Owner | M1 (runtime), M4 (demonstration), M7 (Google Cloud project) |
-| Version | v1.2 (2026-11-13) — replaces the v1.0 "Deployment" plan; there is **no public hosting** (D-05) |
+| Version | v1.3 (2026-11-14) — replaces the v1.0 "Deployment" plan; there is **no public hosting** (D-05) |
 | Related | `01_Architecture_Overview.md` §10, `03_Integration_and_Testing.md` §9 |
 
 > **Summary.** The app runs on a laptop with Docker Compose (app + PostgreSQL/pgvector), opened at `http://localhost:8000`. Every member runs the same setup for development. One **demo laptop** is used for milestone reviews and the final demo; a **backup laptop** holds the same commit and a fresh database dump. Gemini and Google Calendar need internet; both have offline fallbacks (`replay` cache, fake calendar) for emergencies.
@@ -22,15 +22,25 @@
 
 ## 2. Setup (≤ 10 commands, in README)
 
+**Why Docker:** during development Docker runs **only the database** (PostgreSQL 16 + pgvector, which is hard to install natively on Windows). The web app runs directly on your machine with auto-reload. The full app runs in Docker only on the demo laptop (ADR-17).
+
+**Install once:** Git; Docker Desktop (on Windows with the **WSL 2** backend); [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for the project).
+
+**Daily development (Windows PowerShell, macOS, Linux — no `make` needed):**
+
 ```bash
-git clone <repo> && cd campusquest
-cp .env.example .env            # then fill secrets from the password manager
-make up                         # docker compose up -d --build (app + db), runs migrations
-make db-reset                   # optional: fresh DB + TEST regulation + base seed
-open http://localhost:8000      # always "localhost", not 127.0.0.1
+git clone https://github.com/1am1am/Agentic-Virtual-Assistant.git
+cd Agentic-Virtual-Assistant
+cp .env.example .env                       # PowerShell: Copy-Item .env.example .env; then fill secrets
+docker compose up -d db                    # database only
+uv sync                                    # Python 3.12 + locked dependencies
+uv run alembic upgrade head                # create / update tables
+uv run uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000
 ```
 
-Development with auto-reload: `make dev` (DB in Docker, `uvicorn --reload` on the host). Tests: `make test`.
+Open `http://localhost:8000` in the browser (always "localhost", not 127.0.0.1). Tests: `uv run pytest`. Lint: `uv run ruff check .` and `uv run ruff format .`.
+
+**Shortcuts with `make`** (macOS, Linux, or Git Bash / WSL on Windows): `make dev` (the commands above), `make up` (app + db in Docker, demo mode), `make db-reset` (fresh DB + TEST regulation + base seed), `make test`, `make lint`. M1 keeps the `make` targets and the plain commands above in sync (T1.1).
 
 `docker-compose.yml` essentials: `app` port `127.0.0.1:8000:8000`; `db` image `pgvector/pgvector:pg16`, no published port (or `127.0.0.1:5432` only), named volume `pgdata`; app command `alembic upgrade head && uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --workers 1`. Inside the container the app listens on all interfaces, but Docker publishes it only on the laptop's loopback address.
 

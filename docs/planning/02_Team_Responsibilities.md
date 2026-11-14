@@ -4,14 +4,16 @@
 |---|---|
 | Project | CampusQuest Assistant (localhost web app for HCMUS ĐRL activities) |
 | Owner | M1 (Tech Lead) |
-| Version | v1.2 (2026-11-13) |
-| Related | `01_Three_Week_Execution_Plan.md`, `modules/*.md`, `../handoff/AI_Coding_Ground_Rules.md` |
+| Version | v1.3 (2026-11-14) |
+| Related | `01_Three_Week_Execution_Plan.md`, `modules/*.md`, `../../AGENTS.md` |
 
 > **Summary.** Nine members (M1–M9), each owning one module; **all nine write code with AI coding assistants** under one set of rules (spec DEV-01…DEV-09). One GitHub repository, trunk-based development with short branches, CODEOWNERS reviews, contracts changed only through doc 03 §10.
 
 ---
 
 ## 1. Name mapping (fill in on D1)
+
+Also replace the roles in `.github/CODEOWNERS` with each member's GitHub handle on D1.
 
 | ID | Name | Role | Module | Backup for |
 |---|---|---|---|---|
@@ -48,7 +50,7 @@ R = responsible, A = accountable, C = consulted, I = informed.
 
 | Activity | M1 | M2 | M3 | M4 | M5 | M6 | M7 | M8 | M9 |
 |---|---|---|---|---|---|---|---|---|---|
-| Contracts v1.2 | A/R | C | C | C | C | C | C | C | C |
+| Contracts v1.3 | A/R | C | C | C | C | C | C | C | C |
 | DB schema & migrations | A/R | C | I | C | C | C | C | C | C |
 | Extraction quality & uncertainty | I | A/R | C | I | I | I | I | I | C |
 | Golden dataset | I | C | A/R | C | C | C | C | C | C |
@@ -66,9 +68,9 @@ R = responsible, A = accountable, C = consulted, I = informed.
 
 | Topic | Rule |
 |---|---|
-| Hosting | One private GitHub repository; `main` protected |
+| Hosting | One GitHub repository: `1am1am/Agentic-Virtual-Assistant`. `main` is protected: changes only through pull requests with ≥ 1 approval; force pushes and deletion blocked |
 | Branching | Short branches `m<N>/<topic>` (e.g. `m9/confirm-screen`), ≤ 2 days old |
-| Commits | Small, imperative; reference task IDs (`T9.5`) |
+| Commits | Small. [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): Tx.y summary`, e.g. `feat(catalog): T6.3 add date compatibility score`. Types: `feat`, `fix`, `test`, `docs`, `refactor`, `chore`. Scope: the module package (`core`, `llm`, `contracts`, `extraction`, `quality`, `regulation`, `notifications`, `drl`, `catalog`, `calendar`, `recommendation`, `profile`, `tracker`, `ingestion`, `verification`, `web`) or `docs` / `repo` |
 | PR size | ≤ 400 changed lines excluding fixtures |
 | PR template | What/why, task ID, screenshots for UI, tests run, "Contracts changed? Y/N", "Prompt changed? Y/N (+ eval report)", "Personal or calendar data sent to LLM? must be N", "AI assistant used and for what" (DEV-09) |
 | Reviews | ≥ 1 approval; CODEOWNERS: `app/contracts/` → M1 + affected owners; `alembic/` → M1; `app/llm/` → M1; `app/modules/calendar/` → M7 + M1; `prompts/extraction/` → M2 + M3; `data/regulation/` → M4 + M5 |
@@ -78,6 +80,8 @@ R = responsible, A = accountable, C = consulted, I = informed.
 | Migrations | Only M1 merges migration PRs |
 | Secrets | Never in Git; `.env.example` has names only; Gemini key, Google OAuth client secret and `CALENDAR_TOKEN_KEY` shared via a password manager |
 | Tags | `ms2`, `mvp`, `v1.0` |
+| Labels | `P0-blocker`, `bug`, `contract-change`, `regulation`, `oauth`, `task`, plus `module:<name>` for each module |
+| Issue templates | `.github/ISSUE_TEMPLATE/`: Task, Contract change |
 
 ## 5. Code review checklist (in the PR template)
 
@@ -106,7 +110,7 @@ Escalation: blocked > 4 working hours → tag M1; contract disagreement → M1 d
 
 ## 7. Working with AI coding assistants (summary of DEV-01…DEV-09)
 
-1. Give the assistant: the ground rules (`AGENTS.md`), your module doc, doc 03 and your tables from doc 02.
+1. Give the assistant: the ground rules (`AGENTS.md`), `docs/handoff/Module_IO_Rules.md`, your module doc, doc 03 and your tables from doc 02 (per-module list in `docs/Module_Workflow_Guide.md` §9).
 2. It edits only the files listed in your module doc §12.
 3. It never changes `app/contracts/`, migrations or other modules; you open a change request instead.
 4. You review and run every generated line; you are accountable for what you merge and must be able to explain it.

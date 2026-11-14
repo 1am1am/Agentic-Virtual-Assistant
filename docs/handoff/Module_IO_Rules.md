@@ -3,8 +3,8 @@
 | Item | Value |
 |---|---|
 | Audience | **The AI coding assistant of every team member (M1–M9)** and the humans who review its PRs |
-| Status | **Draft v1.3 — pending approval** through the contract change process (doc 03 §10). See §0.3 for how to behave before and after approval |
-| Based on | `00_Product_Specification.md` v1.2, `01_Architecture_Overview.md` v1.2, `02_Database_Design.md` v1.2, `03_API_and_Integration_Contracts.md` v1.2, `handoff/AI_Coding_Ground_Rules.md` |
+| Status | **v1.3 — adopted** (2026-11-14). Doc 01, 02 and 03 v1.3 include every change listed in §16 |
+| Based on | `00_Product_Specification.md` v1.2, `01_Architecture_Overview.md` v1.2, `02_Database_Design.md` v1.2, `03_API_and_Integration_Contracts.md` v1.3, `AGENTS.md` |
 | Owner | M1 (contract custodian); each module owner co-owns their section in §10 |
 | Rule IDs | Every rule has an ID (`IO-xx`). Cite the ID in PR descriptions and review comments |
 
@@ -16,7 +16,7 @@
 
 ### 0.1 Reading order for an AI assistant
 
-1. `AGENTS.md` / `CLAUDE.md` (= `handoff/AI_Coding_Ground_Rules.md`).
+1. `AGENTS.md` (`CLAUDE.md` imports it).
 2. **This document**, at least §1–§9 and your own module's section in §10.
 3. `docs/03_API_and_Integration_Contracts.md` (exact DTO fields and signatures).
 4. Your tables in `docs/02_Database_Design.md`.
@@ -28,21 +28,16 @@
 |---|---|
 | Product behavior, business rules, thresholds | `00_Product_Specification.md` (§6.6, §6.8) |
 | Components, principles P1–P10, ADRs | `01_Architecture_Overview.md` |
-| Exact DTO fields and function signatures | `03_API_and_Integration_Contracts.md`, as amended by §16 of this document once approved |
+| Exact DTO fields and function signatures | `03_API_and_Integration_Contracts.md` v1.3 |
 | I/O conventions, layering, transactions, events, error mapping | **This document** |
-| Tables, columns, constraints | `02_Database_Design.md`, as amended by §16 once approved |
+| Tables, columns, constraints | `02_Database_Design.md` v1.3 |
 | Module-internal behavior | `modules/<your module>.md` |
 
 If two sources still disagree after applying this table: **stop, do not guess, and describe the contradiction to the human** (ground rules §6).
 
-### 0.3 Approved vs. pending changes
+### 0.3 The `[v1.3]` marker
 
-Section §16 lists every change this document makes to doc 03 / doc 02 v1.2 (marked **`[v1.3]`** throughout).
-
-- Read `CONTRACTS_VERSION` in `app/contracts/__init__.py`.
-- If it is **`1.3.0` or higher**: the `[v1.3]` items are approved and present in `app/contracts/`. Use them.
-- If it is **`1.2.x`**: the `[v1.3]` items are **not** approved yet. Do not create them yourself (contracts are frozen). Follow doc 03 v1.2 and, where you would need a `[v1.3]` item, write a `TODO(IO-v1.3: <CR id>)` comment and tell the human.
-- Rules without the `[v1.3]` marker are conventions that already follow from the spec and architecture. Apply them now.
+Items marked **`[v1.3]`** changed from contract v1.2; §16 lists them. They are adopted: `CONTRACTS_VERSION` in `app/contracts/__init__.py` is `"1.3.0"` and doc 01/02/03 v1.3 contain them. Use them and never re-create the v1.2 shapes (`dict` payloads, `CalendarSynced`, per-transition score hooks, caller-built dedupe keys).
 
 ---
 
@@ -104,7 +99,7 @@ A module may call any module in a **lower** layer. Same-layer calls are listed e
 | M8 profile | `calendar`, `catalog`; reads M8 `participations` table directly (IO-04) |
 | M8 tracker | `catalog`, `drl.service`, `notifications`, `profile`, `calendar` |
 | M9 ingestion/verification | `extraction`, `catalog`, `notifications`, `quality.guardrails`, `llm` (P1 poster only) |
-| M7 recommendation | `catalog`, `drl.service`, `drl.regulation`, `profile`, `tracker`, `calendar` |
+| M7 recommendation | `catalog`, `drl.service`, `drl.regulation`, `profile`, `tracker`, `calendar`, `verification` (`list_reported_activity_ids`) |
 
 **IO-16** These v1.2 calls are **removed** because they create cycles `[v1.3]`:
 
@@ -112,7 +107,7 @@ A module may call any module in a **lower** layer. Same-layer calls are listed e
 |---|---|
 | catalog → `drl.get_current_evaluations` (for `overall_basis`) | catalog reads `overall_basis` from the view `activity_drl_filter` (column added, §16 CR-20) |
 | any module → `recommendation.invalidate_user_cache` | publish `UserContextChanged` (§7) |
-| drl.service → tracker (planned participations for *potential*) | tracker calls `drl.on_participation_planned` / `on_participation_unplanned` (§10.5) |
+| drl.service → tracker (planned participations for *potential*) | tracker calls `drl.sync_participation_scores(snapshot)` after every transition; M5 stores planned estimates itself (§10.5) |
 | core login → profile (`onboarding_completed`) | login redirects to `/`; the home route (M7 `web.py`) redirects to `/onboarding` when `profile.onboarding_completed` is false |
 
 **IO-17** No lazy imports inside function bodies to escape a cycle. If you need one, the design is wrong. Stop and report.
@@ -241,7 +236,7 @@ Existing v1.2 fields that hold Vietnamese text and keep their names: `message_vi
 | ID | Rule |
 |---|---|
 | IO-44 | The route (via `get_db`) or the job owns the transaction. Services that must persist before scheduling background work are marked `commits` (§10). |
-| IO-45 | Direct calls are used where two writes must succeed or fail together (architecture §5 rule 3): participation transition + score hooks; merge + revision; report acceptance + revision. They run in the caller's transaction. |
+| IO-45 | Direct calls are used where two writes must succeed or fail together (architecture §5 rule 3): participation transition + score sync; merge + revision; report acceptance + revision. They run in the caller's transaction. |
 | IO-46 | `publish(db, event)` only queues the event. Events are dispatched **after commit** and dropped on rollback. |
 | IO-47 | The LLM gateway writes `llm_call_logs` and `llm_cache` in **its own session and commits them independently** `[v1.3]`, so the log survives when the caller rolls back. |
 | IO-48 | The pipeline (`process_raw_announcement`) processes each `NormalizedActivity` inside its own **SAVEPOINT** `[v1.3]`. A failure in one activity becomes a `PipelineOutcome(kind=failed)` for that activity only. `raw.status` is `done` if at least one activity was handled, otherwise `failed`. |
@@ -447,8 +442,7 @@ def activate_version(db, regulation_version_id: UUID) -> None                   
 def retrieve_rule_passages(db, query: str, k: int = 3) -> list[RulePassage]                   # [service] P1
 # app/modules/notifications/service.py
 def notify(db, user_id: UUID, type: NotificationType, activity_id: UUID | None, title_vi: str, message_vi: str,
-           *, dedupe_key: str, due_at: datetime | None = None,
-           payload: NotificationPayload | None = None) -> None                                # [service]  [v1.3: typed payload, dedupe_key required]
+           *, payload: NotificationPayload, due_at: datetime | None = None) -> None           # [service]  [v1.3: typed payload; M4 builds dedupe_key]
 def cancel_pending(db, user_id: UUID, activity_id: UUID, types: list[NotificationType]) -> int # [service] undelivered only
 def list_notifications(db, user_id: UUID, unread_only: bool = False, limit: int = 30) -> list[NotificationDTO]
 def unread_count(db, user_id: UUID) -> int
@@ -458,18 +452,18 @@ def mark_all_read(db, user_id: UUID) -> None
 def deliver_due_notifications(now: datetime, *, startup: bool = False) -> int                # [job] every 15 min + start-up
 ```
 
-Rules: notifications never query activity tables; everything they need to render or expire comes in `payload` (`activity_end_at` for start-up catch-up, `link` for the target page). `notify` with an existing `dedupe_key` is a silent no-op. The text (`title_vi`, `message_vi`) is written by the caller, using the templates in §14.4.
+Rules: notifications never query activity tables; everything they need to render or expire comes in `payload` (`activity_end_at` for start-up catch-up, `link` for the target page). M4 builds the `dedupe_key` from `type`, `activity_id`, `user_id`, `due_at` and the payload ids in the table below; a duplicate is a silent no-op; a payload missing an id its type needs raises `ValidationError`. Callers never format keys (ADR-16). The text (`title_vi`, `message_vi`) is written by the caller, using the templates in §14.4.
 
-**Dedupe key formats** `[v1.3]` (UUIDs in canonical string form; times as UTC `%Y%m%dT%H%MZ`):
+**Dedupe keys built by M4** `[v1.3]` (UUIDs in canonical string form; times as UTC `%Y%m%dT%H%MZ`). The caller fills the payload fields in the "Caller provides" column:
 
-| `NotificationType` | Created by | `dedupe_key` | `payload.link` |
-|---|---|---|---|
-| `reminder_deadline` | M8 | `reminder_deadline:{user}:{activity}:{due_at}` | `/activities/{activity}` |
-| `reminder_start` | M8 | `reminder_start:{user}:{activity}:{session or "activity"}:{due_at}` | `/activities/{activity}` |
-| `time_unknown` | M8 | `time_unknown:{user}:{activity}` | `/activities/{activity}` |
-| `activity_changed` | M8 (changed and cancelled) | `activity_changed:{user}:{revision}` | `/activities/{activity}` |
-| `verification_needed` | M9 | `verification_needed:{task}` | `/confirm/{activity}` |
-| `report_received` | M9 | `report_received:{user}:{activity}:{field}` | `/reports/{task}` |
+| `NotificationType` | Created by | Caller provides | Key built by M4 | `payload.link` |
+|---|---|---|---|---|
+| `reminder_deadline` | M8 | `activity_id`, `due_at`, `payload.activity_end_at` | `reminder_deadline:{user}:{activity}:{due_at}` | `/activities/{activity}` |
+| `reminder_start` | M8 | `activity_id`, `due_at`, `payload.session_id` (None = whole activity), `payload.activity_end_at` | `reminder_start:{user}:{activity}:{session or "activity"}:{due_at}` | `/activities/{activity}` |
+| `time_unknown` | M8 | `activity_id`, `due_at` | `time_unknown:{user}:{activity}` | `/activities/{activity}` |
+| `activity_changed` | M8 (changed and cancelled) | `activity_id`, `payload.revision_id`, `payload.changes` | `activity_changed:{user}:{revision}` | `/activities/{activity}` |
+| `verification_needed` | M9 | `activity_id`, `payload.task_id` | `verification_needed:{task}` | `/confirm/{activity}` |
+| `report_received` | M9 | `activity_id`, `payload.task_id`, `payload.field` | `report_received:{user}:{activity}:{field}` | `/reports/{task}` |
 
 ### 10.5 M5 — ĐRL evaluation & scores (L4)
 
@@ -492,26 +486,21 @@ def add_score_entry(db, user_id: UUID, term_id: UUID, category_code: str, points
 def update_score_entry(db, user_id: UUID, entry_id: UUID, points: float, note: str | None) -> ScoreEntryDTO
 def delete_score_entry(db, user_id: UUID, entry_id: UUID) -> None
 def set_target(db, user_id: UUID, term_id: UUID, target_total: float, per_category: dict[str, float] | None = None) -> None
-# participation hooks — called by M8 tracker only, inside the tracker's transaction
-def on_participation_planned(db, participation_id: UUID, user_id: UUID, term_id: UUID, activity_id: UUID,
-                             evaluation_id: UUID | None, role: ParticipantRole) -> None                       # [v1.3]
-def on_participation_unplanned(db, participation_id: UUID, user_id: UUID) -> None                            # [v1.3]
-def on_participation_attended(db, participation_id: UUID, user_id: UUID, term_id: UUID, activity_id: UUID,
-                              evaluation_id: UUID | None, role: ParticipantRole) -> None                      # [v1.3: + activity_id]
-def on_participation_unattended(db, participation_id: UUID, user_id: UUID) -> None                           # [v1.3: + user_id]
-def record_official_result(db, participation_id: UUID, user_id: UUID, term_id: UUID,
-                           points: list[OfficialPoints]) -> None                                              # [] = not awarded
+# score sync — called by M8 tracker after every transition, inside the tracker's transaction
+def sync_participation_scores(db, snapshot: ParticipationSnapshot) -> None                  # [service] idempotent  [v1.3]
 # app/modules/drl/jobs.py
 def sweep_unevaluated(now: datetime) -> int                                                 # [job] hourly  [v1.3]
 ```
 
-| Hook | Effect on `score_entries` (`source_type=system_estimated`) |
+| `snapshot.status` | Resulting `score_entries` of this participation (ADR-15) |
 |---|---|
-| `on_participation_planned` | Replace this participation's estimates with `stage=planned` entries from `evaluation_id` (or the current evaluation of `activity_id` when `None`). Idempotent; call again when sessions or role change |
-| `on_participation_unplanned` | Delete this participation's `stage=planned` entries |
-| `on_participation_attended` | Replace this participation's estimates with `stage=attended` entries |
-| `on_participation_unattended` | Delete all estimates of this participation |
-| `record_official_result` | Mark estimates `superseded`; add `official` entries (none for not awarded) |
+| `interested`, `withdrawn`, `missed` | No estimates (existing ones deleted); no official entries |
+| `planned`, `registered` | `system_estimated`, `stage=planned`, from `snapshot.evaluation_id` (or the current evaluation of `activity_id` when `None`), for `snapshot.role` |
+| `attended` | `system_estimated`, `stage=attended`, same source |
+| `confirmed` | Estimates marked `superseded`; `official` entries from `snapshot.official_points` (required, else `ValidationError`) |
+| `not_awarded` | Estimates marked `superseded`; no official entries |
+
+M8 never decides which score rows change; M5 does.
 
 Score summary (spec §6.6.8): **expected** = current + `stage=attended` estimates; **potential** = expected + `stage=planned` estimates. All values capped per category and total ≤ 100. `UsefulGain.by_category: dict[str, PointRange]` `[v1.3]`.
 
@@ -564,7 +553,7 @@ Rules: `ActivitySummaryDTO.overall_basis` comes from `activity_drl_filter.overal
 
 ### 10.7 M7 — Google Calendar (L2) & recommendation (L6)
 
-**Owns:** `hidden_activities`, `calendar_connections`, `calendar_busy_intervals`. **Calendar consumes:** `core`. **Recommendation consumes:** `catalog`, `drl.service`, `drl.regulation`, `profile`, `tracker`, `calendar`. **Publishes:** `UserContextChanged(reason="calendar")`. **Subscribes:** `UserContextChanged`, `ActivityMerged`.
+**Owns:** `hidden_activities`, `calendar_connections`, `calendar_busy_intervals`. **Calendar consumes:** `core`. **Recommendation consumes:** `catalog`, `drl.service`, `drl.regulation`, `profile`, `tracker`, `calendar`, `verification` (`list_reported_activity_ids`). **Publishes:** `UserContextChanged(reason="calendar")`. **Subscribes:** `UserContextChanged`, `ActivityMerged`.
 
 ```python
 # app/modules/calendar/service.py
@@ -636,19 +625,17 @@ def schedule_reminders_for(db, participation_id: UUID) -> None
 
 `ConflictResult.conflicts_with: list[ConflictSource]` `[v1.3]`. Self-conflict rule (ADR-12): drop `google` intervals whose start and end are within ±5 min of a session of `exclude_activity`. Never return `conflict` when times are unknown (spec REC-02).
 
-**Transition → hook mapping** (all in the same transaction, IO-45):
+**Score sync and reminders.** After every successful `track` or `transition`, the tracker builds a `ParticipationSnapshot` of the new state and calls `drl.sync_participation_scores(db, snapshot)` in the same transaction (IO-45) `[v1.3]`.
 
-| Transition | M5 hook | Reminders |
-|---|---|---|
-| `track` → `interested` | — | schedule the registration-deadline reminder |
-| → `planned` (from interested; or from withdrawn / missed if the activity has not ended) | `on_participation_planned` `[v1.3]` | schedule |
-| `planned` → `registered` | `on_participation_planned` only if sessions or role changed | reschedule |
-| `planned` / `registered` → `attended` | `on_participation_attended` | `cancel_pending` |
-| `attended` → `confirmed` | `record_official_result(points)` | — |
-| `attended` → `not_awarded` | `record_official_result([])` | — |
-| `attended` → `missed` (correction) | `on_participation_unattended` | — |
-| `planned` / `registered` → `withdrawn`; `registered` → `missed` | `on_participation_unplanned` `[v1.3]` | `cancel_pending` |
-| `interested` → `withdrawn` | — | `cancel_pending` |
+| Transition | Reminders |
+|---|---|
+| `track` → `interested` | schedule the registration-deadline reminder |
+| → `planned` (from interested; or from withdrawn / missed if the activity has not ended) | schedule deadline and session reminders |
+| `planned` → `registered`, or selected sessions changed | reschedule |
+| `planned` / `registered` → `attended` | `cancel_pending` |
+| `attended` → `confirmed` / `not_awarded` / `missed` (correction) | — |
+| `planned` / `registered` → `withdrawn`; `registered` → `missed` | `cancel_pending` |
+| `interested` → `withdrawn` | `cancel_pending` |
 
 Allowed transitions are exactly those of spec §6.6.9 and M08 §4; anything else raises `InvalidTransitionError`.
 
@@ -667,8 +654,7 @@ def refetch_activity_source(db, user_id: UUID, activity_id: UUID) -> SubmissionD
 def get_submission(db, user_id: UUID, raw_announcement_id: UUID) -> SubmissionDTO
 def get_raw_text(db, raw_announcement_id: UUID) -> str | None                                    # public text only
 def fetch_url(url: str) -> FetchResult                                                           # [service] takes no db (network only); SSRF-guarded  [v1.3 type]
-# app/modules/ingestion/jobs.py
-def process_raw_announcement(raw_announcement_id: UUID) -> None                                  # [background] own session; idempotent
+def process_raw_announcement(raw_announcement_id: UUID) -> None                                  # [background] own session; idempotent; body in pipeline.py
 # app/modules/verification/service.py
 def create_task(db, user_id: UUID, type: VerificationTaskType, activity_id: UUID, payload: VerificationPayload,
                 candidate_activity_id: UUID | None = None, raw_announcement_id: UUID | None = None) -> VerificationTaskDTO
@@ -678,6 +664,7 @@ def submit_confirmation(db, user_id: UUID, activity_id: UUID, answer: Confirmati
 def submit_feedback(db, user_id: UUID, activity_id: UUID, kind: FeedbackKind,
                     field: ActivityField | None = None, suggested_value: str | None = None) -> FeedbackSummary
 def get_feedback_summary(db, activity_id: UUID, viewer_user_id: UUID | None) -> FeedbackSummary
+def list_reported_activity_ids(db, activity_ids: list[UUID]) -> list[UUID]     # [v1.3] activities showing the report banner; for M7 warnings
 def answer_report(db, user_id: UUID, task_id: UUID, decision: ReportDecision) -> ConfirmationResult
 # app/modules/verification/jobs.py
 def expire_tasks(now: datetime) -> int                                                           # [job] hourly + start-up
@@ -696,7 +683,7 @@ def expire_tasks(now: datetime) -> int                                          
 | `created=False`, `conflicts` or `cancellation_conflict` | `conflicting_update` | `merged_needs_confirmation` |
 | same `content_hash` already `done` with `current_prompt_version()` | — (call `catalog.link_source` for each linked activity) | `reused_previous` |
 
-Rules: canonicalize every URL with `core.urls.canonicalize_url`. A URL already in the catalog (`catalog.find_by_canonical_url`) is shown instead of re-submitted. Store `ExtractionResult.prompt_version` in the new column `raw_announcements.extraction_prompt_version` `[v1.3]` so reuse can be checked without reading M2's tables. `create_task` sends `verification_needed` with the dedupe key from §10.4. Report keys come from `report_fields.yaml` and are `ActivityField` values (IO-27). `VerificationPayload.suggestions` and `FieldReportSummary.suggestions` are `list[Suggestion]` `[v1.3]`. When the submitter has deleted their account, auto-apply calls `catalog.apply_user_changes(actor_user_id=None, reason=report_correction)`.
+Rules: canonicalize every URL with `core.urls.canonicalize_url`. A URL already in the catalog (`catalog.find_by_canonical_url`) is shown instead of re-submitted. Store `ExtractionResult.prompt_version` in the new column `raw_announcements.extraction_prompt_version` `[v1.3]` so reuse can be checked without reading M2's tables. `create_task` sends `verification_needed` with `payload.task_id` (M4 builds the key, §10.4). Report keys come from `report_fields.yaml` and are `ActivityField` values (IO-27). `VerificationPayload.suggestions` and `FieldReportSummary.suggestions` are `list[Suggestion]` `[v1.3]`. When the submitter has deleted their account, auto-apply calls `catalog.apply_user_changes(actor_user_id=None, reason=report_correction)`.
 
 ---
 
@@ -798,6 +785,10 @@ class ActivityCardExtras(BaseModel):                       # input of the activi
 class UsefulGain(BaseModel):
     min: float; max: float; by_category: dict[str, PointRange]; full_categories: list[str]; uncertain: bool
 # ScoreEntryDTO: + stage: ScoreStage | None   (None for self_reported / official)
+class ParticipationSnapshot(BaseModel):
+    participation_id: UUID; user_id: UUID; term_id: UUID; activity_id: UUID
+    status: ParticipationStatus; role: ParticipantRole; evaluation_id: UUID | None
+    official_points: list[OfficialPoints] | None = None          # required when status=confirmed
 
 # profile.py
 class ConflictResult(BaseModel):
@@ -815,7 +806,8 @@ class StatusHistoryEntry(BaseModel): status: ParticipationStatus; at: datetime
 # notifications.py
 class NotificationPayload(BaseModel):
     link: str | None = None; task_id: UUID | None = None; session_id: UUID | None = None
-    revision_id: UUID | None = None; activity_end_at: datetime | None = None; changes: list[FieldChange] = []
+    revision_id: UUID | None = None; field: ActivityField | None = None
+    activity_end_at: datetime | None = None; changes: list[FieldChange] = []
 # NotificationDTO.payload: NotificationPayload
 ```
 
@@ -899,7 +891,7 @@ All Vietnamese labels follow `modules/Frontend_and_User_Interface.md` §5 exactl
 
 ## 16. Changes against v1.2 (contract change request)
 
-These items need approval under doc 03 §10 before `CONTRACTS_VERSION` becomes `1.3.0`. "Additive" items need M1 only; "Breaking" items need M1 + the listed owners.
+These changes were adopted on 2026-11-14 and merged into doc 01/02/03 v1.3 (`CONTRACTS_VERSION = "1.3.0"`). Further changes follow doc 03 §10.
 
 | CR | Change | Type | Affected | Proposal ref |
 |---|---|---|---|---|
@@ -911,16 +903,16 @@ These items need approval under doc 03 §10 before `CONTRACTS_VERSION` becomes `
 | CR-06 | `ExtractionResult.prompt_version`, `current_prompt_version()`; column `raw_announcements.extraction_prompt_version text null` | Additive (schema) | M2, M9 | D-8 |
 | CR-07 | `catalog.link_source`, `catalog.find_by_canonical_url` | Additive | M6, M9 | D-9, D-10 |
 | CR-08 | `core.urls.canonicalize_url`, `activity_url`, `safe_next` | Additive | M1, M6, M9, M7 | D-11, D-39, D-41 |
-| CR-09 | `on_participation_attended(+activity_id)`, `on_participation_unattended(+user_id)` | Breaking | M5, M8 | D-12 |
+| CR-09 | `sync_participation_scores(snapshot)` + `ParticipationSnapshot` replace `on_participation_attended`, `on_participation_unattended`, `record_official_result` | Breaking | M5, M8 | D-12, D-14 |
 | CR-10 | `sweep_unevaluated(now)` | Additive | M5 | D-13 |
-| CR-11 | `on_participation_planned`, `on_participation_unplanned`; `score_entries.stage`; `ScoreEntryDTO.stage` | Breaking (schema) | M5, M8 | D-14 (option A chosen) |
+| CR-11 | `score_entries.stage`; `ScoreEntryDTO.stage` (planned estimates stored by M5) | Breaking (schema) | M5 | D-14 |
 | CR-12 | `profile.resolve_term` and the term rule | Additive | M8, M5, M7 | D-16 |
 | CR-13 | `ActivityField` everywhere (`FieldWarning.field`, `missing_fields`, `field_evidence`, `FieldChange.field`) | Breaking | M2, M6, M9, M3 | D-17 |
 | CR-14 | `UncertaintyCode`, `WarningCode`; `FieldWarning.message` → `message_vi` | Breaking | M2, M6, M9 | D-18, D-19 |
 | CR-15 | `report_fields.yaml` keys ⊆ `ActivityField`; `activity_fields.yaml` | Additive (data) | M9, M1 | D-20, D-23 |
 | CR-16 | Golden format naming + JSON Schema | Additive (data) | M3, M2 | D-21 |
 | CR-17 | `Interval.kind`, `ConflictSource`, `ConflictResult.conflicts_with` type; "Lịch bận" label | Breaking | M8, M7 | D-22 |
-| CR-18 | `NotificationPayload`; `notify(dedupe_key=...)` required; dedupe key formats | Breaking | M4, M8, M9 | D-24 |
+| CR-18 | `NotificationPayload` (+ `field`); M4 builds `dedupe_key` from type + payload; `notify` no longer takes `dedupe_key` | Breaking | M4, M8, M9 | D-24 |
 | CR-19 | `StatusHistoryEntry`, `FieldConflict` display strings + `JsonValue`, `Suggestion`, `RankComponents`, `UsefulGain.by_category: dict[str, PointRange]` | Breaking | M8, M6, M9, M7, M5 | D-25 to D-28 |
 | CR-20 | View `activity_drl_filter` + column `overall_basis`; catalog stops calling M5 | Breaking (schema) | M5, M6 | B.3 |
 | CR-21 | `UserContextChanged` replaces `CalendarSynced` and public `invalidate_user_cache` | Breaking | M7, M5, M8 | B.3 |
@@ -933,8 +925,9 @@ These items need approval under doc 03 §10 before `CONTRACTS_VERSION` becomes `
 | CR-28 | `ActivityField.STATUS` not used in `FieldConflict` (IO-26) | Clarification | M6, M9 | D-35 |
 | CR-29 | `create_manual_activity` validation owned by M6 | Clarification | M6, M9 | D-36 |
 | CR-30 | Explicit drl entry files (`drl/regulation.py` for M4, `drl/service.py` for M5) | Clarification | M4, M5 | — |
+| CR-31 | `verification.list_reported_activity_ids` for M7's mandatory "reported" warning | Additive | M9, M7 | — |
 
-"Proposal ref" points to `proposals/IO_Unification_Proposal.md`.
+"Proposal ref" points to `docs/archive/IO_Unification_Proposal.md`.
 
 ---
 

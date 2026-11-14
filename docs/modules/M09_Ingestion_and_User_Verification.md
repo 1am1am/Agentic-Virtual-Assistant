@@ -34,24 +34,24 @@ Tables: `raw_announcements`, `verification_tasks`, `activity_feedback`. DTOs: do
 
 `data/config/ingestion.yaml`: unsupported domains (facebook.com, fb.com, zalo.me, messenger.com, instagram.com, tiktok.com, discord.com), limits (text 30–20,000 chars; fetched ≥ 100; 10 s; 2 MB; 3 redirects), user agent "CampusQuestBot/1.0 (university course project)".
 `data/config/verification.yaml`: `{task_expiry_days: 14, report_threshold_users: 2, auto_apply_when_submitter_deleted: true, auto_apply_fields: [title, organizer, location, registration_url]}`.
-`data/vocab/report_fields.yaml`: reportable fields with labels (Tên, Thời gian, Địa điểm, Hình thức, Hạn/đường dẫn đăng ký, Điểm rèn luyện, Đối tượng, Khác).
+`data/vocab/report_fields.yaml`: keys are `ActivityField` values (v1.3): `title`, `start`, `location`, `format`, `registration_deadline`, `registration_url`, `explicit_drl`, `eligibility`. Labels come from `data/vocab/activity_fields.yaml`. No free "Khác" entry.
 
 ## 5. APIs and interfaces
-Doc 03 §4.2 and §4.5. Routes: see doc 03 §8 (M9 rows).
+Doc 03 §4.2 and §4.5. Exposes `list_reported_activity_ids` for M7's mandatory warning. Routes: see doc 03 §8 (M9 rows).
 
 ## 6. Dependencies
 | Needs | From | When | If late |
 |---|---|---|---|
 | Auth, background tasks | M1 | Day 3 | — |
 | `extract()` | M2 | Day 3 stub / Day 5 | Fixture result |
-| `upsert_from_extraction`, apply functions | M6 | Day 3 stub / Day 6 | Stubs |
+| `upsert_from_extraction`, apply functions, `link_source`, `find_by_canonical_url` | M6 | Day 3 stub / Day 6 | Stubs |
 | `notify` | M4 | Day 6 | Stub that logs |
 | Guardrails | M3 | Day 4 | Local trivial version |
 
 ## 7. Main processing flows
-**Submit text:** validate length → normalize → hash → if a `done` raw with the same hash used the current prompt version → new raw with outcome `reused_previous` linking the same activities → else save (`received`), commit, schedule pipeline → redirect to status page.
+**Submit text:** validate length → normalize → hash → if a `done` raw with the same hash has `extraction_prompt_version == extraction.current_prompt_version()` → new raw with outcome `reused_previous`, linked to the same activities with `catalog.link_source` → else save (`received`), commit, schedule pipeline → redirect to status page.
 
-**Submit URL:** canonicalize → unsupported domain → message "Trang này (Facebook/Zalo/…) không hỗ trợ đọc tự động. Hãy dán nội dung thông báo." + text form pre-filled → SSRF check (resolve DNS; block private, loopback, link-local, reserved, multicast IPv4/IPv6; ports 80/443; re-check every redirect) → robots.txt → GET with limits, HTML/text only → trafilatura (BeautifulSoup fallback) → < 100 chars → failed ("Trang yêu cầu đăng nhập hoặc không có nội dung đọc được") → save raw → schedule pipeline. URL already in the catalog → show the activity + "Kiểm tra cập nhật".
+**Submit URL:** canonicalize (`core.urls.canonicalize_url`) → unsupported domain → message "Trang này (Facebook/Zalo/…) không hỗ trợ đọc tự động. Hãy dán nội dung thông báo." + text form pre-filled → SSRF check (resolve DNS; block private, loopback, link-local, reserved, multicast IPv4/IPv6; ports 80/443; re-check every redirect) → robots.txt → GET with limits, HTML/text only → trafilatura (BeautifulSoup fallback) → < 100 chars → failed ("Trang yêu cầu đăng nhập hoặc không có nội dung đọc được") → save raw → schedule pipeline. URL already in the catalog (`catalog.find_by_canonical_url`) → show the activity + "Kiểm tra cập nhật".
 
 **Pipeline (`process_raw_announcement`, background, own session, idempotent):** `processing` → `extract()` → `not_activity` → outcome + "Đây là hoạt động" link → `failed/invalid` → outcome + retry → for each activity: `upsert_from_extraction(submitter=raw.submitted_by)` → map:
 
@@ -63,7 +63,7 @@ Doc 03 §4.2 and §4.5. Routes: see doc 03 §8 (M9 rows).
 | SAME, no conflicts | — | `merged` ("Hoạt động này đã có") |
 | SAME with conflicts / cancellation conflict | `conflicting_update` | `merged_needs_confirmation` |
 
-→ `done`. Unexpected exception → `failed`, retry button.
+Each activity runs in its own SAVEPOINT: an exception in one activity becomes a `failed` outcome for it only. `raw.status=done` when at least one activity was handled, else `failed` with a retry button. Store `ExtractionResult.prompt_version` in `raw_announcements.extraction_prompt_version`.
 
 **Manual form (`/activities/new?from={raw_id}`):** shown after "Đây là hoạt động" (non-activity verdict) or a failed extraction; pre-filled with anything extracted; title and start date required → `catalog.create_manual_activity` → published, or a `possible_duplicate` task if the catalog finds a candidate.
 
@@ -74,7 +74,7 @@ Doc 03 §4.2 and §4.5. Routes: see doc 03 §8 (M9 rows).
 
 **Conflicting update (`/confirm/{activity_id}` for a published activity):** per conflict show existing vs new + source text; user chooses; chosen "new" values → `apply_user_changes(conflict_resolution)`; cancellation chosen → `set_cancelled`; task answered.
 
-**Reports:** `submit_feedback` → reject if the user is the submitter, or duplicate (`DUPLICATE_FEEDBACK`) → if ≥ 2 distinct users report the same open field → create `report_resolution` task (payload: field + grouped suggestions) + `report_received` notification to the submitter (once per field). `answer_report`: accept → `apply_user_changes(report_correction)` with the submitter's edit; feedback for that field → `applied` (banner disappears); keep → feedback → `kept` (banner stays with the count and "Người đăng đã kiểm tra và giữ nguyên"). Submitter deleted → when two reports suggest the same normalized value for an `auto_apply_fields` field, apply it automatically (source `user`, reason `report_correction`); otherwise the banner stays [R].
+**Reports:** `submit_feedback` → reject if the user is the submitter, or duplicate (`DUPLICATE_FEEDBACK`) → if ≥ 2 distinct users report the same open field → create `report_resolution` task (payload: field + grouped suggestions) + `report_received` notification to the submitter (once per field). `answer_report`: accept → `apply_user_changes(report_correction)` with the submitter's edit; feedback for that field → `applied` (banner disappears); keep → feedback → `kept` (banner stays with the count and "Người đăng đã kiểm tra và giữ nguyên"). Submitter deleted → when two reports suggest the same normalized value for an `auto_apply_fields` field, apply it automatically (source `user`, reason `report_correction`, `actor_user_id=None`); otherwise the banner stays [R].
 
 **Feedback panel (`/partials/feedback/{id}`):** banner if `show_banner`; "3 người xác nhận đúng"; buttons hidden for the submitter and for fields the viewer already reported.
 

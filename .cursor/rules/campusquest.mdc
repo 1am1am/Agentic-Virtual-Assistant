@@ -1,0 +1,6 @@
+---
+description: CampusQuest Assistant project rules
+alwaysApply: true
+---
+
+Follow `AGENTS.md` at the repository root (single source of the AI coding rules) and `docs/handoff/Module_IO_Rules.md`. Read your module document in `docs/modules/` before editing, and edit only the files its §12 allows.

@@ -16,19 +16,19 @@ Own the student profile, terms, manual busy slots, the merged view of busy time,
 ## 2. Scope and responsibilities
 - Profile, terms (seeded current term), manual busy slots (weekly + one-off), `/profile`.
 - Onboarding wizard: step 1 profile; step 2 embeds M5's score form; step 3 schedule = M7's "Kết nối Google Calendar" button + preview, and/or manual weekly slots.
-- `get_busy_intervals`: manual + Google (via `calendar.list_busy_intervals`) + other planned/registered sessions; self-conflict rule (ADR-12).
+- `get_busy_intervals`: manual + Google (via `calendar.list_busy_intervals`) + other planned/registered sessions; self-conflict rule (ADR-12). Returns `Interval` with `kind` (`class`, `busy`, `google`, `activity`). `profile` reads the `participations` table directly (same owner) and never imports `tracker`.
 - `detect_conflict` (pure) and `check_conflict`; conflict partial for the activity page.
 - Participation state machine (spec §6.6.9), session selection, role, evidence note/link, `/tracker`, Track button partial; includes M7's add-to-calendar partial from `planned` onward.
-- Calls M5 hooks on attended / confirmed / not_awarded / unattended (same transaction).
+- Calls `drl.sync_participation_scores(snapshot)` after every transition (same transaction, ADR-15).
 - Reminder scheduling via M4's `notify`/`cancel_pending`; event handlers for changed / cancelled / merged activities.
-- Calls `recommendation.invalidate_user_cache` after profile, slot or participation changes.
+- Publishes `UserContextChanged` after profile, slot or participation changes (the recommendation cache listens).
 - P1: timetable parsing (`FEATURE_TIMETABLE_PARSE`), evidence upload (`FEATURE_EVIDENCE_UPLOAD`).
 
 ## 3. Inputs and outputs
 | Input | Output |
 |---|---|
 | Profile/onboarding/slot forms; pasted timetable (P1) | `student_profiles`, `busy_slots` |
-| Track/transition actions | `participations`, M5 hooks, scheduled notifications |
+| Track/transition actions | `participations`, M5 score sync, scheduled notifications |
 | Events from M6 | `activity_changed` notifications, moved participations |
 | `ActivityDTO` + busy intervals | `ConflictResult` |
 
@@ -47,7 +47,7 @@ Tables: `terms`, `student_profiles`, `busy_slots`, `participations`, `evidence`.
 \*Only after the (selected) session start; `planned → attended` allowed for students who joined without registering.
 
 ## 5. APIs and interfaces
-Doc 03 §4.8 and §4.11. Routes: `/onboarding`, `POST /onboarding/{step}`, `/profile`, `POST /profile/busy-slots`, `POST /profile/busy-slots/{id}/delete`, `/tracker`, `POST /tracker/track/{activity_id}`, `POST /tracker/{pid}/transition`, `POST /tracker/{pid}/evidence`, `/partials/track-button/{activity_id}`, `/partials/conflict/{activity_id}`; P1 `/profile/timetable/parse|confirm`.
+Doc 03 §4.8 and §4.11. `resolve_term(user)` decides the term for every module. Routes: `/onboarding`, `POST /onboarding/{step}`, `/profile`, `POST /profile/busy-slots`, `POST /profile/busy-slots/{id}/delete`, `/tracker`, `POST /tracker/track/{activity_id}`, `POST /tracker/{pid}/transition`, `POST /tracker/{pid}/evidence`, `/partials/track-button/{activity_id}`, `/partials/conflict/{activity_id}`; P1 `/profile/timetable/parse|confirm`.
 
 ## 6. Dependencies
 | Needs | From | When | If late |
@@ -55,12 +55,12 @@ Doc 03 §4.8 and §4.11. Routes: `/onboarding`, `POST /onboarding/{step}`, `/pro
 | Auth, events, scheduler | M1 | Day 3 | — |
 | `get_activity` | M6 | Day 3 stub | Fixtures |
 | `list_busy_intervals` | M7 | Day 3 stub / Day 8 real | Returns `[]` |
-| Score hooks; score form partial | M5 | Day 6 | No-op stubs; placeholder |
+| `sync_participation_scores`; score form partial | M5 | Day 6 | No-op stub; placeholder |
 | `notify`, `cancel_pending` | M4 | Day 6 | Stubs that log |
 | Add-to-calendar partial | M7 | Day 8 | Hidden |
 
 ## 7. Main processing flows
-**Busy intervals:** expand weekly slots for each date in [start, end] ∩ term dates (local → UTC); add one-off slots (label "Lịch học: …" / "Lịch bận: …"); add Google intervals (label "Lịch Google"); add sessions (or overall range when no sessions and both times known) of the user's `planned`/`registered` participations except `exclude_activity` (label "Hoạt động: …"); drop Google intervals whose start and end are within ±5 min of a session of `exclude_activity`.
+**Busy intervals:** expand weekly slots for each date in [start, end] ∩ term dates (local → UTC); add one-off slots (label "Lịch học: …" / "Lịch bận: …"); add Google intervals (label "Lịch Google"); add sessions (or overall range when no sessions and both times known) of the user's `planned`/`registered` participations except `exclude_activity` (kind `activity`, shown "Hoạt động khác: …"); drop Google intervals whose start and end are within ±5 min of a session of `exclude_activity`.
 
 **Conflict detection (pure, spec §6.6.7):**
 1. Options by attendance: `all_sessions` → [all sessions] (or overall range if no sessions and times known); `any_one_session` → each session; `specific_sessions` → selected sessions else each; `unknown` → each session (result capped at `partial`).
@@ -69,9 +69,9 @@ Doc 03 §4.8 and §4.11. Routes: `/onboarding`, `POST /onboarding/{step}`, `/pro
 4. Overlap is half-open. All options conflict → `conflict`; some → `partial` (feasible sessions listed); none → `no_conflict`. `conflicts_with` lists labels (e.g. "Lịch Google").
 5. Multi-day ranges never block whole days unless the option is one timed continuous range.
 
-**Transition:** owner check → allowed + timing → apply (sessions required for `specific_sessions` when planning) → history → hooks (attended → `on_participation_attended`; confirmed → `record_official_result(points)`; not_awarded → `record_official_result([])`; missed/withdrawn after attended → `on_participation_unattended`) → reminders: (re)schedule on planned/registered/session change, `cancel_pending` on withdrawn/missed/attended → return DTO with `allowed_transitions` and fresh conflict.
+**Transition:** owner check → allowed + timing → apply (sessions required for `specific_sessions` when planning) → history → `drl.sync_participation_scores(snapshot)` (new status, role, evaluation at planning, official points) → reminders: (re)schedule on planned/registered/session change, `cancel_pending` on withdrawn/missed/attended → return DTO with `allowed_transitions` and fresh conflict.
 
-**Reminder scheduling:** deadline −24 h (interested/planned); each selected session −24 h and −2 h (planned/registered); time unknown → one `time_unknown` note +3 days after planning. Dedupe key `user:activity:type:session:due_at`; payload includes `activity_end_at` (used by M4's start-up catch-up). Only future `due_at` values are created.
+**Reminder scheduling:** deadline −24 h (interested/planned); each selected session −24 h and −2 h (planned/registered); time unknown → one `time_unknown` note +3 days after planning. M4 builds the dedupe key from the payload (`session_id`) and `due_at`; payload includes `activity_end_at` (used by M4's start-up catch-up). Only future `due_at` values are created.
 
 **Handlers:** `ActivityChanged(significant)` → for each planned/registered user except the actor: `activity_changed` with old → new values and "Hãy cập nhật sự kiện trong Google Calendar của bạn nếu đã thêm" → reschedule reminders. `ActivityCancelled` → notify + cancel reminders. `ActivityMerged` → move participations (keep the more advanced status if duplicated).
 
@@ -80,7 +80,7 @@ Doc 03 §4.8 and §4.11. Routes: `/onboarding`, `POST /onboarding/{step}`, `/pro
 - Activity cancelled → participations unchanged; notification asks the user to withdraw.
 - Calendar not connected or expired → manual slots only; conflict message adds "(chưa có lịch Google)".
 - All comparisons use `timeutil.now()`.
-- Many changes at once → one notification per revision (dedupe key includes revision id).
+- Many changes at once → one notification per revision (payload carries `revision_id`, which M4 uses in the dedupe key).
 
 ## 9. Testing requirements
 - Pure `detect_conflict`: REC-02 scenarios (a)–(e), S3, S4, S9, boundary (end == start not overlapping), missing end, self-conflict exclusion.

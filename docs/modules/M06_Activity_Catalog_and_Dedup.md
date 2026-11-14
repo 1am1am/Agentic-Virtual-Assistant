@@ -20,6 +20,7 @@ Own activity records: create or merge them from extraction output, detect duplic
 - `create_manual_activity` for the "Đây là hoạt động" form (all fields user-sourced, duplicate check still runs).
 - Apply functions for user answers: `publish_activity`, `merge_into`, `apply_user_changes`, `set_cancelled`, `reject_activity`.
 - Visibility: pending activities only to their submitter.
+- `link_source` and `find_by_canonical_url` for M9; `dedup_features` for M3. URLs are canonicalized only with `app.core.urls.canonicalize_url`.
 - Search and filters (CAT-01), catalog page, activity page shell, revision history partial, field source labels ("AI trích xuất" / "Người dùng xác nhận").
 - Change summary: template in P0 ("Cập nhật: {field_vi} đổi từ {old} sang {new}."); LLM sentence in P1 (flag).
 
@@ -41,7 +42,7 @@ blocking: {date_window_days: 7, unknown_date_created_within_days: 30, organizer_
 ```
 
 ## 5. APIs and interfaces
-Doc 03 §4.4 (binding). Routes: `/activities`, `/activities/{id}` (shell including `/partials/drl-panel/{id}` M5, `/partials/for-me/{id}` M7, `/partials/track-button/{id}` M8, `/partials/conflict/{id}` M8, `/partials/feedback/{id}` M9, `/partials/revisions/{id}` M6).
+Doc 03 §4.4 (binding). `ActivitySummaryDTO.overall_basis` comes from the view `activity_drl_filter`; the catalog never calls M5 (ADR-14). Routes: `/activities`, `/activities/{id}` (shell including `/partials/drl-panel/{id}` M5, `/partials/for-me/{id}` M7, `/partials/track-button/{id}` M8, `/partials/conflict/{id}` M8, `/partials/feedback/{id}` M9, `/partials/revisions/{id}` M6).
 
 ## 6. Dependencies
 | Needs | From | When | If late |
@@ -49,11 +50,11 @@ Doc 03 §4.4 (binding). Routes: `/activities`, `/activities/{id}` (shell includi
 | Contracts | M1 | Day 3 | — |
 | `embed_texts` | M1 | Day 3 | Fuzzy-only mode (more `possible`) |
 | Dup pairs | M3 | Day 7 | Own pairs |
-| `get_current_evaluations` for badges; view for filters | M5 | Day 6 | No badge / no category filter |
+| View `activity_drl_filter` (filters and `overall_basis` badge) | M5 | Day 6 | No badge / no category filter |
 
 ## 7. Main processing flows
 **Upsert:**
-1. Canonicalize URL; compute embedding (failure → `None`).
+1. Canonicalize URL with `core.urls.canonicalize_url`; compute embedding (failure → `None`).
 2. Candidates: published activities + the **same submitter's** pending ones, by blocking (doc 02 §9).
 3. `similarity` + `decide` (spec §6.6.4): same URL + compatible dates, or total ≥ 0.85 with date score 1 → SAME; 0.65–0.85, or ≥ 0.85 with date < 1 → POSSIBLE; else DIFFERENT; known dates > 1 day apart → never SAME.
 4. Best candidate:
@@ -66,7 +67,7 @@ Doc 03 §4.4 (binding). Routes: `/activities`, `/activities/{id}` (shell includi
 **Apply user answers (called by M9 only after it checked the user may act):**
 - `publish_activity`: apply `edit` (source `user`), mark `confirmed_fields` as `user`, clear `uncertain_fields`, set `confirmed_by/at`, status `published`, revision reason `user_confirmation` if values changed, `ActivityPublished`.
 - `merge_into`: move source links from the pending activity; apply chosen "new" values (source `user`); pending → `rejected` (`merged`, `merged_into_id`); `ActivityMerged` (+ `ActivityChanged`).
-- `apply_user_changes`: one revision (source `user`, given reason); `ActivityChanged` if significant/ĐRL-relevant changes.
+- `apply_user_changes`: one revision (source `user`, given reason; `actor_user_id=None` only for report auto-apply); `ActivityChanged` if significant/ĐRL-relevant changes.
 - `set_cancelled`, `reject_activity` as named.
 
 **Significant / ĐRL-relevant fields:** doc 03 §3.4. Revisions always record `changed_by`; the UI shows "Người dùng cập nhật" or "Cập nhật từ nguồn mới", never a user's name.
@@ -79,7 +80,7 @@ Doc 03 §4.4 (binding). Routes: `/activities`, `/activities/{id}` (shell includi
 - Merging into a tracked activity → `ActivityMerged` lets M8 move participations; the pending one kept as `rejected` for history.
 - Concurrent submissions of the same new event → advisory lock on hash(canonical URL or normalized title + date) during upsert.
 - Someone else's pending activity requested → `NotFoundError`.
-- `publish_activity` on a non-pending activity → `TASK_CLOSED`.
+- `publish_activity` on a non-pending activity → `INVALID_STATE` (`InvalidStateError`).
 
 ## 9. Testing requirements
 - Pure: `similarity`, `decide` (all branches, boundaries), `merge_plan` table (incl. user-sourced protection and same-URL overwrite), significant classification, URL canonicalization.
@@ -87,7 +88,7 @@ Doc 03 §4.4 (binding). Routes: `/activities`, `/activities/{id}` (shell includi
 - Dedup eval on M3 pairs: 0 false SAME, ≥ 80% recall of SAME/POSSIBLE.
 
 ## 10. Files / components
-`app/modules/catalog/{service,dedup,merge,fields,search,urls,summary,events,web}.py`, `app/models/catalog.py`, `data/config/dedup.yaml`, `prompts/change_summary/v1.md` (P1), templates `catalog/{list,detail,revisions}.html`, `components/{activity_card,field_source_label}.html`, tests.
+`app/modules/catalog/{service,dedup,merge,fields,search,summary,events,web}.py`, `app/models/catalog.py`, `data/config/dedup.yaml`, `prompts/change_summary/v1.md` (P1), templates `catalog/{list,detail,revisions}.html`, `components/{activity_card,field_source_label}.html`, tests.
 
 ## 11. Acceptance criteria
 CAT-01, CAT-02, CAT-03 rows (spec §6.8.3) and the data side of CAT-04 (pending not public; confirmed fields labelled); dedup thresholds (§6.8.2); S6, S7; catalog list ≤ 1.5 s p95 with 2,000 activities.
