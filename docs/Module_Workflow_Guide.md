@@ -193,7 +193,7 @@ Nhận task Tx.y → tạo branch → giao bối cảnh cho AI → stub trước
 6. **Nối vào `service.py`**: truy vấn bảng của mình, gọi module khác qua `service.py` của họ, không tự commit (trừ hàm doc 03 ghi `commits`).
 7. **Làm trang** trong `web.py` và `templates/<module>/` theo `docs/modules/Frontend_and_User_Interface.md`.
 8. **Viết integration test** nếu thay đổi chạm tới module khác (người phụ trách từng điểm nối ở `docs/planning/03_Integration_and_Testing.md` §5).
-9. **Chạy `uv run ruff check .` và `uv run pytest`**, mở PR theo template, ≤ 400 dòng (không tính fixture).
+9. **Chạy `uv run ruff check .`, `uv run ruff format --check .` và `uv run pytest`** (hoặc `make lint` và `make test`), mở PR theo template, ≤ 400 dòng (không tính fixture).
 10. **Review và merge** theo §11. Không để `main` đỏ: người làm vỡ sửa hoặc revert trong 1 giờ.
 
 ---
@@ -225,13 +225,21 @@ Khi doc 03, doc 02 và module doc mâu thuẫn nhau: **dừng lại, báo M1**. 
 **Hằng ngày** (PowerShell, macOS hay Linux đều được, không cần `make`):
 
 ```bash
-docker compose up -d db                    # bật database
+docker compose up -d --wait db             # bật database, chờ đến khi sẵn sàng
 uv sync                                    # cài/cập nhật thư viện theo uv.lock
 uv run alembic upgrade head                # tạo/cập nhật bảng
 uv run uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000
 ```
 
-Mở `http://localhost:8000` (luôn dùng "localhost", không dùng 127.0.0.1). Lần đầu nhớ copy `.env.example` thành `.env`. Chi tiết và các lệnh `make` tắt (cho ai có Git Bash/WSL): `docs/planning/04_Local_Runtime_and_Demonstration.md` §2. Các lệnh trên chạy được sau khi M1 xong T1.1.
+Mở `http://localhost:8000` (luôn dùng "localhost", không dùng 127.0.0.1). Lần đầu nhớ copy `.env.example` thành `.env`. Chi tiết và các lệnh `make` tắt (cho ai có Git Bash/WSL): `docs/planning/04_Local_Runtime_and_Demonstration.md` §2. Kiểm tra: `http://localhost:8000/health` phải trả `"db": "ok"`. Cài một lần: `uv run pre-commit install` (ruff + quét secret trước mỗi commit).
+
+Lưu ý sau T1.1:
+
+- **Thêm thư viện:** không tự chạy `uv add`. Nhắn M1; chỉ M1 sửa `pyproject.toml` và `uv.lock`. Sau khi `git pull`, chạy lại `uv sync`.
+- **`.env`:** `DATABASE_URL` phải bắt đầu bằng `postgresql+psycopg://` (nếu `.env` cũ, copy lại từ `.env.example`). Nếu cổng 5432 đã bị chiếm, đặt `DB_PORT` **và** cổng trong `DATABASE_URL`.
+- **Test:** thư mục test không cần `__init__.py` và tên file test không cần duy nhất (pytest chạy với `--import-mode=importlib`).
+- **ruff** không format file `.md` (tài liệu cố ý giữ code rút gọn).
+- **`/health`** trả 200 khi database sẵn sàng, 503 với `"db": "error"` khi không kết nối được.
 
 | Bạn cần | Dùng tạm khi module khác chưa xong |
 |---|---|
@@ -298,7 +306,7 @@ Mục tiêu: các module tất định (deterministic) đạt ≥ 80% dòng đư
 | Commit | Conventional Commits: `type(scope): Tx.y mô tả`, ví dụ `feat(catalog): T6.3 add date compatibility score`. `type`: `feat`, `fix`, `test`, `docs`, `refactor`, `chore`. `scope`: tên package của module (`catalog`, `tracker`, ...), hoặc `docs` / `repo` |
 | PR | ≤ 400 dòng (không tính fixture); điền đủ template trong `.github/pull_request_template.md` |
 | Review | ≥ 1 người duyệt trong 4 giờ làm việc; CODEOWNERS bắt buộc với `app/contracts/`, `alembic/`, `app/llm/`, `app/modules/calendar/`, `prompts/extraction/`, `data/regulation/` |
-| CI | `ruff`, `pytest` (unit + contract + integration với Postgres), coverage, quét secret |
+| CI | `ruff check`, `ruff format --check`, `pytest` (unit + contract + integration với Postgres), coverage, quét secret (gitleaks). 3 check bắt buộc trên `main`: `Lint`, `Tests`, `Secret scan` |
 | Merge | **Squash and merge** sau khi CI xanh; tác giả tự merge (riêng migration do M1 merge) |
 | Label | `P0-blocker`, `bug`, `contract-change`, `regulation`, `oauth`, `task`, `module:<tên>` |
 | Secret | Không bao giờ commit `.env`; secret chia sẻ qua password manager |

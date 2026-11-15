@@ -2,6 +2,18 @@
 
 Contract and documentation versions (`docs/03_API_and_Integration_Contracts.md` §10). Newest first.
 
+## Unreleased — 2026-11-15 (T1.1 Foundation; contracts stay `1.3.0`)
+
+Tooling and runtime
+- `pyproject.toml` + `uv.lock` (full stack of `docs/01` §6; only M1 edits them), ruff, pytest and coverage config, `.python-version`.
+- `Makefile` (`dev`, `up`, `down`, `test`, `lint`, `db-reset`, `backup`, `restore`), `Dockerfile`, `docker-compose.yml` (database on `127.0.0.1:${DB_PORT:-5432}`, app on `127.0.0.1:8000`), `.dockerignore`.
+- CI (`Lint`, `Tests` with Postgres + pgvector, `Secret scan`), pre-commit (ruff, gitleaks), `.gitleaks.toml`, `.gitleaksignore`.
+- Minimal `app/config.py`, `app/db.py`, `app/main.py` (`GET /health`), `alembic.ini` and `alembic/env.py`; unit tests in `tests/unit/core/`.
+- `.env.example`: `DATABASE_URL` uses `postgresql+psycopg://`; new `DB_PORT`.
+
+Documentation
+- Database port wording fixed (`docs/01` §3, `planning/03` §8, `planning/04` §2); technology and configuration tables updated; setup notes in `Module_Workflow_Guide.md` §8; decisions logged in `docs/notes/decisions.md`; PR template asks about dependency changes.
+
 ## 1.3.0 — 2026-11-14
 
 Documentation

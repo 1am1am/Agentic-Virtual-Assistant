@@ -132,7 +132,7 @@ Severity: **Blocker** (breaks the MVP script, or a data/privacy/security issue) 
 - [ ] XSS test passes on all list/detail/confirmation pages.
 - [ ] Privacy suite: no fields from `users`, `student_profiles`, `busy_slots`, `calendar_*`, `score_entries`, `participations`, `activity_feedback` in any gateway payload.
 - [ ] Refresh tokens encrypted at rest; no tokens, prompts, emails or keys in logs (grep demo-laptop logs).
-- [ ] App bound to `127.0.0.1`; DB port not published.
+- [ ] App bound to `127.0.0.1`; DB port published on `127.0.0.1` only (never `0.0.0.0`).
 - [ ] Secret scan clean; `.env` never committed.
 - [ ] Login rate limit works.
 - [ ] Test regulation cannot be active in `APP_ENV=demo` without the flag.
