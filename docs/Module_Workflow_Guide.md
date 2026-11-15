@@ -301,7 +301,7 @@ Mục tiêu: các module tất định (deterministic) đạt ≥ 80% dòng đư
 
 | Chủ đề | Quy định |
 |---|---|
-| `main` | Được bảo vệ: chỉ nhận thay đổi qua PR, cần ≥ 1 người duyệt, không force-push |
+| `main` | Chỉ nhận thay đổi qua PR, cần ≥ 1 người duyệt, không force-push. Nếu GitHub không bật được branch protection (repo private, gói Free) thì tuân thủ thủ công: chỉ merge khi `Lint`, `Tests`, `Secret scan` đều xanh |
 | Branch | `m<N>/<chủ-đề>`, tạo từ `main` mới nhất, sống ≤ 2 ngày; mỗi ngày `git fetch origin && git rebase origin/main` |
 | Commit | Conventional Commits: `type(scope): Tx.y mô tả`, ví dụ `feat(catalog): T6.3 add date compatibility score`. `type`: `feat`, `fix`, `test`, `docs`, `refactor`, `chore`. `scope`: tên package của module (`catalog`, `tracker`, ...), hoặc `docs` / `repo` |
 | PR | ≤ 400 dòng (không tính fixture); điền đủ template trong `.github/pull_request_template.md` |

@@ -17,6 +17,7 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 | D-14 | ĐRL period: semester or school year (from the regulation) | M4 | D3 | Open |
 | D-16 | Course rubric and deliverables shared | Team | Week 1 | Open |
 | — | Kickoff date: D1 assumed **Mon 16/11/2026** (`docs/planning/01` §1.1) | M1 | D1 | Assumed; confirm |
+| — | Branch protection is not available (repository is private on GitHub Free, and the owner is not M1). Until the owner `1am1am` makes the repository public or upgrades the plan, the rule is manual: merge to `main` only through a PR with ≥ 1 approval and `Lint`, `Tests`, `Secret scan` all green; no force-push | Team / repo owner | D1 | Open (manual rule applies) |
 | — | Name mapping M1–M9 (`docs/planning/02` §1) and GitHub handles in `.github/CODEOWNERS` | Team | D1 | Open |
 
 ## Decided

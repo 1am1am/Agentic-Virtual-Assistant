@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3 (exact tag: setup-uv has no floating v10)
         with:
           enable-cache: true
       - run: uv sync --locked
@@ -54,7 +54,7 @@ jobs:
       GOOGLE_CALENDAR_MODE: fake
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3 (exact tag: setup-uv has no floating v10)
         with:
           enable-cache: true
       - run: uv sync --locked
