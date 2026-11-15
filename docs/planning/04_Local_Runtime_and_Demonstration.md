@@ -32,7 +32,7 @@
 git clone https://github.com/1am1am/Agentic-Virtual-Assistant.git
 cd Agentic-Virtual-Assistant
 cp .env.example .env                       # PowerShell: Copy-Item .env.example .env; then fill secrets
-docker compose up -d db                    # database only
+docker compose up -d --wait db             # database only; waits until it is healthy
 uv sync                                    # Python 3.12 + locked dependencies
 uv run alembic upgrade head                # create / update tables
 uv run uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000
@@ -40,16 +40,17 @@ uv run uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 80
 
 Open `http://localhost:8000` in the browser (always "localhost", not 127.0.0.1). Tests: `uv run pytest`. Lint: `uv run ruff check .` and `uv run ruff format .`.
 
-**Shortcuts with `make`** (macOS, Linux, or Git Bash / WSL on Windows): `make dev` (the commands above), `make up` (app + db in Docker, demo mode), `make db-reset` (fresh DB + TEST regulation + base seed), `make test`, `make lint`. M1 keeps the `make` targets and the plain commands above in sync (T1.1).
+**Shortcuts with `make`** (macOS, Linux, or Git Bash / WSL on Windows): `make dev` (the commands above), `make up` (app + db in Docker, demo mode), `make down`, `make db-reset` (fresh DB; the TEST regulation and base seed are added to it in T1.3/T1.8; refuses when `.env` has `APP_ENV=demo` unless `FORCE=1`), `make test`, `make lint`, `make backup`, `make restore FILE=...` (the README lists the plain command for each). M1 keeps the `make` targets and the plain commands above in sync (T1.1).
 
-`docker-compose.yml` essentials: `app` port `127.0.0.1:8000:8000`; `db` image `pgvector/pgvector:pg16`, no published port (or `127.0.0.1:5432` only), named volume `pgdata`; app command `alembic upgrade head && uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --workers 1`. Inside the container the app listens on all interfaces, but Docker publishes it only on the laptop's loopback address.
+`docker-compose.yml` essentials: `app` port `127.0.0.1:8000:8000`; `db` image `pgvector/pgvector:pg16`, port `127.0.0.1:${DB_PORT:-5432}:5432` (loopback only, never `0.0.0.0`), named volume `pgdata`; app command `alembic upgrade head && uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --workers 1`. Inside the container the app listens on all interfaces, but Docker publishes it only on the laptop's loopback address.
 
 ## 3. Configuration (`.env`)
 
 | Variable | Developer | Demo laptop |
 |---|---|---|
 | `APP_ENV` | `development` | `demo` |
-| `DATABASE_URL` | compose default | compose default |
+| `DATABASE_URL` | `postgresql+psycopg://campusquest:campusquest@localhost:5432/campusquest` (the `app` container overrides the host to `db`) | same |
+| `DB_PORT` | `5432` (change it, and the port in `DATABASE_URL`, if 5432 is taken) | `5432` |
 | `SECRET_KEY` | any random | random 64 bytes |
 | `COOKIE_SECURE` | `false` | `false` (plain http on localhost) |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` / `GEMINI_EMBED_MODEL` | personal dev key / confirmed IDs (D-01, D-17) | demo key / same IDs |

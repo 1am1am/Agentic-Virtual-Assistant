@@ -1,0 +1,19 @@
+# Keep secrets, local state and bulky or irrelevant files out of the image (owner M1).
+.git
+.github
+.venv
+.env
+.env.*
+!.env.example
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+backups
+*.dump
+tests
+docs
+reports
+data/uploads

@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Owner | M1 (Tech Lead); updated in stand-up |
-| Last update | 2026-11-14 |
+| Last update | 2026-11-15 |
 
 Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file tracks what is still **open** or **assumed**, and the GitHub setup status.
 
@@ -17,6 +17,7 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 | D-14 | ĐRL period: semester or school year (from the regulation) | M4 | D3 | Open |
 | D-16 | Course rubric and deliverables shared | Team | Week 1 | Open |
 | — | Kickoff date: D1 assumed **Mon 16/11/2026** (`docs/planning/01` §1.1) | M1 | D1 | Assumed; confirm |
+| — | Branch protection is not available (repository is private on GitHub Free, and the owner is not M1). Until the owner `1am1am` makes the repository public or upgrades the plan, the rule is manual: merge to `main` only through a PR with ≥ 1 approval and `Lint`, `Tests`, `Secret scan` all green; no force-push | Team / repo owner | D1 | Open (manual rule applies) |
 | — | Name mapping M1–M9 (`docs/planning/02` §1) and GitHub handles in `.github/CODEOWNERS` | Team | D1 | Open |
 
 ## Decided
@@ -27,16 +28,22 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 | 2026-11-14 | Documentation lives in `docs/`; `AGENTS.md` is the single source of the AI rules |
 | 2026-11-14 | Docker runs only the database in development; the app runs on the host (ADR-17) |
 | 2026-11-14 | Conventional Commits `type(scope): Tx.y summary` |
+| 2026-11-15 | T1.1: the whole technology stack of `docs/01` §6 is installed with `uv`; only M1 edits `pyproject.toml` and `uv.lock` (others ask M1 for a dependency) |
+| 2026-11-15 | Postgres driver is `psycopg` 3: `DATABASE_URL` starts with `postgresql+psycopg://` (`Settings` rewrites a plain `postgresql://`); the `pgvector` Python package and `tzdata` are added |
+| 2026-11-15 | The database port is published on `127.0.0.1` only, host port `DB_PORT` (default 5432); fixes the wording in `docs/01` §3, `planning/03` §8, `planning/04` §2 |
+| 2026-11-15 | `ruff`: rules `E,F,I,UP,B,SIM`, line length 100, `E501` and `B008` ignored; `ruff format` never touches Markdown; pytest uses `--import-mode=importlib` |
+| 2026-11-15 | Secret scan is `gitleaks` (pre-commit hook + CI full-history scan; `.gitleaks.toml`, `.gitleaksignore`); coverage is reported in CI without a threshold until M3 sets one |
+| 2026-11-15 | `GET /health` returns 503 with `status: degraded`, `db: error` when the database is down; `make db-reset` refuses on `APP_ENV=demo` unless `FORCE=1`; minimal `alembic.ini` and `alembic/env.py` exist from T1.1 (T1.3 extends them) |
 
 ## GitHub setup (repository `1am1am/Agentic-Virtual-Assistant`)
 
-Done in the repository files: PR template, issue templates (Task, Contract change), CODEOWNERS skeleton, `.gitattributes`.
+Done in the repository files: PR template, issue templates (Task, Contract change), CODEOWNERS skeleton, `.gitattributes`, CI workflow (`.github/workflows/ci.yml`), pre-commit config (T1.1).
 
 To do in the GitHub web UI by a repository admin:
 
 | Step | Where | Setting |
 |---|---|---|
-| 1 | Settings → Branches → Add branch protection rule (or Rules → Rulesets) for `main` | Require a pull request before merging, 1 approval; block force pushes; block deletion. Add "Require status checks" once CI exists (M1, T1.1). Turn on "Require review from Code Owners" once CODEOWNERS has real handles |
+| 1 | Settings → Branches → Add branch protection rule (or Rules → Rulesets) for `main` | Require a pull request before merging, 1 approval; block force pushes; block deletion. Add "Require status checks": `Lint`, `Tests`, `Secret scan` (select them after CI has run once on a PR). Turn on "Require review from Code Owners" once CODEOWNERS has real handles |
 | 2 | Issues → Labels | Create `P0-blocker`, `bug`, `contract-change`, `regulation`, `oauth`, `task`, and `module:core`, `module:llm`, `module:contracts`, `module:extraction`, `module:quality`, `module:regulation`, `module:notifications`, `module:drl`, `module:catalog`, `module:calendar`, `module:recommendation`, `module:profile`, `module:tracker`, `module:ingestion`, `module:verification`, `module:web` |
 | 3 | Projects → New project (Board) | Columns Backlog, Ready, In progress, Review, Done, Blocked; one issue per task T1.1…T9.9 |
 | 4 | Settings → General → Pull Requests | Allow squash merging only; automatically delete head branches |
