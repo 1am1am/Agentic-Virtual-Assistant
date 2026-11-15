@@ -1,2 +1,83 @@
-# TODO(M1, T1.1): project metadata, Python 3.12, dependencies (docs/01 §6), ruff and pytest settings.
-# Dependencies are added only with the Tech Lead's approval; lock with uv.
+[project]
+name = "campusquest-assistant"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "apscheduler>=3.11.3",
+    "argon2-cffi>=25.1.0",
+    "beautifulsoup4>=4.15.0",
+    "cryptography>=50.0.2",
+    "fastapi>=0.162.7",
+    "google-api-python-client>=2.202.0",
+    "google-auth-oauthlib>=1.5.0",
+    "google-genai>=3.3.0",
+    "httpx>=0.28.1",
+    "icalendar>=7.3.0",
+    "itsdangerous>=2.2.0",
+    "jinja2>=3.1.6",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.9",
+    "pydantic>=2.14.3",
+    "pydantic-settings>=2.16.3",
+    "python-dateutil>=4.0.0",
+    "python-multipart>=0.0.33",
+    "pyyaml>=6.0.3",
+    "rapidfuzz>=3.14.6",
+    "sqlalchemy>=2.1.8",
+    "trafilatura>=2.3.1",
+    "tzdata>=2026.6",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "respx>=0.23.1",
+    "ruff>=0.17.5",
+]
+
+[tool.uv]
+# app/ is an application, not a distributable package (ADR-17: run from the repo root).
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = [
+    "E501",  # line wrapping is ruff format's job; module header docstrings are long by convention
+    "B008",  # FastAPI Depends(...) / Query(...) in argument defaults is the framework's pattern
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B"]
+
+[tool.ruff.format]
+quote-style = "double"
+# Ruff 0.17 also formats Python code blocks inside Markdown. The docs keep compressed pseudo-code
+# on purpose (docs/03 contracts), so never format *.md.
+exclude = ["*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+# importlib mode: many modules will have a test_service.py in different folders without __init__.py.
+addopts = "-ra --import-mode=importlib"
+markers = [
+    "flaky: known flaky test; allowed only with a linked issue, fix within 1 day (planning/03 §6)",
+]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+# No fail_under yet: M3 sets the threshold for deterministic modules later (spec §6.7).
