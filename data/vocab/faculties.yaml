@@ -1,1 +1,85 @@
 # HCMUS faculty codes, names and aliases (docs/02 §8). Drafted by M2, reviewed by M8.
+# Format: <code>: {name: "<official Vietnamese name>", aliases: [<lowercase text as written in announcements>]}.
+# Extraction maps eligibility faculty text to `faculty_codes`; unmatched text stays in
+# `unmapped_faculties` + warning `faculty_unmapped` (never guessed). Profiles (M8) store these codes.
+# An alias must belong to one code only; avoid very short aliases ("it", "toán") that fuzzy-match too much.
+# Source: https://hcmus.edu.vn/khoa-vien/ ("Các Khoa và Viện đào tạo", read 2026-11-15):
+# 10 faculties + 1 training institute (Viện Tế bào gốc). Names on that page are logos; the names
+# below follow them. VERIFY (M8): aliases students actually use.
+cntt:
+  name: "Khoa Công nghệ Thông tin"
+  aliases:
+    - "công nghệ thông tin"
+    - "khoa cntt"
+    - "cntt"
+    - "fit"
+    - "fit hcmus"
+toan_tin:
+  name: "Khoa Toán – Tin học"
+  aliases:
+    - "toán - tin học"
+    - "toán tin học"
+    - "toán tin"
+    - "khoa toán - tin"
+vat_ly:
+  name: "Khoa Vật lý – Vật lý Kỹ thuật"
+  aliases:
+    - "vật lý - vật lý kỹ thuật"
+    - "vật lý kỹ thuật"
+    - "vl-vlkt"
+    - "khoa vật lý"
+    - "vật lý"
+hoa_hoc:
+  name: "Khoa Hóa học"
+  aliases:
+    - "hóa học"
+    - "hoá học"
+    - "khoa hóa"
+    - "khoa hoá"
+sinh_hoc:
+  name: "Khoa Sinh học – Công nghệ Sinh học"
+  aliases:
+    - "sinh học - công nghệ sinh học"
+    - "sinh học"
+    - "công nghệ sinh học"
+    - "sh-cnsh"
+    - "khoa sinh"
+dia_chat:
+  name: "Khoa Địa chất"
+  aliases:
+    - "địa chất"
+    - "khoa địa chất"
+moi_truong:
+  name: "Khoa Môi trường"
+  aliases:
+    - "khoa môi trường"
+    - "khoa học môi trường"
+    - "công nghệ môi trường"
+vat_lieu:
+  name: "Khoa Khoa học và Công nghệ Vật liệu"
+  aliases:
+    - "khoa học và công nghệ vật liệu"
+    - "khoa học vật liệu"
+    - "công nghệ vật liệu"
+    - "kh&cnvl"
+    - "khoa vật liệu"
+dien_tu_vien_thong:
+  name: "Khoa Điện tử – Viễn thông"
+  aliases:
+    - "điện tử - viễn thông"
+    - "điện tử viễn thông"
+    - "khoa điện tử"
+    - "đtvt"
+    - "fetel"
+lien_nganh:
+  name: "Khoa Khoa học Liên ngành"
+  aliases:
+    - "khoa học liên ngành"
+    - "khoa liên ngành"
+    - "liên ngành"
+    - "fis"
+te_bao_goc:
+  name: "Viện Tế bào gốc"
+  aliases:
+    - "viện tế bào gốc"
+    - "tế bào gốc"
