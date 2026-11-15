@@ -1,2 +1,45 @@
 # Campus codes and aliases (docs/02 §8). Drafted by M2, reviewed by M8.
-# Codes: nvc (Nguyễn Văn Cừ), linh_trung (Linh Trung), online, other.
+# Format: <code>: {name: "<Vietnamese name>", aliases: [<lowercase text as written in announcements>]}.
+# Codes are fixed: nvc, linh_trung, online, other (spec A-10). Extraction maps the LLM's `campus_hint`
+# (and `location_text`) to a code by alias match (rapidfuzz >= 85, docs/modules/M02 §7 step 4.6);
+# no match -> campus_code None + warning `campus_unmapped`. An alias must belong to one code only.
+# Addresses (https://hcmus.edu.vn footer, read 2026-11-15): Cơ sở 1 = 227 Nguyễn Văn Cừ, Phường Chợ Quán;
+# Cơ sở 2 = Khu đô thị ĐHQG-HCM, Phường Đông Hoà. Old district/ward names stay as aliases because
+# announcements still use them after the 2025 administrative reform. VERIFY (M8): aliases in use.
+nvc:
+  name: "Cơ sở Nguyễn Văn Cừ"
+  aliases:
+    - "nguyễn văn cừ"
+    - "cơ sở nguyễn văn cừ"
+    - "227 nguyễn văn cừ"
+    - "cơ sở 1"
+    - "cs1"
+    - "quận 5"
+    - "chợ quán"
+linh_trung:
+  name: "Cơ sở Linh Trung (Thủ Đức)"
+  aliases:
+    - "linh trung"
+    - "cơ sở linh trung"
+    - "cơ sở 2"
+    - "cs2"
+    - "thủ đức"
+    - "đông hoà"
+    - "đông hòa"
+    - "làng đại học"
+    - "khu đô thị đại học quốc gia"
+    - "ký túc xá khu a"
+    - "ký túc xá khu b"
+online:
+  name: "Trực tuyến"
+  aliases:
+    - "trực tuyến"
+    - "online"
+    - "zoom"
+    - "google meet"
+    - "microsoft teams"
+    - "ms teams"
+    - "livestream"
+other:
+  name: "Địa điểm khác"
+  aliases: []
