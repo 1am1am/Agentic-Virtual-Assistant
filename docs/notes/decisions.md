@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Owner | M1 (Tech Lead); updated in stand-up |
-| Last update | 2026-11-15 |
+| Last update | 2026-11-16 |
 
 Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file tracks what is still **open** or **assumed**, and the GitHub setup status.
 
@@ -19,6 +19,8 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 | — | Kickoff date: D1 assumed **Mon 16/11/2026** (`docs/planning/01` §1.1) | M1 | D1 | Assumed; confirm |
 | — | Branch protection is not available (repository is private on GitHub Free, and the owner is not M1). Until the owner `1am1am` makes the repository public or upgrades the plan, the rule is manual: merge to `main` only through a PR with ≥ 1 approval and `Lint`, `Tests`, `Secret scan` all green; no force-push | Team / repo owner | D1 | Open (manual rule applies) |
 | — | Name mapping M1–M9 (`docs/planning/02` §1) and GitHub handles in `.github/CODEOWNERS` | Team | D1 | Open |
+| — | `add_evidence_note(kind)`: doc 03 §4.11 and IO §10.8 say `Literal["note", "link"]`, but IO §12.1 says it switches to `EvidenceKind` (`note`, `link`, `file`). Proposal: keep `Literal["note", "link"]` in P0 (files are P1) and switch to `EvidenceKind` together with the file upload | M8 + M1 | Before T8 evidence work | Open |
+| — | T1.6 smoke test: which JSON-schema keywords does the installed `google-genai` reject for `response_schema` (expected `additionalProperties`, `title`)? | M1 | D4 | Open |
 
 ## Decided
 
@@ -28,6 +30,11 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 | 2026-11-14 | Documentation lives in `docs/`; `AGENTS.md` is the single source of the AI rules |
 | 2026-11-14 | Docker runs only the database in development; the app runs on the host (ADR-17) |
 | 2026-11-14 | Conventional Commits `type(scope): Tx.y summary` |
+| 2026-11-16 | T1.2: `ActivityCardExtras` is in `recommendation.py` (doc 03 §3.9 wins over the comment in IO §12.2) |
+| 2026-11-16 | T1.2: `DomainEvent.occurred_at` is `datetime \| None = None`; `publish()` fills it with `model_copy` |
+| 2026-11-16 | T1.2: `FIELD_COLUMNS[sessions] = ("activity_sessions",)`; `status` is in `SIGNIFICANT_FIELDS` and M6 also checks that the new value is `cancelled` |
+| 2026-11-16 | T1.2: every frozen DTO derives from `common.FrozenModel`; `Page` uses PEP 695 generics |
+| 2026-11-16 | T1.2: the LLM schemas do not enforce the limit of 5 activities or the `LocalDT` format (M2 truncates with `TOO_MANY_ACTIVITIES` and flags unparseable dates); `ParticipationSnapshot.official_points` is enforced by M5 |
 | 2026-11-15 | T1.1: the whole technology stack of `docs/01` §6 is installed with `uv`; only M1 edits `pyproject.toml` and `uv.lock` (others ask M1 for a dependency) |
 | 2026-11-15 | Postgres driver is `psycopg` 3: `DATABASE_URL` starts with `postgresql+psycopg://` (`Settings` rewrites a plain `postgresql://`); the `pgvector` Python package and `tzdata` are added |
 | 2026-11-15 | The database port is published on `127.0.0.1` only, host port `DB_PORT` (default 5432); fixes the wording in `docs/01` §3, `planning/03` §8, `planning/04` §2 |
