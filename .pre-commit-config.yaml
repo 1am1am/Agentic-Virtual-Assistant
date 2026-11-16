@@ -1,1 +1,15 @@
-# TODO(M1, T1.1): ruff check, ruff format, secret scan.
+# Pre-commit hooks (owner M1): ruff + secret scan. Install once: `uv run pre-commit install`.
+# Keep the ruff rev equal to the ruff version in uv.lock (currently 0.17.5).
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.5
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+        # The default hook also formats Markdown; the docs keep compressed pseudo-code on purpose.
+        types_or: [python, pyi]
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks # scans staged changes; config in .gitleaks.toml

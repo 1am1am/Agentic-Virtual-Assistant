@@ -10,6 +10,7 @@ Task ID (e.g. T9.5) and issue link:
 ## Checklist
 - [ ] Commit messages follow `type(scope): Tx.y summary`
 - [ ] Contracts changed? Y/N (if Y: link the approved "Contract change" issue)
+- [ ] Dependency added or changed? Y/N (if Y: approved by M1; only M1 edits `pyproject.toml` / `uv.lock`)
 - [ ] Prompt changed? Y/N (if Y: attach the eval report)
 - [ ] Personal or calendar data sent to the LLM? **must be N**
 - [ ] Follows the module doc and docs/03 signatures; imports other modules only via `service.py` / `app/contracts`

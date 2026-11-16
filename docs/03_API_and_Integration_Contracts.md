@@ -4,7 +4,7 @@
 |---|---|
 | Project | CampusQuest Assistant (ĐRL activity assistant for HCMUS students, localhost) |
 | Document owner | M1 (contract custodian); each module owner co-owns their section |
-| Status | **v1.3 (2026-11-14) — to be frozen on Day 3 (milestone MS1).** v1.3 adopts the module I/O rules in `handoff/Module_IO_Rules.md` (change list there in §16) |
+| Status | **v1.3 (2026-11-14) — implemented in `app/contracts/` by T1.2; frozen when that PR is merged with all owners' approval (milestone MS1).** v1.3 adopts the module I/O rules in `handoff/Module_IO_Rules.md` (change list there in §16) |
 | Code location | `app/contracts/*.py` (enums, DTOs, events), `app/modules/<module>/service.py` (public functions) |
 
 > **Summary.** The single source of truth for how modules talk. §2 enums, §3 DTOs, §4 public service functions, §5 events, §6 LLM gateway, §7 Google Calendar client, §8 HTML routes, §9 errors, §10 change process. **If your code needs something not listed here, do not invent it — open a contract change request (§10).** There is no JSON API in P0 (ADR-02).
@@ -111,7 +111,7 @@ class WarningCode(StrEnum):       # initial list; additions are additive changes
 
 The `Literal` types of v1.2 (`ExtractionResult.status`, `BusySlotDTO.kind/source`, `RegulationDTO.term_scope`, evidence kind) are replaced by these enums. A `StrEnum` compares equal to its string, so stored values do not change.
 
-`ActivityField` → DB columns (`app/contracts/activity.py: FIELD_COLUMNS`): `location` = `location_text`, `campus_code`, `online_platform`; `start` = `start_at`, `start_has_time`; every other field = the column of the same name; `status` is used only in revisions and feedback. Cancellation conflicts use the boolean flags `UpsertOutcome.cancellation_conflict` / `VerificationPayload.cancellation`, never `FieldConflict(field=status)`. ĐRL **features** are strings declared in the active regulation YAML, not an enum (ADR-09).
+`ActivityField` → DB columns (`app/contracts/activity.py: FIELD_COLUMNS`): `location` = `location_text`, `campus_code`, `online_platform`; `start` = `start_at`, `start_has_time`; `sessions` = the table `activity_sessions` (not a column of `activities`); every other field = the column of the same name (`status` is used only in revisions and feedback). `app/contracts/activity.py` also defines `LLM_FIELD_KEYS` (ActivityField → keys of the LLM output schema, M2 only), `SIGNIFICANT_FIELDS` and `DRL_RELEVANT_FIELDS` (§3.4). All four are read-only constants built from the IO rules §4 table; `status` is in `SIGNIFICANT_FIELDS` but counts only when the new value is `cancelled`, so M6 checks the value as well. Cancellation conflicts use the boolean flags `UpsertOutcome.cancellation_conflict` / `VerificationPayload.cancellation`, never `FieldConflict(field=status)`. ĐRL **features** are strings declared in the active regulation YAML, not an enum (ADR-09).
 
 `ActivityStatus.DRAFT` is not used by P0 flows; it stays for spec §6.6.9 compatibility.
 
@@ -120,6 +120,8 @@ The `Literal` types of v1.2 (`ExtractionResult.status`, `BusySlotDTO.kind/source
 ## 3. DTOs
 
 ### 3.1 Common (`common.py`)
+
+Implementation note (T1.2): every frozen DTO and every event derives from `common.FrozenModel` (`ConfigDict(frozen=True, extra="forbid")`). `ActivityEdit`, `ConfirmationAnswer`, `ProfileUpdate` and `TransitionRequest` derive from `BaseModel` directly with `ConfigDict(extra="forbid")`. `Page` is written `class Page[T](FrozenModel)` (PEP 695). The listings below keep `BaseModel` for readability.
 
 ```python
 class Page(BaseModel, Generic[T]):   items: list[T]; total: int; page: int; page_size: int   # page starts at 1
@@ -353,7 +355,7 @@ class RuleDTO(BaseModel):
     citation: str; source_text: str; specificity: int
 class RegulationDTO(BaseModel):
     id: UUID; code: str; name: str; is_test_fixture: bool; term_scope: TermScope
-    categories: list[CategoryDTO]; rules: list[RuleDTO]; features: list[str]; total_max: float = 100
+    categories: list[CategoryDTO]; rules: list[RuleDTO]; features: list[str]; total_max: float = 100.0
 class RulePassage(BaseModel):   id: UUID; heading: str; text: str; rule_code: str | None; score: float   # P1
 
 class AwardOptionDTO(BaseModel):
@@ -478,7 +480,7 @@ Signatures are binding; docstrings repeat the behavior lines.
 ```python
 def get_db() -> Iterator[Session]                         # commits on success, rolls back on error
 def require_user(request) -> CurrentUser                  # HTML: redirect to /login; HTMX: HX-Redirect
-def publish(db: Session, event: DomainEvent) -> None      # dispatched after commit
+def publish(db: Session, event: DomainEvent) -> None      # sets occurred_at; dispatched after commit
 def subscribe(event_type: type[DomainEvent], handler: Callable[[DomainEvent], None]) -> None
 def now() -> datetime; def to_local(dt: datetime) -> datetime; LOCAL_TZ: ZoneInfo
 def encrypt_secret(plain: bytes) -> bytes; def decrypt_secret(token: bytes) -> bytes   # Fernet, CALENDAR_TOKEN_KEY
@@ -712,7 +714,7 @@ def contains_injected_value(output: dict, injected_markers: list[str]) -> bool  
 | `RegulationActivated` | regulation_version_id | M4 | M5 re-evaluate published, not-ended activities |
 | `UserContextChanged` | user_id, reason ∈ {profile, busy_slots, calendar, scores, target, participation} | M5, M7 calendar, M8 | M7 recommendation clears that user's cache (replaces v1.2 `CalendarSynced` and the public `invalidate_user_cache`) |
 
-Every event inherits `DomainEvent(occurred_at: datetime)` with `ConfigDict(frozen=True, extra="forbid")`. Handlers live in the subscriber's `handlers.py`: new session, commit, idempotent, log errors, never raise to the publisher.
+Every event inherits `DomainEvent(occurred_at: datetime | None = None)`, a `FrozenModel` (`ConfigDict(frozen=True, extra="forbid")`). Publishers leave `occurred_at` unset; `publish()` fills it with `event.model_copy(update={"occurred_at": now()})`, so subscribers always receive an aware UTC value. Handlers live in the subscriber's `handlers.py`: new session, commit, idempotent, log errors, never raise to the publisher.
 
 ---
 

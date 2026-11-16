@@ -1,0 +1,6 @@
+# Gitleaks false positives in git history (owner M1). Fingerprint = commit:file:rule:line.
+# These are old prototype files (non-secret localStorage key names), not secrets.
+cf0e373fba864ff626c1c4aefdbac9f8ace2ae3c:tests/test_drl_algo.py:generic-api-key:93
+cf0e373fba864ff626c1c4aefdbac9f8ace2ae3c:web/tracker.js:generic-api-key:7
+cf0e373fba864ff626c1c4aefdbac9f8ace2ae3c:web/tracker.js:generic-api-key:8
+77f833fb8e6b5187ba9ae66a3020fe368fb435b2:web/feed.js:generic-api-key:17

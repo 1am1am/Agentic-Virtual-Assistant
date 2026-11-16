@@ -2,6 +2,36 @@
 
 Contract and documentation versions (`docs/03_API_and_Integration_Contracts.md` §10). Newest first.
 
+## Unreleased — 2026-11-16 (T1.2 Contracts implemented; contracts stay `1.3.0`)
+
+Contracts (`app/contracts/`, `CONTRACTS_VERSION = "1.3.0"`, no version bump: the text of docs 03 and IO is brought in line with the code before any module imports it)
+- All 13 modules implemented per docs/03 §2-§3 and §5: 40 enums, every DTO, the six events; headers say `Status: implemented (T1.2)`.
+- New `common.FrozenModel` (`ConfigDict(frozen=True, extra="forbid")`): every frozen DTO and `DomainEvent` derive from it. `ActivityEdit`, `ConfirmationAnswer`, `ProfileUpdate` and `TransitionRequest` are not frozen and keep `extra="forbid"`. `Page` is written `class Page[T](FrozenModel)` (PEP 695, ruff UP046).
+- `activity.py` defines read-only `FIELD_COLUMNS`, `LLM_FIELD_KEYS`, `SIGNIFICANT_FIELDS` and `DRL_RELEVANT_FIELDS` from the IO §4 table. `FIELD_COLUMNS[sessions]` is the table `activity_sessions`; `status` is significant only when the new value is `cancelled` (M6 checks the value).
+- `DomainEvent.occurred_at` is `datetime | None = None`; `publish()` fills it with `model_copy` (docs 03 §5, IO §7.1 corrected).
+- `ActivityCardExtras` lives in `recommendation.py` (doc 03 §3.9); the comment in IO §12.2 is corrected.
+- `RegulationDTO.total_max` default is `100.0`.
+- Limits that are not enforced by the LLM schemas (at most 5 activities, `LocalDT` patterns) stay with M2.
+- `ParticipationSnapshot.official_points` is required when `status=confirmed`; M5 enforces it, not the DTO.
+
+Tests
+- `tests/contract/test_contracts_basic.py` (91 tests): imports, enum snapshot from the docs, frozen/forbid policy, field maps, `activity_fields.yaml` keys, JSON round trip of 29 key DTOs.
+
+Documentation
+- Doc 03 (status, §2 field maps, §3.1 `FrozenModel`, §3.6, §5, `publish`), IO rules (§4, §7.1, §10.1, §12.1, §12.2, §16 CR-32 to CR-34), `M01_Platform_and_LLM_Gateway.md` (§7, §8, §9), `docs/notes/decisions.md`, new `docs/notes/t1-2-contract-notes.md` with notes for M2-M9.
+
+## Unreleased — 2026-11-15 (T1.1 Foundation; contracts stay `1.3.0`)
+
+Tooling and runtime
+- `pyproject.toml` + `uv.lock` (full stack of `docs/01` §6; only M1 edits them), ruff, pytest and coverage config, `.python-version`.
+- `Makefile` (`dev`, `up`, `down`, `test`, `lint`, `db-reset`, `backup`, `restore`), `Dockerfile`, `docker-compose.yml` (database on `127.0.0.1:${DB_PORT:-5432}`, app on `127.0.0.1:8000`), `.dockerignore`.
+- CI (`Lint`, `Tests` with Postgres + pgvector, `Secret scan`), pre-commit (ruff, gitleaks), `.gitleaks.toml`, `.gitleaksignore`.
+- Minimal `app/config.py`, `app/db.py`, `app/main.py` (`GET /health`), `alembic.ini` and `alembic/env.py`; unit tests in `tests/unit/core/`.
+- `.env.example`: `DATABASE_URL` uses `postgresql+psycopg://`; new `DB_PORT`.
+
+Documentation
+- Database port wording fixed (`docs/01` §3, `planning/03` §8, `planning/04` §2); technology and configuration tables updated; setup notes in `Module_Workflow_Guide.md` §8; decisions logged in `docs/notes/decisions.md`; PR template asks about dependency changes.
+
 ## 1.3.0 — 2026-11-14
 
 Documentation

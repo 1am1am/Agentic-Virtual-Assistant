@@ -174,7 +174,7 @@ def fn(db: Session, user_id_or_actor_user_id: UUID, <target ids>, <input DTO>, *
 | `explicit_drl` | `explicit_drl` | `explicit_drl` | `explicit_drl` | ✓ | ✓ |
 | `status` | `is_cancellation_notice` | `status` | `status` | ✓ (→ `cancelled` only) | |
 
-The "Significant" and "ĐRL-relevant" columns repeat doc 03 §3.4 and spec §6.6.5. M6 owns the mapping in `app/contracts/activity.py: FIELD_COLUMNS` (and `[v1.3]` `LLM_FIELD_KEYS`, `SIGNIFICANT_FIELDS`, `DRL_RELEVANT_FIELDS`).
+The "Significant" and "ĐRL-relevant" columns repeat doc 03 §3.4 and spec §6.6.5. M6 owns the mapping in `app/contracts/activity.py: FIELD_COLUMNS` (and `[v1.3]` `LLM_FIELD_KEYS`, `SIGNIFICANT_FIELDS`, `DRL_RELEVANT_FIELDS`). T1.2 (M1) built the first version from this table as read-only constants (`MappingProxyType`, `frozenset`). Two conventions: `sessions` maps to the table `activity_sessions`, and `status` is in `SIGNIFICANT_FIELDS` but counts only when the new value is `cancelled` (a `frozenset` cannot say that, so M6 checks the value). Changing these constants needs a contract change request.
 
 **IO-26** `[v1.3]` `ActivityField.STATUS` is used **only** in revisions and feedback. A cancellation conflict is always expressed with the boolean flags `UpsertOutcome.cancellation_conflict` / `VerificationPayload.cancellation`, never as a `FieldConflict(field=status)`.
 
@@ -251,9 +251,8 @@ Existing v1.2 fields that hold Vietnamese text and keep their names: `message_vi
 
 ```python
 # app/contracts/events.py
-class DomainEvent(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-    occurred_at: datetime                                   # set by publish() from timeutil.now()
+class DomainEvent(FrozenModel):                         # FrozenModel = BaseModel + ConfigDict(frozen=True, extra="forbid")
+    occurred_at: datetime | None = None                     # None until publish() sets it: model_copy(update={"occurred_at": now()})
 
 class ActivityPublished(DomainEvent):
     activity_id: UUID; actor_user_id: UUID | None
@@ -360,7 +359,7 @@ Notation: signatures are binding. `→` = return type. Lines marked **`[v1.3]`**
 def get_db() -> Iterator[Session]                                   # [dependency] commit on success, rollback on error
 def require_user(request: Request) -> CurrentUser                   # [dependency] HTML → redirect /login; HTMX → HX-Redirect  [v1.3 type]
 # app/core/events.py
-def publish(db: Session, event: DomainEvent) -> None                # [service] queued; dispatched after commit
+def publish(db: Session, event: DomainEvent) -> None                # [service] sets occurred_at; queued; dispatched after commit
 def subscribe(event_type: type[E], handler: Callable[[E], None]) -> None
 # app/core/timeutil.py
 def now() -> datetime; def to_local(dt: datetime) -> datetime; LOCAL_TZ: ZoneInfo
@@ -723,7 +722,7 @@ class BusySlotSource(StrEnum):    MANUAL="manual"; TIMETABLE_IMPORT="timetable_i
 class EvidenceKind(StrEnum):      NOTE="note"; LINK="link"; FILE="file"
 class IntervalKind(StrEnum):      CLASS="class"; BUSY="busy"; GOOGLE="google"; ACTIVITY="activity"
 class ScoreStage(StrEnum):        PLANNED="planned"; ATTENDED="attended"
-class UncertaintyCode(StrEnum):   # the fixed list of doc 03 §3.1
+class UncertaintyCode(StrEnum):   # the fixed list (also in doc 03 §2)
     MISSING="missing"; YEAR_INFERRED="year_inferred"; DATE_UNPARSEABLE="date_unparseable"
     END_BEFORE_START="end_before_start"; EXCERPT_NOT_FOUND="excerpt_not_found"
     CONTRADICTORY_VALUES="contradictory_values"; POINTS_OVER_CATEGORY_MAX="points_over_category_max"
@@ -774,9 +773,6 @@ class FieldChange(BaseModel):     field: ActivityField; old: JsonValue; new: Jso
 class FieldConflict(BaseModel):
     field: ActivityField; existing: JsonValue; new: JsonValue; existing_source: ValueSource
     existing_display_vi: str; new_display_vi: str
-class ActivityCardExtras(BaseModel):                       # input of the activity_card macro
-    conflict: ConflictResult | None = None; useful_gain: UsefulGain | None = None
-    reasons_vi: list[str] = []; warnings_vi: list[str] = []
 
 # verification.py
 # VerificationPayload.suggestions: list[Suggestion]; FieldReportSummary.suggestions: list[Suggestion]
@@ -798,6 +794,9 @@ class ConflictResult(BaseModel):
 # recommendation.py
 class RankComponents(BaseModel):  drl: float; preference: float; schedule: float; location: float; urgency: float; certainty: float
 # RecommendationItem.components: RankComponents
+class ActivityCardExtras(BaseModel):                       # input of the activity_card macro (doc 03 §3.9)
+    conflict: ConflictResult | None = None; useful_gain: UsefulGain | None = None
+    reasons_vi: list[str] = []; warnings_vi: list[str] = []
 
 # tracker.py
 class StatusHistoryEntry(BaseModel): status: ParticipationStatus; at: datetime
@@ -926,6 +925,9 @@ These changes were adopted on 2026-11-14 and merged into doc 01/02/03 v1.3 (`CON
 | CR-29 | `create_manual_activity` validation owned by M6 | Clarification | M6, M9 | D-36 |
 | CR-30 | Explicit drl entry files (`drl/regulation.py` for M4, `drl/service.py` for M5) | Clarification | M4, M5 | — |
 | CR-31 | `verification.list_reported_activity_ids` for M7's mandatory "reported" warning | Additive | M9, M7 | — |
+| CR-32 | `DomainEvent.occurred_at: datetime \| None = None`; `publish()` fills it with `model_copy` | Clarification | M1 (T1.4), all subscribers | T1.2 |
+| CR-33 | `ActivityCardExtras` lives in `recommendation.py` (doc 03 §3.9); the comment in §12.2 is corrected | Clarification | M7 and the page owners | T1.2 |
+| CR-34 | `common.FrozenModel` base; `LLM_FIELD_KEYS`, `SIGNIFICANT_FIELDS`, `DRL_RELEVANT_FIELDS` as read-only constants; `FIELD_COLUMNS[sessions] = ("activity_sessions",)` | Clarification + additive | M1, M6, M2 | T1.2 |
 
 "Proposal ref" points to `docs/archive/IO_Unification_Proposal.md`.
 

@@ -1,0 +1,11 @@
+# Gitleaks configuration (owner M1). Used by the pre-commit hook and by CI.
+title = "CampusQuest gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Empty variables in .env.example: the generic rule matches `CALENDAR_TOKEN_KEY=` plus the following lines. Every other rule still scans this file."
+condition = "AND"
+paths = ['''^\.env\.example$''']
+targetRules = ["generic-api-key"]

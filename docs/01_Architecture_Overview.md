@@ -57,7 +57,7 @@ flowchart LR
 | calendar.google.com (link) | "Thêm vào Google Calendar" opens a pre-filled event in the user's browser | Activity title/time/location in the URL, sent by the browser when the user clicks | No server dependency |
 | Public web pages | URL submission | HTTP GET, generic User-Agent | Explanation + manual text form |
 
-The app binds to `127.0.0.1:8000`; the database port is not published outside Docker. Internet is needed only for Gemini, Google and URL fetching.
+The app binds to `127.0.0.1:8000`; the database port is published only on `127.0.0.1` (host port `DB_PORT`, default 5432) so the host-run app can connect; it is never exposed to the network. Internet is needed only for Gemini, Google and URL fetching.
 
 ---
 
@@ -174,18 +174,18 @@ After every participation transition, `tracker.transition` calls `drl.sync_parti
 | Concern | Choice | Reason |
 |---|---|---|
 | Language | Python 3.12 | Team requirement |
-| Web | FastAPI (sync routes) + Jinja2 + HTMX (vendored) + Pico.css | No JS build; Python developers own their pages |
+| Web | FastAPI (sync routes) + `uvicorn` + Jinja2 + `python-multipart` (forms) + HTMX (vendored) + Pico.css | No JS build; Python developers own their pages |
 | ORM / migrations | SQLAlchemy 2.0 + Alembic | Standard, typed |
-| Database | PostgreSQL 16 + pgvector (`pgvector/pgvector:pg16` image) | Relational + JSONB + vectors in one store |
-| Validation | Pydantic v2, pydantic-settings | One schema for LLM output, forms and tests |
+| Database | PostgreSQL 16 + pgvector (`pgvector/pgvector:pg16` image); driver `psycopg` 3 (`postgresql+psycopg://`) and the `pgvector` Python package | Relational + JSONB + vectors in one store |
+| Validation | Pydantic v2, pydantic-settings, `pyyaml` (files in `data/`) | One schema for LLM output, forms and tests |
 | LLM | `google-genai`; `GEMINI_MODEL`, `GEMINI_EMBED_MODEL` (768 dims) | Required by the brief |
 | Google Calendar | `google-auth-oauthlib`, `google-api-python-client`, `icalendar`, `cryptography` (Fernet) | Official libraries; free/busy only |
 | Fetching | `httpx`, `trafilatura`, `beautifulsoup4`, `urllib.robotparser` | Main-content extraction |
-| Matching / dates | `rapidfuzz`, `python-dateutil`, `zoneinfo` | Fuzzy matching, time zones |
+| Matching / dates | `rapidfuzz`, `python-dateutil`, `zoneinfo` + `tzdata` | Fuzzy matching, time zones (also on Windows) |
 | Jobs | APScheduler in the app process; FastAPI `BackgroundTasks` for the pipeline | No extra infrastructure |
 | Security | `argon2-cffi`, `itsdangerous` signed cookies, CSRF tokens | Proportionate to localhost |
-| Testing | `pytest`, `TestClient`, `respx`, fake LLM, fake Google client | Deterministic, no quota |
-| Tooling | `uv`, `ruff`, pre-commit, GitHub Actions | Consistent output from 9 AI assistants |
+| Testing | `pytest`, `pytest-cov`, `TestClient`, `respx`, fake LLM, fake Google client | Deterministic, no quota |
+| Tooling | `uv` (only M1 edits `pyproject.toml` and `uv.lock`), `ruff` (lint + format; Markdown is never formatted), pre-commit, `gitleaks` (secret scan), GitHub Actions | Consistent output from 9 AI assistants |
 | Runtime | Docker Compose on localhost | Decision D-05 |
 
 Rejected: Streamlit (weak auth/routing/jobs), React SPA (second language + build), Celery/Redis (unneeded), LangChain (unneeded abstraction), public hosting (out of scope in v1.2).
@@ -249,7 +249,7 @@ Agentic-Virtual-Assistant/
 | Errors | `AppError(code, message_vi, status, details)` subclasses; HTML error fragment or page; `X-Request-ID` on every response. |
 | Logging | Plain logging to stdout. Never log passwords, cookies, OAuth tokens, API keys, prompts or busy intervals. |
 | LLM observability | One `llm_call_logs` row per call (purpose, model, prompt version, hash, tokens, latency, status). Page `/dev/llm-logs` (flag `SHOW_LLM_LOG_PAGE`) shows it without content. |
-| Configuration | `Settings` from `.env`: `APP_ENV`, `DATABASE_URL`, `SECRET_KEY`, `GEMINI_*`, `LLM_MODE`, `GOOGLE_OAUTH_CLIENT_ID/SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`, `CALENDAR_TOKEN_KEY`, `GOOGLE_CALENDAR_MODE`, `PUBLIC_BASE_URL`, `ALLOW_TEST_REGULATION`, feature flags. |
+| Configuration | `Settings` from `.env` (`app/config.py`; unknown variables are ignored): `APP_ENV`, `DATABASE_URL` (driver prefix `postgresql+psycopg://`), `DB_PORT` (read by Docker Compose only), `SECRET_KEY`, `GEMINI_*`, `LLM_MODE`, `GOOGLE_OAUTH_CLIENT_ID/SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`, `CALENDAR_TOKEN_KEY`, `GOOGLE_CALENDAR_MODE`, `PUBLIC_BASE_URL`, `ALLOW_TEST_REGULATION`, feature flags. |
 | Feature flags (P1, default off) | `FEATURE_POSTER`, `FEATURE_TIMETABLE_PARSE`, `FEATURE_EVIDENCE_UPLOAD`, `FEATURE_LLM_CHANGE_SUMMARY`, `FEATURE_REGULATION_PASSAGES`, `FEATURE_INTEREST_EMBEDDING`. `FEATURE_GOOGLE_CALENDAR` is on (P0) but hides the connect button if OAuth is not configured. |
 | Background work | Pipeline via `BackgroundTasks`. APScheduler jobs: deliver notifications (every 15 min + at start-up), expire verification tasks (hourly + start-up), sync stale calendars (start-up), evaluation sweep (hourly). |
 | Language | Vietnamese UI; English code and docs. |

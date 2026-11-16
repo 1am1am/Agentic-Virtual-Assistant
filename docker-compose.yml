@@ -1,2 +1,49 @@
-# TODO(M1, T1.1): services app (port 127.0.0.1:8000:8000) and db (pgvector/pgvector:pg16, no published port, volume pgdata).
-# See docs/planning/04_Local_Runtime_and_Demonstration.md §2.
+# CampusQuest Assistant: local runtime (owner M1). See docs/planning/04_Local_Runtime_and_Demonstration.md §2.
+#   Development: `docker compose up -d db` only; the app runs on the host with uv (ADR-17).
+#   Demo laptop: `docker compose up -d --build` (app + db), APP_ENV=demo in .env.
+# The database password below is a local development default: the port is published on 127.0.0.1 only.
+name: campusquest
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: campusquest
+      POSTGRES_PASSWORD: campusquest
+      POSTGRES_DB: campusquest
+    ports:
+      # Loopback only, so the host-run app can connect. Change the host port with DB_PORT in .env.
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campusquest -d campusquest"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      # Inside Docker the database host is the service name `db` (overrides DATABASE_URL from .env).
+      DATABASE_URL: postgresql+psycopg://campusquest:campusquest@db:5432/campusquest
+    ports:
+      # Published on the laptop's loopback address only (planning/03 §8).
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      # urlopen raises on HTTP 503, so the check fails when /health reports a database error.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  pgdata:

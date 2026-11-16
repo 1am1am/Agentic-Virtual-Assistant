@@ -1,2 +1,20 @@
 # Interest tags (keys == ActivityTag values in app/contracts/enums.py) with Vietnamese labels.
 # Drafted by M2, reviewed by M8.
+# Format: <ActivityTag value>: "<Vietnamese label>". Used by the extraction prompt (M2), the `tag_label`
+# template filter, profile interests (M8) and recommendation reasons (M7).
+volunteer: "Tình nguyện"
+community_service: "Hoạt động cộng đồng"
+academic_seminar: "Hội thảo, seminar học thuật"
+workshop_skills: "Workshop, kỹ năng"
+competition_academic: "Cuộc thi học thuật"
+competition_sports: "Thi đấu thể thao"
+sports: "Thể dục, thể thao"
+arts_culture: "Văn hoá, văn nghệ"
+political_education: "Học tập chính trị, pháp luật"
+youth_union: "Đoàn, Hội sinh viên"
+career: "Hướng nghiệp, việc làm"
+blood_donation: "Hiến máu"
+environment: "Môi trường"
+survey_or_online_test: "Khảo sát, kiểm tra trực tuyến"
+club_activity: "Câu lạc bộ, đội nhóm"
+other: "Khác"
