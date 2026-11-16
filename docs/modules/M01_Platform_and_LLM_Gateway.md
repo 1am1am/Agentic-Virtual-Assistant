@@ -47,14 +47,14 @@ None upstream. Downstream: every module. On Day 3 every module's `service.py` mu
 ## 7. Main processing flows
 **Structured generation:** cache key → hit → log + return; `fake` → fixture; `replay` → cache only, miss = `LLMUnavailableError`; else call Gemini with `response_schema` → validate → one retry with the error appended → retries ×2 on 429/5xx/timeout (1 s, 4 s) → log row → cache → `LLMResult`. Logs and cache rows are written in the gateway's own session and committed independently of the caller.
 
-**Event bus:** `publish` appends to `db.info["events"]`; SQLAlchemy `after_commit` dispatches; `after_rollback` clears.
+**Event bus:** `publish` sets `occurred_at` with `event.model_copy(update={"occurred_at": now()})` (the field is `None` until then), appends to `db.info["events"]`; SQLAlchemy `after_commit` dispatches; `after_rollback` clears.
 
 **Login:** lowercase email → lock check → Argon2 verify → failures counted (lock 15 min after 5) → cookie → redirect to `/`. The home route (M7) redirects to `/onboarding` when the profile is not onboarded, so `app/core` never imports a module (ADR-14).
 
 **Start-up:** `alembic upgrade head` (in the container command) → `create_app()` → register jobs from `app/jobs.py` → run start-up jobs once (notification catch-up, task expiry, stale calendar sync) in a background thread so the first page is not blocked.
 
 ## 8. Error handling and edge cases
-- Gemini schema subset: `to_gemini_schema()` inlines `$defs` and turns `anyOf null` into `nullable`; unit-test with every LLM schema.
+- Gemini schema subset: `to_gemini_schema()` inlines `$defs` and turns `anyOf null` into `nullable`; unit-test with every LLM schema. Pydantic also emits `additionalProperties: false` (from `extra="forbid"`) and `title` in the schemas of `ExtractionOutputLLM` and `TaggerOutputLLM`: in the T1.6 smoke test (DEV-07) find which keywords the installed `google-genai` rejects (expected: these two) and make the converter drop them.
 - Missing API key in `real` mode → app starts; `/health` shows `llm: misconfigured`; LLM calls raise `LLMUnavailableError`.
 - `LLM_MAX_CALLS_PER_MINUTE` token bucket.
 - Opening the app via `127.0.0.1` → middleware redirects to `localhost` (cookie and OAuth host must match).
@@ -64,6 +64,7 @@ None upstream. Downstream: every module. On Day 3 every module's `service.py` mu
 ## 9. Testing requirements
 - Unit: password hashing, session signing/expiry, CSRF, rate limit, `to_gemini_schema`, cache key, retry policy (mock client), fake/replay, Fernet round trip, event dispatch after commit only.
 - Integration: register → login → `/profile`; anonymous → redirect; `tests/integration/test_authz.py` framework (others add their routes).
+- **Contract tests (T1.2):** `tests/contract/test_contracts_basic.py` checks imports, the enum snapshot taken from doc 03 §2 and IO §12.1, the frozen/forbid policy, the field maps, the keys of `activity_fields.yaml` and the JSON round trip of the key DTOs. Change an enum, DTO or field map and the docs and this test in the same PR.
 - **Privacy test helper:** `capture_gateway_payloads()` fixture used by M3 to assert no personal fields in prompts.
 - CI: ruff, pytest with Postgres, coverage, secret scan.
 
