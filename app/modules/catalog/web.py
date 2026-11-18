@@ -1,6 +1,287 @@
-"""/activities, /activities/{id} shell, /partials/revisions/{id}.
+"""Web context, pagination, and link-validation helpers for catalog pages.
 
-Owner: M6 | Layer: L3 | Status: skeleton (not implemented)
-Routes and partials of this module. Edge layer: may call any module's service.py.
+Owner: M6 | Layer: L3 | Status: implementation
 Module doc: docs/modules/M06_Activity_Catalog_and_Dedup.md
+Conventions: docs/modules/Frontend_and_User_Interface.md
+
+These are pure context helpers for rendering `catalog/list.html` and `catalog/detail.html`.
+Actual routing, search service execution, auth, and database transactions are deferred
+until platform and search dependencies are bound by M1/M9.
 """
+
+from __future__ import annotations
+
+import urllib.parse
+from collections.abc import Mapping, Sequence
+from typing import Any, Literal
+
+from app.contracts.activity import ActivityDTO, ActivitySearchQuery, ActivitySummaryDTO
+from app.contracts.common import Page
+from app.contracts.enums import (
+    ActivityField,
+    ParticipantRole,
+    ValueSource,
+)
+
+PARTICIPANT_ROLE_LABELS: dict[str, str] = {
+    ParticipantRole.PARTICIPANT.value: "Người tham gia",
+    ParticipantRole.VOLUNTEER.value: "Tình nguyện viên",
+    ParticipantRole.ORGANIZER.value: "Ban tổ chức",
+    ParticipantRole.COMPETITOR.value: "Thí sinh",
+    ParticipantRole.OTHER.value: "Khác",
+}
+
+
+def safe_public_url(url: str | None) -> str | None:
+    """Validate that url is a safe external public link (http/https with netloc).
+
+    Returns the original string unchanged if safe, or None if invalid/unsafe.
+    Does NOT canonicalize, rewrite, normalize, or perform network requests.
+    Rejects schemes like javascript:, data:, file:, control characters, backslashes,
+    malformed ports, userinfo-only, or missing host.
+    """
+    if not isinstance(url, str):
+        return None
+    # Reject control characters or DEL in ORIGINAL input before parsing or stripping
+    if any(ord(c) < 32 or ord(c) == 127 for c in url):
+        return None
+    # Reject backslashes in URL (prevent authority/path confusion or SSRF/open redirect)
+    if "\\" in url:
+        return None
+    # Reject empty string or unstripped whitespace at edges
+    if not url.strip() or url.strip() != url:
+        return None
+
+    try:
+        parsed = urllib.parse.urlsplit(url)
+    except ValueError:
+        return None
+
+    # Scheme must be strictly http or https
+    if parsed.scheme.lower() not in ("http", "https"):
+        return None
+    # Must have non-empty netloc
+    if not parsed.netloc:
+        return None
+
+    # Require actual hostname and valid port; catch expected ValueError only
+    try:
+        hostname = parsed.hostname
+        port = parsed.port
+    except ValueError:
+        return None
+
+    if not hostname:
+        return None
+    if port is not None and not (1 <= port <= 65535):
+        return None
+
+    return url
+
+
+CatalogStatusFilter = Literal["published", "cancelled", "all"]
+
+
+def build_pagination_url(
+    query: ActivitySearchQuery,
+    target_page: int,
+    *,
+    status_filter: CatalogStatusFilter | None = None,
+) -> str:
+    """Build relative pagination URL for /activities preserving query parameters.
+
+    - Target page is guarded to page >= 1 (IO-24).
+    - Preserves repeated list parameters (formats, campus_codes, tags, category_codes, bases).
+    - Replaces 'page' exactly once with target_page.
+    - Preserves positive page_size (defaults to 20 if <= 0).
+    - Uses urllib.parse.urlencode(doseq=True) to prevent query key smuggling.
+    - Returns relative path starting with '/activities'.
+    """
+    safe_page = max(1, int(target_page))
+    page_size = query.page_size if (query.page_size is not None and query.page_size > 0) else 20
+
+    params: list[tuple[str, str]] = []
+
+    if query.text is not None and query.text != "":
+        params.append(("text", query.text))
+    if query.date_from is not None:
+        params.append(("date_from", query.date_from.isoformat()))
+    if query.date_to is not None:
+        params.append(("date_to", query.date_to.isoformat()))
+
+    for fmt in query.formats:
+        val = fmt.value if hasattr(fmt, "value") else str(fmt)
+        params.append(("formats", val))
+
+    for campus in query.campus_codes:
+        params.append(("campus_codes", str(campus)))
+
+    for tag in query.tags:
+        val = tag.value if hasattr(tag, "value") else str(tag)
+        params.append(("tags", val))
+
+    for cat in query.category_codes:
+        params.append(("category_codes", str(cat)))
+
+    for basis in query.bases:
+        val = basis.value if hasattr(basis, "value") else str(basis)
+        params.append(("bases", val))
+
+    if query.registration_open_only:
+        params.append(("registration_open_only", "true"))
+    if query.include_past:
+        params.append(("include_past", "true"))
+    if status_filter is not None:
+        params.append(("status", status_filter))
+    elif query.include_cancelled:
+        params.append(("include_cancelled", "true"))
+
+    params.append(("page_size", str(page_size)))
+    params.append(("page", str(safe_page)))
+
+    query_str = urllib.parse.urlencode(params, doseq=True)
+    return f"/activities?{query_str}"
+
+
+def build_catalog_list_context(
+    page_data: Page[ActivitySummaryDTO],
+    query: ActivitySearchQuery,
+    *,
+    format_options: Sequence[tuple[str, str]] | None = None,
+    campus_options: Sequence[tuple[str, str]] | None = None,
+    tag_options: Sequence[tuple[str, str]] | None = None,
+    category_options: Sequence[tuple[str, str]] | None = None,
+    basis_options: Sequence[tuple[str, str]] | None = None,
+    m5_available: bool = False,
+    status_filter: CatalogStatusFilter | None = None,
+) -> dict[str, Any]:
+    """Pure context helper for catalog list page (catalog/list.html).
+
+    Accepts real Page[ActivitySummaryDTO], ActivitySearchQuery, and explicit injected
+    vocabulary options. No hidden DB, network, file, clock, or session access.
+    """
+    total = max(0, page_data.total)
+    safe_page = max(1, page_data.page)
+    safe_page_size = page_data.page_size if page_data.page_size > 0 else 20
+    total_pages = max(1, (total + safe_page_size - 1) // safe_page_size) if total > 0 else 1
+
+    has_previous = safe_page > 1
+    has_next = safe_page < total_pages
+    previous_url = (
+        build_pagination_url(query, safe_page - 1, status_filter=status_filter)
+        if has_previous
+        else None
+    )
+    next_url = (
+        build_pagination_url(query, safe_page + 1, status_filter=status_filter)
+        if has_next
+        else None
+    )
+
+    # The result set can shrink between the count and the page query.
+    is_stale_page = total > 0 and not page_data.items
+    recovery_url = (
+        build_pagination_url(query, 1, status_filter=status_filter) if is_stale_page else None
+    )
+
+    default_format_options = [
+        ("offline", "Trực tiếp"),
+        ("online", "Trực tuyến"),
+        ("hybrid", "Kết hợp"),
+    ]
+    default_basis_options = [
+        ("explicit", "Từ thông báo"),
+        ("estimated", "Ước tính"),
+    ]
+
+    selected_formats = {f.value if hasattr(f, "value") else str(f) for f in query.formats}
+    selected_campuses = set(str(c) for c in query.campus_codes)
+    selected_tags = {t.value if hasattr(t, "value") else str(t) for t in query.tags}
+    selected_categories = set(str(c) for c in query.category_codes)
+    selected_bases = {b.value if hasattr(b, "value") else str(b) for b in query.bases}
+
+    return {
+        "page_data": page_data,
+        "query": query,
+        "status_filter": status_filter or ("all" if query.include_cancelled else "published"),
+        "items": list(page_data.items),
+        "total": total,
+        "page": safe_page,
+        "page_size": safe_page_size,
+        "total_pages": total_pages,
+        "has_previous": has_previous,
+        "has_next": has_next,
+        "previous_url": previous_url,
+        "next_url": next_url,
+        "recovery_url": recovery_url,
+        "is_stale_page": is_stale_page,
+        "reset_url": "/activities",
+        "m5_available": bool(m5_available),
+        "format_options": list(
+            format_options if format_options is not None else default_format_options
+        ),
+        "campus_options": list(campus_options or []),
+        "tag_options": list(tag_options or []),
+        "category_options": list(category_options or []),
+        "basis_options": list(
+            basis_options if basis_options is not None else default_basis_options
+        ),
+        "selected_formats": selected_formats,
+        "selected_campuses": selected_campuses,
+        "selected_tags": selected_tags,
+        "selected_categories": selected_categories,
+        "selected_bases": selected_bases,
+        "safe_public_url": safe_public_url,
+    }
+
+
+def build_catalog_detail_context(
+    activity: ActivityDTO,
+    *,
+    field_labels: Mapping[ActivityField | str, str] | None = None,
+    campus_names: Mapping[str, str] | None = None,
+    tag_labels: Mapping[str, str] | None = None,
+    role_labels: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Pure context helper for activity detail page (catalog/detail.html).
+
+    Accepts real ActivityDTO and explicit injected vocabularies.
+    Strips raw submitter/actor IDs from exposed context to preserve privacy.
+    Preserves actual order and duplicate source URLs.
+    """
+    safe_reg = safe_public_url(activity.registration_url) if activity.registration_url else None
+    safe_canonical = safe_public_url(activity.canonical_url) if activity.canonical_url else None
+
+    source_link_items: list[tuple[str, str | None]] = []
+    if activity.source_urls:
+        for raw_url in activity.source_urls:
+            source_link_items.append((raw_url, safe_public_url(raw_url)))
+
+    # Normalize field sources to ensure both StrEnum and string lookups work reliably
+    normalized_field_sources: dict[str, ValueSource] = {}
+    if activity.field_sources:
+        for k, v in activity.field_sources.items():
+            key_str = k.value if hasattr(k, "value") else str(k)
+            normalized_field_sources[key_str] = v
+
+    normalized_field_evidence: dict[str, str] = {}
+    if activity.field_evidence:
+        for k, evid in activity.field_evidence.items():
+            key_str = k.value if hasattr(k, "value") else str(k)
+            normalized_field_evidence[key_str] = evid
+
+    return {
+        "activity": activity,
+        "safe_registration_url": safe_reg,
+        "safe_canonical_url": safe_canonical,
+        "source_link_items": source_link_items,
+        "field_sources": normalized_field_sources,
+        "field_evidence": normalized_field_evidence,
+        "field_labels": dict(field_labels) if field_labels is not None else {},
+        "campus_names": dict(campus_names) if campus_names is not None else {},
+        "tag_labels": dict(tag_labels) if tag_labels is not None else {},
+        "role_labels": dict(role_labels)
+        if role_labels is not None
+        else dict(PARTICIPANT_ROLE_LABELS),
+        "safe_public_url": safe_public_url,
+    }
