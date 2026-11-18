@@ -51,9 +51,7 @@ def test_read_test_regulation() -> None:
         ("is_test_fixture: true", 'is_test_fixture: "true"', "is_test_fixture"),
     ],
 )
-def test_rejects_invalid_data(
-    tmp_path: Path, original: str, replacement: str, error: str
-) -> None:
+def test_rejects_invalid_data(tmp_path: Path, original: str, replacement: str, error: str) -> None:
     path = tmp_path / "invalid.yaml"
     path.write_text(
         FIXTURE.read_text(encoding="utf-8").replace(original, replacement, 1),
@@ -84,9 +82,7 @@ def test_rejects_malformed_or_ambiguous_yaml(tmp_path: Path, document: str) -> N
 
 def test_warns_when_caps_do_not_sum_to_100(tmp_path: Path) -> None:
     path = tmp_path / "caps.yaml"
-    text = FIXTURE.read_text(encoding="utf-8").replace(
-        "max_points: 20", "max_points: 25", 1
-    )
+    text = FIXTURE.read_text(encoding="utf-8").replace("max_points: 20", "max_points: 25", 1)
     path.write_text(text, encoding="utf-8")
 
     with pytest.warns(UserWarning, match="105"):
@@ -113,9 +109,7 @@ def test_warns_when_rules_in_one_category_have_identical_conditions(
 
 
 @pytest.mark.parametrize("valid", [True, False])
-def test_check_command(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, valid: bool
-) -> None:
+def test_check_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, valid: bool) -> None:
     monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
     path = FIXTURE
     if not valid:

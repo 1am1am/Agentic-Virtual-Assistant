@@ -36,9 +36,7 @@ def _normalize_alias(text: str) -> str:
 
 def _without_accents(text: str) -> str:
     return "".join(
-        char
-        for char in unicodedata.normalize("NFD", text)
-        if not unicodedata.combining(char)
+        char for char in unicodedata.normalize("NFD", text) if not unicodedata.combining(char)
     ).replace("đ", "d")
 
 
@@ -82,9 +80,7 @@ def check_explicit_claims(
     regulation: RegulationDTO, claims: list[ExplicitDRLClaim]
 ) -> list[UncertainField]:
     """[pure] Flag an unknown category or a claim above its category maximum."""
-    category_limits = {
-        category.code: category.max_points for category in regulation.categories
-    }
+    category_limits = {category.code: category.max_points for category in regulation.categories}
     uncertain_fields: list[UncertainField] = []
     for claim in claims:
         code = map_category_alias(regulation, claim.category_text)

@@ -15,12 +15,8 @@ from yaml.nodes import ScalarNode
 
 from app.modules.drl.regulation_loader import parse_regulation_yaml
 
-PROMPT_PATH = (
-    Path(__file__).resolve().parents[1] / "prompts" / "regulation_draft" / "v1.md"
-)
-_YAML_FENCE = re.compile(
-    r"```(?:yaml|yml)?[ \t]*\n(.*?)\n```", re.DOTALL | re.IGNORECASE
-)
+PROMPT_PATH = Path(__file__).resolve().parents[1] / "prompts" / "regulation_draft" / "v1.md"
+_YAML_FENCE = re.compile(r"```(?:yaml|yml)?[ \t]*\n(.*?)\n```", re.DOTALL | re.IGNORECASE)
 
 
 class _DraftDumper(yaml.SafeDumper):
@@ -39,12 +35,7 @@ def _prompt_messages(document: str) -> tuple[str, str]:
     template = PROMPT_PATH.read_text(encoding="utf-8")
     _, system_header, messages = template.partition("## system\n")
     system, user_header, user = messages.partition("## user\n")
-    if (
-        not system_header
-        or not user_header
-        or not system.strip()
-        or user.count("{content}") != 1
-    ):
+    if not system_header or not user_header or not system.strip() or user.count("{content}") != 1:
         raise ValueError("Thiếu phần hướng dẫn hoặc chỗ điền văn bản trong prompt.")
 
     # This offline boundary uses the same delimiters as M3's guardrail contract.
@@ -77,13 +68,9 @@ def draft_regulation(document: str, generate: Callable[[str, str], str]) -> str:
 
 def main() -> int:
     """Read a synthetic response file in place of a live Gemini response."""
-    parser = argparse.ArgumentParser(
-        description="Soạn YAML nháp của quy chế bằng phản hồi mẫu."
-    )
+    parser = argparse.ArgumentParser(description="Soạn YAML nháp của quy chế bằng phản hồi mẫu.")
     parser.add_argument("document", type=Path, help="Tệp văn bản quy chế")
-    parser.add_argument(
-        "--fake-response", required=True, type=Path, help="Tệp phản hồi Gemini giả"
-    )
+    parser.add_argument("--fake-response", required=True, type=Path, help="Tệp phản hồi Gemini giả")
     parser.add_argument("--output", type=Path, help="Tệp YAML nháp cần tạo")
     args = parser.parse_args()
 

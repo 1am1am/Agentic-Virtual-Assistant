@@ -19,9 +19,7 @@ def main() -> int:
     """Validate a regulation file without a database connection."""
     parser = argparse.ArgumentParser(description="Kiểm tra tệp YAML quy chế.")
     parser.add_argument("file", type=Path, help="Đường dẫn đến tệp YAML")
-    parser.add_argument(
-        "--check", action="store_true", required=True, help="Chỉ kiểm tra dữ liệu"
-    )
+    parser.add_argument("--check", action="store_true", required=True, help="Chỉ kiểm tra dữ liệu")
     args = parser.parse_args()
     try:
         with warnings.catch_warnings(record=True) as notices:

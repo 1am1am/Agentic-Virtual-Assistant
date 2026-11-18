@@ -60,15 +60,13 @@ class _Category(_YamlModel):
 class _Conditions(_YamlModel):
     features_all: list[_Text] = Field(default_factory=list)
     features_any: list[_Text] = Field(default_factory=list)
-    roles_any: list[
-        Literal["participant", "volunteer", "organizer", "competitor", "other"]
-    ] = Field(default_factory=list)
-    formats_any: list[Literal["offline", "online", "hybrid"]] = Field(
-        default_factory=list
+    roles_any: list[Literal["participant", "volunteer", "organizer", "competitor", "other"]] = (
+        Field(default_factory=list)
     )
-    organizer_levels_any: list[
-        Literal["university", "faculty", "class", "external", "unknown"]
-    ] = Field(default_factory=list)
+    formats_any: list[Literal["offline", "online", "hybrid"]] = Field(default_factory=list)
+    organizer_levels_any: list[Literal["university", "faculty", "class", "external", "unknown"]] = (
+        Field(default_factory=list)
+    )
 
 
 class _Rule(_YamlModel):
@@ -122,9 +120,7 @@ class RegulationFile(_YamlModel):
         features = set(self.features)
         for rule in self.rules:
             if rule.category not in category_codes:
-                raise ValueError(
-                    f"Quy tắc {rule.code} dùng nhóm không tồn tại: {rule.category}."
-                )
+                raise ValueError(f"Quy tắc {rule.code} dùng nhóm không tồn tại: {rule.category}.")
             used = set(rule.conditions.features_all) | set(rule.conditions.features_any)
             _check_features(used, features, f"Quy tắc {rule.code}")
         for tag, fallback in self.tag_feature_fallback.items():
@@ -140,20 +136,14 @@ def _check_features(used: set[str], declared: set[str], context: str) -> None:
 
 
 class _RegulationYamlLoader(yaml.SafeLoader):
-    def construct_mapping(
-        self, node: MappingNode, deep: bool = False
-    ) -> dict[str, object]:
+    def construct_mapping(self, node: MappingNode, deep: bool = False) -> dict[str, object]:
         result = {}
         for key_node, value_node in node.value:
             key = self.construct_object(key_node, deep=deep)
             if not isinstance(key, str):
-                raise ConstructorError(
-                    None, None, "Tên trường phải là chữ.", key_node.start_mark
-                )
+                raise ConstructorError(None, None, "Tên trường phải là chữ.", key_node.start_mark)
             if key in result:
-                raise ConstructorError(
-                    None, None, f"Trùng trường {key}.", key_node.start_mark
-                )
+                raise ConstructorError(None, None, f"Trùng trường {key}.", key_node.start_mark)
             result[key] = self.construct_object(value_node, deep=deep)
         return result
 
@@ -182,8 +172,7 @@ def _warn_about_regulation(regulation: RegulationFile) -> None:
     rule_codes = {}
     for rule in regulation.rules:
         conditions = tuple(
-            (field, frozenset(values))
-            for field, values in rule.conditions.model_dump().items()
+            (field, frozenset(values)) for field, values in rule.conditions.model_dump().items()
         )
         key = (rule.category, conditions)
         previous = rule_codes.setdefault(key, rule.code)
