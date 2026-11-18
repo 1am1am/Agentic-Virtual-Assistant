@@ -99,7 +99,9 @@ def test_split_local_date_and_time_convert_to_utc() -> None:
 
 
 def test_date_without_time_means_time_not_stated() -> None:
-    activity = ExpectedActivity.model_validate(activity_dict(start_time=None, end_time=None))
+    data = activity_dict()
+    del data["start_time"], data["end_time"]
+    activity = ExpectedActivity.model_validate(data)
     assert activity.start_at == datetime(2026, 11, 20, 17, 0, tzinfo=UTC)  # local midnight
     assert activity.start_has_time is False
 
@@ -116,7 +118,13 @@ def test_unlabelled_start_converts_to_none() -> None:
 
 def test_labelled_attributes_use_normalized_activity_names() -> None:
     activity = ExpectedActivity.model_validate(ACTIVITY)
-    assert {"title", "start_at", "end_at", "format", "explicit_drl"} <= activity.labelled_attributes()
+    assert {
+        "title",
+        "start_at",
+        "end_at",
+        "format",
+        "explicit_drl",
+    } <= activity.labelled_attributes()
     assert "start_date" not in activity.labelled_attributes()
 
 
@@ -171,7 +179,9 @@ def test_empty_explicit_drl_list_is_rejected() -> None:
 def test_explicit_drl_needs_points_in_order() -> None:
     with pytest.raises(ValidationError):
         ExpectedActivity.model_validate(
-            activity_dict(explicit_drl=[{"category_text": None, "points_min": None, "points_max": None}])
+            activity_dict(
+                explicit_drl=[{"category_text": None, "points_min": None, "points_max": None}]
+            )
         )
     with pytest.raises(ValidationError):
         ExpectedActivity.model_validate(
@@ -182,7 +192,9 @@ def test_explicit_drl_needs_points_in_order() -> None:
 def test_up_to_points_label_is_valid() -> None:
     """ "tối đa 5 điểm" → min null, max 5."""
     activity = ExpectedActivity.model_validate(
-        activity_dict(explicit_drl=[{"category_text": "tiêu chí 3", "points_min": None, "points_max": 5}])
+        activity_dict(
+            explicit_drl=[{"category_text": "tiêu chí 3", "points_min": None, "points_max": 5}]
+        )
     )
     assert activity.explicit_drl[0].points_min is None
 
@@ -314,13 +326,19 @@ def test_default_minimums_follow_qa_01() -> None:
 
 def test_pair_with_unknown_id_is_reported() -> None:
     items, _ = small_dataset()
-    problems = dataset_problems(items, [DupPair(a="G001", b="G999", same=True)], minimums=SMALL_MINIMUMS)
+    problems = dataset_problems(
+        items, [DupPair(a="G001", b="G999", same=True)], minimums=SMALL_MINIMUMS
+    )
     assert any("G999" in p for p in problems)
 
 
 def test_pair_with_itself_and_repeated_pair_are_reported() -> None:
     items, pairs = small_dataset()
-    repeated = [*pairs, DupPair(a="G002", b="G001", same=True), DupPair(a="G001", b="G001", same=True)]
+    repeated = [
+        *pairs,
+        DupPair(a="G002", b="G001", same=True),
+        DupPair(a="G001", b="G001", same=True),
+    ]
     problems = dataset_problems(items, repeated, minimums=SMALL_MINIMUMS)
     assert any("twice" in p for p in problems)
     assert any("itself" in p for p in problems)
@@ -335,7 +353,9 @@ def test_pair_with_itself_and_repeated_pair_are_reported() -> None:
         ({"tags": ["explicit_drl", "duplicate", "non_activity"]}, "non_activity"),
     ],
 )
-def test_tags_inconsistent_with_labels_are_reported(change: dict[str, Any], expected_word: str) -> None:
+def test_tags_inconsistent_with_labels_are_reported(
+    change: dict[str, Any], expected_word: str
+) -> None:
     items, pairs = small_dataset()
     items[0] = GoldenItem.model_validate(item_dict(**change))
     problems = dataset_problems(items, pairs, minimums=SMALL_MINIMUMS)

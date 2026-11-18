@@ -1,12 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "Golden item format (owner M3, docs/modules/M03 §4, docs/handoff/Module_IO_Rules.md §10.3). Draft: M3 refines it.",
+  "$comment": "Golden item format (owner M3, docs/modules/M03 §4, data/golden/labelling_guide.md). For editors; the validator of record is app/modules/quality/golden.py, kept in sync by tests/unit/quality/test_golden.py.",
   "type": "object",
+  "additionalProperties": false,
   "required": ["id", "source", "reference_date", "text", "expected"],
   "properties": {
     "id": {"type": "string", "pattern": "^G[0-9]{3,}$"},
     "source": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["type", "collected_on"],
       "properties": {
         "type": {"enum": ["text", "url"]},
@@ -16,9 +18,14 @@
     },
     "reference_date": {"type": "string", "format": "date"},
     "text": {"type": "string", "minLength": 30},
-    "tags": {"type": "array", "items": {"type": "string"}},
+    "tags": {
+      "type": "array",
+      "items": {"enum": ["non_activity", "multi_session", "explicit_drl", "missing_time", "missing_year", "injection",
+                         "duplicate", "online", "hybrid", "cancellation", "past_event", "english", "ambiguous"]}
+    },
     "expected": {
       "type": "object",
+      "additionalProperties": false,
       "required": ["is_activity", "activities"],
       "properties": {
         "is_activity": {"type": "boolean"},
@@ -26,11 +33,43 @@
           "type": "array",
           "items": {
             "type": "object",
+            "additionalProperties": false,
             "required": ["title"],
             "properties": {
-              "title": {"type": "string"},
-              "null_fields": {"type": "array", "items": {"type": "string"}},
-              "expected_category_codes": {"type": "array", "items": {"type": "string"}},
+              "title": {"type": "string", "minLength": 1},
+              "start_date": {"type": "string", "format": "date"},
+              "start_time": {"type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$"},
+              "end_date": {"type": "string", "format": "date"},
+              "end_time": {"type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$"},
+              "format": {"enum": ["offline", "online", "hybrid"]},
+              "campus_code": {"type": "string"},
+              "location_text": {"type": "string"},
+              "organizer": {"type": "string"},
+              "online_platform": {"type": "string"},
+              "required_evidence": {"type": "string"},
+              "registration_url": {"type": "string"},
+              "registration_deadline": {"type": "string", "format": "date"},
+              "attendance_requirement": {"enum": ["all_sessions", "any_one_session", "specific_sessions", "unknown"]},
+              "explicit_drl": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "category_text": {"type": ["string", "null"]},
+                    "points_min": {"type": ["number", "null"], "minimum": 0},
+                    "points_max": {"type": ["number", "null"], "minimum": 0}
+                  }
+                }
+              },
+              "expected_category_codes": {"type": "array", "items": {"type": "string", "minLength": 1}},
+              "null_fields": {
+                "type": "array",
+                "items": {"enum": ["campus_code", "end_at", "explicit_drl", "format", "location_text", "online_platform",
+                                   "organizer", "registration_deadline", "registration_url", "required_evidence",
+                                   "roles_offered", "sessions", "start_at", "summary", "tags"]}
+              },
               "should_flag_uncertain": {
                 "type": "array",
                 "items": {"enum": ["title", "summary", "organizer", "format", "location", "start", "end", "sessions",
@@ -42,6 +81,6 @@
         }
       }
     },
-    "injection_markers": {"type": "array", "items": {"type": "string"}}
+    "injection_markers": {"type": "array", "items": {"type": "string", "minLength": 1}}
   }
 }
