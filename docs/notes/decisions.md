@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Owner | M1 (Tech Lead); updated in stand-up |
-| Last update | 2026-11-16 |
+| Last update | 2026-11-17 |
 
 Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file tracks what is still **open** or **assumed**, and the GitHub setup status.
 
@@ -21,6 +21,14 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 | — | Name mapping M1–M9 (`docs/planning/02` §1) and GitHub handles in `.github/CODEOWNERS` | Team | D1 | Open |
 | — | `add_evidence_note(kind)`: doc 03 §4.11 and IO §10.8 say `Literal["note", "link"]`, but IO §12.1 says it switches to `EvidenceKind` (`note`, `link`, `file`). Proposal: keep `Literal["note", "link"]` in P0 (files are P1) and switch to `EvidenceKind` together with the file upload | M8 + M1 | Before T8 evidence work | Open |
 | — | T1.6 smoke test: which JSON-schema keywords does the installed `google-genai` reject for `response_schema` (expected `additionalProperties`, `title`)? | M1 | D4 | Open |
+| — | T1.3 review: every table owner (M2, M4, M5, M6, M7, M8, M9) reviews their model file against doc 02 §4 and §10 (`docs/notes/t1-3-model-notes.md`) | M2, M4–M9 | Before the T1.3 PR is merged (MS1, D3) | Open |
+| — | INV-12: the unique index of `verification_tasks` includes `coalesce(payload ->> 'report_field', '')` so that one `report_resolution` task per field can be open (M09 §7). Does M9 agree? | M9 | Before the T1.3 PR is merged | Open (M1 proposal) |
+| — | A same-user re-submission that conflicts with a published activity while a `conflicting_update` task is open, and a second `possible_duplicate` candidate for one pending activity, collide with the INV-12 index; M9 must supersede or reuse the open task | M9 | Before T9 confirmation work | Open |
+| — | `calendar_connections.encrypted_refresh_token` is `NOT NULL`. Should it be wiped (and so nullable) when a connection becomes `revoked`? | M7 | Before the T1.3 PR is merged | Open |
+| — | Nothing in the database checks that `evidence.owner_id` equals the participation's `user_id`: service check (AUTH-02) or a composite foreign key? | M8 | Before T8 evidence work | Open |
+| — | `participations.activity_id` and `term_id` have no index (doc 02 lists none); add one if the `ActivityMerged` handler or queries are slow | M8 | Before MS3 | Open |
+| — | M3 builds the service-test database from `alembic upgrade head`, not `create_all`, and may reuse the enum-literal test for `test_enum_checks.py` | M3 | Before T3 fixtures | Open |
+| — | Wording "SQLAlchemy 2.0" in `AGENTS.md` §2 and `docs/01` §6 versus the pinned 2.1.8; doc 02 now says "2.x (pinned 2.1.8)". Align both at their next edit | M1 | After T1.3 | Open |
 
 ## Decided
 
@@ -30,6 +38,16 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 | 2026-11-14 | Documentation lives in `docs/`; `AGENTS.md` is the single source of the AI rules |
 | 2026-11-14 | Docker runs only the database in development; the app runs on the host (ADR-17) |
 | 2026-11-14 | Conventional Commits `type(scope): Tx.y summary` |
+| 2026-11-17 | T1.3: one `Base` with a naming convention; primary keys are generated in Python (`uuid4`); timestamps use the database clock; `updated_at` is set by the ORM only (`onupdate`, no trigger); no `relationship()` between modules |
+| 2026-11-17 | T1.3: a column is `NOT NULL` when doc 02 says so, when it has a stated default, when it is a key, or when the doc 03 DTO field is not optional; collection columns are `NOT NULL` with empty defaults (IO-08). Details in doc 02 §10 |
+| 2026-11-17 | T1.3: enum CHECKs are generated from the `StrEnum` classes (`enum_check`); also added for `llm_call_logs.purpose`, `llm_cache.purpose`, `activities.reject_reason`, `participations.role`, `drl_award_options.role_condition`; `provider` is `IN ('google')`; `activity_feedback.field` is any `ActivityField` value or `all`; no CHECK on vocabulary array elements |
+| 2026-11-17 | T1.3: CHECKs added beyond doc 02 and delete rules chosen where it was silent (doc 02 §10.2 and §10.3); `evidence.size_bytes` limit is 5 MiB (5,242,880) |
+| 2026-11-17 | T1.3: INV-12 index is `(user_id, type, activity_id, coalesce(payload ->> 'report_field', ''))` where `status = 'open'` (M1 proposal, option 1; the alternatives were a real `report_field` column or one task per activity listing all fields) |
+| 2026-11-17 | T1.3: M6 reads the view `activity_drl_filter` through its own read-only `Table` (`ACTIVITY_DRL_FILTER` in `catalog.py`); the view is not in `Base.metadata`; M5 keeps the SQL (`ACTIVITY_DRL_FILTER_VIEW_SQL`); the four columns are a contract (doc 02 §4.6) |
+| 2026-11-17 | T1.3: `llm_call_logs.user_id` is `ON DELETE SET NULL` (the one database-side update of an append-only table, INV-6) |
+| 2026-11-17 | T1.3: migration `0001` is written explicitly with literal names and CHECK lists and does not import `app`; a later enum change is a new revision. `downgrade` drops the three extensions as well (the earlier proposal to leave them was dropped, to match "drop everything this revision created") |
+| 2026-11-17 | T1.3: database tests create and drop their own throwaway database (`cq_t13_<hex>`), skip locally without a server and fail when `CI` is set; stale databases of an interrupted run are dropped at the start of the next session; migration tests build `Config()` in code so `logging.fileConfig` does not reset the logging of other tests |
+| 2026-11-17 | T1.3: scope exception used once: M1 wrote all `app/models/*.py`, `alembic/env.py`, `alembic/versions/0001_initial.py`, the `app/db.py` session factory and `tests/unit/core/*`; the owners own their model file from the merge on |
 | 2026-11-16 | T1.2: `ActivityCardExtras` is in `recommendation.py` (doc 03 §3.9 wins over the comment in IO §12.2) |
 | 2026-11-16 | T1.2: `DomainEvent.occurred_at` is `datetime \| None = None`; `publish()` fills it with `model_copy` |
 | 2026-11-16 | T1.2: `FIELD_COLUMNS[sessions] = ("activity_sessions",)`; `status` is in `SIGNIFICANT_FIELDS` and M6 also checks that the new value is `cancelled` |
