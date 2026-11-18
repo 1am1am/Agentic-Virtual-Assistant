@@ -2,6 +2,24 @@
 
 Contract and documentation versions (`docs/03_API_and_Integration_Contracts.md` §10). Newest first.
 
+## Unreleased — 2026-11-17 (T1.3 ORM models and initial migration; contracts stay `1.3.0`)
+
+Database (`app/models/`, `alembic/versions/0001_initial.py`; no contract, dependency or other-module change)
+- All 13 model files implemented (28 tables of doc 02, P1 tables included); headers say `Status: implemented (T1.3)`. One `Base` with a naming convention for primary keys, foreign keys, uniques, indexes and CHECKs; helpers `enum_check` / `values_check` build every enum CHECK from the `StrEnum` classes; UUID and timestamp mixins; no `relationship()` between modules.
+- Migration `0001`: the three extensions, all tables, indexes (HNSW, GIN, trigram, partial and descending), the view `activity_drl_filter`. Written as explicit `op.*` calls with literal names and literal CHECK lists; it does not import `app`. `downgrade` removes everything it created, the extensions included.
+- INV-1, INV-2, INV-3, INV-4, INV-5 (CHECK part), INV-7, INV-8, INV-12 and INV-13 are enforced by the database and tested on both a `create_all` and a migrated database.
+- INV-12: the unique index of `verification_tasks` includes `coalesce(payload ->> 'report_field', '')`, so one `report_resolution` task per reported field can be open (M09 §7). Needs M9's sign-off.
+- Added where doc 02 was silent (doc 02 §10): CHECKs for lowercase email, `llm_*` privacy rules, point ranges, score `stage`, term dates, busy-slot shape, evidence size, text lengths; delete rules `llm_call_logs.user_id SET NULL`, `regulation_passages.regulation_version_id CASCADE`, `term_targets.term_id CASCADE`; `NOT NULL` for every column whose DTO field is not optional.
+- `app/db.py`: `session_factory_for(engine)` and a cached `get_session_factory()`; `get_engine` and `ping_db` unchanged. `alembic/env.py`: `target_metadata`, `compare_type=True`, a connection may be passed in `config.attributes["connection"]`, `fileConfig(..., disable_existing_loggers=False)`. `alembic.ini` and `app/config.py` unchanged.
+
+Tests (`tests/unit/core/`, 253 tests; the database tests need `docker compose up -d db`)
+- Structure tests per model file (columns, types, nullability, names, delete rules, index DDL) and real-database tests for every invariant above, the delete rules, vector and trigram queries, and the account deletion of doc 02 §6.
+- `test_migration_0001.py`: upgrade on an empty database, the table list equals doc 02 §4, the migrated schema equals the one built from the models (columns, constraints, indexes, view), `alembic check` finds no drift, the CHECK literals equal the enums, downgrade and re-upgrade, offline SQL mode.
+- Every database test uses its own throwaway database (`cq_t13_<hex>`), skipped locally without a server and failing when `CI` is set; databases left by an interrupted run are dropped at the start of the next session.
+
+Documentation
+- Doc 02: header (SQLAlchemy 2.x, pinned 2.1.8), §1 (names, foreign keys, `updated_at`), §4.1, §4.2, §4.6, §4.8, §5 (INV-5, INV-6, INV-12), §6, §7, new §10 (implementation notes); an unescaped `|` in the `field_sources` row of the `activities` table is escaped. `docs/notes/decisions.md` updated; new `docs/notes/t1-3-model-notes.md` with a section per table owner.
+
 ## Unreleased — 2026-11-16 (T1.2 Contracts implemented; contracts stay `1.3.0`)
 
 Contracts (`app/contracts/`, `CONTRACTS_VERSION = "1.3.0"`, no version bump: the text of docs 03 and IO is brought in line with the code before any module imports it)

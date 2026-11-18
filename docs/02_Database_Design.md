@@ -5,8 +5,8 @@
 | Project | CampusQuest Assistant (ĐRL activity assistant for HCMUS students, localhost) |
 | Document owner | M1 (Tech Lead); each table has a module owner (§2) |
 | Database | PostgreSQL 16 with `vector`, `pgcrypto`, `pg_trgm` extensions |
-| ORM / migrations | SQLAlchemy 2.0 (typed `Mapped[...]`), Alembic |
-| Status | **v1.3** (2026-11-14). The initial migration on Day 3 creates **all tables below** (P1 tables included, unused until enabled). v1.3 adds `raw_announcements.extraction_prompt_version`, `score_entries.stage` and `overall_basis` in the view `activity_drl_filter` |
+| ORM / migrations | SQLAlchemy 2.x (pinned 2.1.8; typed `Mapped[...]`), Alembic |
+| Status | **v1.3** (2026-11-14). The initial migration on Day 3 creates **all tables below** (P1 tables included, unused until enabled). v1.3 adds `raw_announcements.extraction_prompt_version`, `score_entries.stage` and `overall_basis` in the view `activity_drl_filter`. T1.3 (2026-11-17) implemented the models and migration `0001`; the decisions taken where this document was silent are in §10 |
 
 > **Summary.** Every table, column, constraint and index. ORM models live in `app/models/<module>.py`. A module writes (and normally reads) only its own tables; others use its service functions (doc 03). Timestamps are `timestamptz` in UTC. Primary keys are UUIDs generated in Python unless noted. v1.2 changes: no roles, no review queue, no chat, no monitoring sources, no audit log; new `verification_tasks`, `activity_feedback`, `calendar_connections`, `calendar_busy_intervals`; activities carry per-field value sources.
 
@@ -26,6 +26,9 @@
 | Append-only | `raw_announcements` (except `status`, `outcome`, `extraction_prompt_version`), `extraction_runs`, `activity_revisions`, `drl_evaluations` (except `is_current`), `drl_award_options`, `llm_call_logs` |
 | Points | `numeric(5,2)` |
 | Vectors | `vector(768)` with HNSW index (`vector_cosine_ops`) |
+| Constraint names | One naming convention (`app/models/base.py`): `pk_<table>`, `fk_<table>_<columns>_<target>`, `uq_<table>_<columns>`, `ix_<table>_<columns>`, `ck_<table>_<name>`; a generated name over 63 characters is shortened with a hash suffix |
+| Foreign keys | Every foreign key states its `ON DELETE` rule; where this document gave none, §10 lists the rule chosen |
+| `updated_at` | Set by the ORM (`onupdate`), without a trigger: a raw SQL `UPDATE` does not change it |
 
 ---
 
@@ -91,7 +94,7 @@ erDiagram
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid | PK |
-| email | text | not null, unique, lowercase |
+| email | text | not null, unique, lowercase (CHECK `email = lower(email)`) |
 | password_hash | text | not null (Argon2) |
 | display_name | text | null |
 | is_active | boolean | default true |
@@ -115,7 +118,7 @@ No role column: every user is a student (spec §6.1).
 | latency_ms | int | |
 | status | text | CHECK in (`ok`,`invalid_output`,`error`,`timeout`,`rate_limited`) |
 | error | text | null; never prompt text |
-| user_id | uuid | null; set **only** for `timetable` (P1 rate limiting) |
+| user_id | uuid | null; set **only** for `timetable` (P1 rate limiting): CHECK `user_id IS NULL OR purpose = 'timetable'`; FK users SET NULL (the log row stays when the user is deleted) |
 | created_at | timestamptz | index |
 
 **llm_cache**
@@ -127,7 +130,7 @@ No role column: every user is a student (spec §6.1).
 | response_json | jsonb | parsed output |
 | created_at | timestamptz | |
 
-`timetable` is never cached.
+`timetable` is never cached (CHECK `purpose <> 'timetable'`).
 
 ### 4.2 Ingestion & verification (M9)
 
@@ -168,7 +171,7 @@ Indexes: `(content_hash)`, `(submitted_by, created_at desc)`, `(url)`.
 | answered_at | timestamptz | null |
 | expires_at | timestamptz | not null (created + 14 days, `data/config/verification.yaml`) |
 
-Partial unique index: one `open` task per `(user_id, type, activity_id)`. Index `(user_id, status)`.
+Partial unique index `uq_verification_tasks_one_open` (`WHERE status = 'open'`) on `(user_id, type, activity_id, coalesce(payload ->> 'report_field', ''))`: one `open` task per user, type and activity, except that a `report_resolution` task exists once per reported field (M09 §7 creates one per field). The index depends on the JSON key `report_field` of `VerificationPayload`; a test pins it. Index `(user_id, status)`.
 
 **activity_feedback**
 
@@ -178,8 +181,8 @@ Partial unique index: one `open` task per `(user_id, type, activity_id)`. Index 
 | user_id | uuid | FK users CASCADE |
 | activity_id | uuid | FK activities CASCADE, index |
 | kind | text | CHECK in (`wrong`,`correct`) |
-| field | text | `ActivityField` value listed in `data/vocab/report_fields.yaml`; `all` for `correct` feedback |
-| suggested_value | text | null; ≤ 300 chars |
+| field | text | `ActivityField` value listed in `data/vocab/report_fields.yaml`; `all` for `correct` feedback. CHECK: any `ActivityField` value or `all` (the narrower list is enforced by M9) |
+| suggested_value | text | null; CHECK ≤ 300 chars |
 | status | text | CHECK in (`open`,`applied`,`kept`) default `open` |
 | created_at | timestamptz | |
 | UNIQUE | | (user_id, activity_id, field, kind) |
@@ -233,7 +236,7 @@ The submitter's own feedback on their activity is rejected by the service.
 | uncertain_fields | jsonb | list of `UncertainField` (open ones only; cleared on confirmation) |
 | year_inferred | boolean | default false |
 | field_evidence | jsonb | `{field: verbatim excerpt}` |
-| field_sources | jsonb | `{ActivityField: "ai" | "user"}` |
+| field_sources | jsonb | `{ActivityField: "ai" \| "user"}` |
 | confirmed_by | uuid | FK users SET NULL, null |
 | confirmed_at | timestamptz | null |
 | embedding | vector(768) | null; HNSW cosine index |
@@ -385,6 +388,8 @@ LEFT JOIN drl_categories c ON c.id = o.category_id
 WHERE e.is_current;
 ```
 
+The four columns (`activity_id`, `overall_basis`, `category_code`, `basis`) are the contract with M6 (IO-04). The view is not part of `Base.metadata` (autogenerate and `create_all` ignore it). M5's `app/models/drl_eval.py` holds the SQL (`ACTIVITY_DRL_FILTER_VIEW_SQL`); M6's `app/models/catalog.py` describes it as its own read-only `Table` (`ACTIVITY_DRL_FILTER`), so M6 imports no M5 model (IO-02). Migration `0001` creates the view.
+
 ### 4.7 Recommendation & Google Calendar (M7)
 
 **hidden_activities**: PK `(user_id, activity_id)`, both FK CASCADE, `created_at`.
@@ -429,11 +434,13 @@ No titles, descriptions, attendees or locations are ever stored. Each sync delet
 | user_id | uuid | FK CASCADE, index |
 | term_id | uuid | FK CASCADE |
 | kind | text | CHECK in (`weekly`,`one_off`) |
-| weekday | smallint | 0=Mon…6=Sun (weekly) |
+| weekday | smallint | 0=Mon…6=Sun (weekly); CHECK 0–6 |
 | start_time, end_time | time | weekly; CHECK start < end |
 | start_at, end_at | timestamptz | one-off; CHECK start < end |
 | label | text | null |
 | source | text | CHECK in (`manual`,`timetable_import`) |
+
+Added CHECK `kind_fields`: a weekly slot has `weekday`, `start_time` and `end_time` and no `start_at`/`end_at`; a one-off slot is the reverse. A weekly slot may not run past midnight (M08 §8): `start_time < end_time`.
 
 **participations**
 
@@ -453,7 +460,7 @@ No titles, descriptions, attendees or locations are ever stored. Each sync delet
 | created_at, updated_at | timestamptz | |
 | UNIQUE | | (user_id, activity_id) |
 
-**evidence**: `id`, `participation_id` (FK CASCADE), `owner_id` (FK CASCADE), `kind` (`note`,`link`,`file`), `text_or_url`, `storage_key` (P1), `mime_type`, `size_bytes` (≤ 5 MB), `sha256`, `created_at`.
+**evidence**: `id`, `participation_id` (FK CASCADE), `owner_id` (FK CASCADE), `kind` (`note`,`link`,`file`), `text_or_url`, `storage_key` (P1), `mime_type`, `size_bytes` (CHECK 0 to 5 MiB = 5,242,880 bytes), `sha256`, `created_at`.
 
 ---
 
@@ -465,21 +472,21 @@ No titles, descriptions, attendees or locations are ever stored. Each sync delet
 | INV-2 | One current evaluation per activity | Partial unique index |
 | INV-3 | No estimated award without a rule | CHECK |
 | INV-4 | One participation per user per activity | UNIQUE |
-| INV-5 | Points ≥ 0; self-reported/official ≤ category max | CHECK + M5 service |
-| INV-6 | Append-only tables not updated except listed flags | Review + repositories without update methods |
+| INV-5 | Points ≥ 0; self-reported/official ≤ category max | CHECK (`points >= 0`, ranges ordered) + M5 service (the maximum depends on another table, so it cannot be a CHECK) |
+| INV-6 | Append-only tables not updated except listed flags | Review + repositories without update methods. The one database-side update: `ON DELETE SET NULL` of `llm_call_logs.user_id` |
 | INV-7 | No duplicate notifications | UNIQUE `dedupe_key` |
 | INV-8 | Valid busy ranges | CHECK |
 | INV-9 | A test regulation cannot be active when `APP_ENV=demo` unless `ALLOW_TEST_REGULATION=true` | Loader (M4) + UI banner |
 | INV-10 | A `pending_confirmation` activity is visible only to `created_by` | M6 service + authz test |
 | INV-11 | A `user`-sourced field is changed only by a user action or a same-URL re-fetch | M6 merge policy + unit tests |
-| INV-12 | One open verification task per (user, type, activity); one feedback per (user, activity, field, kind) | Partial unique / UNIQUE |
+| INV-12 | One open verification task per (user, type, activity), per reported field for `report_resolution` (§4.2); one feedback per (user, activity, field, kind) | Partial unique index with `coalesce(payload ->> 'report_field', '')` / UNIQUE |
 | INV-13 | No calendar event titles or details in the database | Schema has no such columns; test |
 
 ---
 
 ## 6. Account deletion
 
-`scripts/delete_user.py <email>` (run by the maintainer): revoke the Google token if connected, then `DELETE users` cascades to profile, busy slots, calendar connection and intervals, scores, targets, participations, evidence (files removed first), notifications, hidden activities, verification tasks and feedback. `raw_announcements.submitted_by`, `activities.created_by`, `activities.confirmed_by` and `activity_revisions.changed_by` become NULL (public content kept, de-linked). Open report tasks of a deleted submitter fall back to the rule in M09 §7.
+`scripts/delete_user.py <email>` (run by the maintainer): revoke the Google token if connected, then `DELETE users` cascades to profile, busy slots, calendar connection and intervals, scores, targets, participations, evidence (files removed first), notifications, hidden activities, verification tasks and feedback. `raw_announcements.submitted_by`, `activities.created_by`, `activities.confirmed_by`, `activity_revisions.changed_by` and `llm_call_logs.user_id` become NULL (public content and usage log kept, de-linked). Open report tasks of a deleted submitter fall back to the rule in M09 §7.
 
 ---
 
@@ -487,10 +494,12 @@ No titles, descriptions, attendees or locations are ever stored. Each sync delet
 
 | Rule | Detail |
 |---|---|
-| Initial | Day 3 by M1: all tables, extensions, indexes, CHECKs, the view |
+| Initial | `0001` by M1 (T1.3): every table of §4 (P1 included), the three extensions, indexes, CHECKs and the view. Written explicitly with literal names and CHECK lists; it does not import `app`. `downgrade` drops everything it created, the extensions included |
 | Later | One revision per PR, `YYYYMMDD_<module>_<change>`; table owner writes, M1 reviews and merges |
 | Breaking | After Day 7 only with M1 + affected owners' approval |
 | Local reset | `make db-reset` → drop, upgrade head, load TEST regulation, seed demo base |
+| Enum or CHECK change | A new revision that drops and recreates the CHECK; never edit `0001`. `tests/unit/core/test_migration_0001.py` fails while an enum differs from the literals in the database |
+| Database tests | Each test creates and drops its own throwaway database `cq_t13_<12 hex>` on the server of `DATABASE_URL` and never touches development data. Without a server they are skipped locally and fail when `CI` is set. Databases left by an interrupted run are dropped at the start of the next session |
 
 ---
 
@@ -533,3 +542,52 @@ FROM activity_feedback
 WHERE activity_id = :id AND kind = 'wrong' AND status = 'open'
 GROUP BY field HAVING count(DISTINCT user_id) >= 2;
 ```
+
+---
+
+## 10. Implementation notes (T1.3)
+
+Written when the models (`app/models/`) and migration `0001` were implemented. Where this document was silent, the rules below were applied; owners review the tables they own (`docs/notes/t1-3-model-notes.md`).
+
+### 10.1 Rules applied
+
+| Topic | Rule |
+|---|---|
+| Nullability | A column is `NOT NULL` when this document says so, when it has a stated default, when it is a primary key, or when the matching DTO field in doc 03 is not optional. Every other column is nullable |
+| Empty collections | List and `jsonb` columns that hold a collection are `NOT NULL` with an empty default (`'{}'::text[]`, `'{}'::uuid[]`, `'[]'::jsonb`, `'{}'::jsonb`), per IO-08 |
+| Enum CHECKs | Generated from the `StrEnum` by one helper (`enum_check`). Also added where a column holds an enum but no CHECK was stated: `llm_call_logs.purpose`, `llm_cache.purpose`, `activities.reject_reason`, `participations.role`, `drl_award_options.role_condition`. `calendar_connections.provider` has no enum: CHECK in (`google`) |
+| Array elements | No CHECK on the elements of vocabulary arrays (`tags`, `roles_offered`, `preferred_campus_codes`, `preferred_formats`, `interest_tags`); the services validate them (IO-41) |
+| Keys and clocks | Primary keys are generated in Python (`uuid4`); `created_at` and similar use the database clock (`now()`) |
+| Relationships | No `relationship()` between modules (IO-02); owners may add them inside their own module |
+| Indexes | Only those listed in §4. `activities.status` has no single-column index: the composite `(status, start_at)` serves it |
+
+### 10.2 Constraints added where this document was silent
+
+| Table | Constraint | Meaning |
+|---|---|---|
+| `users` | `email_lowercase` | `email = lower(email)` |
+| `llm_call_logs` | `user_id_only_timetable` | `user_id` only for `timetable` (privacy rule enforced) |
+| `llm_cache` | `not_timetable` | `purpose <> 'timetable'` |
+| `activity_feedback` | `suggested_value_max_300` | at most 300 characters |
+| `regulation_passages` | `text_max_1200` | at most 1,200 characters |
+| `drl_rules`, `drl_award_options` | `points_min_nonnegative`, `points_max_nonnegative`, `points_range` | `points_min >= 0`, `points_max >= 0`, `points_max >= points_min` |
+| `score_entries` | `points_nonnegative`, `points_range`, `stage_only_system_estimated` | `points >= 0`; `points_max >= points`; `stage` only for `system_estimated` |
+| `terms` | `date_range` | `start_date <= end_date` |
+| `busy_slots` | `weekday_range`, `kind_fields` | weekday 0–6; the shape follows `kind` (§4.8) |
+| `evidence` | `size_bytes_range` | 0 to 5,242,880 (5 MiB) |
+
+### 10.3 Delete rules and columns chosen where this document was silent
+
+| Item | Choice |
+|---|---|
+| `llm_call_logs.user_id` | FK users `ON DELETE SET NULL` |
+| `regulation_passages.regulation_version_id` | FK `ON DELETE CASCADE` |
+| `term_targets.term_id` | FK `ON DELETE CASCADE` (`score_entries.term_id` stays `RESTRICT`) |
+| `llm_call_logs` | `purpose`, `model_id`, `input_hash`, `cache_hit`, `latency_ms`, `status` NOT NULL; `llm_cache.response_json` NOT NULL |
+| `activities` | `confidence_level` NOT NULL, no default; `missing_fields`, `warnings`, `uncertain_fields`, `field_evidence`, `field_sources` NOT NULL with empty defaults; `activity_sessions.position` NOT NULL, no default; `activity_source_links.first_seen_at`, `last_seen_at` NOT NULL default `now()` |
+| `raw_announcements`, `extraction_runs` | `raw_announcements.outcome`, `extraction_runs.normalized_json` and `.warnings` NOT NULL default `'[]'`; `extraction_runs.output_json` and `.latency_ms` nullable; `fetch_status` and `status` have no default (M9 sets them); only `activity_feedback.status` defaults to `open` |
+| `regulation_versions` | `effective_from`, `effective_to`, `document_reference`, `approved_by`, `file_sha256` nullable (M4 may tighten); `drl_rules.specificity` NOT NULL default 0; `regulation_passages.embedding` nullable until computed |
+| `drl_evaluations`, `drl_award_options` | `is_current` and `combination_group` NOT NULL, no default |
+| `terms`, `student_profiles` | all `terms` columns NOT NULL, `is_current` without default; `student_profiles` arrays default empty, `onboarding_completed` default false, `updated_at` only (no `created_at`) |
+| `participations`, `evidence` | `status` NOT NULL without default; `role` default `participant`; `status_history` NOT NULL default `[]`; no index beyond the UNIQUE; the evidence columns `text_or_url`, `storage_key`, `mime_type`, `size_bytes`, `sha256` are nullable (a note has no file, a file has no text) |
+| `calendar_connections` | `provider`, `encrypted_refresh_token`, `status` NOT NULL; `scopes` and `calendar_ids` default empty; the intervals hang off `calendar_connections(user_id)` with CASCADE, so a disconnect deletes them |
