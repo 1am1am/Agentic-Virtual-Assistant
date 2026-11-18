@@ -9,14 +9,8 @@ An uncertain field is shown highlighted on the confirmation screen (M9) and must
 or corrected by the submitter before the activity is published.
 """
 
-from app.modules.extraction._pending_contracts import (
-    ActivityField,
-    ConfidenceLevel,
-    FieldWarning,
-    UncertainField,
-    UncertaintyCode,
-    WarningCode,
-)
+from app.contracts.common import FieldWarning, UncertainField
+from app.contracts.enums import ActivityField, ConfidenceLevel, UncertaintyCode, WarningCode
 from app.modules.extraction.confidence import ActivityFacts
 
 MSG_YEAR_INFERRED = "Năm được hệ thống suy đoán"
@@ -58,7 +52,7 @@ def uncertain_fields(
 
     `extra` takes the result of `drl.regulation.check_explicit_claims` (M4) for explicit ĐRL.
 
-    >>> from app.modules.extraction._pending_contracts import ActivityFormat
+    >>> from app.contracts.enums import ActivityFormat
     >>> facts = ActivityFacts(True, True, False, ActivityFormat.OFFLINE, True, True)
     >>> from app.modules.extraction.messages import warning
     >>> [(u.field.value, u.message_vi) for u in uncertain_fields(

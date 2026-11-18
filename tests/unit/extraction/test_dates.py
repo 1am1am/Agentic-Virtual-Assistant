@@ -9,8 +9,8 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+from app.contracts.enums import ActivityField, WarningCode
 from app.modules.extraction import dates, messages, service
-from app.modules.extraction._pending_contracts import ActivityField, WarningCode
 from app.modules.extraction.dates import RawSessionTimes, normalize_times, parse_value
 
 REF = date(2026, 11, 12)

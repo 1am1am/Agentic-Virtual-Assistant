@@ -17,12 +17,8 @@ dropped tags, truncated text, unmapped faculty, too many activities) are not cou
 
 from dataclasses import dataclass
 
-from app.modules.extraction._pending_contracts import (
-    ActivityFormat,
-    ConfidenceLevel,
-    FieldWarning,
-    WarningCode,
-)
+from app.contracts.common import FieldWarning
+from app.contracts.enums import ActivityFormat, ConfidenceLevel, WarningCode
 
 NOT_COUNTED: frozenset[WarningCode] = frozenset(
     {

@@ -9,15 +9,15 @@ from dataclasses import replace
 
 import pytest
 
-from app.modules.extraction import confidence, uncertainty, validate, vocab
-from app.modules.extraction._pending_contracts import (
+from app.contracts.common import UncertainField
+from app.contracts.enums import (
     ActivityField,
     ActivityFormat,
     ConfidenceLevel,
-    UncertainField,
     UncertaintyCode,
     WarningCode,
 )
+from app.modules.extraction import confidence, uncertainty, validate, vocab
 from app.modules.extraction.confidence import ActivityFacts, confidence_level
 from app.modules.extraction.messages import WARNING_MESSAGES_VI, warning
 from app.modules.extraction.uncertainty import needs_user_confirmation, uncertain_fields
