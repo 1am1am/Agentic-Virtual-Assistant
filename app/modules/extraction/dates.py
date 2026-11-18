@@ -17,14 +17,14 @@ Rules:
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
-from app.modules.extraction._pending_contracts import (
-    LOCAL_TZ,
-    ActivityField,
-    FieldWarning,
-    WarningCode,
-)
+from app.contracts.common import FieldWarning
+from app.contracts.enums import ActivityField, WarningCode
 from app.modules.extraction.messages import warning
+
+# TODO(T1.4): use app.core.timeutil.LOCAL_TZ once M1 implements timeutil (still a skeleton).
+LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
 PAST_TOLERANCE_DAYS = 30
 END_OF_DAY = time(23, 59)

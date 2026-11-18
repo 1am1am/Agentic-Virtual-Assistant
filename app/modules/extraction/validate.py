@@ -12,20 +12,13 @@ import math
 import re
 from urllib.parse import urlparse
 
-from rapidfuzz import fuzz
-
-from app.modules.extraction._pending_contracts import (
-    ActivityField,
-    ActivityFormat,
-    FieldWarning,
-    WarningCode,
-)
+from app.contracts.common import FieldWarning
+from app.contracts.enums import ActivityField, ActivityFormat, WarningCode
 from app.modules.extraction.messages import warning
 from app.modules.extraction.vocab import Vocab, fold, match_code
+from app.modules.quality.guardrails import excerpt_in_source
 
 SUMMARY_MAX_CHARS = 400  # spec EXT-03
-EXCERPT_THRESHOLD = 90  # docs/03 §4.12 excerpt_in_source default
-EXCERPT_EXACT_BELOW = 8  # short excerpts must appear exactly
 _PLACEHOLDERS = {
     "",
     "n/a",
@@ -178,31 +171,6 @@ def check_points(
     if invalid:
         return None, None, [warning(ActivityField.EXPLICIT_DRL, WarningCode.POINTS_INVALID)]
     return points_min, points_max, []
-
-
-def excerpt_in_source(excerpt: str, source_text: str, threshold: int = EXCERPT_THRESHOLD) -> bool:
-    """Local stand-in for `quality.guardrails.excerpt_in_source` (M3, T3.3) until it is merged.
-
-    Case- and whitespace-insensitive containment; otherwise fuzzy partial ratio >= threshold, and
-    only if every number in the excerpt also appears in the source (so "50 điểm" never matches
-    "5 điểm"). Short excerpts must be contained exactly.
-
-    >>> excerpt_in_source("cộng 5  điểm rèn luyện", "Sinh viên được Cộng 5 điểm rèn luyện (tiêu chí 3).")
-    True
-    >>> excerpt_in_source("cộng 50 điểm rèn luyện", "Sinh viên được cộng 5 điểm rèn luyện.")
-    False
-    """
-    needle = re.sub(r"\s+", " ", excerpt).strip().lower()
-    hay = re.sub(r"\s+", " ", source_text).lower()
-    if not needle:
-        return False
-    if needle in hay:
-        return True
-    if len(needle) < EXCERPT_EXACT_BELOW:
-        return False
-    if not set(re.findall(r"\d+", needle)) <= set(re.findall(r"\d+", hay)):
-        return False
-    return fuzz.partial_ratio(needle, hay) >= threshold
 
 
 def verify_field_evidence(

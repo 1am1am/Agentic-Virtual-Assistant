@@ -5,7 +5,8 @@ Private to this module: other modules must not import it.
 Module doc: docs/modules/M02_AI_Extraction.md §4
 """
 
-from app.modules.extraction._pending_contracts import ActivityField, FieldWarning, WarningCode
+from app.contracts.common import FieldWarning
+from app.contracts.enums import ActivityField, WarningCode
 
 WARNING_MESSAGES_VI: dict[WarningCode, str] = {
     WarningCode.TITLE_MISSING: "Không tìm thấy tên hoạt động.",

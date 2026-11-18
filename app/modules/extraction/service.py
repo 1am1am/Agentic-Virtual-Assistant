@@ -1,6 +1,6 @@
 """extract, normalize, parse_local_datetime, compute_confidence, uncertainty.
 
-Owner: M2 | Layer: L2 | Status: partial (parse_local_datetime implemented; the rest needs T1.2/T1.6)
+Owner: M2 | Layer: L2 | Status: partial (parse_local_datetime implemented; extract needs T1.6)
 Public entry file: other modules may import ONLY this file of the package.
 Contract: docs/03 §4.3
 Module doc: docs/modules/M02_AI_Extraction.md
