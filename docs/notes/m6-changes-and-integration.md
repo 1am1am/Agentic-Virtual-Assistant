@@ -1,8 +1,8 @@
 # M6 — Những gì đã thay đổi và việc cần phối hợp
 
-[Quay lại bản đồ tài liệu M6](M06_Activity_Catalog_and_Dedup.md)
+[Quay lại bản đồ tài liệu M6](m6-handoff-index.md)
 
-M6 đã triển khai các đầu việc T6.1–T6.8 tại bản local. Mốc đối chiếu main là `638183e`, hợp đồng dữ liệu 1.3.0 và nền cơ sở dữ liệu T1.3. Phần này ghi tác động để nhóm dễ quyết định việc cần phối hợp. Chi tiết code, số liệu và cách chạy lại nằm trong [tài liệu kỹ thuật](M06_Technical_Handoff.md).
+M6 đã triển khai các đầu việc T6.1–T6.8 tại bản local. Mốc đối chiếu main là `638183e`, hợp đồng dữ liệu 1.3.0 và nền cơ sở dữ liệu T1.3. Phần này ghi tác động để nhóm dễ quyết định việc cần phối hợp. Chi tiết code, số liệu và cách chạy lại nằm trong [tài liệu kỹ thuật](m6-technical-handoff.md).
 
 ## Trong phạm vi M6
 
@@ -39,4 +39,4 @@ M6 đã triển khai các đầu việc T6.1–T6.8 tại bản local. Mốc đ�
 
 Các hướng trên là nội dung bàn giao để owner trao đổi. Bảng kỹ thuật ghi các mục B01–B08, hành vi hiện tại và ca nghiệm thu cần chạy lại. Lượt harness PostgreSQL có 10 ca qua với M1/M9 mô phỏng. Một số ca qua vì tái hiện đúng vấn đề đã biết. Chất lượng nhận diện trùng trên bộ nhãn chính thức và nghiệm thu xuyên module cần kết quả riêng.
 
-Muốn xem đủ tám đầu việc bằng lời thường, mở [luồng sử dụng và kết quả đã kiểm](M06_User_Flows.md#m6-đã-làm-đến-đâu).
+Muốn xem đủ tám đầu việc bằng lời thường, mở [luồng sử dụng và kết quả đã kiểm](m6-user-flows.md#m6-đã-làm-đến-đâu).
