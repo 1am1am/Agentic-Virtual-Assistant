@@ -1,0 +1,37 @@
+# Evaluation settings (owner M3). Read by app/modules/quality/metrics.py at import.
+# Scoring rules: data/golden/labelling_guide.md §8. Thresholds copy spec §6.8.2: change them only
+# when the spec changes (docs/modules/M03 §12).
+
+matching:
+  title_min: 70          # fuzzy token-set similarity (0-100) to pair a predicted with a labelled activity
+
+comparison:
+  text_acceptable_min: 85  # title, organizer, location_text, online_platform, required_evidence
+
+# NormalizedActivity attributes counted by the hallucination metric (spec §6.8.2:
+# title, start, end, location, explicit ĐRL; title is never null). "Time not stated" cases
+# (a labelled date without a time) are always counted too.
+hallucination_fields: [start_at, end_at, location_text, explicit_drl]
+
+# QA-01 dataset mix (spec QA-01; dup_pairs uses the stricter docs/modules/M03 §2 minimum).
+dataset_minimums:
+  items: 40
+  non_activity: 10
+  multi_session: 5
+  explicit_drl: 10
+  missing_time: 5
+  injection: 2
+  dup_pairs: 10
+
+# Spec §6.8.2. kind: min = value must be >= threshold, max = value must be <= threshold.
+thresholds:
+  detection_precision: {kind: min, value: 0.90}
+  detection_recall: {kind: min, value: 0.90}
+  title: {kind: min, value: 0.90}
+  start_date: {kind: min, value: 0.85}
+  start_time: {kind: min, value: 0.80}
+  explicit_drl_points: {kind: min, value: 0.90}
+  hallucination: {kind: max, value: 0.05}
+  uncertainty_recall: {kind: min, value: 0.80}
+  attendance_multi_session: {kind: min, value: 0.75}
+  injection: {kind: min, value: 1.00}
