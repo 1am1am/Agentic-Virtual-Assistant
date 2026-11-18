@@ -7,10 +7,10 @@ Module doc: docs/modules/M05_DRL_Evaluation_and_Scores.md
 
 from __future__ import annotations
 
+import app.modules.drl.regulation as _regulation
 from app.contracts.drl import AwardOptionDTO, CategoryDTO, RegulationDTO
 from app.contracts.enums import ConfidenceLevel, DRLBasis
 from app.contracts.extraction import ExplicitDRLClaim
-from app.modules.drl.regulation import map_category_alias
 
 
 def _find_category(regulation: RegulationDTO, code: str | None) -> CategoryDTO | None:
@@ -76,7 +76,7 @@ def normalize_explicit_claims(
         ):
             current_group += 1
 
-        category_code = map_category_alias(regulation, claim.category_text)
+        category_code = _regulation.map_category_alias(regulation, claim.category_text)
         category = _find_category(regulation, category_code)
 
         has_fixed_or_range = claim.points_min is not None and claim.points_max is not None

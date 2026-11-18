@@ -22,7 +22,9 @@ def _sample_regulation() -> RegulationDTO:
         term_scope=TermScope.SEMESTER,
         categories=[
             CategoryDTO(code="TC2", name="Ý thức chấp hành nội quy", max_points=25.0, position=2),
-            CategoryDTO(code="TC3", name="Hoạt động chính trị - xã hội", max_points=20.0, position=3),
+            CategoryDTO(
+                code="TC3", name="Hoạt động chính trị - xã hội", max_points=20.0, position=3
+            ),
         ],
         rules=[],
         features=[],
@@ -33,8 +35,9 @@ def _sample_regulation() -> RegulationDTO:
 def test_explicit_mapped_fixed_points_is_high_confidence(monkeypatch) -> None:
     reg = _sample_regulation()
     monkeypatch.setattr(
-        "app.modules.drl.explicit.map_category_alias",
+        "app.modules.drl.regulation.map_category_alias",
         lambda _reg, text: "TC3" if text == "tiêu chí 3" else None,
+        raising=False,
     )
     claim = ExplicitDRLClaim(
         category_text="tiêu chí 3",
@@ -63,7 +66,11 @@ def test_explicit_mapped_fixed_points_is_high_confidence(monkeypatch) -> None:
 
 def test_explicit_upper_bound_only_is_medium_confidence(monkeypatch) -> None:
     reg = _sample_regulation()
-    monkeypatch.setattr("app.modules.drl.explicit.map_category_alias", lambda _reg, _t: "TC3")
+    monkeypatch.setattr(
+        "app.modules.drl.regulation.map_category_alias",
+        lambda _reg, _t: "TC3",
+        raising=False,
+    )
     claim = ExplicitDRLClaim(
         category_text="tiêu chí 3",
         points_text="tối đa 5 điểm",
@@ -83,7 +90,11 @@ def test_explicit_upper_bound_only_is_medium_confidence(monkeypatch) -> None:
 
 def test_explicit_unmapped_category_keeps_points_and_warns(monkeypatch) -> None:
     reg = _sample_regulation()
-    monkeypatch.setattr("app.modules.drl.explicit.map_category_alias", lambda _reg, _t: None)
+    monkeypatch.setattr(
+        "app.modules.drl.regulation.map_category_alias",
+        lambda _reg, _t: None,
+        raising=False,
+    )
     claim = ExplicitDRLClaim(
         category_text=None,
         points_text="5 điểm",
@@ -103,7 +114,11 @@ def test_explicit_unmapped_category_keeps_points_and_warns(monkeypatch) -> None:
 
 def test_explicit_over_max_keeps_value_and_warns(monkeypatch) -> None:
     reg = _sample_regulation()
-    monkeypatch.setattr("app.modules.drl.explicit.map_category_alias", lambda _reg, _t: "TC3")
+    monkeypatch.setattr(
+        "app.modules.drl.regulation.map_category_alias",
+        lambda _reg, _t: "TC3",
+        raising=False,
+    )
     claim = ExplicitDRLClaim(
         category_text="tiêu chí 3",
         points_text="25 điểm",
@@ -123,8 +138,9 @@ def test_explicit_over_max_keeps_value_and_warns(monkeypatch) -> None:
 def test_explicit_and_splits_combination_groups(monkeypatch) -> None:
     reg = _sample_regulation()
     monkeypatch.setattr(
-        "app.modules.drl.explicit.map_category_alias",
+        "app.modules.drl.regulation.map_category_alias",
         lambda _reg, text: "TC2" if text == "TC2" else "TC3",
+        raising=False,
     )
     claims = [
         ExplicitDRLClaim(
