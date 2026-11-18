@@ -1,6 +1,6 @@
 # M6 — Danh mục hoạt động nhìn từ người dùng
 
-[Quay lại bản đồ tài liệu M6](M06_Activity_Catalog_and_Dedup.md)
+[Quay lại bản đồ tài liệu M6](m6-handoff-index.md)
 
 M6 giúp sinh viên tìm hoạt động đã được đưa vào danh mục, xem thông tin rõ ràng và biết hoạt động thay đổi ra sao. Mục này mô tả trải nghiệm dự kiến của app. Bản local đã có trang danh mục và chi tiết để xem thử. Một số bước dưới đây cần kết nối với module phụ trách trước khi kiểm được trên app chung.
 
@@ -13,7 +13,7 @@ M6 giúp sinh viên tìm hoạt động đã được đưa vào danh mục, xem
 
 Ví dụ, một workshop có hai bài đăng. App so sánh thông tin để biết có thể là cùng một workshop. Nếu chưa chắc, M9 đưa ra bước xác nhận thay vì để sinh viên thấy hai bản đã đăng rồi tự đoán bản nào đúng. Trường hợp chỉ đổi cơ sở là một điểm nhóm cần kiểm lại khi ráp. Sau xác nhận, phòng và Zoom đang có phải được giữ nếu người dùng không chọn sửa chúng.
 
-Hướng tích hợp đang đề xuất là tách thông báo **hủy** khỏi thông báo **hoãn**. Khi hoãn mà chưa có lịch mới, hướng đề xuất là giữ lịch hiện có và giải thích rằng app chưa thể cập nhật. Xem [sổ thay đổi](M06_Changes_and_Integration.md) để biết phần nào đã có và phần nào cần nhóm thống nhất.
+Hướng tích hợp đang đề xuất là tách thông báo **hủy** khỏi thông báo **hoãn**. Khi hoãn mà chưa có lịch mới, hướng đề xuất là giữ lịch hiện có và giải thích rằng app chưa thể cập nhật. Xem [sổ thay đổi](m6-changes-and-integration.md) để biết phần nào đã có và phần nào cần nhóm thống nhất.
 
 ## M6 đã làm đến đâu?
 
@@ -36,4 +36,4 @@ Bảng này bao quát tám đầu việc. “Đã kiểm local” nghĩa là nh�
 - **Lưu và xử lý:** 10 ca qua trên PostgreSQL thử, gồm xử lý lại một bài, lưu hoặc hoàn tác, địa điểm, danh sách rỗng, thiếu giờ kết thúc và tốc độ danh mục. Phần điều phối bài, gửi sự kiện và AI có mô phỏng. Trong số đó, có ca qua vì đã tái hiện việc mất phòng/Zoom, ghi đè danh sách rỗng hoặc dừng ở trường hợp thiếu giờ kết thúc.
 - **Các lượt kiểm rộng:** báo cáo có các lượt 1.970, 1.974 và 1.978 test qua, ở các mốc và phạm vi khác nhau. Lượt 1.974 có 4 ca PostgreSQL bỏ qua, lượt 1.978 có 2 ca bỏ qua. Các số này được đọc riêng theo từng lượt.
 
-Nếu cả nhóm chỉ xem thử vài phút, đi ba luồng: **tìm → mở chi tiết**, **gửi bài → xác nhận khi nghi trùng**, **cập nhật → xem lịch sử**. Phân công khung trang và các ô chi tiết nằm trong [tài liệu giao diện chung](Frontend_and_User_Interface.md). Các việc tự bổ sung và đầu mối phối hợp nằm trong [sổ thay đổi](M06_Changes_and_Integration.md).
+Nếu cả nhóm chỉ xem thử vài phút, đi ba luồng: **tìm → mở chi tiết**, **gửi bài → xác nhận khi nghi trùng**, **cập nhật → xem lịch sử**. Phân công khung trang và các ô chi tiết nằm trong [tài liệu giao diện chung](../modules/Frontend_and_User_Interface.md). Các việc tự bổ sung và đầu mối phối hợp nằm trong [sổ thay đổi](m6-changes-and-integration.md).
