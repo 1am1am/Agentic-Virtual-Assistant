@@ -1,0 +1,87 @@
+{
+  "source_kind": "real_public_hcmus",
+  "scope": "candidate regression labels only; not official M3 golden set or measured dedup accuracy",
+  "provenance": "Claude Desktop labels based on provided paraphrases; Codex separately cross-checked six original public pages.",
+  "items": {
+    "A": {
+      "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/thu-ngo-moi-doanh-nghiep-tham-gia-ngay-hoi-viec-lam-2026",
+      "target": "Ngày hội việc làm CNTT 2026",
+      "date": "2026-04-19",
+      "context": "Khoa CNTT HCMUS; planned event in invitation; 227 Nguyễn Văn Cừ."
+    },
+    "B": {
+      "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/ngay-hoi-viec-lam-khoa-cong-nghe-thong-tin-ket-noi-va-dinh-huong-nghe-nghiep",
+      "target": "Ngày hội việc làm CNTT 2026",
+      "date": "2026-04-19",
+      "context": "Khoa CNTT HCMUS; recap confirms event date; article does not identify the campus in the event paragraph."
+    },
+    "C": {
+      "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/gan-1000-sinh-vien-den-voi-ngay-hoi-viec-lam-khoa-cong-nghe-thong-tin-nam-2024",
+      "target": "Ngày hội việc làm CNTT 2024",
+      "date": "2024-04-21",
+      "context": "Khoa CNTT HCMUS; recap of annual series, different edition."
+    },
+    "D": {
+      "url": "https://fbb.hcmus.edu.vn/ngay-hoi-viec-lam-my-jobs-lan-7-nam-2025.html",
+      "target": "My Jobs lần 7",
+      "date": "2025-07-05",
+      "context": "Khoa Sinh học – Công nghệ Sinh học; described central event 07:30–11:30, 227 Nguyễn Văn Cừ."
+    },
+    "E": {
+      "url": "https://fbb.hcmus.edu.vn/ngay-hoi-viec-lam-my-jobs-lan-viii-nam-2026.html",
+      "target": "My Jobs lần VIII",
+      "date": "2026-04-18",
+      "context": "Same faculty, distinct edition 07:30–11:00, Khu đô thị ĐHQG-HCM."
+    },
+    "F_section": {
+      "url": "https://fbb.hcmus.edu.vn/ngay-truyen-thong-khoa-sinh-hoc-cong-nghe-sinh-hoc-nam-202.html",
+      "target": "My Jobs lần 7",
+      "date": "2025-07-05",
+      "context": "Explicit My Jobs subsection in combined agenda, booths from 07:30 and closing ends at 11:30, 227 Nguyễn Văn Cừ."
+    },
+    "F_parent": {
+      "url": "https://fbb.hcmus.edu.vn/ngay-truyen-thong-khoa-sinh-hoc-cong-nghe-sinh-hoc-nam-202.html",
+      "target": "Ngày Truyền thống Khoa 2025",
+      "date": "2025-07-05",
+      "context": "Overall tradition-day program spans many activities beyond the career fair. A page itself is not a dedup unit."
+    }
+  },
+  "cases": [
+    {
+      "a": "A",
+      "b": "B",
+      "same": true,
+      "rationale": "Invitation/recap match organizer, named edition and event date; no assumed address match."
+    },
+    {
+      "a": "B",
+      "b": "C",
+      "same": false,
+      "rationale": "Same annual series, 2026 vs 2024 edition."
+    },
+    {
+      "a": "D",
+      "b": "E",
+      "same": false,
+      "rationale": "Different edition numbers, dates and campuses."
+    },
+    {
+      "a": "D",
+      "b": "F_section",
+      "same": true,
+      "rationale": "Explicit same edition, date, campus and program window."
+    },
+    {
+      "a": "D",
+      "b": "F_parent",
+      "same": false,
+      "rationale": "Related program, not equal identity. Compare separately only when extraction actually yields a parent activity."
+    },
+    {
+      "a": "B",
+      "b": "E",
+      "same": false,
+      "rationale": "Different faculty and named program, adjacent dates."
+    }
+  ]
+}

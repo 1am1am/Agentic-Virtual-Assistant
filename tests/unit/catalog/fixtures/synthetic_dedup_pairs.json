@@ -1,0 +1,6024 @@
+{
+  "schema": "m6-private-synthetic-pairs-v1",
+  "synthetic": true,
+  "embedding_source": "Hand-specified two-dimensional toy vectors, not gateway/model embeddings.",
+  "purpose": "Harness smoke, sensitivity and limitation demonstration only; not production quality calibration.",
+  "split_policy": "12 disjoint event families fit;4 heldout families;2 separate diagnostic projection collisions. Never rank/promote on holdout or relabel diagnostics.",
+  "diagnostic_note": "Raw summary/venue differ but the current six-signal projection is identical. These hypothetical distinct same-page events demonstrate weights alone cannot separate identical signal vectors; not representative real-world labels.",
+  "pairs": [
+    {
+      "id": "event-family-00-same-exact-url",
+      "family": "event-family-00",
+      "split": "fit",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 0",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 0.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-0",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 0",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 0.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-0",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-00-same-cross-source-variant",
+      "family": "event-family-00",
+      "split": "fit",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 0",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 0.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-0",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 0",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 0.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-0",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-00-same-missing-vectors",
+      "family": "event-family-00",
+      "split": "fit",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 0",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 0.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-0",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 0",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 0.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-0",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-00-same-incomplete-source",
+      "family": "event-family-00",
+      "split": "fit",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 0",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 0.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-0",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 0",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 0.",
+        "organizer": null,
+        "start_at": "2026-11-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-0",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-00-different-weekly-date",
+      "family": "event-family-00",
+      "split": "fit",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 0",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 0.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-0",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 0",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 0.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-27T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-0",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-00-different-unrelated",
+      "family": "event-family-00",
+      "split": "fit",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 0",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 0.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-0",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 0",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-11-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-0",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-00-different-close-same-page",
+      "family": "event-family-00",
+      "split": "fit",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 0",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-0",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 0",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-0",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-00-possible-unknown-date",
+      "family": "event-family-00",
+      "split": "fit",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 0",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 0.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-0",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 0",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 0.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-0",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-01-same-exact-url",
+      "family": "event-family-01",
+      "split": "fit",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 1",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 1.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-22T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-1",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 1",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 1.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-22T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-1",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-01-same-cross-source-variant",
+      "family": "event-family-01",
+      "split": "fit",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 1",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 1.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-22T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-1",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 1",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 1.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-22T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-1",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-01-same-missing-vectors",
+      "family": "event-family-01",
+      "split": "fit",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 1",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 1.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-22T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-1",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 1",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 1.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-22T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-1",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-01-same-incomplete-source",
+      "family": "event-family-01",
+      "split": "fit",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 1",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 1.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-22T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-1",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 1",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 1.",
+        "organizer": null,
+        "start_at": "2026-11-22T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-1",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-01-different-weekly-date",
+      "family": "event-family-01",
+      "split": "fit",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 1",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 1.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-22T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-1",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 1",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 1.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-29T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-1",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-01-different-unrelated",
+      "family": "event-family-01",
+      "split": "fit",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 1",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 1.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-22T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-1",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 1",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-11-22T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-1",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-01-different-close-same-page",
+      "family": "event-family-01",
+      "split": "fit",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 1",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-22T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-1",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 1",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-22T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-1",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-01-possible-unknown-date",
+      "family": "event-family-01",
+      "split": "fit",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 1",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 1.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-22T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-1",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 1",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 1.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-1",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-02-same-exact-url",
+      "family": "event-family-02",
+      "split": "fit",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 2",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 2.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-24T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-2",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 2",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 2.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-24T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-2",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-02-same-cross-source-variant",
+      "family": "event-family-02",
+      "split": "fit",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 2",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 2.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-24T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-2",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 2",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 2.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-24T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-2",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-02-same-missing-vectors",
+      "family": "event-family-02",
+      "split": "fit",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 2",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 2.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-24T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-2",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 2",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 2.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-24T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-2",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-02-same-incomplete-source",
+      "family": "event-family-02",
+      "split": "fit",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 2",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 2.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-24T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-2",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 2",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 2.",
+        "organizer": null,
+        "start_at": "2026-11-24T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-2",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-02-different-weekly-date",
+      "family": "event-family-02",
+      "split": "fit",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 2",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 2.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-24T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-2",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 2",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 2.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-01T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-2",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-02-different-unrelated",
+      "family": "event-family-02",
+      "split": "fit",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 2",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 2.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-24T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-2",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 2",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-11-24T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-2",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-02-different-close-same-page",
+      "family": "event-family-02",
+      "split": "fit",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 2",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-24T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-2",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 2",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-24T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-2",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-02-possible-unknown-date",
+      "family": "event-family-02",
+      "split": "fit",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 2",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 2.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-24T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-2",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 2",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 2.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-2",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-03-same-exact-url",
+      "family": "event-family-03",
+      "split": "fit",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 3",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 3.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-26T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-3",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 3",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 3.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-26T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-3",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-03-same-cross-source-variant",
+      "family": "event-family-03",
+      "split": "fit",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 3",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 3.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-26T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-3",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 3",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 3.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-26T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-3",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-03-same-missing-vectors",
+      "family": "event-family-03",
+      "split": "fit",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 3",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 3.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-26T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-3",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 3",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 3.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-26T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-3",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-03-same-incomplete-source",
+      "family": "event-family-03",
+      "split": "fit",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 3",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 3.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-26T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-3",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 3",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 3.",
+        "organizer": null,
+        "start_at": "2026-11-26T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-3",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-03-different-weekly-date",
+      "family": "event-family-03",
+      "split": "fit",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 3",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 3.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-26T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-3",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 3",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 3.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-03T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-3",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-03-different-unrelated",
+      "family": "event-family-03",
+      "split": "fit",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 3",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 3.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-26T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-3",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 3",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-11-26T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-3",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-03-different-close-same-page",
+      "family": "event-family-03",
+      "split": "fit",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 3",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-26T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-3",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 3",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-26T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-3",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-03-possible-unknown-date",
+      "family": "event-family-03",
+      "split": "fit",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 3",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 3.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-26T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-3",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 3",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 3.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-3",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-04-same-exact-url",
+      "family": "event-family-04",
+      "split": "fit",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 4",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 4.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-28T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-4",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 4",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 4.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-28T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-4",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-04-same-cross-source-variant",
+      "family": "event-family-04",
+      "split": "fit",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 4",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 4.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-28T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-4",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 4",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 4.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-28T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-4",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-04-same-missing-vectors",
+      "family": "event-family-04",
+      "split": "fit",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 4",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 4.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-28T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-4",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 4",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 4.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-28T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-4",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-04-same-incomplete-source",
+      "family": "event-family-04",
+      "split": "fit",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 4",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 4.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-28T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-4",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 4",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 4.",
+        "organizer": null,
+        "start_at": "2026-11-28T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-4",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-04-different-weekly-date",
+      "family": "event-family-04",
+      "split": "fit",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 4",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 4.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-28T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-4",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 4",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 4.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-05T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-4",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-04-different-unrelated",
+      "family": "event-family-04",
+      "split": "fit",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 4",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 4.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-28T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-4",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 4",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-11-28T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-4",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-04-different-close-same-page",
+      "family": "event-family-04",
+      "split": "fit",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 4",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-28T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-4",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 4",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-28T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-4",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-04-possible-unknown-date",
+      "family": "event-family-04",
+      "split": "fit",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 4",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 4.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-28T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-4",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 4",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 4.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-4",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-05-same-exact-url",
+      "family": "event-family-05",
+      "split": "fit",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 5",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 5.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-5",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 5",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 5.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-5",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-05-same-cross-source-variant",
+      "family": "event-family-05",
+      "split": "fit",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 5",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 5.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-5",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 5",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 5.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-5",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-05-same-missing-vectors",
+      "family": "event-family-05",
+      "split": "fit",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 5",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 5.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-5",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 5",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 5.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-5",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-05-same-incomplete-source",
+      "family": "event-family-05",
+      "split": "fit",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 5",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 5.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-5",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 5",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 5.",
+        "organizer": null,
+        "start_at": "2026-11-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-5",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-05-different-weekly-date",
+      "family": "event-family-05",
+      "split": "fit",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 5",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 5.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-5",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 5",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 5.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-07T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-5",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-05-different-unrelated",
+      "family": "event-family-05",
+      "split": "fit",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 5",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 5.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-5",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 5",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-11-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-5",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-05-different-close-same-page",
+      "family": "event-family-05",
+      "split": "fit",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 5",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-5",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 5",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-5",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-05-possible-unknown-date",
+      "family": "event-family-05",
+      "split": "fit",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 5",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 5.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-11-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-5",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 5",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 5.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-5",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-06-same-exact-url",
+      "family": "event-family-06",
+      "split": "fit",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 6",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 6.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-02T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-6",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 6",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 6.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-02T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-6",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-06-same-cross-source-variant",
+      "family": "event-family-06",
+      "split": "fit",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 6",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 6.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-02T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-6",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 6",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 6.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-02T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-6",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-06-same-missing-vectors",
+      "family": "event-family-06",
+      "split": "fit",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 6",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 6.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-02T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-6",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 6",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 6.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-02T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-6",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-06-same-incomplete-source",
+      "family": "event-family-06",
+      "split": "fit",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 6",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 6.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-02T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-6",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 6",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 6.",
+        "organizer": null,
+        "start_at": "2026-12-02T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-6",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-06-different-weekly-date",
+      "family": "event-family-06",
+      "split": "fit",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 6",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 6.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-02T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-6",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 6",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 6.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-09T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-6",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-06-different-unrelated",
+      "family": "event-family-06",
+      "split": "fit",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 6",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 6.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-02T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-6",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 6",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-12-02T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-6",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-06-different-close-same-page",
+      "family": "event-family-06",
+      "split": "fit",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 6",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-02T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-6",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 6",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-02T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-6",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-06-possible-unknown-date",
+      "family": "event-family-06",
+      "split": "fit",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 6",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 6.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-02T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-6",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 6",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 6.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-6",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-07-same-exact-url",
+      "family": "event-family-07",
+      "split": "fit",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 7",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 7.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-04T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-7",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 7",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 7.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-04T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-7",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-07-same-cross-source-variant",
+      "family": "event-family-07",
+      "split": "fit",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 7",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 7.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-04T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-7",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 7",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 7.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-04T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-7",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-07-same-missing-vectors",
+      "family": "event-family-07",
+      "split": "fit",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 7",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 7.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-04T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-7",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 7",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 7.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-04T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-7",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-07-same-incomplete-source",
+      "family": "event-family-07",
+      "split": "fit",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 7",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 7.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-04T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-7",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 7",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 7.",
+        "organizer": null,
+        "start_at": "2026-12-04T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-7",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-07-different-weekly-date",
+      "family": "event-family-07",
+      "split": "fit",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 7",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 7.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-04T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-7",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 7",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 7.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-11T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-7",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-07-different-unrelated",
+      "family": "event-family-07",
+      "split": "fit",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 7",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 7.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-04T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-7",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 7",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-12-04T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-7",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-07-different-close-same-page",
+      "family": "event-family-07",
+      "split": "fit",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 7",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-04T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-7",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 7",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-04T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-7",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-07-possible-unknown-date",
+      "family": "event-family-07",
+      "split": "fit",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 7",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 7.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-04T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-7",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 7",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 7.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-7",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-08-same-exact-url",
+      "family": "event-family-08",
+      "split": "fit",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 8",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 8.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-06T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-8",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 8",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 8.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-06T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-8",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-08-same-cross-source-variant",
+      "family": "event-family-08",
+      "split": "fit",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 8",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 8.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-06T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-8",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 8",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 8.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-06T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-8",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-08-same-missing-vectors",
+      "family": "event-family-08",
+      "split": "fit",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 8",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 8.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-06T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-8",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 8",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 8.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-06T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-8",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-08-same-incomplete-source",
+      "family": "event-family-08",
+      "split": "fit",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 8",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 8.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-06T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-8",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 8",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 8.",
+        "organizer": null,
+        "start_at": "2026-12-06T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-8",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-08-different-weekly-date",
+      "family": "event-family-08",
+      "split": "fit",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 8",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 8.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-06T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-8",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 8",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 8.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-13T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-8",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-08-different-unrelated",
+      "family": "event-family-08",
+      "split": "fit",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 8",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 8.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-06T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-8",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 8",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-12-06T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-8",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-08-different-close-same-page",
+      "family": "event-family-08",
+      "split": "fit",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 8",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-06T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-8",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 8",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-06T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-8",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-08-possible-unknown-date",
+      "family": "event-family-08",
+      "split": "fit",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 8",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 8.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-06T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-8",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 8",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 8.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-8",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-09-same-exact-url",
+      "family": "event-family-09",
+      "split": "fit",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 9",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 9.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-08T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-9",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 9",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 9.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-08T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-9",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-09-same-cross-source-variant",
+      "family": "event-family-09",
+      "split": "fit",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 9",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 9.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-08T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-9",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 9",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 9.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-08T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-9",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-09-same-missing-vectors",
+      "family": "event-family-09",
+      "split": "fit",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 9",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 9.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-08T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-9",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 9",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 9.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-08T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-9",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-09-same-incomplete-source",
+      "family": "event-family-09",
+      "split": "fit",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 9",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 9.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-08T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-9",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 9",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 9.",
+        "organizer": null,
+        "start_at": "2026-12-08T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-9",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-09-different-weekly-date",
+      "family": "event-family-09",
+      "split": "fit",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 9",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 9.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-08T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-9",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 9",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 9.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-15T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-9",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-09-different-unrelated",
+      "family": "event-family-09",
+      "split": "fit",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 9",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 9.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-08T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-9",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 9",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-12-08T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-9",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-09-different-close-same-page",
+      "family": "event-family-09",
+      "split": "fit",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 9",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-08T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-9",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 9",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-08T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-9",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-09-possible-unknown-date",
+      "family": "event-family-09",
+      "split": "fit",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 9",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 9.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-08T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-9",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 9",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 9.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-9",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-10-same-exact-url",
+      "family": "event-family-10",
+      "split": "fit",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 10",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 10.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-10T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-10",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 10",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 10.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-10T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-10",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-10-same-cross-source-variant",
+      "family": "event-family-10",
+      "split": "fit",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 10",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 10.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-10T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-10",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 10",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 10.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-10T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-10",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-10-same-missing-vectors",
+      "family": "event-family-10",
+      "split": "fit",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 10",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 10.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-10T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-10",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 10",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 10.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-10T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-10",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-10-same-incomplete-source",
+      "family": "event-family-10",
+      "split": "fit",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 10",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 10.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-10T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-10",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 10",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 10.",
+        "organizer": null,
+        "start_at": "2026-12-10T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-10",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-10-different-weekly-date",
+      "family": "event-family-10",
+      "split": "fit",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 10",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 10.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-10T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-10",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 10",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 10.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-17T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-10",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-10-different-unrelated",
+      "family": "event-family-10",
+      "split": "fit",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 10",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 10.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-10T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-10",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 10",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-12-10T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-10",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-10-different-close-same-page",
+      "family": "event-family-10",
+      "split": "fit",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 10",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-10T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-10",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 10",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-10T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-10",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-10-possible-unknown-date",
+      "family": "event-family-10",
+      "split": "fit",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 10",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 10.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-10T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-10",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 10",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 10.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-10",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-11-same-exact-url",
+      "family": "event-family-11",
+      "split": "fit",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 11",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 11.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-12T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-11",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 11",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 11.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-12T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-11",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-11-same-cross-source-variant",
+      "family": "event-family-11",
+      "split": "fit",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 11",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 11.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-12T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-11",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 11",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 11.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-12T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-11",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-11-same-missing-vectors",
+      "family": "event-family-11",
+      "split": "fit",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 11",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 11.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-12T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-11",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 11",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 11.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-12T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-11",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-11-same-incomplete-source",
+      "family": "event-family-11",
+      "split": "fit",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 11",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 11.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-12T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-11",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 11",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 11.",
+        "organizer": null,
+        "start_at": "2026-12-12T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-11",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-11-different-weekly-date",
+      "family": "event-family-11",
+      "split": "fit",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 11",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 11.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-12T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-11",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 11",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 11.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-19T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-11",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-11-different-unrelated",
+      "family": "event-family-11",
+      "split": "fit",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 11",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 11.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-12T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-11",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 11",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-12-12T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-11",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-11-different-close-same-page",
+      "family": "event-family-11",
+      "split": "fit",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 11",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-12T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-11",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 11",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-12T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-11",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-11-possible-unknown-date",
+      "family": "event-family-11",
+      "split": "fit",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 11",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 11.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-12T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-11",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 11",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 11.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-11",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-12-same-exact-url",
+      "family": "event-family-12",
+      "split": "holdout",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 12",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 12.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-14T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-12",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 12",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 12.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-14T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-12",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-12-same-cross-source-variant",
+      "family": "event-family-12",
+      "split": "holdout",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 12",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 12.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-14T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-12",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 12",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 12.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-14T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-12",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-12-same-missing-vectors",
+      "family": "event-family-12",
+      "split": "holdout",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 12",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 12.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-14T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-12",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 12",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 12.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-14T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-12",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-12-same-incomplete-source",
+      "family": "event-family-12",
+      "split": "holdout",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 12",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 12.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-14T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-12",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 12",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 12.",
+        "organizer": null,
+        "start_at": "2026-12-14T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-12",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-12-different-weekly-date",
+      "family": "event-family-12",
+      "split": "holdout",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 12",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 12.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-14T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-12",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 12",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 12.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-21T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-12",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-12-different-unrelated",
+      "family": "event-family-12",
+      "split": "holdout",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 12",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 12.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-14T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-12",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 12",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-12-14T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-12",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-12-different-close-same-page",
+      "family": "event-family-12",
+      "split": "holdout",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 12",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-14T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-12",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 12",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-14T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-12",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-12-possible-unknown-date",
+      "family": "event-family-12",
+      "split": "holdout",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 12",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 12.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-14T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-12",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 12",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 12.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-12",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-13-same-exact-url",
+      "family": "event-family-13",
+      "split": "holdout",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 13",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 13.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-16T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-13",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 13",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 13.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-16T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-13",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-13-same-cross-source-variant",
+      "family": "event-family-13",
+      "split": "holdout",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 13",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 13.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-16T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-13",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 13",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 13.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-16T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-13",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-13-same-missing-vectors",
+      "family": "event-family-13",
+      "split": "holdout",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 13",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 13.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-16T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-13",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 13",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 13.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-16T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-13",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-13-same-incomplete-source",
+      "family": "event-family-13",
+      "split": "holdout",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 13",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 13.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-16T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-13",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 13",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 13.",
+        "organizer": null,
+        "start_at": "2026-12-16T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-13",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-13-different-weekly-date",
+      "family": "event-family-13",
+      "split": "holdout",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 13",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 13.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-16T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-13",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 13",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 13.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-23T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-13",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-13-different-unrelated",
+      "family": "event-family-13",
+      "split": "holdout",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 13",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 13.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-16T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-13",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 13",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-12-16T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-13",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-13-different-close-same-page",
+      "family": "event-family-13",
+      "split": "holdout",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 13",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-16T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-13",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 13",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-16T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-13",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-13-possible-unknown-date",
+      "family": "event-family-13",
+      "split": "holdout",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 13",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 13.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-16T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-13",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 13",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 13.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-13",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-14-same-exact-url",
+      "family": "event-family-14",
+      "split": "holdout",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 14",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 14.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-18T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-14",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 14",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 14.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-18T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-14",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-14-same-cross-source-variant",
+      "family": "event-family-14",
+      "split": "holdout",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 14",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 14.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-18T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-14",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 14",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 14.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-18T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-14",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-14-same-missing-vectors",
+      "family": "event-family-14",
+      "split": "holdout",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 14",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 14.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-18T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-14",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 14",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 14.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-18T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-14",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-14-same-incomplete-source",
+      "family": "event-family-14",
+      "split": "holdout",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 14",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 14.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-18T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-14",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 14",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 14.",
+        "organizer": null,
+        "start_at": "2026-12-18T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-14",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-14-different-weekly-date",
+      "family": "event-family-14",
+      "split": "holdout",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 14",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 14.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-18T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-14",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 14",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 14.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-25T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-14",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-14-different-unrelated",
+      "family": "event-family-14",
+      "split": "holdout",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 14",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 14.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-18T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-14",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 14",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-12-18T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-14",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-14-different-close-same-page",
+      "family": "event-family-14",
+      "split": "holdout",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 14",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-18T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-14",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 14",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-18T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-14",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-14-possible-unknown-date",
+      "family": "event-family-14",
+      "split": "holdout",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 14",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 14.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-18T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-14",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 14",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 14.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-14",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-15-same-exact-url",
+      "family": "event-family-15",
+      "split": "holdout",
+      "case": "same-exact-url",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 15",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 15.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-15",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 15",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 15.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-15",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 1,
+        "url_candidate_count": 1,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-15-same-cross-source-variant",
+      "family": "event-family-15",
+      "split": "holdout",
+      "case": "same-cross-source-variant",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 15",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 15.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-15",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hiến máu nhân đạo dành cho sinh viên HCMUS 15",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 15.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/event-15",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-15-same-missing-vectors",
+      "family": "event-family-15",
+      "split": "holdout",
+      "case": "same-missing-vectors",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 15",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 15.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-15",
+        "embedding": null
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 15",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 15.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/missing-15",
+        "embedding": null
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-15-same-incomplete-source",
+      "family": "event-family-15",
+      "split": "holdout",
+      "case": "same-incomplete-source",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 15",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 15.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-15",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 15",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 15.",
+        "organizer": null,
+        "start_at": "2026-12-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/incomplete-15",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "same",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-15-different-weekly-date",
+      "family": "event-family-15",
+      "split": "holdout",
+      "case": "different-weekly-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 15",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 15.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-15",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 15",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 15.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-27T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-15",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": false,
+        "dates_disjoint": true
+      }
+    },
+    {
+      "id": "event-family-15-different-unrelated",
+      "family": "event-family-15",
+      "split": "holdout",
+      "case": "different-unrelated",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 15",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 15.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-15",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Cuộc thi lập trình thuật toán 15",
+        "summary": "Một hoạt động giả lập khác chủ đề.",
+        "organizer": "Câu lạc bộ lập trình",
+        "start_at": "2026-12-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Sảnh Z",
+        "campus_code": "LT",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/programming-15",
+        "embedding": [
+          0.0,
+          1.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-15-different-close-same-page",
+      "family": "event-family-15",
+      "split": "holdout",
+      "case": "different-close-same-page",
+      "left": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học sinh viên 15",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-15",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Hội thảo khoa học công nghệ sinh viên 15",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-15",
+        "embedding": [
+          0.94,
+          0.342
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "event-family-15-possible-unknown-date",
+      "family": "event-family-15",
+      "split": "holdout",
+      "case": "possible-unknown-date",
+      "left": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 15",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 15.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-20T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-15",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Ngày hội hiến máu HCMUS 15",
+        "summary": "Sự kiện giả lập cho kiểm thử, nhóm 15.",
+        "organizer": "Đoàn trường",
+        "start_at": null,
+        "end_at": null,
+        "session_starts": [],
+        "location_text": null,
+        "campus_code": null,
+        "online_platform": null,
+        "canonical_url": "https://example.org/other/unknown-date-15",
+        "embedding": [
+          0.96,
+          0.28
+        ]
+      },
+      "expected": "possible",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 0,
+        "dates_compatible": false,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "diagnostic-family-0-different-identical-current-signals",
+      "family": "diagnostic-family-0",
+      "split": "diagnostic",
+      "case": "different-identical-current-signals",
+      "left": {
+        "activity_id": null,
+        "title": "Chuyên đề khoa học sinh viên",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-20",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Chuyên đề khoa học sinh viên",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2026-12-30T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-20",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    },
+    {
+      "id": "diagnostic-family-1-different-identical-current-signals",
+      "family": "diagnostic-family-1",
+      "split": "diagnostic",
+      "case": "different-identical-current-signals",
+      "left": {
+        "activity_id": null,
+        "title": "Chuyên đề khoa học sinh viên",
+        "summary": "Chuyên đề giả lập A.",
+        "organizer": "Đoàn trường",
+        "start_at": "2027-01-01T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng A",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-21",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "right": {
+        "activity_id": null,
+        "title": "Chuyên đề khoa học sinh viên",
+        "summary": "Chuyên đề giả lập B độc lập.",
+        "organizer": "Đoàn trường",
+        "start_at": "2027-01-01T08:00:00+00:00",
+        "end_at": null,
+        "session_starts": [],
+        "location_text": "Phòng B",
+        "campus_code": "NVC",
+        "online_platform": null,
+        "canonical_url": "https://example.org/cq/event-21",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      },
+      "expected": "different",
+      "context": {
+        "batch_activity_count": 2,
+        "url_candidate_count": 2,
+        "dates_compatible": true,
+        "dates_disjoint": false
+      }
+    }
+  ]
+}

@@ -1,1 +1,137 @@
-{# activity_card(activity, extras=None) | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# activity_card(activity, extras=None) | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% macro activity_card(activity, extras=None) %}
+<article class="activity-card" data-activity-id="{{ activity.id }}">
+  <header>
+    <h3 class="activity-title">
+      <a href="/activities/{{ activity.id }}">{{ activity.title }}</a>
+    </h3>
+    <div class="activity-meta-badges">
+      {% if activity.status %}
+        {% set st = activity.status.value if activity.status.value is defined else activity.status %}
+        {% if st == 'cancelled' %}
+          <span class="badge badge-status-cancelled">Đã hủy</span>
+        {% elif st == 'draft' %}
+          <span class="badge badge-status-draft">Bản nháp</span>
+        {% elif st == 'pending_confirmation' %}
+          <span class="badge badge-status-pending">Chờ xác nhận</span>
+        {% elif st == 'rejected' %}
+          <span class="badge badge-status-rejected">Đã từ chối</span>
+        {% elif st == 'published' %}
+          <span class="badge badge-status-published">Đã công bố</span>
+        {% else %}
+          <span class="badge badge-status-unknown">{{ st }}</span>
+        {% endif %}
+      {% endif %}
+
+      {% if activity.overall_basis is not none %}
+        {% set ob = activity.overall_basis.value if activity.overall_basis.value is defined else activity.overall_basis %}
+        {% if ob == 'explicit' %}
+          <span class="badge badge-basis-explicit" title="Từ thông báo">Từ thông báo <span aria-hidden="true">✓</span></span>
+        {% elif ob == 'estimated' %}
+          <span class="badge badge-basis-estimated" title="Chưa được xác nhận chính thức">Ước tính</span>
+        {% elif ob == 'mixed' %}
+          <span class="badge badge-basis-explicit" title="Từ thông báo">Từ thông báo <span aria-hidden="true">✓</span></span>
+          <span class="badge badge-basis-estimated" title="Chưa được xác nhận chính thức">Ước tính</span>
+        {% elif ob == 'unknown' %}
+          <span class="badge badge-basis-unknown" title="Chưa rõ">Chưa rõ</span>
+        {% endif %}
+      {% endif %}
+    </div>
+  </header>
+
+  {% if activity.organizer %}
+    <p class="activity-organizer">{{ activity.organizer }}</p>
+  {% endif %}
+
+  {% if activity.summary %}
+    <p class="activity-summary">{{ activity.summary }}</p>
+  {% endif %}
+
+  <div class="activity-schedule">
+    <span class="schedule-label">Thời gian:</span>
+    {% if activity.start_at is not none %}
+      <span class="schedule-value">
+        {% if activity.start_has_time %}
+          {{ activity.start_at | vn_datetime }}
+          {% if activity.end_at is not none %}
+            – {{ activity.end_at | vn_datetime }}
+          {% endif %}
+        {% else %}
+          {{ activity.start_at | vn_date }}
+          {% if activity.end_at is not none %}
+            – {{ activity.end_at | vn_date }}
+          {% endif %}
+        {% endif %}
+      </span>
+    {% else %}
+      <span class="schedule-value schedule-unknown">Chưa rõ</span>
+    {% endif %}
+  </div>
+
+  {% if activity.registration_deadline is not none %}
+    <div class="activity-deadline">
+      <span class="deadline-label">Hạn đăng ký:</span>
+      <span class="deadline-value">{{ activity.registration_deadline | vn_datetime }}</span>
+    </div>
+  {% endif %}
+
+  <div class="activity-footer-tags">
+    {% if activity.campus_code %}
+      <span class="badge badge-campus">{{ activity.campus_code | campus_label }}</span>
+    {% endif %}
+
+    {% if activity.tags %}
+      <div class="activity-tags-list">
+        {% for tag in activity.tags %}
+          {% set tag_val = tag.value if tag.value is defined else tag %}
+          <span class="badge badge-tag">{{ tag_val | tag_label }}</span>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+
+  {% if extras is not none %}
+    <div class="activity-card-extras">
+      {% if extras.useful_gain is not none %}
+        <div class="extras-useful-gain">
+          <span class="useful-gain-label">ĐRL có thể nhận:</span>
+          <span class="useful-gain-value">
+            {% if extras.useful_gain.min == extras.useful_gain.max %}
+              +{{ extras.useful_gain.min }}
+            {% else %}
+              +{{ extras.useful_gain.min }}–{{ extras.useful_gain.max }}
+            {% endif %}
+            ĐRL
+          </span>
+          <span class="useful-gain-estimate">(Ước tính)</span>
+          {% if extras.useful_gain.uncertain %}
+            <span class="useful-gain-uncertain">Cần kiểm tra</span>
+          {% endif %}
+        </div>
+      {% endif %}
+
+      {% if extras.conflict is not none %}
+        <div class="extras-conflict">
+          <span class="conflict-message">{{ extras.conflict.message_vi }}</span>
+        </div>
+      {% endif %}
+
+      {% if extras.reasons_vi %}
+        <ul class="extras-reasons">
+          {% for reason in extras.reasons_vi %}
+            <li>{{ reason }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+
+      {% if extras.warnings_vi %}
+        <ul class="extras-warnings">
+          {% for warning in extras.warnings_vi %}
+            <li>{{ warning }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+  {% endif %}
+</article>
+{% endmacro %}

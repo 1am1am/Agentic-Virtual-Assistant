@@ -1,1 +1,211 @@
-{# Catalog with filters | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Catalog list page with search filters | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{# Extends base.html (Owner: M1). Block contract pending: requires {% block title %} and {% block content %}. #}
+{% extends "base.html" %}
+{% from "components/activity_card.html" import activity_card %}
+
+{% block title %}Danh mục hoạt động - CampusQuest{% endblock %}
+
+{% block content %}
+<main class="container catalog-page">
+  <header class="catalog-header">
+    <h1>Danh mục hoạt động</h1>
+    <p class="catalog-subtitle">Khám phá và tìm kiếm các hoạt động ngoại khóa dành cho sinh viên.</p>
+  </header>
+
+  <div class="catalog-layout">
+  <!-- Filter section (collapsible on mobile) -->
+  <section class="catalog-filters-section" aria-label="Bộ lọc tìm kiếm">
+    <details class="catalog-filters-details" open>
+      <summary role="button" class="secondary outline">Bộ lọc tìm kiếm</summary>
+      <form method="get" action="/activities" class="catalog-filter-form" id="catalog-filter-form">
+        <!-- Text query -->
+        <div class="form-group">
+          <label for="filter-text">Từ khóa tìm kiếm</label>
+          <input type="search" id="filter-text" name="text" value="{{ query.text or '' }}" placeholder="Tên hoạt động, đơn vị tổ chức, từ khóa...">
+        </div>
+
+        <div class="grid">
+          <!-- Date range -->
+          <div class="form-group">
+            <label for="filter-date-from">Từ ngày</label>
+            <input type="date" id="filter-date-from" name="date_from" value="{{ query.date_from.isoformat() if query.date_from else '' }}">
+          </div>
+          <div class="form-group">
+            <label for="filter-date-to">Đến ngày</label>
+            <input type="date" id="filter-date-to" name="date_to" value="{{ query.date_to.isoformat() if query.date_to else '' }}">
+          </div>
+        </div>
+
+        <!-- Formats -->
+        {% if format_options %}
+        <fieldset class="form-group">
+          <legend>Hình thức</legend>
+          <div class="checkbox-group">
+            {% for fmt_val, fmt_label in format_options %}
+              <label for="fmt-{{ fmt_val }}">
+                <input type="checkbox" id="fmt-{{ fmt_val }}" name="formats" value="{{ fmt_val }}" {% if fmt_val in selected_formats %}checked{% endif %}>
+                {{ fmt_label }}
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        {% endif %}
+
+        <!-- Campus -->
+        {% if campus_options %}
+        <fieldset class="form-group">
+          <legend>Cơ sở</legend>
+          <div class="checkbox-group">
+            {% for c_code, c_name in campus_options %}
+              <label for="campus-{{ c_code }}">
+                <input type="checkbox" id="campus-{{ c_code }}" name="campus_codes" value="{{ c_code }}" {% if c_code in selected_campuses %}checked{% endif %}>
+                {{ c_name }}
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        {% endif %}
+
+        <!-- Tags -->
+        {% if tag_options %}
+        <fieldset class="form-group">
+          <legend>Loại hoạt động</legend>
+          <div class="checkbox-group tags-checkbox-group">
+            {% for t_val, t_label in tag_options %}
+              <label for="tag-{{ t_val }}">
+                <input type="checkbox" id="tag-{{ t_val }}" name="tags" value="{{ t_val }}" {% if t_val in selected_tags %}checked{% endif %}>
+                {{ t_label }}
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        {% endif %}
+
+        <!-- Optional M5 category & basis controls ONLY when m5_available is True -->
+        {% if m5_available %}
+          {% if category_options %}
+          <fieldset class="form-group">
+            <legend>Tiêu chí ĐRL (M5)</legend>
+            <div class="checkbox-group">
+              {% for cat_code, cat_label in category_options %}
+                <label for="cat-{{ cat_code }}">
+                  <input type="checkbox" id="cat-{{ cat_code }}" name="category_codes" value="{{ cat_code }}" {% if cat_code in selected_categories %}checked{% endif %}>
+                  {{ cat_label }}
+                </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          {% endif %}
+
+          {% if basis_options %}
+          <fieldset class="form-group">
+            <legend>Căn cứ ĐRL (M5)</legend>
+            <div class="checkbox-group">
+              {% for b_val, b_label in basis_options %}
+                <label for="basis-{{ b_val }}">
+                  <input type="checkbox" id="basis-{{ b_val }}" name="bases" value="{{ b_val }}" {% if b_val in selected_bases %}checked{% endif %}>
+                  {{ b_label }}
+                </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          {% endif %}
+        {% endif %}
+
+        <div class="form-group">
+          <label for="filter-status">Trạng thái</label>
+          <select id="filter-status" name="status">
+            <option value="all"{% if status_filter == 'all' %} selected{% endif %}>Tất cả</option>
+            <option value="published"{% if status_filter == 'published' %} selected{% endif %}>Đã công bố</option>
+            <option value="cancelled"{% if status_filter == 'cancelled' %} selected{% endif %}>Đã hủy</option>
+          </select>
+        </div>
+
+        <!-- Additional flags -->
+        <fieldset class="form-group">
+          <legend>Tùy chọn khác</legend>
+          <div class="checkbox-group">
+            <label for="flag-reg-open">
+              <input type="checkbox" id="flag-reg-open" name="registration_open_only" value="true" {% if query.registration_open_only %}checked{% endif %}>
+              Còn hạn đăng ký
+            </label>
+            <label for="flag-include-past">
+              <input type="checkbox" id="flag-include-past" name="include_past" value="true" {% if query.include_past %}checked{% endif %}>
+              Bao gồm hoạt động đã diễn ra
+            </label>
+          </div>
+        </fieldset>
+
+        <!-- Preserve page_size, NO page hidden input so filter apply resets to page 1 -->
+        <input type="hidden" name="page_size" value="{{ page_size }}">
+
+        <div class="filter-actions">
+          <button type="submit">Áp dụng bộ lọc</button>
+          <a href="/activities" role="button" class="secondary outline">Đặt lại</a>
+        </div>
+      </form>
+    </details>
+  </section>
+
+  <!-- Results section -->
+  <section class="catalog-results-section" aria-label="Danh sách kết quả">
+    <div class="catalog-results-meta">
+      <p class="results-count">
+        Tổng cộng: <strong>{{ total }}</strong> hoạt động
+        {% if total > 0 %}
+          {% if is_stale_page %}
+            (Trang {{ page }}/{{ total_pages }} - không khả dụng)
+          {% else %}
+            (Trang {{ page }}/{{ total_pages }})
+          {% endif %}
+        {% endif %}
+      </p>
+    </div>
+
+    {% if items %}
+      <div class="activity-cards-list">
+        {% for activity in items %}
+          {{ activity_card(activity) }}
+        {% endfor %}
+      </div>
+
+      <!-- Pagination nav -->
+      {% if total_pages > 1 %}
+      <nav class="pagination-nav" aria-label="Phân trang">
+        {% if has_previous %}
+          <a href="{{ previous_url }}" class="pagination-link pagination-prev" aria-label="Trang trước">« Trang trước</a>
+        {% else %}
+          <span class="pagination-link pagination-prev disabled" aria-disabled="true">« Trang trước</span>
+        {% endif %}
+
+        <span class="pagination-current" aria-current="page">Trang {{ page }} / {{ total_pages }}</span>
+
+        {% if has_next %}
+          <a href="{{ next_url }}" class="pagination-link pagination-next" aria-label="Trang sau">Trang sau »</a>
+        {% else %}
+          <span class="pagination-link pagination-next disabled" aria-disabled="true">Trang sau »</span>
+        {% endif %}
+      </nav>
+      {% endif %}
+
+    {% elif is_stale_page %}
+      <div class="empty-state stale-page-state">
+        <h3>Trang không khả dụng</h3>
+        <p>Trang {{ page }} không tồn tại hoặc đã thay đổi (kết quả tìm kiếm có {{ total_pages }} trang với tổng cộng {{ total }} hoạt động).</p>
+        <div class="empty-state-actions">
+          <a href="{{ recovery_url }}" role="button" class="primary">Quay về trang 1</a>
+          <a href="/activities" role="button" class="secondary outline">Đặt lại bộ lọc</a>
+        </div>
+      </div>
+
+    {% else %}
+      <div class="empty-state">
+        <h3>Không tìm thấy hoạt động</h3>
+        <p>Không có hoạt động nào phù hợp với bộ lọc hiện tại của bạn.</p>
+        <a href="/activities" role="button" class="secondary">Đặt lại bộ lọc</a>
+      </div>
+    {% endif %}
+  </section>
+  </div>
+</main>
+{% endblock %}

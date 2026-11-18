@@ -1,1 +1,113 @@
-{# Revision history partial | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Revision history partial | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{# Context:
+     revisions: list[RevisionDTO] - list of revisions ordered newest first
+     field_labels: Mapping[ActivityField | str, str] | None - optional caller-injected field label mapping
+   Note: Direct route caller integration is pending platform routing; this partial is rendered on the activity detail page.
+#}
+{# JsonValue is open-ended. Only render scalar values in known public text slots;
+   nested/unknown objects get an honest count, never a Python/JSON dump. #}
+{% macro render_value(val, depth=0) %}
+  {%- if val is none -%}
+    Chưa có
+  {%- elif val is sameas true -%}
+    Có
+  {%- elif val is sameas false -%}
+    Không
+  {%- elif val == "" -%}
+    ""
+  {%- elif val is string or val is number -%}
+    {{ val }}
+  {%- elif val is mapping -%}
+    {%- if not val -%}
+      Chưa có
+    {%- elif val.location_text is defined and val.location_text is string and val.location_text -%}
+      {{ val.location_text }}{% if val.online_platform is defined and val.online_platform is string and val.online_platform %} (Trực tuyến: {{ val.online_platform }}){% endif %}
+    {%- elif val.online_platform is defined and val.online_platform is string and val.online_platform -%}
+      Trực tuyến: {{ val.online_platform }}
+    {%- elif val.label is defined and val.label is string and val.label -%}
+      {{ val.label }}
+    {%- else -%}
+      Thông tin chi tiết ({{ val | length }} mục)
+    {%- endif -%}
+  {%- elif val is sequence -%}
+    {%- if not val -%}
+      Chưa có
+    {%- elif depth >= 2 -%}
+      Danh sách ({{ val | length }} mục)
+    {%- else -%}
+      {%- for item in val[:20] -%}
+        {{ render_value(item, depth + 1) }}
+        {%- if not loop.last %}, {% endif -%}
+      {%- endfor -%}
+      {%- if val | length > 20 %} … và {{ (val | length) - 20 }} mục khác{% endif -%}
+    {%- endif -%}
+  {%- else -%}
+    Thông tin chi tiết
+  {%- endif -%}
+{% endmacro %}
+<section class="activity-revisions" id="activity-revisions">
+  <h3 class="revisions-title">Lịch sử chỉnh sửa</h3>
+  {% if revisions %}
+    <ol class="revisions-list">
+      {% for revision in revisions %}
+        <li class="revision-item">
+          <header class="revision-header">
+            <time class="revision-time" datetime="{{ revision.created_at }}">
+              {{ revision.created_at | vn_datetime }}
+            </time>
+            <div class="revision-badges">
+              {% set src = revision.value_source.value if revision.value_source.value is defined else revision.value_source %}
+              {% if src == 'user' %}
+                <span class="field-source field-source-user">Người dùng xác nhận <span aria-hidden="true">✓</span></span>
+              {% elif src == 'ai' %}
+                <span class="field-source field-source-ai">AI trích xuất</span>
+              {% else %}
+                <span class="field-source field-source-unknown">Chưa rõ</span>
+              {% endif %}
+
+              {% if revision.is_significant %}
+                <span class="badge badge-significant">Thay đổi quan trọng</span>
+              {% endif %}
+
+              {% if revision.drl_relevant %}
+                <span class="badge badge-drl">Ảnh hưởng ĐRL</span>
+              {% endif %}
+            </div>
+          </header>
+          <div class="revision-body">
+            {% if revision.change_summary %}
+              <p class="revision-summary">{{ revision.change_summary }}</p>
+            {% elif revision.changes %}
+              {% set labels = field_labels if field_labels is defined and field_labels else none %}
+              <ul class="revision-changes">
+                {% for change in revision.changes %}
+                  {% set f = change.field.value if change.field.value is defined else change.field %}
+                  {% if labels and change.field in labels %}
+                    {% set label = labels[change.field] %}
+                  {% elif labels and f in labels %}
+                    {% set label = labels[f] %}
+                  {% else %}
+                    {% set label = f | field_label %}
+                  {% endif %}
+                  <li class="change-item">
+                    <strong class="change-field">{{ label }}</strong>:
+                    đổi từ
+                    <span class="change-old">{{ render_value(change.old) }}</span>
+                    sang
+                    <span class="change-new">{{ render_value(change.new) }}</span>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p class="revision-no-changes">Không có chi tiết thay đổi.</p>
+            {% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ol>
+  {% else %}
+    <div class="empty-state">
+      <p>Chưa có lịch sử chỉnh sửa nào cho hoạt động này.</p>
+    </div>
+  {% endif %}
+</section>

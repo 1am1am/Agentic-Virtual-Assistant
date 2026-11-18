@@ -1,1 +1,544 @@
-{# Activity page shell with partial slots | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Activity detail page shell with facts, provenance and partial slots | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{# Extends base.html (Owner: M1). Block contract pending: requires {% block title %} and {% block content %}. #}
+{% extends "base.html" %}
+{% from "components/field_source_label.html" import field_source %}
+
+{% block title %}{{ activity.title }} - CampusQuest{% endblock %}
+
+{% block content %}
+<main class="container activity-detail-page" data-activity-id="{{ activity.id }}">
+  <nav aria-label="Đường dẫn điều hướng" class="breadcrumb-nav">
+    <ul>
+      <li><a href="/activities">Danh mục hoạt động</a></li>
+      <li><span aria-current="page">{{ activity.title }}</span></li>
+    </ul>
+  </nav>
+
+  <!-- Header with title, status and overall basis -->
+  <header class="activity-header">
+    <div class="activity-status-bar">
+      {% set st = activity.status.value if activity.status.value is defined else activity.status %}
+      {% if st == 'published' %}
+        <span class="badge badge-status-published">Đã công bố</span>
+      {% elif st == 'cancelled' %}
+        <span class="badge badge-status-cancelled">Đã hủy</span>
+      {% elif st == 'draft' %}
+        <span class="badge badge-status-draft">Bản nháp</span>
+      {% elif st == 'pending_confirmation' %}
+        <span class="badge badge-status-pending">Chờ xác nhận</span>
+      {% elif st == 'rejected' %}
+        <span class="badge badge-status-rejected">Đã từ chối</span>
+      {% else %}
+        <span class="badge badge-status-unknown">{{ st }}</span>
+      {% endif %}
+
+      {% if activity.overall_basis is not none %}
+        {% set ob = activity.overall_basis.value if activity.overall_basis.value is defined else activity.overall_basis %}
+        {% if ob == 'explicit' %}
+          <span class="badge badge-basis-explicit" title="Từ thông báo">Từ thông báo <span aria-hidden="true">✓</span></span>
+        {% elif ob == 'estimated' %}
+          <span class="badge badge-basis-estimated" title="Chưa được xác nhận chính thức">Ước tính</span>
+        {% elif ob == 'mixed' %}
+          <span class="badge badge-basis-explicit" title="Từ thông báo">Từ thông báo <span aria-hidden="true">✓</span></span>
+          <span class="badge badge-basis-estimated" title="Chưa được xác nhận chính thức">Ước tính</span>
+        {% elif ob == 'unknown' %}
+          <span class="badge badge-basis-unknown" title="Chưa rõ">Chưa rõ</span>
+        {% endif %}
+      {% endif %}
+
+      <span class="status-field-source">
+        {{ field_source(field_sources.get('status') if field_sources is defined else none) }}
+      </span>
+    </div>
+
+    <h1 class="activity-title">{{ activity.title }}</h1>
+    <div class="field-provenance">
+      <small>Nguồn thông tin tiêu đề: {{ field_source(field_sources.get('title') if field_sources is defined else none) }}</small>
+    </div>
+  </header>
+
+  <!-- Summary section -->
+  <section class="activity-section activity-summary-section" aria-label="Mô tả hoạt động">
+    <h2>Mô tả hoạt động</h2>
+    {% if activity.summary %}
+      <p class="activity-summary-text">{{ activity.summary }}</p>
+    {% else %}
+      <p class="activity-summary-text text-muted">Chưa rõ</p>
+    {% endif %}
+    <div class="field-provenance">
+      <small>Nguồn mô tả: {{ field_source(field_sources.get('summary') if field_sources is defined else none) }}</small>
+    </div>
+  </section>
+
+  <!-- Facts definition list -->
+  <section class="activity-section activity-facts-section" aria-label="Thông tin chi tiết">
+    <h2>Thông tin chi tiết</h2>
+    <dl class="activity-facts-list">
+      <!-- Organizer -->
+      <div class="fact-item">
+        <dt class="fact-term">Đơn vị tổ chức</dt>
+        <dd class="fact-desc">
+          <span>{{ activity.organizer if activity.organizer else 'Chưa rõ' }}</span>
+          <span class="field-provenance">{{ field_source(field_sources.get('organizer') if field_sources is defined else none) }}</span>
+        </dd>
+      </div>
+
+      <!-- Format -->
+      <div class="fact-item">
+        <dt class="fact-term">Hình thức</dt>
+        <dd class="fact-desc">
+          <div class="fact-content">
+            {% set fmt = activity.format.value if activity.format and activity.format.value is defined else activity.format %}
+            {% if fmt == 'offline' %}
+              <span>Trực tiếp</span>
+            {% elif fmt == 'online' %}
+              <span>Trực tuyến</span>
+            {% elif fmt == 'hybrid' %}
+              <span>Kết hợp (Trực tiếp &amp; Trực tuyến)</span>
+            {% else %}
+              <span>Chưa rõ</span>
+            {% endif %}
+          </div>
+          <span class="field-provenance">{{ field_source(field_sources.get('format') if field_sources is defined else none) }}</span>
+        </dd>
+      </div>
+
+      <!-- Location -->
+      <div class="fact-item">
+        <dt class="fact-term">Địa điểm &amp; Cơ sở</dt>
+        <dd class="fact-desc">
+          <div class="fact-content">
+            {% if activity.location_text %}
+              <div class="location-detail">Địa điểm: {{ activity.location_text }}</div>
+            {% endif %}
+
+            {% if activity.campus_code %}
+              <div class="campus-detail">Cơ sở: {{ activity.campus_code | campus_label }}</div>
+            {% endif %}
+
+            {% if activity.online_platform %}
+              <div class="platform-detail">Nền tảng trực tuyến: {{ activity.online_platform }}</div>
+            {% endif %}
+
+            {% if not activity.location_text and not activity.campus_code and not activity.online_platform %}
+              <span>Chưa rõ</span>
+            {% endif %}
+          </div>
+          <span class="field-provenance">{{ field_source(field_sources.get('location') if field_sources is defined else none) }}</span>
+        </dd>
+      </div>
+
+      <!-- Start time -->
+      <div class="fact-item">
+        <dt class="fact-term">Thời gian bắt đầu</dt>
+        <dd class="fact-desc">
+          <div class="fact-content">
+            {% if activity.start_at is not none %}
+              {% if activity.start_has_time %}
+                <span>{{ activity.start_at | vn_datetime }}</span>
+              {% else %}
+                <span>{{ activity.start_at | vn_date }}</span>
+              {% endif %}
+              {% if activity.year_inferred %}
+                <span class="year-inferred text-muted">(năm suy đoán)</span>
+              {% endif %}
+            {% else %}
+              <span>Chưa rõ</span>
+            {% endif %}
+          </div>
+          <span class="field-provenance">{{ field_source(field_sources.get('start') if field_sources is defined else none) }}</span>
+        </dd>
+      </div>
+
+      <!-- End time -->
+      <div class="fact-item">
+        <dt class="fact-term">Thời gian kết thúc</dt>
+        <dd class="fact-desc">
+          <div class="fact-content">
+            {% if activity.end_at is not none %}
+              <span>{{ activity.end_at | vn_datetime }}</span>
+            {% else %}
+              <span>Chưa rõ</span>
+            {% endif %}
+          </div>
+          <span class="field-provenance">{{ field_source(field_sources.get('end') if field_sources is defined else none) }}</span>
+        </dd>
+      </div>
+
+      <!-- Registration Deadline -->
+      <div class="fact-item">
+        <dt class="fact-term">Hạn đăng ký</dt>
+        <dd class="fact-desc">
+          <div class="fact-content">
+            {% if activity.registration_deadline is not none %}
+              <span>{{ activity.registration_deadline | vn_datetime }}</span>
+            {% else %}
+              <span>Chưa rõ</span>
+            {% endif %}
+          </div>
+          <span class="field-provenance">{{ field_source(field_sources.get('registration_deadline') if field_sources is defined else none) }}</span>
+        </dd>
+      </div>
+
+      <!-- Registration Link -->
+      <div class="fact-item">
+        <dt class="fact-term">Đường dẫn đăng ký</dt>
+        <dd class="fact-desc">
+          <div class="fact-content">
+            {% if safe_registration_url %}
+              <a href="{{ safe_registration_url }}" target="_blank" rel="noopener noreferrer nofollow" class="external-link">{{ activity.registration_url }}</a>
+            {% elif activity.registration_url %}
+              <span class="unsafe-url-text">{{ activity.registration_url }}</span>
+            {% else %}
+              <span>Chưa rõ</span>
+            {% endif %}
+          </div>
+          <span class="field-provenance">{{ field_source(field_sources.get('registration_url') if field_sources is defined else none) }}</span>
+        </dd>
+      </div>
+
+      <!-- Roles offered -->
+      <div class="fact-item">
+        <dt class="fact-term">Vai trò tiếp nhận</dt>
+        <dd class="fact-desc">
+          <div class="fact-content">
+            {% if activity.roles_offered %}
+              <ul class="roles-list">
+                {% for r in activity.roles_offered %}
+                  {% set rv = r.value if r.value is defined else r %}
+                  {% set r_label = role_labels.get(rv, role_labels.get(r)) if role_labels is defined else none %}
+                  <li>
+                    {%- if r_label %}{{ r_label }}
+                    {%- elif rv == 'participant' %}Người tham gia
+                    {%- elif rv == 'volunteer' %}Tình nguyện viên
+                    {%- elif rv == 'organizer' %}Ban tổ chức
+                    {%- elif rv == 'competitor' %}Thí sinh
+                    {%- elif rv == 'other' %}Khác
+                    {%- else %}{{ rv }}
+                    {%- endif -%}
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <span>Chưa rõ</span>
+            {% endif %}
+          </div>
+          <span class="field-provenance">{{ field_source(field_sources.get('roles_offered') if field_sources is defined else none) }}</span>
+        </dd>
+      </div>
+
+      <!-- Attendance Requirement -->
+      <div class="fact-item">
+        <dt class="fact-term">Yêu cầu tham dự</dt>
+        <dd class="fact-desc">
+          <div class="fact-content">
+            {% set att = activity.attendance_requirement.value if activity.attendance_requirement and activity.attendance_requirement.value is defined else activity.attendance_requirement %}
+            {% if att == 'all_sessions' %}Tham gia tất cả các buổi
+            {% elif att == 'any_one_session' %}Tham gia ít nhất một buổi
+            {% elif att == 'specific_sessions' %}Tham gia các buổi quy định
+            {% else %}Chưa rõ
+            {% endif %}
+          </div>
+          <span class="field-provenance">{{ field_source(field_sources.get('attendance_requirement') if field_sources is defined else none) }}</span>
+        </dd>
+      </div>
+
+      <!-- Eligibility -->
+      <div class="fact-item">
+        <dt class="fact-term">Đối tượng tham gia</dt>
+        <dd class="fact-desc">
+          <div class="fact-content">
+            {% if activity.eligibility.open_to_all_students is sameas true %}
+              <p>Mở cho toàn bộ sinh viên</p>
+            {% elif activity.eligibility.open_to_all_students is sameas false %}
+              <p>Giới hạn đối tượng tham gia:</p>
+            {% else %}
+              <p>Chưa rõ điều kiện đối tượng toàn trường</p>
+            {% endif %}
+
+            {% if activity.eligibility.faculty_codes %}
+              <p>Khoa: {{ activity.eligibility.faculty_codes | join(', ') }}</p>
+            {% endif %}
+            {% if activity.eligibility.unmapped_faculties %}
+              <p>Khoa khác: {{ activity.eligibility.unmapped_faculties | join(', ') }}</p>
+            {% endif %}
+            {% if activity.eligibility.cohorts %}
+              <p>Khóa: {{ activity.eligibility.cohorts | join(', ') }}</p>
+            {% endif %}
+            {% if activity.eligibility.other_conditions %}
+              <p>Điều kiện khác: {{ activity.eligibility.other_conditions }}</p>
+            {% endif %}
+          </div>
+          <span class="field-provenance">{{ field_source(field_sources.get('eligibility') if field_sources is defined else none) }}</span>
+        </dd>
+      </div>
+
+      <!-- Required Evidence -->
+      <div class="fact-item">
+        <dt class="fact-term">Minh chứng yêu cầu</dt>
+        <dd class="fact-desc">
+          <div class="fact-content">
+            {% if activity.required_evidence %}
+              <p>{{ activity.required_evidence }}</p>
+            {% else %}
+              <span>Chưa rõ</span>
+            {% endif %}
+          </div>
+          <span class="field-provenance">{{ field_source(field_sources.get('required_evidence') if field_sources is defined else none) }}</span>
+        </dd>
+      </div>
+
+      <!-- Tags -->
+      <div class="fact-item">
+        <dt class="fact-term">Loại hoạt động</dt>
+        <dd class="fact-desc">
+          <div class="fact-content">
+            {% if activity.tags %}
+              <div class="tags-list">
+                {% for tag in activity.tags %}
+                  {% set tag_val = tag.value if tag.value is defined else tag %}
+                  <span class="badge badge-tag">{{ tag_val | tag_label }}</span>
+                {% endfor %}
+              </div>
+            {% else %}
+              <span>Chưa rõ</span>
+            {% endif %}
+          </div>
+          <span class="field-provenance">{{ field_source(field_sources.get('tags') if field_sources is defined else none) }}</span>
+        </dd>
+      </div>
+
+      <!-- Explicit DRL claims -->
+      <div class="fact-item">
+        <dt class="fact-term">ĐRL từ thông báo</dt>
+        <dd class="fact-desc">
+          <div class="fact-content">
+            {% if activity.explicit_drl %}
+              <ul class="explicit-drl-list">
+                {% for claim in activity.explicit_drl %}
+                  <li>
+                    <strong>{{ claim.category_text if claim.category_text else 'Chưa rõ tiêu chí' }}</strong>:
+                    {% if claim.points_text %}
+                      {{ claim.points_text }}
+                    {% elif claim.points_min is not none and claim.points_max is not none %}
+                      {% if claim.points_min == claim.points_max %}
+                        +{{ claim.points_min }} ĐRL
+                      {% else %}
+                        +{{ claim.points_min }}–{{ claim.points_max }} ĐRL
+                      {% endif %}
+                    {% else %}
+                      <span>Chưa rõ điểm</span>
+                    {% endif %}
+                    {% if claim.applies_to_role %}
+                      {% set r_val = claim.applies_to_role.value if claim.applies_to_role.value is defined else claim.applies_to_role %}
+                      {% set r_label = role_labels.get(r_val, role_labels.get(claim.applies_to_role)) if role_labels is defined else none %}
+                      <span class="role-hint">(Áp dụng: {% if r_label %}{{ r_label }}{% elif r_val == 'participant' %}Người tham gia{% elif r_val == 'volunteer' %}Tình nguyện viên{% elif r_val == 'organizer' %}Ban tổ chức{% elif r_val == 'competitor' %}Thí sinh{% elif r_val == 'other' %}Khác{% else %}{{ r_val }}{% endif %})</span>
+                    {% endif %}
+                    {% if claim.excerpt %}
+                      <blockquote class="claim-excerpt">{{ claim.excerpt }}</blockquote>
+                    {% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <span>Chưa rõ</span>
+            {% endif %}
+          </div>
+          <span class="field-provenance">{{ field_source(field_sources.get('explicit_drl') if field_sources is defined else none) }}</span>
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <!-- Sessions detail section -->
+  <section class="activity-section activity-sessions-section" aria-label="Các buổi hoạt động">
+    <h2>Các buổi hoạt động</h2>
+    {% if activity.sessions %}
+      <ol class="sessions-list">
+        {% for session in activity.sessions %}
+          <li class="session-item">
+            <header class="session-header">
+              <h3>{{ session.label if session.label else ('Buổi ' ~ loop.index) }}</h3>
+            </header>
+            <div class="session-schedule">
+              <span class="schedule-label">Thời gian:</span>
+              <span>
+                {%- if session.start_at is not none -%}
+                  {%- if session.start_has_time %}{{ session.start_at | vn_datetime }}{% else %}{{ session.start_at | vn_date }}{% endif -%}
+                  {%- if session.end_at is not none %} – {{ session.end_at | vn_datetime }}{% endif -%}
+                {%- elif session.end_at is not none -%}
+                  Chưa rõ – {{ session.end_at | vn_datetime }}
+                {%- else -%}
+                  Chưa rõ
+                {%- endif -%}
+              </span>
+            </div>
+            {% if session.location_text %}
+              <div class="session-location">
+                <span class="location-label">Địa điểm:</span>
+                <span>{{ session.location_text }}</span>
+              </div>
+            {% endif %}
+            {% if session.campus_code %}
+              <div class="session-campus">
+                <span class="campus-label">Cơ sở:</span>
+                <span>{{ session.campus_code | campus_label }}</span>
+              </div>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p class="text-muted">Chưa có thông tin các buổi hoạt động.</p>
+    {% endif %}
+    <div class="field-provenance">
+      <small>Nguồn thông tin các buổi: {{ field_source(field_sources.get('sessions') if field_sources is defined else none) }}</small>
+    </div>
+  </section>
+
+  <!-- Sources & Links section -->
+  <section class="activity-section activity-sources-section" aria-label="Nguồn bài viết và liên kết">
+    <h2>Nguồn bài viết &amp; Liên kết</h2>
+    {% if source_link_items %}
+      <ul class="source-links-list">
+        {% for raw_url, safe_url in source_link_items %}
+          <li class="source-link-item">
+            {% if safe_url %}
+              <a href="{{ safe_url }}" target="_blank" rel="noopener noreferrer nofollow" class="external-link">{{ raw_url }}</a>
+            {% else %}
+              <span class="unsafe-url-text">{{ raw_url }}</span>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% elif activity.canonical_url %}
+      {% if safe_canonical_url %}
+        <p><a href="{{ safe_canonical_url }}" target="_blank" rel="noopener noreferrer nofollow" class="external-link">{{ activity.canonical_url }}</a></p>
+      {% else %}
+        <p><span class="unsafe-url-text">{{ activity.canonical_url }}</span></p>
+      {% endif %}
+    {% else %}
+      <p class="text-muted">Không có thông tin nguồn bài viết.</p>
+    {% endif %}
+  </section>
+
+  <!-- Independent HTMX Partial Slots -->
+  <section class="activity-partial-slots" aria-label="Thông tin bổ sung và tiện ích">
+    <!-- Slot 1: DRL Panel -->
+    <section id="partial-slot-drl-panel" class="partial-slot" aria-label="Điểm rèn luyện dự kiến" aria-live="polite">
+      <div class="slot-loading"
+           hx-get="/partials/drl-panel/{{ activity.id }}"
+           hx-trigger="load"
+           hx-swap="innerHTML"
+           hx-target="#partial-slot-drl-panel">
+        <p>Đang tải thông tin ĐRL...</p>
+        <button type="button"
+                class="secondary outline retry-button"
+                hx-get="/partials/drl-panel/{{ activity.id }}"
+                hx-target="#partial-slot-drl-panel"
+                hx-swap="innerHTML">
+          Thử lại
+        </button>
+      </div>
+    </section>
+
+    <!-- Slot 2: For Me -->
+    <section id="partial-slot-for-me" class="partial-slot" aria-label="Phù hợp với bạn" aria-live="polite">
+      <div class="slot-loading"
+           hx-get="/partials/for-me/{{ activity.id }}"
+           hx-trigger="load"
+           hx-swap="innerHTML"
+           hx-target="#partial-slot-for-me">
+        <p>Đang tải thông tin phù hợp...</p>
+        <button type="button"
+                class="secondary outline retry-button"
+                hx-get="/partials/for-me/{{ activity.id }}"
+                hx-target="#partial-slot-for-me"
+                hx-swap="innerHTML">
+          Thử lại
+        </button>
+      </div>
+    </section>
+
+    <!-- Slot 3: Track Button -->
+    <section id="partial-slot-track-button" class="partial-slot" aria-label="Theo dõi hoạt động" aria-live="polite">
+      <div class="slot-loading"
+           hx-get="/partials/track-button/{{ activity.id }}"
+           hx-trigger="load"
+           hx-swap="innerHTML"
+           hx-target="#partial-slot-track-button">
+        <p>Đang tải trạng thái theo dõi...</p>
+        <button type="button"
+                class="secondary outline retry-button"
+                hx-get="/partials/track-button/{{ activity.id }}"
+                hx-target="#partial-slot-track-button"
+                hx-swap="innerHTML">
+          Thử lại
+        </button>
+      </div>
+    </section>
+
+    <!-- Slot 4: Conflict -->
+    <section id="partial-slot-conflict" class="partial-slot" aria-label="Kiểm tra trùng lịch" aria-live="polite">
+      <div class="slot-loading"
+           hx-get="/partials/conflict/{{ activity.id }}"
+           hx-trigger="load"
+           hx-swap="innerHTML"
+           hx-target="#partial-slot-conflict">
+        <p>Đang kiểm tra trùng lịch...</p>
+        <button type="button"
+                class="secondary outline retry-button"
+                hx-get="/partials/conflict/{{ activity.id }}"
+                hx-target="#partial-slot-conflict"
+                hx-swap="innerHTML">
+          Thử lại
+        </button>
+      </div>
+    </section>
+
+    <!-- Slot 5: Feedback / Report -->
+    <section id="partial-slot-feedback" class="partial-slot" aria-label="Báo cáo thông tin sai" aria-live="polite">
+      <div class="slot-loading"
+           hx-get="/partials/feedback/{{ activity.id }}"
+           hx-trigger="load"
+           hx-swap="innerHTML"
+           hx-target="#partial-slot-feedback">
+        <p>Đang tải chức năng phản hồi...</p>
+        <button type="button"
+                class="secondary outline retry-button"
+                hx-get="/partials/feedback/{{ activity.id }}"
+                hx-target="#partial-slot-feedback"
+                hx-swap="innerHTML">
+          Thử lại
+        </button>
+      </div>
+    </section>
+
+    <!-- Slot 6: Revision History -->
+    <section id="partial-slot-revisions" class="partial-slot" aria-label="Lịch sử chỉnh sửa" aria-live="polite">
+      {% if catalog_preview | default(false) %}
+        {% if st in ['published', 'cancelled'] %}
+          <a href="/partials/revisions/{{ activity.id }}">Xem lịch sử chỉnh sửa</a>
+        {% else %}
+          <p>Lịch sử chỉ hiển thị sau khi hoạt động được công bố.</p>
+        {% endif %}
+      {% else %}
+      <div class="slot-loading"
+           hx-get="/partials/revisions/{{ activity.id }}"
+           hx-trigger="load"
+           hx-swap="innerHTML"
+           hx-target="#partial-slot-revisions">
+        <p>Đang tải lịch sử chỉnh sửa...</p>
+        <button type="button"
+                class="secondary outline retry-button"
+                hx-get="/partials/revisions/{{ activity.id }}"
+                hx-target="#partial-slot-revisions"
+                hx-swap="innerHTML">
+          Thử lại
+        </button>
+      </div>
+      {% endif %}
+    </section>
+  </section>
+</main>
+{% endblock %}
