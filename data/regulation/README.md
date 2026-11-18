@@ -4,3 +4,22 @@
 - `hcmus_drl_<ver>.yaml` + `<ver>_source.md`: the official encoding, added only after two-person verification (DRL-01).
 
 Never write categories, maxima or points that are not in the official document.
+
+Check a file from the repository root before importing it:
+
+```powershell
+python -m scripts.load_regulation data/regulation/TEST_fixture.yaml --check
+```
+
+This command reports validation errors and warnings without requiring PostgreSQL.
+
+Generate and check a review draft using a synthetic Gemini response:
+
+```powershell
+python -m scripts.draft_regulation tests/unit/drl/fixtures/test_regulation_source.txt --fake-response data/regulation/TEST_fixture.yaml --output draft_test.yaml
+python -m scripts.load_regulation draft_test.yaml --check
+```
+
+Use a new output filename for each run. The draft carries `# VERIFY` markers
+and an empty approval field. This workflow uses a saved response and requires
+no Gemini credentials.
