@@ -49,7 +49,7 @@ None upstream. Downstream: every module. On Day 3 every module's `service.py` mu
 
 **Event bus:** `publish` sets `occurred_at` with `event.model_copy(update={"occurred_at": now()})` (the field is `None` until then), appends to `db.info["events"]`; SQLAlchemy `after_commit` dispatches; `after_rollback` clears.
 
-**Login:** lowercase email → lock check → Argon2 verify → failures counted (lock 15 min after 5) → cookie → redirect to `/`. The home route (M7) redirects to `/onboarding` when the profile is not onboarded, so `app/core` never imports a module (ADR-14).
+**Login:** lowercase email → lock check → Argon2 verify → failures counted (lock 15 min after 5) → cookie → redirect to `safe_next(next, "/")` (option B, decided 2026-11-19; IO §14.3). The home route (M7) redirects to `/onboarding` when the profile is not onboarded, so `app/core` never imports a module (ADR-14).
 
 **Start-up:** `alembic upgrade head` (in the container command) → `create_app()` → register jobs from `app/jobs.py` → run start-up jobs once (notification catch-up, task expiry, stale calendar sync) in a background thread so the first page is not blocked.
 
@@ -64,12 +64,13 @@ None upstream. Downstream: every module. On Day 3 every module's `service.py` mu
 ## 9. Testing requirements
 - Unit: password hashing, session signing/expiry, CSRF, rate limit, `to_gemini_schema`, cache key, retry policy (mock client), fake/replay, Fernet round trip, event dispatch after commit only.
 - Integration: register → login → `/profile`; anonymous → redirect; `tests/integration/test_authz.py` framework (others add their routes).
+- **Auth tests (T1.5):** `tests/unit/core/` `test_security`, `test_logging`, `test_middleware`, `test_deps`, `test_auth_routes` (the last one on a real PostgreSQL, throwaway database); `tests/integration/` `conftest.py` (database `cq_t15_<hex>`, `login_as`, `make_user`), `test_auth_flow.py`, and `test_authz.py`: module owners append an `AuthzCase` to `AUTHZ_CASES` (see the file's docstring); the same file sweeps every route of the app and fails when one neither is public nor calls `require_user`. Enumerate routes with `app.openapi()`, not `app.routes` (newer FastAPI keeps included routers as lazy objects).
 - **Contract tests (T1.2):** `tests/contract/test_contracts_basic.py` checks imports, the enum snapshot taken from doc 03 §2 and IO §12.1, the frozen/forbid policy, the field maps, the keys of `activity_fields.yaml` and the JSON round trip of the key DTOs. Change an enum, DTO or field map and the docs and this test in the same PR.
 - **Privacy test helper:** `capture_gateway_payloads()` fixture used by M3 to assert no personal fields in prompts.
 - CI: ruff, pytest with Postgres, coverage, secret scan.
 
 ## 10. Files / components
-`pyproject.toml`, `uv.lock`, `Dockerfile`, `docker-compose.yml`, `.env.example`, `Makefile` (`dev`, `up`, `down`, `test`, `lint`, `db-reset`, `backup`, `restore`), `.github/workflows/ci.yml`, `.pre-commit-config.yaml`, `CODEOWNERS`, `app/{main,config,db,jobs}.py`, `app/core/{deps,security,auth_routes,errors,events,timeutil,crypto,urls,stubs,logging,middleware}.py`, `app/llm/{gateway,schema,embeddings,cache,fake,prompts,logging}.py`, `app/contracts/*.py`, `app/models/{base,platform}.py`, templates `base.html`, `error.html`, `auth/{login,register}.html`, `dev/llm_logs.html`, `components/{flash,pagination,badge,empty_state,form_errors}.html`, `app/web/static/**`, `data/vocab/activity_fields.yaml`, `AGENTS.md`, `CLAUDE.md`, `.github/**`, `app/web/filters.py`, `alembic/versions/0001_initial.py`, `scripts/delete_user.py`.
+`pyproject.toml`, `uv.lock`, `Dockerfile`, `docker-compose.yml`, `.env.example`, `Makefile` (`dev`, `up`, `down`, `test`, `lint`, `db-reset`, `backup`, `restore`), `.github/workflows/ci.yml`, `.pre-commit-config.yaml`, `CODEOWNERS`, `app/{main,config,db,jobs}.py`, `app/core/{deps,security,auth_routes,errors,events,timeutil,crypto,urls,stubs,logging,middleware,templating}.py`, `app/llm/{gateway,schema,embeddings,cache,fake,prompts,logging}.py`, `app/contracts/*.py`, `app/models/{base,platform}.py`, templates `base.html`, `error.html`, `auth/{login,register}.html`, `dev/llm_logs.html`, `components/{flash,pagination,badge,empty_state,form_errors}.html`, `app/web/static/**`, `data/vocab/activity_fields.yaml`, `AGENTS.md`, `CLAUDE.md`, `.github/**`, `app/web/filters.py`, `alembic/versions/0001_initial.py`, `scripts/delete_user.py`.
 
 ## 11. Acceptance criteria
 - `make up` on a fresh clone → `http://localhost:8000/health` 200 with `db: ok` (Day 2).

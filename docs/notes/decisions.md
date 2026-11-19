@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Owner | M1 (Tech Lead); updated in stand-up |
-| Last update | 2026-11-17 |
+| Last update | 2026-11-19 |
 
 Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file tracks what is still **open** or **assumed**, and the GitHub setup status.
 
@@ -29,6 +29,12 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 | — | `participations.activity_id` and `term_id` have no index (doc 02 lists none); add one if the `ActivityMerged` handler or queries are slow | M8 | Before MS3 | Open |
 | — | M3 builds the service-test database from `alembic upgrade head`, not `create_all`, and may reuse the enum-literal test for `test_enum_checks.py` | M3 | Before T3 fixtures | Open |
 | — | Wording "SQLAlchemy 2.0" in `AGENTS.md` §2 and `docs/01` §6 versus the pinned 2.1.8; doc 02 now says "2.x (pinned 2.1.8)". Align both at their next edit | M1 | After T1.3 | Open |
+| — | CSRF failures raise `ValidationError` (422) because IO §8.1 has no CSRF code. Keep, or request a `CSRF_FAILED` (403) code by contract change? M1 proposal: keep | M1 | Before MS4 | Open (M1 proposal) |
+| — | `safe_next` list (IO §14.3) has no `/dashboard`, `/tasks`, `/profile`, `/submit`, `/regulation`, `/notifications` or `/activities` (list page): a deep link to them loses `next` and lands on `/` after login. Extend the list by contract change? | M1 + M7 | Before MS3 | Open |
+| — | T1.7: `base.html` needs `hx-headers` with the CSRF token on `<body>` (snippet in `app/core/templating.py`), HTMX must swap 4xx/5xx responses (otherwise 422 form errors are invisible), and the auth and error pages move onto `base.html`; Vietnamese labels of the auth pages are proposals until Frontend doc §5 lists them | M1 | T1.7 (D4) | Open |
+| — | T1.4: every module router is included with `dependencies=[Depends(require_user)]`; `tests/integration/test_authz.py` fails otherwise. Tests that list routes must use `app.openapi()` (FastAPI keeps included routers lazy, so `app.routes` shows only a few) | M1 + route owners | T1.4 | Open |
+| — | `get_db` commits after `yield`; newer FastAPI may run that code after the response is sent, so a redirect could race the commit. Auth routes commit explicitly. Verify against the FastAPI docs and add a smoke test before other modules rely on it | M1 | Before MS2 | Open |
+| — | Login needs `SECRET_KEY` of at least 16 characters (checked on first use; `/health` stays unchanged). `.env.example` and `README.md` must say how to generate one | M1 | T1.8 (D5) | Open |
 
 ## Decided
 
@@ -38,6 +44,13 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 | 2026-11-14 | Documentation lives in `docs/`; `AGENTS.md` is the single source of the AI rules |
 | 2026-11-14 | Docker runs only the database in development; the app runs on the host (ADR-17) |
 | 2026-11-14 | Conventional Commits `type(scope): Tx.y summary` |
+| 2026-11-19 | T1.5: login and register redirect to `safe_next(next, "/")` (option B; resolves IO-16 versus IO §14.3); HTMX gets `HX-Redirect`; IO-16 still holds (core never imports profile; the home route decides about onboarding) |
+| 2026-11-19 | T1.5: one signed cookie (itsdangerous, 7 days, HttpOnly, SameSite=Lax) holds the CSRF token and the user id; anonymous visitors get one too; login and logout start a new session; the cookie is stateless, so a stolen one works until it expires and a new `SECRET_KEY` logs everybody out |
+| 2026-11-19 | T1.5: CSRF is an app-level dependency (header `X-CSRF-Token` or field `csrf_token`); no valid session → login redirect; wrong or missing token → `ValidationError` 422 |
+| 2026-11-19 | T1.5: `require_user` opens its own short read session (the contract signature has no `db`) and rejects deleted and deactivated users at once; `/docs`, `/redoc`, `/openapi.json` are off (no JSON API in P0) |
+| 2026-11-19 | T1.5: lockout is 5 consecutive failures for 15 minutes, stored in `users`, committed before `RateLimitedError` is raised; unknown email, wrong password and deactivated account give the same message; accepted for localhost: a 429 and the "email already registered" error reveal that an email has an account |
+| 2026-11-19 | T1.5: request IDs are always generated (an incoming one is ignored); `127.0.0.1` → `localhost` with a 307, `/health` exempt; the log formatter redacts secrets in messages and tracebacks, including OAuth `?code=`/`?state=` |
+| 2026-11-19 | T1.5: scope exceptions used once: `app/main.py`, `app/core/templating.py`, `app/web/templates/error.html`, `tests/integration/{conftest,test_auth_flow,test_authz}.py` (throwaway database `cq_t15_<hex>`) |
 | 2026-11-17 | T1.3: one `Base` with a naming convention; primary keys are generated in Python (`uuid4`); timestamps use the database clock; `updated_at` is set by the ORM only (`onupdate`, no trigger); no `relationship()` between modules |
 | 2026-11-17 | T1.3: a column is `NOT NULL` when doc 02 says so, when it has a stated default, when it is a key, or when the doc 03 DTO field is not optional; collection columns are `NOT NULL` with empty defaults (IO-08). Details in doc 02 §10 |
 | 2026-11-17 | T1.3: enum CHECKs are generated from the `StrEnum` classes (`enum_check`); also added for `llm_call_logs.purpose`, `llm_cache.purpose`, `activities.reject_reason`, `participations.role`, `drl_award_options.role_condition`; `provider` is `IN ('google')`; `activity_feedback.field` is any `ActivityField` value or `all`; no CHECK on vocabulary array elements |
