@@ -1,1 +1,206 @@
-{# Confirmation screen: original text left, fields right | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Confirmation screen: original text left, fields right | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% extends "base.html" %}
+{% from "components/field_source_label.html" import field_source %}
+
+{% block title %}Kiểm tra và xác nhận hoạt động - CampusQuest{% endblock %}
+
+{% block content %}
+<main class="container confirmation-page" data-activity-id="{{ view.activity.id }}">
+  <header>
+    <h1>Kiểm tra và xác nhận thông tin hoạt động</h1>
+    <p>AI đã trích xuất bản nháp bên dưới. Vui lòng đối chiếu với văn bản gốc và kiểm tra các mục được tô sáng (<span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>).</p>
+  </header>
+
+  {% if error_message_vi is defined and error_message_vi %}
+    <article role="alert" class="error-banner">
+      <strong>⚠️ {{ error_message_vi }}</strong>
+    </article>
+  {% endif %}
+
+  <div class="confirmation-split-grid">
+    <!-- Left column: Original text & source URL -->
+    <aside class="confirmation-source-column" aria-label="Nội dung thông báo gốc">
+      <article class="source-panel">
+        <h2>Thông báo gốc</h2>
+        {% if view.source_url %}
+          <p class="source-url-line">
+            Nguồn: <a href="{{ view.source_url }}" target="_blank" rel="noopener noreferrer nofollow">{{ view.source_url }}</a>
+          </p>
+        {% endif %}
+        {% if view.source_text %}
+          <pre class="source-raw-text">{{ view.source_text }}</pre>
+        {% else %}
+          <p class="text-muted">Không có văn bản gốc đính kèm.</p>
+        {% endif %}
+      </article>
+    </aside>
+
+    <!-- Right column: Duplicate comparison + Extracted fields form -->
+    <section class="confirmation-form-column" aria-label="Thông tin trích xuất">
+      <form method="post" action="/confirm/{{ view.activity.id }}" class="confirmation-main-form">
+        {# Section 1: Duplicate question if open #}
+        {% if view.candidate %}
+          <article class="duplicate-comparison-box" role="region" aria-label="Kiểm tra trùng lặp">
+            <h2>⚠️ Phát hiện hoạt động có thể trùng lặp</h2>
+            <div class="duplicate-side-by-side">
+              <div class="candidate-card">
+                <h3>Hoạt động đã có trong danh mục</h3>
+                <p><strong>{{ view.candidate.title }}</strong></p>
+                <p>Đơn vị: {{ view.candidate.organizer or 'Chưa rõ' }}</p>
+                <p>Địa điểm: {{ view.candidate.location_text or view.candidate.campus_code or 'Chưa rõ' }}</p>
+              </div>
+              <div class="pending-card">
+                <h3>Thông báo vừa gửi</h3>
+                <p><strong>{{ view.activity.title }}</strong></p>
+                <p>Đơn vị: {{ view.activity.organizer or 'Chưa rõ' }}</p>
+                <p>Địa điểm: {{ view.activity.location_text or view.activity.campus_code or 'Chưa rõ' }}</p>
+              </div>
+            </div>
+            <fieldset>
+              <legend><strong>Hai thông báo này có phải cùng một hoạt động không? *</strong></legend>
+              <label>
+                <input type="radio" name="duplicate_choice" value="same" required>
+                <span>Cùng hoạt động với "{{ view.candidate.title }}" (Gộp vào hoạt động đã có)</span>
+              </label>
+              <label>
+                <input type="radio" name="duplicate_choice" value="different" required>
+                <span>Khác hoạt động (Tạo hoạt động riêng)</span>
+              </label>
+            </fieldset>
+          </article>
+        {% endif %}
+
+        {# Section 2: Edit form with highlighted uncertain fields #}
+        <article class="extracted-fields-panel">
+          <h2>Các mục thông tin đã trích xuất</h2>
+
+          {% set title_uf = uncertain_map.get('title') if uncertain_map is defined else none %}
+          <div class="form-field-box {% if title_uf %}field-uncertain-highlight{% endif %}">
+            <label for="confirm-title">
+              <strong>Tên hoạt động *</strong>
+              <small>{{ field_source(view.activity.field_sources.get('title')) }}</small>
+            </label>
+            {% if title_uf %}
+              <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ title_uf.message_vi }}</div>
+            {% endif %}
+            <input type="text" id="confirm-title" name="title" value="{{ view.activity.title }}" required>
+            <label class="confirm-check">
+              <input type="checkbox" name="confirmed_fields" value="title">
+              <span>Đúng</span>
+            </label>
+          </div>
+
+          {% set org_uf = uncertain_map.get('organizer') if uncertain_map is defined else none %}
+          <div class="form-field-box {% if org_uf %}field-uncertain-highlight{% endif %}">
+            <label for="confirm-organizer">
+              <strong>Đơn vị tổ chức</strong>
+              <small>{{ field_source(view.activity.field_sources.get('organizer')) }}</small>
+            </label>
+            {% if org_uf %}
+              <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ org_uf.message_vi }}</div>
+            {% endif %}
+            <input type="text" id="confirm-organizer" name="organizer" value="{{ view.activity.organizer or '' }}">
+            <label class="confirm-check">
+              <input type="checkbox" name="confirmed_fields" value="organizer">
+              <span>Đúng</span>
+            </label>
+          </div>
+
+          {% set start_uf = uncertain_map.get('start') if uncertain_map is defined else none %}
+          <div class="form-field-box {% if start_uf %}field-uncertain-highlight{% endif %}">
+            <label for="confirm-start">
+              <strong>Thời gian bắt đầu</strong>
+              <small>{{ field_source(view.activity.field_sources.get('start')) }}</small>
+            </label>
+            {% if start_uf %}
+              <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ start_uf.message_vi }}</div>
+            {% endif %}
+            <input type="text" id="confirm-start" name="start_at" value="{{ view.activity.start_at.isoformat() if view.activity.start_at else '' }}">
+            <label class="confirm-check">
+              <input type="checkbox" name="confirmed_fields" value="start">
+              <span>Đúng</span>
+            </label>
+          </div>
+
+          {% set end_uf = uncertain_map.get('end') if uncertain_map is defined else none %}
+          <div class="form-field-box {% if end_uf %}field-uncertain-highlight{% endif %}">
+            <label for="confirm-end">
+              <strong>Thời gian kết thúc</strong>
+              <small>{{ field_source(view.activity.field_sources.get('end')) }}</small>
+            </label>
+            {% if end_uf %}
+              <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ end_uf.message_vi }}</div>
+            {% endif %}
+            <input type="text" id="confirm-end" name="end_at" value="{{ view.activity.end_at.isoformat() if view.activity.end_at else '' }}">
+            <label class="confirm-check">
+              <input type="checkbox" name="confirmed_fields" value="end">
+              <span>Đúng</span>
+            </label>
+          </div>
+
+          {% set loc_uf = uncertain_map.get('location') if uncertain_map is defined else none %}
+          <div class="form-field-box {% if loc_uf %}field-uncertain-highlight{% endif %}">
+            <label for="confirm-location">
+              <strong>Địa điểm &amp; Cơ sở</strong>
+              <small>{{ field_source(view.activity.field_sources.get('location')) }}</small>
+            </label>
+            {% if loc_uf %}
+              <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ loc_uf.message_vi }}</div>
+            {% endif %}
+            <input type="text" id="confirm-location" name="location_text" placeholder="Địa điểm / Phòng" value="{{ view.activity.location_text or '' }}">
+            <input type="text" id="confirm-campus" name="campus_code" placeholder="Cơ sở (CS1 / CS2)" value="{{ view.activity.campus_code or '' }}">
+            <input type="text" id="confirm-platform" name="online_platform" placeholder="Nền tảng trực tuyến" value="{{ view.activity.online_platform or '' }}">
+            <label class="confirm-check">
+              <input type="checkbox" name="confirmed_fields" value="location">
+              <span>Đúng</span>
+            </label>
+          </div>
+
+          {% set fmt_uf = uncertain_map.get('format') if uncertain_map is defined else none %}
+          <div class="form-field-box {% if fmt_uf %}field-uncertain-highlight{% endif %}">
+            <label for="confirm-format">
+              <strong>Hình thức</strong>
+              <small>{{ field_source(view.activity.field_sources.get('format')) }}</small>
+            </label>
+            {% if fmt_uf %}
+              <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ fmt_uf.message_vi }}</div>
+            {% endif %}
+            {% set cur_fmt = view.activity.format.value if view.activity.format and view.activity.format.value is defined else (view.activity.format or '') %}
+            <select id="confirm-format" name="format">
+              <option value="" {% if not cur_fmt %}selected{% endif %}>-- Chưa rõ --</option>
+              <option value="offline" {% if cur_fmt == 'offline' %}selected{% endif %}>Trực tiếp</option>
+              <option value="online" {% if cur_fmt == 'online' %}selected{% endif %}>Trực tuyến</option>
+              <option value="hybrid" {% if cur_fmt == 'hybrid' %}selected{% endif %}>Kết hợp</option>
+            </select>
+            <label class="confirm-check">
+              <input type="checkbox" name="confirmed_fields" value="format">
+              <span>Đúng</span>
+            </label>
+          </div>
+
+          {# Remaining uncertain fields (e.g. explicit_drl, registration_deadline) #}
+          {% if uncertain_map is defined %}
+            {% for f_key, uf_item in uncertain_map.items() %}
+              {% if f_key not in ('title', 'organizer', 'start', 'end', 'location', 'format') %}
+                <div class="form-field-box field-uncertain-highlight">
+                  <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra ({{ f_key }}):</strong> {{ uf_item.message_vi }}</div>
+                  <label class="confirm-check">
+                    <input type="checkbox" name="confirmed_fields" value="{{ f_key }}">
+                    <span>Đúng</span>
+                  </label>
+                </div>
+              {% endif %}
+            {% endfor %}
+          {% endif %}
+        </article>
+
+        {# Section 3: Primary actions + Không phải hoạt động #}
+        <footer class="confirmation-actions-footer">
+          <button type="submit" name="is_activity" value="true" class="btn-primary">Xác nhận và công bố (Đúng / Sửa)</button>
+          <button type="submit" name="is_activity" value="false" class="secondary outline" formnovalidate>Không phải hoạt động</button>
+        </footer>
+      </form>
+    </section>
+  </div>
+</main>
+{% endblock %}
