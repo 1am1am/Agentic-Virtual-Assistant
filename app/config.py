@@ -1,6 +1,6 @@
 """Settings loaded from .env with pydantic-settings (docs/01 §8 Configuration).
 
-Owner: M1 | Layer: L0 | Status: minimal (T1.1: fields used by /health and the database; T1.5/T1.6 add the rest)
+Owner: M1 | Layer: L0 | Status: minimal (T1.1: fields used by /health and the database; T1.4: calendar_token_key; T1.5/T1.6 add the rest)
 Shared platform code (owner M1). Any module may import it.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 """
@@ -8,7 +8,7 @@ Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 AppEnv = Literal["development", "demo"]
@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     public_base_url: str = "http://localhost:8000"
     llm_mode: LLMMode = "fake"
     google_calendar_mode: CalendarMode = "fake"
+    # Fernet key for Google refresh tokens (core.crypto). SecretStr: never shown by repr()/logs.
+    # Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    calendar_token_key: SecretStr = SecretStr("")
 
     @field_validator("database_url")
     @classmethod
