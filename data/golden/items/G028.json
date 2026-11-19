@@ -1,0 +1,33 @@
+{
+  "id": "G028",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/social-challenge-nhanh-tay-ung-tuyen-rinh-ve-qua-xin-cung-ai-builder-residency",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-10-30",
+  "text": "SOCIAL CHALLENGE: NHANH TAY ỨNG TUYỂN, RINH VỀ QUÀ XỊN CÙNG AI BUILDER RESIDENCY\n👉🏻 Tìm hiểu chân dung ứng viên tiềm năng và ứng tuyển ngay: https://bit.ly/4siRduU\nHọc AI chuyên sâu cùng các chuyên gia công nghệ, trực tiếp tham gia dự án thực tế tại VNG và xây dựng portfolio dưới sự đồng hành của các mentor giàu kinh nghiệm - đó chính là những trải nghiệm hấp dẫn trong 12 tuần tại AI Builder Residency! Và để bước khởi đầu thêm thú vị, Life at VNG mang đến Social Challenge “Nhanh tay ứng tuyển, rinh về quà xịn”, để bạn vừa nắm bắt cơ hội phát triển sự nghiệp AI, vừa có cơ hội nhận những phần quà hấp dẫn! 🎁\n⏰ Thời gian tham gia: 26/10 - 15/11\n📝 03 bước tham gia đơn giản:\n• Bước 1: Hoàn tất đăng ký ứng tuyển chương trình AI Builder Residency.\n• Bước 2: Chia sẻ lại một bài đăng bất kỳ về chương trình AI Builder Residency từ các kênh chính thức của VNG lên trang cá nhân ở chế độ công khai, kèm theo cảm nhận của bạn và hashtag #AIBuilderResidency #HumanForwardAcademy\n• Bước 3: Điền form xác nhận tại: https://forms.gle/N1MeeTADatbL8zxMA\n🏆 Cơ cấu giải thưởng:\n• 5 thí sinh ứng tuyển hợp lệ và bài chia sẻ nhận được tương tác cao nhất (chỉ tính số reactions): Tai nghe chụp tai Gaming Sony Inzone H3.\n• 20 thí sinh ứng tuyển hợp lệ và may mắn nhất (lựa chọn qua quay số may mắn): Combo Bình giữ nhiệt + Sổ độc quyền VNG.\n🔥 Lưu ý:\n• Bạn cần hoàn tất đăng ký ứng tuyển AI Builder Residency, đăng bài chia sẻ và điền form đến hết ngày 15/11\n• Đảm bảo bài đăng được chia sẻ ở chế độ công khai và không khóa trang cá nhân Facebook trong suốt thời gian diễn ra Social Challenge.\n• Kết quả và hướng dẫn nhận thưởng chi tiết sẽ được BTC gửi đến email của người chiến thắng, dự kiến 1 tuần sau khi Social Challenge kết thúc.\nCơ hội trải nghiệm AI thực tế đã sẵn sàng, quà xịn cũng đang chờ chủ nhân! Nhanh tay ứng tuyển và tham gia Social Challenge nhé!\n--------------\n✨ Về Human Forward Academy\nHuman Forward Academy là sáng kiến hợp tác phát triển nhân tài do VNG khởi xướng, hướng đến việc xây dựng nguồn nhân lực công nghệ chất lượng cao cho Việt Nam trong kỷ nguyên số.\n✨ Về AI Builder Residency\n▪️ Hạn chót ứng tuyển: 23h59 ngày 15/11/2026.\n▪️ Ứng tuyển ngay tại: https://bit.ly/4siRduU\n▪️ Mọi thắc mắc vui lòng liên hệ:\n- Fanpage Life at VNG: https://www.facebook.com/LifeAtVNG\n- Email: careers@vng.com.vn\n#LifeatVNG #HumanForwardAcademy #AIBuilderResidency",
+  "tags": [
+    "missing_year",
+    "missing_time"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Social Challenge “Nhanh tay ứng tuyển, rinh về quà xịn”",
+        "start_date": "2026-10-26",
+        "end_date": "2026-11-15",
+        "null_fields": [
+          "location_text",
+          "explicit_drl"
+        ],
+        "should_flag_uncertain": [
+          "start",
+          "end"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

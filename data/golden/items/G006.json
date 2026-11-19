@@ -1,0 +1,34 @@
+{
+  "id": "G006",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/danh-sach-sinh-vien-tham-du-hoi-thao-xay-dung-cv-noi-bat-va-chinh-phuc-phong-van-ky-thuat-ngay-18-11",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-11-16",
+  "text": "Danh sách sinh viên tham dự Hội thảo: Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật ngày 18/11\nNhững kiến thức tích lũy trên giảng đường, các đồ án đã thực hiện hay những dự án cá nhân đều có thể trở thành điểm cộng khi sinh viên ứng tuyển vào doanh nghiệp. Tuy nhiên, để những trải nghiệm ấy thực sự thể hiện được năng lực của bản thân, sinh viên cần biết cách lựa chọn thông tin, xây dựng CV và trình bày thế mạnh một cách phù hợp.\nBên cạnh đó, phỏng vấn kỹ thuật cũng là một bước quan trọng, nơi ứng viên có cơ hội thể hiện kiến thức chuyên môn, tư duy giải quyết vấn đề và cách tiếp cận các tình huống thực tế.\nĐồng hành cùng sinh viên trong quá trình chuẩn bị hành trang nghề nghiệp, Khoa Công nghệ thông tin phối hợp ELCA Việt Nam tổ chức hội thảo “Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật”.\n- Thời gian: 14g00 - 16g00 thứ tư | 18/11/2026\n- Địa điểm: Phòng I.23 cơ sở Nguyễn Văn Cừ\n- Diễn giả: Anh Huỳnh Hữu Phúc - ELCA Việt Nam\n- Danh sách chi tiết: tệp tin đính kèm\nSinh viên mong muốn tham dự bổ sung (10 suất), vui lòng đăng ký tại link: https://link.hcmus.edu.vn/HTCV-18-11\nLưu ý:\n- Sinh viên đến sớm 15 - 30 phút và điểm danh đầu vào (trước hội thảo);\n- Sinh viên có tên trong danh sách chính thức vui lòng tham gia hội thảo. Trường hợp vắng mặt không phép, hoặc có việc đột xuất nhưng không tìm người thay thế, sinh viên sẽ bị đưa vào Blacklist của Khoa.\n- Trường hợp có việc đột xuất không thể tham gia, sinh viên chủ động tìm người thay thế và báo về Bp. TLSV trước ít nhất 02 ngày (không tính thứ 7, chủ nhật) để được cập nhật danh sách.\n- Đối với sinh viên học học phần Kiến tập nghề nghiệp, trường hợp vi phạm quy định trên sẽ bị rớt môn.",
+  "tags": [
+    "duplicate"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật",
+        "start_date": "2026-11-18",
+        "start_time": "14:00",
+        "end_date": "2026-11-18",
+        "end_time": "16:00",
+        "format": "offline",
+        "campus_code": "nvc",
+        "location_text": "Phòng I.23 cơ sở Nguyễn Văn Cừ",
+        "registration_url": "https://link.hcmus.edu.vn/HTCV-18-11",
+        "null_fields": [
+          "explicit_drl",
+          "online_platform"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

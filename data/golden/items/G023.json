@@ -1,0 +1,33 @@
+{
+  "id": "G023",
+  "source": {
+    "type": "url",
+    "url": "https://fbb.hcmus.edu.vn/ngay-hoi-viec-lam-my-jobs-lan-viii-nam-2026.html",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-04-15",
+  "text": "Ngày hội việc làm My Jobs lần VIII năm 2026\nKhoa Sinh học – Công nghệ Sinh học trân trọng thông báo Ngày hội việc làm My Jobs – Lần VIII, năm 2026 sẽ chính thức diễn ra, tiếp tục là cầu nối quan trọng giữa sinh viên và các doanh nghiệp trong lĩnh vực Khoa học sự sống, Sinh học và Công nghệ sinh học. Chương trình hướng đến sinh viên các năm, đặc biệt là sinh viên năm cuối và những bạn đang tìm kiếm cơ hội thực tập, việc làm hoặc định hướng nghề nghiệp. Đây là dịp để người học tiếp cận trực tiếp với nhà tuyển dụng, tìm hiểu nhu cầu thị trường lao động, đồng thời mở rộng mạng lưới kết nối chuyên môn. Với sự tham gia của nhiều doanh nghiệp và tổ chức uy tín trong và ngoài nước, ngày hội mang đến đa dạng cơ hội tuyển dụng, tư vấn nghề nghiệp cũng như các hoạt động giao lưu, chia sẻ kinh nghiệm thực tiễn. Bên cạnh đó, sinh viên còn có cơ hội tiếp cận các thông tin tuyển dụng mới nhất và tham gia các hoạt động bên lề hấp dẫn.\nThông tin chương trình:\nThời gian: 07:30 – 11:00, ngày 18/04/2026 (Thứ Bảy)\nĐịa điểm: Trường Đại học Khoa học tự nhiên, ĐHQG-HCM, Khu đô thị ĐHQG-HCM, Phường Đông Hoà, TP. Hồ Chí Minh\nĐăng ký tham gia: https://forms.gle/vgnwW6r3BuDdBZYRA\nNgày hội việc làm My Jobs 2026 hứa hẹn sẽ là sự kiện nổi bật, mang lại nhiều giá trị thiết thực cho sinh viên trong hành trình phát triển nghề nghiệp. Ban tổ chức trân trọng kính mời các bạn sinh viên tham gia và chuẩn bị sẵn sàng cho những cơ hội phía trước.",
+  "tags": [
+    "duplicate"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Ngày hội việc làm My Jobs – Lần VIII, năm 2026",
+        "start_date": "2026-04-18",
+        "start_time": "07:30",
+        "end_date": "2026-04-18",
+        "end_time": "11:00",
+        "format": "offline",
+        "campus_code": "linh_trung",
+        "location_text": "Trường Đại học Khoa học tự nhiên, ĐHQG-HCM, Khu đô thị ĐHQG-HCM, Phường Đông Hoà, TP. Hồ Chí Minh",
+        "registration_url": "https://forms.gle/vgnwW6r3BuDdBZYRA",
+        "null_fields": [
+          "explicit_drl"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

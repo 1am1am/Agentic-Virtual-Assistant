@@ -1,0 +1,32 @@
+{
+  "id": "G022",
+  "source": {
+    "type": "url",
+    "url": "https://fbb.hcmus.edu.vn/ngay-hoi-viec-lam-my-jobs-lan-7-nam-2025.html",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2025-06-28",
+  "text": "Ngày hội việc làm My Jobs – Lần 7, năm 2025 là một trong những hoạt động thường niên do Khoa Sinh học – Công nghệ Sinh học, Trường Đại học Khoa học tự nhiên, ĐHQG-HCM tổ chức. Trải qua 6 lần tổ chức thành công, Ngày hội việc làm My Jobs đã khẳng định vị thế là cầu nối uy tín giữa doanh nghiệp và sinh viên, cựu sinh viên, giảng viên, nhà nghiên cứu, không chỉ trong phạm vi trường Đại học Khoa học Tự nhiên mà còn mở rộng đến các đơn vị có đào tạo và nghiên cứu liên quan đến sinh học, công nghệ sinh học và y sinh học.\nNăm 2025, Khoa Sinh học – Công nghệ Sinh học tiếp tục tổ chức Ngày hội việc làm My Jobs – Lần 7 với chủ đề “HÀNH TRÌNH KIẾN TẠO - KẾT NỐI\". Trong khuôn khổ chương trình, chuỗi hoạt động hỗ trợ kỹ năng nghề nghiệp cho sinh viên đã được triển khai, bao gồm:\n(1) Workshop CV PRIMER – Hướng dẫn kỹ năng viết CV\n(2) Workshop IN-TO-VIEW – Hướng dẫn kỹ năng phỏng vấn tìm việc\n(3) Cuộc thi WRITE YOUR VIBE | SHOW YOUR INSIGHT - Cuộc thi thiết kế CV sáng tạo dành cho sinh viên\nĐặc biệt, sự kiện trung tâm – Ngày hội việc làm My Jobs - Lần 7, Năm 2025 sẽ diễn ra với các thông tin cụ thể như sau:\nThời gian: 07:30 – 11:30, ngày 05/7/2025 (thứ Bảy)\nĐịa điểm: Trường Đại học Khoa học tự nhiên, ĐHQG-HCM, cơ sở 227 Nguyễn Văn Cừ, phường 4, Quận 5, TP. HCM\nĐối tượng tham dự: Mở cửa tự do, dành cho sinh viên, cựu sinh viên, giảng viên và người tìm việc quan tâm\nNội dung chương trình:\nVới sự tham gia của các doanh nghiệp, đơn vị hoạt động trong lĩnh vực Sinh học - Công nghệ Sinh học:\n---\nMọi thắc mắc xin vui lòng gửi về email: fbb@mso.hcmus.edu.vn\nThông tin về chương trình sẽ liên tục cập nhật tại Fanpage Khoa Sinh học - Công nghệ Sinh học, Trường ĐH KHTN, ĐHQG HCM",
+  "tags": [
+    "duplicate"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Ngày hội việc làm My Jobs – Lần 7, năm 2025",
+        "start_date": "2025-07-05",
+        "start_time": "07:30",
+        "end_date": "2025-07-05",
+        "end_time": "11:30",
+        "format": "offline",
+        "campus_code": "nvc",
+        "location_text": "Trường Đại học Khoa học tự nhiên, ĐHQG-HCM, cơ sở 227 Nguyễn Văn Cừ, phường 4, Quận 5, TP. HCM",
+        "null_fields": [
+          "explicit_drl"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

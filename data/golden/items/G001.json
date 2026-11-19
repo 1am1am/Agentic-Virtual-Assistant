@@ -1,0 +1,40 @@
+{
+  "id": "G001",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/dang-ky-tham-quan-cong-ty-geocomply-ngay-3-12",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-11-16",
+  "text": "Đăng ký tham quan công ty GeoComply ngày 3/12\nGeoComply hoạt động từ năm 2011 trụ sở chính đặt tại Vancouver, Canada với giải pháp định vị vị trí chống gian lận và mục tiêu của GeoComply luôn là làm cho internet trở thành một nơi an toàn hơn.\nCác giải pháp chống gian lận và tuân thủ tiên tiến của công ty giúp doanh nghiệp nhìn rõ toàn bộ hệ sinh thái số của mình, kể cả mọi hoạt động đáng ngờ, để họ luôn đi trước kẻ gian một bước. Chống gian lận trên mạng là một việc phức tạp, nhưng sử dụng GeoComply thì không. Hiện nay, GeoComply xử lý hơn 2 tỷ giao dịch mỗi tháng và bảo vệ hơn 200 triệu người dùng.\nNgày nay, công ty đã mở rộng hoạt động của mình sang các thị trường đa dạng để phục vụ bất kỳ ngành nào yêu cầu định vị địa lý hiệu quả cho các giải pháp chống gian lận, bao gồm dịch vụ tài chính và tiền điện tử, truyền thông và giải trí, bảo vệ trẻ em,...\n- Giới thiệu về công ty và sản phẩm\n- Tìm hiểu về văn hóa, quy trình phỏng vấn, và cơ hội việc làm.\n- Gặp gỡ và chia sẻ từ các chuyên gia từ GeoComply\n- Tham quan công ty\nThông tin chương trình:\n- Thời gian: 14g00 - 16g00 thứ năm ngày 3/12/2026\n- Địa điểm: 37 Tôn Đức Thắng, Phường Sài Gòn,Thành phố Hồ Chí Minh, Việt Nam\n- Phương tiện: tự túc\n- Số lượng: 45 sinh viên (từ năm 2 trở lên)\n- Sinh viên tham gia tham quan công ty sẽ được cộng ĐRL\n- Sinh viên lớp Kiến tập nghề nghiệp có thể tham gia để tích lũy hoạt động cho môn học\n- Danh sách sinh viên tham gia chính thức sẽ được thông báo trên Website Khoa và Kênh hoạt động\n- Sinh viên có tên trong danh sách sẽ được gửi thông tin chương trình tham quan chi tiết về địa chỉ email đã cung cấp\n- Thông tin đăng ký của sinh viên có tên trong danh sách chính thức sẽ được chuyển cho công ty GeoComply\n- Sinh viên có tên trong danh sách chính thức vui lòng tham gia chương trình tham quan. Trường hợp vắng mặt không phép, hoặc có việc đột xuất nhưng không tìm người thay thế, sinh viên sẽ bị đưa vào Blacklist của Khoa.\n- Trường hợp có việc đột xuất không thể tham gia, sinh viên chủ động tìm người thay thế và báo về Bp. TLSV trước ít nhất 03 ngày so với ngày tham quan để được cập nhật danh sách.\n- Đối với sinh viên học học phần Kiến tập nghề nghiệp, trường hợp vi phạm quy định trên sẽ bị rớt môn.",
+  "tags": [
+    "explicit_drl",
+    "duplicate"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Tham quan công ty GeoComply",
+        "start_date": "2026-12-03",
+        "start_time": "14:00",
+        "end_date": "2026-12-03",
+        "end_time": "16:00",
+        "format": "offline",
+        "location_text": "37 Tôn Đức Thắng, Phường Sài Gòn, Thành phố Hồ Chí Minh, Việt Nam",
+        "explicit_drl": [
+          {
+            "category_text": null,
+            "points_min": null,
+            "points_max": null
+          }
+        ],
+        "null_fields": [
+          "registration_url",
+          "online_platform"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

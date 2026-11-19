@@ -1,0 +1,42 @@
+{
+  "id": "G032",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/dang-ky-tham-du-hoi-thao-xay-dung-cv-noi-bat-va-chinh-phuc-phong-van-ky-thuat",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-11-03",
+  "text": "Đăng ký tham dự Hội thảo: Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật\nTrong quá trình tìm kiếm cơ hội thực tập và việc làm, CV và phỏng vấn là hai bước quan trọng mà sinh viên cần chuẩn bị. Một CV cần thể hiện những thông tin gì? Những lỗi nào thường khiến hồ sơ ứng tuyển chưa đáp ứng yêu cầu? Nhà tuyển dụng quan tâm đến điều gì trong một buổi phỏng vấn kỹ thuật?\nNhằm giúp sinh viên hiểu rõ hơn về những yêu cầu này từ góc nhìn doanh nghiệp, Khoa Công nghệ thông tin phối hợp cùng Công ty Fujinet Systems tổ chức hội thảo “Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật”.\nChương trình có sự tham gia chia sẻ của anh Nguyễn Văn Trung – Trưởng phòng Tuyển dụng – Đào tạo, Công ty Fujinet Systems.\n- Thời gian: 09g00 – 11g00, thứ Năm, ngày 12/11/2026\n- Địa điểm: Phòng F.102, Cơ sở Khu đô thị ĐHQG-HCM, phường Đông Hòa\n- Diễn giả: Anh Nguyễn Văn Trung – Trưởng phòng Tuyển dụng – Đào tạo, Công ty Fujinet Systems\n- Đối tượng tham dự: Sinh viên Khoa Công nghệ thông tin, ưu tiên sinh viên từ năm 2 trở lên\n- Số lượng: 70 sinh viên\nNội dung chính trong chương trình:\nCách viết CV hiệu quả\n- Những thông tin cần đưa vào CV\n- Các lỗi thường gặp khiến CV không đạt yêu cầu\n- Những điểm cần lưu ý khi viết CV\nChinh phục buổi phỏng vấn\n- Chuẩn bị và mindset trước buổi phỏng vấn\n- Quy trình của một buổi phỏng vấn\n- Cách gây ấn tượng tốt và nguyên tắc trả lời\n- Câu hỏi thường gặp và cách xử lý tình huống \"khó nhằn\"\nQuy trình tuyển dụng của FUJINET\nMô phỏng buổi phỏng vấn thực tế\nQ&A\nSinh viên đăng ký tại link: https://link.hcmus.edu.vn/HTKN-12-11\nThời hạn đăng ký: từ nay đến hết ngày 4/11/2026\nLưu ý:\n- Sinh viên tham gia sẽ được cộng ĐRL;\n- Sinh viên Lớp Kiến tập nghề nghiệp có thể tham gia hội thảo để tích lũy hoạt động;\n- Danh sách sinh viên tham gia chính thức sẽ được thông báo trên Website Khoa và Fanpage Kênh hoạt động.\n- Sinh viên có tên trong danh sách chính thức vui lòng tham gia chương trình đúng thời gian, địa điểm. Trường hợp vắng mặt không phép, hoặc có việc đột xuất nhưng không tìm người thay thế, sinh viên sẽ bị đưa vào Blacklist của Khoa.\n- Trường hợp có việc đột xuất không thể tham gia, sinh viên chủ động tìm người thay thế và báo về Bp. TLSV trước ít nhất 03 ngày (không tính thứ 7, chủ nhật) để được cập nhật danh sách.\n- Đối với sinh viên học học phần Kiến tập nghề nghiệp, trường hợp vi phạm quy định trên sẽ bị rớt môn.",
+  "tags": [
+    "explicit_drl",
+    "duplicate"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật",
+        "start_date": "2026-11-12",
+        "start_time": "09:00",
+        "end_date": "2026-11-12",
+        "end_time": "11:00",
+        "format": "offline",
+        "campus_code": "linh_trung",
+        "location_text": "Phòng F.102, Cơ sở Khu đô thị ĐHQG-HCM, phường Đông Hòa",
+        "registration_url": "https://link.hcmus.edu.vn/HTKN-12-11",
+        "registration_deadline": "2026-11-04",
+        "explicit_drl": [
+          {
+            "category_text": null,
+            "points_min": null,
+            "points_max": null
+          }
+        ],
+        "null_fields": [
+          "online_platform"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

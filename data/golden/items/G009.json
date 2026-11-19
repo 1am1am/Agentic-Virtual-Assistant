@@ -1,0 +1,40 @@
+{
+  "id": "G009",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/thong-bao-ve-viec-to-chuc-chuoi-hoi-thao-ky-nang-cong-nghe-nam-2026-chuong-trinh-cu-nhan-tai-nang-va-nganh-tri-tue-nhan-tao",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-10-01",
+  "text": "Thông báo về việc tổ chức Chuỗi Hội thảo kỹ năng - Công nghệ năm 2026 (Chương trình Cử nhân tài năng và ngành Trí tuệ nhân tạo)\nNhằm hỗ trợ sinh viên phát triển kỹ năng nghiên cứu khoa học và tiếp cận các xu hướng mới trong lĩnh vực công nghệ thông tin, Khoa Công nghệ Thông tin tổ chức Chuỗi hội thảo Kỹ năng – Công nghệ năm 2026 dành cho sinh viên đại học chính quy Chương trình Cử nhân Tài năng và ngành Trí tuệ nhân tạo.\nThông qua các buổi chia sẻ và trao đổi cùng giảng viên, sinh viên có cơ hội tìm hiểu các hướng nghiên cứu, phương pháp tiếp cận và hạ tầng hỗ trợ nghiên cứu tại Khoa, từ đó định hướng và phát triển ý tưởng cho đề tài tốt nghiệp.\nThông tin chương trình:\n- Đối tượng: sinh viên ngành Trí tuệ nhân tạo và Chương trình Cử nhân tài năng\n- Thời gian tổ chức: từ ngày 12/10/2026 đến 15/10/2026\n- Địa điểm: Cơ sở Khu đô thị ĐHQG và cơ sở 227 Nguyễn Văn Cừ\n- Lịch trình bày, chủ đề và diễn giả: sinh viên xem hình ảnh lịch trình bày ở file đính kèm.\nMục tiêu chương trình:\nChuỗi hội thảo hướng đến hỗ trợ sinh viên:\n- Tiếp cận quy trình, phương pháp và các kỹ năng cơ bản trong nghiên cứu khoa học và đổi mới sáng tạo;\n- Tìm hiểu hoạt động, thế mạnh và cơ hội tham gia các nhóm nghiên cứu của Khoa;\n- Kết nối với giảng viên, chuyên gia và các nhóm nghiên cứu phù hợp với lĩnh vực quan tâm;\n- Nhận diện các hướng nghiên cứu có tiềm năng, các bài toán mở và những thách thức thực tiễn của ngành;\n- Hình thành và phát triển đề tài tốt nghiệp có tính mới, giá trị học thuật, khả năng ứng dụng và phù hợp với năng lực của sinh viên.\nLink đăng ký tham dự:\n- Các chủ đề tại cơ sở 2 - Khu đô thị ĐHQG: https://link.hcmus.edu.vn/HoithaoKNCN_CS2_2026\n- Các chủ đề tại cơ sở 1 - 227 Nguyễn Văn Cừ: https://link.hcmus.edu.vn/HoithaoKNCN_CS1_2026\nThời hạn đăng ký: từ nay đến hết ngày 05/10/2026\nLưu ý:\n- Sinh viên tham gia sẽ được cộng ĐRL;\n- Danh sách sinh viên tham gia chính thức sẽ được thông báo qua email sinh viên.\n- Mọi thắc mắc vui lòng liên hệ Bộ phận Giáo vụ qua email giaovu@fit.hcmus.edu.vn\nBP. GIÁO VỤ KHOA CNTT",
+  "tags": [
+    "explicit_drl",
+    "multi_session",
+    "missing_time"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Chuỗi Hội thảo kỹ năng – Công nghệ năm 2026",
+        "start_date": "2026-10-12",
+        "end_date": "2026-10-15",
+        "format": "offline",
+        "location_text": "Cơ sở Khu đô thị ĐHQG và cơ sở 227 Nguyễn Văn Cừ",
+        "registration_deadline": "2026-10-05",
+        "attendance_requirement": "unknown",
+        "explicit_drl": [
+          {
+            "category_text": null,
+            "points_min": null,
+            "points_max": null
+          }
+        ],
+        "null_fields": [
+          "online_platform"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

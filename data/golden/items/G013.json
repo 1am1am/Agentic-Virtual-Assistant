@@ -1,0 +1,32 @@
+{
+  "id": "G013",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/thong-tin-buoi-gioi-thieu-truc-tuyen-chuong-trinh-thac-si-khoa-hoc-may-tinh-tai-bishops-university-canada-ngay-19-11-2026",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-11-19",
+  "text": "Thông tin buổi giới thiệu trực tuyến chương trình Thạc sĩ Khoa học Máy tính tại Bishop’s University (Canada) ngày 19/11/2026\nTHÔNG BÁO\nKhoa Công nghệ Thông tin thông báo đến sinh viên thông tin về buổi giới thiệu trực tuyến chương trình Thạc sĩ Khoa học Máy tính (MSc in Computer Science) của Bishop’s University, Canada.\nBishop’s University là trường đại học công lập giảng dạy bằng tiếng Anh tại tỉnh Québec, Canada. Trường trân trọng mời sinh viên năm cuối và cựu sinh viên mới tốt nghiệp ngành Công nghệ Thông tin, Khoa học Máy tính và các ngành định lượng liên quan tham dự. Tại buổi giới thiệu, người tham dự sẽ được trao đổi trực tiếp với Trưởng Khoa và Điều phối viên chương trình sau đại học để:\n- Tìm hiểu về chương trình đào tạo Thạc sĩ Khoa học Máy tính\n- Khám phá các cơ hội và hướng nghiên cứu\n- Đặt câu hỏi về yêu cầu chuẩn bị học thuật và việc học sau đại học tại Canada\nThông tin chi tiết:\n- Thời gian: 20h00, thứ Năm, ngày 19/11/2026 (giờ Việt Nam, GMT+7)\n- Hình thức: Hỏi đáp trực tuyến qua Microsoft Teams\n- Diễn giả:\n  - Russell Butler, Trưởng Khoa (Department Chair)\n  - Jimmy Couturier, phụ trách chương trình sau đại học (Graduate Coordinator)\n- Ngôn ngữ: Tiếng Anh\nĐăng ký tham dự: Đăng ký tại đây\nGIÁO VỤ KHOA CNTT",
+  "tags": [
+    "online"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Buổi giới thiệu trực tuyến chương trình Thạc sĩ Khoa học Máy tính của Bishop’s University",
+        "start_date": "2026-11-19",
+        "start_time": "20:00",
+        "format": "online",
+        "online_platform": "Microsoft Teams",
+        "null_fields": [
+          "end_at",
+          "location_text",
+          "registration_url",
+          "explicit_drl"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

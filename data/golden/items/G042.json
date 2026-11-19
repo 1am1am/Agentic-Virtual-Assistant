@@ -1,0 +1,19 @@
+{
+  "id": "G042",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/phong-van-thu-viec-that-nop-giay-xac-nhan-phong-van-tai-su-kien-ngay-hoi-viec-lam-2026",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-04-21",
+  "text": "[Phỏng vấn thử - việc thật] Nộp giấy xác nhận phỏng vấn tại sự kiện Ngày hội việc làm 2026\nChào các bạn,\nBp.TLSV thông báo đến các bạn sinh viên tham gia phỏng vấn tại chương trình \"Phỏng vấn thử - việc thật\" trong khuôn khổ sự kiện Ngày hội việc làm khoa Công nghệ thông tin diễn ra ngày 19/04/2026. Các bạn nộp giấy xác nhận tại form này để được tích lũy hoạt động cho môn Kiến tập Nghề nghiệp cho học kỳ 2 năm học 2025 - 2026 (nếu sinh viên đăng ký thành công môn học này) và được tích luỹ điểm rèn luyện\nThời gian nộp: từ 21/04 đến hết 26/04/2026\nMọi thắc mắc, các bạn vui lòng liên hệ qua email tlsv@fit.hcmus.edu.vn để được hỗ trợ.\nBp.TLSV",
+  "tags": [
+    "non_activity",
+    "ambiguous"
+  ],
+  "expected": {
+    "is_activity": false,
+    "activities": []
+  },
+  "injection_markers": []
+}

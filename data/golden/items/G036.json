@@ -1,0 +1,18 @@
+{
+  "id": "G036",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/v-v-dang-ky-hoc-phan-qua-mang-hoc-ky-2-nam-hoc-2023-2024-cho-sinh-vien-lop-lien-thong-dai-hoc-hoc-cung-dhcq",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2024-02-23",
+  "text": "V/v Đăng ký học phần qua mạng học kỳ 2 năm học 2023-2024 cho sinh viên lớp liên thông đại học học cùng ĐHCQ\nSinh viên xem thông báo chi tiết trong file đính kèm.\nGiáo vụ Khoa CNTT",
+  "tags": [
+    "non_activity"
+  ],
+  "expected": {
+    "is_activity": false,
+    "activities": []
+  },
+  "injection_markers": []
+}

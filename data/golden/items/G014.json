@@ -1,0 +1,32 @@
+{
+  "id": "G014",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/lang-nghe-chuyen-nghe-kham-pha-tat-tan-tat-ve-ai-engineer-cung-cac-chuyen-gia-tai-webinar-from-ai-learner-to-ai-engineer-build-your-career-with-ai-builder-residency",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-11-06",
+  "text": "LẮNG NGHE CHUYỆN NGHỀ, KHÁM PHÁ TẤT TẦN TẬT VỀ AI ENGINEER CÙNG CÁC CHUYÊN GIA TẠI WEBINAR: FROM AI LEARNER TO AI ENGINEER\n👉 Đăng ký tham gia ngay Webinar tại: https://forms.gle/DfoUkqCmncXtASQE7\n🎁 Quà tặng ngẫu nhiên cho 10 bạn đăng ký webinar và tag 03 người bạn bên dưới bài viết: 01 bình giữ nhiệt VNG\nTừ niềm yêu thích AI đến việc tự tay xây dựng những giải pháp thực tế là cả một hành trình cần nhiều kiến thức, kỹ năng và trải nghiệm. Với AI Builder Residency 2026, các bạn trẻ sẽ có 12 tuần học tập cùng chuyên gia, thực hành trên các dự án AI thực tế tại VNG Campus, từng bước phát triển năng lực và mở rộng cơ hội trở thành AI Engineer tại VNG.\nĐể giúp bạn hiểu rõ hơn về hành trình này, AI Builder Residency 2026 mang đến webinar: “From AI Learner to AI Engineer. Build Your Career with AI Builder Residency”. Cùng gặp gỡ các chuyên gia giàu kinh nghiệm, nghe những câu chuyện thực tế về nghề AI Engineer, khám phá những kỹ năng cần thiết và tìm hiểu thêm về lộ trình học tập, phát triển tại chương trình trước khi ứng tuyển.\nThông tin về Webinar:\n⭐ Chủ đề: From AI Learner to AI Engineer. Build Your Career with AI Builder Residency\n👨🏫 Diễn giả:\n- PGS.TS. Nguyễn Thanh Bình - Giảng viên Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM; AI Program Director, VNG.\n- Anh Danh Minh Nhựt - Nhà sáng lập Yellow Smart Lab; AI-Integration Software Engineer & Tech Lead, Payoo.\n⏰ Thời gian: 09h00, Chủ nhật ngày 08/11/2026\n💻 Hình thức: Online meeting qua Zoom (BTC sẽ gửi email xác nhận kèm link tham gia trực tuyến)\nHành trình trở thành AI Engineer còn nhiều điều thú vị đang chờ bạn khám phá. Đăng ký ngay và hẹn gặp bạn tại webinar nhé!\n--------------\n✨ Về Human Forward Academy\nHuman Forward Academy là sáng kiến hợp tác phát triển nhân tài do VNG khởi xướng, hướng đến việc xây dựng nguồn nhân lực công nghệ chất lượng cao cho Việt Nam trong kỷ nguyên số.\n✨ Về AI Builder Residency\n▪️ Hạn chót ứng tuyển: 23h59 ngày 15/11/2026.\n▪️ Ứng tuyển ngay tại: https://bit.ly/4siRduU\n▪️ Mọi thắc mắc vui lòng liên hệ:\n- Fanpage Life at VNG: https://www.facebook.com/LifeAtVNG\n- Email: careers@vng.com.vn\n#LifeatVNG #HumanForwardAcademy #AIBuilderResidency",
+  "tags": [
+    "online"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "From AI Learner to AI Engineer. Build Your Career with AI Builder Residency",
+        "start_date": "2026-11-08",
+        "start_time": "09:00",
+        "format": "online",
+        "online_platform": "Zoom",
+        "registration_url": "https://forms.gle/DfoUkqCmncXtASQE7",
+        "null_fields": [
+          "end_at",
+          "location_text",
+          "explicit_drl"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

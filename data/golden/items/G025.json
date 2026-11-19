@@ -1,0 +1,30 @@
+{
+  "id": "G025",
+  "source": {
+    "type": "url",
+    "url": "https://hcmus.edu.vn/event/le-tot-nghiep-cu-nhan-khoa-hoc-dot-2-nam-2026-ngay-21-11/",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-11-19",
+  "text": "Lễ tốt nghiệp cử nhân khoa học đợt 2 – Năm 2026 (Ngày 21.11)\nTháng 11 21 @ 08:00 - 12:00",
+  "tags": [
+    "duplicate"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Lễ tốt nghiệp cử nhân khoa học đợt 2 – Năm 2026 (Ngày 21.11)",
+        "start_date": "2026-11-21",
+        "start_time": "08:00",
+        "end_date": "2026-11-21",
+        "end_time": "12:00",
+        "null_fields": [
+          "location_text",
+          "explicit_drl"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

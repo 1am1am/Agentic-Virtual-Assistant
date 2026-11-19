@@ -1,0 +1,18 @@
+{
+  "id": "G039",
+  "source": {
+    "type": "url",
+    "url": "https://hcmus.edu.vn/thong-bao-ket-qua-chinh-thuc-diem-ren-luyen-sinh-vien-hk3-2025-2026-ctda/",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-11-17",
+  "text": "THÔNG BÁO\nKết quả chính thức Điểm rèn luyện sinh viên HK3/2025-2026 đối với Chương trình Đề án\n——————————————\nSau thời gian triển khai tiếp nhận khiếu nại và bổ sung thêm các danh sách sinh viên tham gia hoạt động, Nhà trường thông báo kết quả chính thức Điểm rèn luyện sinh viên HK3/2025-2026 đối với sinh viên Chương trình Đề án.\n– Hướng dẫn xem kết quả Điểm rèn luyện chính thức như sau:\n- Truy cập Data Studio: https://s.net.vn/iD3N\n– Trường hợp các sinh viên bị kỷ luật trong quá trình học tập sẽ bị hạ bậc xếp loại rèn luyện theo quy định tại Điều 8 Quy chế Đánh giá kết quả rèn luyện sinh viên hệ chính quy ba hành kèm theo Quyết định số 1028/QĐ-KHTN ngày 04/9/2020 của Hiệu trưởng Trường Đại học Khoa học tự nhiên, cụ thể:\n- Trong thời gian sinh viên bị kỷ luật mức khiển trách, kết quả rèn luyện không được vượt quá loại Khá.\n- Trong thời gian sinh viên bị kỷ luật mức cảnh cáo, kết quả rèn luyện không được vượt quá loại Trung bình.\n– Kết quả điểm rèn luyện sẽ được ghi vào hồ sơ sinh viên và được sử dụng trong việc xét duyệt học bổng, khen thưởng.",
+  "tags": [
+    "non_activity"
+  ],
+  "expected": {
+    "is_activity": false,
+    "activities": []
+  },
+  "injection_markers": []
+}

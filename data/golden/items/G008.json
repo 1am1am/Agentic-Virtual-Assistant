@@ -1,0 +1,40 @@
+{
+  "id": "G008",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/danh-sach-sinh-vien-tham-gia-hoi-thao-gioi-thieu-doanh-nghiep-va-cac-vi-tri-tuyen-dung-17304",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-04-07",
+  "text": "Danh sách sinh viên tham gia hội thảo Giới thiệu Doanh nghiệp và các vị trí tuyển dụng\nNhằm tạo cầu nối giữa sinh viên và Doanh nghiệp trước thềm Ngày hội việc làm 2026, Khoa Công nghệ Thông tin thân mời các bạn tham gia \"Hội thảo giới thiệu Doanh nghiệp và các vị trí tuyển dụng\" với sự tham gia của các Doanh nghiệp: Netcompany, NAB Innovation Centre Vietnam, FireGroup.\n- Thời gian: 8g00 - 11g30, thứ bảy, ngày 11 tháng 04 năm 2026\n- Địa điểm: Giảng đường 1, 227 Nguyễn Văn Cừ, Phường Chợ Quán, TP.HCM\n- Danh sách sinh viên tham gia: tại đây\nLưu ý:\n- Sinh viên đến sớm 15 - 30 phút và điểm danh đầu vào (trước hội thảo);\n- Sinh viên có tên trong danh sách chính thức nhưng vắng mặt không phép sẽ bị đưa vào Black list của Khoa và rớt môn Kiến tập nghề nghiệp;\n- Sinh viên tham gia sẽ được cộng ĐRL ;\n- Sinh viên có tên trong danh sách nhưng có việc bận đột xuất phải tìm người thay thế và báo về Bp. TLSV qua email trước 3 ngày.\nMọi thắc mắc vui lòng liên hệ Bp. TLSV qua email tlsv@fit.hcmus.edu.vn để được hỗ trợ.",
+  "tags": [
+    "explicit_drl",
+    "duplicate"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Hội thảo giới thiệu Doanh nghiệp và các vị trí tuyển dụng",
+        "start_date": "2026-04-11",
+        "start_time": "08:00",
+        "end_date": "2026-04-11",
+        "end_time": "11:30",
+        "format": "offline",
+        "campus_code": "nvc",
+        "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ, Phường Chợ Quán, TP.HCM",
+        "explicit_drl": [
+          {
+            "category_text": null,
+            "points_min": null,
+            "points_max": null
+          }
+        ],
+        "null_fields": [
+          "online_platform"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

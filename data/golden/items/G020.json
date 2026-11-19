@@ -1,0 +1,35 @@
+{
+  "id": "G020",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/ngay-hoi-viec-lam-khoa-cong-nghe-thong-tin-ket-noi-va-dinh-huong-nghe-nghiep",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-04-23",
+  "text": "Ngày hội việc làm Khoa Công nghệ thông tin: Kết nối và định hướng nghề nghiệp\nSáng ngày 19/04, Ngày hội việc làm Khoa Công nghệ thông tin đã diễn ra tại Trường Đại học Khoa học tự nhiên, ĐHQG-HCM, thu hút đông đảo sinh viên tham gia trong không khí sôi nổi và tràn đầy năng lượng.\nKhông chỉ là một sự kiện kết nối, ngày hội đã trở thành nơi sinh viên thực sự bước ra khỏi vùng an toàn, trực tiếp gặp gỡ doanh nghiệp, thử sức với các tình huống phỏng vấn và lắng nghe những chia sẻ thực tế từ chính nhà tuyển dụng.\nNgày hội việc làm năm nay được tổ chức với sự đồng hành của các doanh nghiệp:\n- Nhà tài trợ chính: Công ty cổ phần tập đoàn VNG\n- Đồng tài trợ: TMA Tech Group, NAB Innovation Centre Vietnam; ELCA (Việt Nam); Netcompany Việt Nam; TecAlliance Việt Nam; KMS Technology; FPT Software Hồ Chí Minh; SAP Labs Việt Nam và FireGroup.\nCùng với đó là sự tham gia của nhiều doanh nghiệp và đơn vị trong lĩnh vực công nghệ, góp phần tạo nên một không gian kết nối đa dạng và thực tế cho sinh viên với các hoạt động:\nPhỏng vấn thử – Việc thật\nNhiều sinh viên lần đầu trải nghiệm phỏng vấn đã có cơ hội nhìn lại bản thân, nhận được góp ý cụ thể để hoàn thiện kỹ năng và sự chuẩn bị cho hành trình nghề nghiệp phía trước.\n Tham quan gian hàng: Các gian hàng luôn nhộn nhịp với những cuộc trao đổi thẳng thắn và cởi mở. Sinh viên không chỉ tìm hiểu về vị trí tuyển dụng mà còn hiểu rõ hơn về yêu cầu thực tế của ngành, từ đó định hình hướng đi phù hợp cho mình.\nFIT Showcase 2026: Không gian giới thiệu các dự án nghiên cứu đã mang đến góc nhìn rõ nét về khả năng ứng dụng của kiến thức.\nĐồng thời, trong khuôn khổ lễ khai mạc, chương trình đã trao học bổng Hành trang hướng nghiệp cho các sinh viên xuất sắc, với sự đồng hành của công ty VNG và Tiny Fish.\nĐây là nguồn động viên ý nghĩa, tiếp thêm động lực để sinh viên tự tin trên hành trình tương lai.\nKhoa Công nghệ Thông tin xin trân trọng cảm ơn Quý Doanh nghiệp đã đồng hành, cũng như các bạn sinh viên đã tham gia và tạo nên một ngày hội ý nghĩa.",
+  "tags": [
+    "past_event",
+    "missing_year",
+    "missing_time",
+    "duplicate"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Ngày hội việc làm Khoa Công nghệ thông tin",
+        "start_date": "2026-04-19",
+        "format": "offline",
+        "location_text": "Trường Đại học Khoa học tự nhiên, ĐHQG-HCM",
+        "null_fields": [
+          "end_at",
+          "explicit_drl"
+        ],
+        "should_flag_uncertain": [
+          "start"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

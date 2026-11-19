@@ -97,7 +97,8 @@ class GoldenSource(FrozenModel):
 
 
 class ExpectedDRL(FrozenModel):
-    """Explicit ĐRL points as written: "5 điểm" → 5/5, "tối đa 5 điểm" → None/5."""
+    """Explicit ĐRL as written: "5 điểm" → 5/5, "tối đa 5 điểm" → None/5,
+    "được cộng ĐRL" without a number → None/None."""
 
     category_text: str | None = None
     points_min: float | None = Field(default=None, ge=0)
@@ -105,8 +106,6 @@ class ExpectedDRL(FrozenModel):
 
     @model_validator(mode="after")
     def _check_points(self) -> Self:
-        if self.points_min is None and self.points_max is None:
-            raise ValueError("explicit_drl needs points_min or points_max")
         if (
             self.points_min is not None
             and self.points_max is not None

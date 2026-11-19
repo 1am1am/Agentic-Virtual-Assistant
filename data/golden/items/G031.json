@@ -1,0 +1,41 @@
+{
+  "id": "G031",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/dang-ky-tham-du-hoi-thao-ai-trong-doanh-nghiep-tu-xu-huong-den-thuc-te",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-11-05",
+  "text": "Đăng ký tham dự Hội thảo \"AI trong doanh nghiệp: Từ xu hướng đến thực tế\"\nTrí tuệ nhân tạo (AI) đang từng bước thay đổi cách thức vận hành và tổ chức công việc tại các doanh nghiệp. Trong bối cảnh đó, sinh viên Công nghệ thông tin cần trang bị cho mình không chỉ kiến thức chuyên môn mà còn khả năng tiếp cận, ứng dụng và phối hợp với các công nghệ mới trong môi trường làm việc thực tế.\nNhằm giúp sinh viên có thêm góc nhìn từ thực tiễn doanh nghiệp về xu hướng ứng dụng AI và những thay đổi trong cách thức làm việc, Khoa Công nghệ thông tin phối hợp công ty NashTech tổ chức Hội thảo “AI trong doanh nghiệp: Từ xu hướng đến thực tế”.\n- Thời gian: 14g00 – 16g00, thứ sáu, ngày 13/11/2026\n- Địa điểm: Phòng B.11A, tòa B, Trường Đại học Khoa học tự nhiên, cơ sở Nguyễn Văn Cừ\n- Diễn giả: Anh Tiến Nguyễn – Test Manager tại NashTech\n- Đối tượng tham dự: Sinh viên Khoa Công nghệ thông tin\n- Số lượng dự kiến: 65 sinh viên\nNội dung dự kiến:\n- Toàn cảnh AI: Những xu hướng đáng chú ý\n- AI trong doanh nghiệp: Ứng dụng và giá trị thực tiễn\n- From Pilot to Production\n- Demo\n- Q&A\nLink đăng ký: https://link.hcmus.edu.vn/HT-AI-13-11\nThời hạn đăng ký: từ nay đến hết ngày 6/11/2026\nLưu ý:\n- Sinh viên tham gia sẽ được cộng ĐRL;\n- Sinh viên Lớp Kiến tập nghề nghiệp có thể tham gia hội thảo để tích lũy hoạt động;\n- Danh sách sinh viên tham gia chính thức sẽ được thông báo trên Website Khoa và Fanpage Kênh hoạt động.\n- Sinh viên có tên trong danh sách chính thức vui lòng tham gia đúng thời gian, địa điểm. Trường hợp vắng mặt không phép, hoặc có việc đột xuất nhưng không tìm người thay thế, sinh viên sẽ bị đưa vào Blacklist của Khoa.\n- Trường hợp có việc đột xuất không thể tham gia, sinh viên chủ động tìm người thay thế và báo về Bp. TLSV trước ít nhất 03 ngày (không tính thứ 7, chủ nhật) để được cập nhật danh sách.\n- Đối với sinh viên học học phần Kiến tập nghề nghiệp, trường hợp vi phạm quy định trên sẽ bị rớt môn.\nMọi thắc mắc vui lòng liên hệ Bp. TLSV qua email tlsv@fit.hcmus.edu.vn để được hỗ trợ.",
+  "tags": [
+    "explicit_drl"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "AI trong doanh nghiệp: Từ xu hướng đến thực tế",
+        "start_date": "2026-11-13",
+        "start_time": "14:00",
+        "end_date": "2026-11-13",
+        "end_time": "16:00",
+        "format": "offline",
+        "campus_code": "nvc",
+        "location_text": "Phòng B.11A, tòa B, Trường Đại học Khoa học tự nhiên, cơ sở Nguyễn Văn Cừ",
+        "registration_url": "https://link.hcmus.edu.vn/HT-AI-13-11",
+        "registration_deadline": "2026-11-06",
+        "explicit_drl": [
+          {
+            "category_text": null,
+            "points_min": null,
+            "points_max": null
+          }
+        ],
+        "null_fields": [
+          "online_platform"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

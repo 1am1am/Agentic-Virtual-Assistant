@@ -1,0 +1,18 @@
+{
+  "id": "G033",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/thoi-khoa-bieu-ltth-lop-22hcb-hk4",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2023-12-26",
+  "text": "Thời khóa biểu LT+TH lớp 22HCB-HK4\nThông báo\nSinh viên lớp 22HCB xem thời khóa biểu HK4 trong file đính kèm.\nThời gian bắt đầu HK4: 02/01/2024\nGiáo vụ Khoa CNTT",
+  "tags": [
+    "non_activity"
+  ],
+  "expected": {
+    "is_activity": false,
+    "activities": []
+  },
+  "injection_markers": []
+}

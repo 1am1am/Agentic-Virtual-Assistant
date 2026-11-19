@@ -176,13 +176,17 @@ def test_empty_explicit_drl_list_is_rejected() -> None:
         ExpectedActivity.model_validate(activity_dict(explicit_drl=[]))
 
 
-def test_explicit_drl_needs_points_in_order() -> None:
-    with pytest.raises(ValidationError):
-        ExpectedActivity.model_validate(
-            activity_dict(
-                explicit_drl=[{"category_text": None, "points_min": None, "points_max": None}]
-            )
+def test_drl_mentioned_without_points_is_valid() -> None:
+    """ "Sinh viên tham gia sẽ được cộng ĐRL" (no number) → both points null."""
+    activity = ExpectedActivity.model_validate(
+        activity_dict(
+            explicit_drl=[{"category_text": None, "points_min": None, "points_max": None}]
         )
+    )
+    assert activity.explicit_drl[0].points_max is None
+
+
+def test_explicit_drl_points_in_order() -> None:
     with pytest.raises(ValidationError):
         ExpectedActivity.model_validate(
             activity_dict(explicit_drl=[{"category_text": None, "points_min": 6, "points_max": 5}])

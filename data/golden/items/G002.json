@@ -1,0 +1,41 @@
+{
+  "id": "G002",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/dang-ky-tham-quan-cong-ty-saritasa-viet-nam-ngay-2-12",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-11-10",
+  "text": "Đăng ký tham quan công ty Saritasa Việt Nam ngày 2/12\nMỗi doanh nghiệp mang đến một góc nhìn khác nhau về ngành công nghệ thông tin. Với Saritasa, sinh viên sẽ có dịp khám phá không gian làm việc, tìm hiểu những kỹ năng cần thiết để thích nghi với môi trường công sở và đặc biệt là trực tiếp trải nghiệm một ứng dụng công nghệ thực tế ảo (VR).\n- Thời gian: 14g00 - 16g00 thứ tư ngày 2/12/2026\n- Địa điểm: Tầng 7, toà nhà L'Mak Long Tower, Số 101-103 Nguyễn Cửu Vân, P. Gia Định, Tp. Hồ Chí Minh\n- Phương tiện: tự túc\n- Số lượng: 25 sinh viên Khoa CNTT (ưu tiên năm 3, 4)\nNội dung chương trình:\n- Greet & Meet\n- Company Sharing:\n- Explore our company: Mini - seminar: Essential workplace and interview skills\n- Office Tour: Discover our passionate teams and vibrant working environment\n- Experience VR: Experience our VR application\n- Teabreak\n- Mini game and Q&A\nĐăng ký:\nSinh viên đăng ký thông qua hệ thống quản lý của Khoa tại:\nThời hạn đăng ký: từ nay đến hết ngày 11/11/2026\nLưu ý:\n- Sinh viên tham gia tham quan công ty sẽ được cộng ĐRL\n- Sinh viên lớp Kiến tập nghề nghiệp có thể tham gia để tích lũy hoạt động cho môn học\n- Danh sách sinh viên tham gia chính thức sẽ được thông báo trên Website Khoa và Kênh hoạt động\n- Sinh viên có tên trong danh sách sẽ được gửi thông tin chương trình tham quan chi tiết về địa chỉ email đã cung cấp\n- Thông tin đăng ký của sinh viên có tên trong danh sách chính thức sẽ được chuyển cho công ty Saritasa\n- Sinh viên có tên trong danh sách chính thức vui lòng tham gia chương trình tham quan. Trường hợp vắng mặt không phép, hoặc có việc đột xuất nhưng không tìm người thay thế, sinh viên sẽ bị đưa vào Blacklist của Khoa.\n- Trường hợp có việc đột xuất không thể tham gia, sinh viên chủ động tìm người thay thế và báo về Bp. TLSV trước ít nhất 03 ngày so với ngày tham quan để được cập nhật danh sách.\n- Đối với sinh viên học học phần Kiến tập nghề nghiệp, trường hợp vi phạm quy định trên sẽ bị rớt môn.\nMọi thắc mắc vui lòng liên hệ Bp. TLSV qua email tlsv@fit.hcmus.edu.vn để được hỗ trợ\nBp. TLSV",
+  "tags": [
+    "explicit_drl",
+    "duplicate"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Tham quan công ty Saritasa Việt Nam",
+        "start_date": "2026-12-02",
+        "start_time": "14:00",
+        "end_date": "2026-12-02",
+        "end_time": "16:00",
+        "format": "offline",
+        "location_text": "Tầng 7, toà nhà L'Mak Long Tower, Số 101-103 Nguyễn Cửu Vân, P. Gia Định, Tp. Hồ Chí Minh",
+        "registration_deadline": "2026-11-11",
+        "explicit_drl": [
+          {
+            "category_text": null,
+            "points_min": null,
+            "points_max": null
+          }
+        ],
+        "null_fields": [
+          "registration_url",
+          "online_platform"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

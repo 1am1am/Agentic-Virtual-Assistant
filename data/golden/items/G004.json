@@ -1,0 +1,39 @@
+{
+  "id": "G004",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/danh-sach-sinh-vien-tham-quan-cong-ty-vng-ngay-26-11",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-11-11",
+  "text": "Danh sách sinh viên tham quan công ty VNG ngày 26/11\nGiảng đường mang đến kiến thức nền tảng, nhưng môi trường doanh nghiệp sẽ giúp bạn có thêm góc nhìn về cách những kiến thức ấy được vận dụng trong thực tế.\nThông qua chuyến tham quan VNG, sinh viên sẽ có cơ hội khám phá VNG Campus, tìm hiểu về các lĩnh vực hoạt động, lắng nghe chia sẻ về công việc và những kỹ năng cần thiết khi làm việc trong ngành công nghệ. Đây cũng là dịp để các bạn tìm hiểu thêm về cơ hội nghề nghiệp và cách AI đang được ứng dụng trong môi trường làm việc hiện nay.\n- Thời gian: 09g00 – 11g30, thứ năm, ngày 26/11/2026\n- Địa điểm: VNG Campus – Lô Z06, Đường số 13, phường Tân Thuận, TP.HCM\n- Danh sách tham quan: tệp tin đính kèm\nNội dung dự kiến\n- Tổng quan về ngành nghề, kỹ năng chuyên môn & ứng dụng AI trong công việc\n- Chia sẻ về cơ hội việc làm tại VNG và các kỹ năng cốt lõi sinh viên cần trang bị trong thời đại AI\n- Tham quan VNG Campus & trải nghiệm các hoạt động tương tác\n- Sinh viên tham gia tham quan công ty sẽ được cộng ĐRL;\n- Sinh viên có tên trong danh sách sẽ được gửi thông tin chương trình tham quan chi tiết về địa chỉ email đã cung cấp\n- Thông tin đăng ký của sinh viên có tên trong danh sách sẽ được chuyển cho công ty VNG\n- Sinh viên có tên trong danh sách chính thức vui lòng tham gia chương trình tham quan. Trường hợp vắng mặt không phép, hoặc có việc đột xuất nhưng không tìm người thay thế, sinh viên sẽ bị đưa vào Blacklist của Khoa.\n- Trường hợp có việc đột xuất không thể tham gia, sinh viên chủ động tìm người thay thế và báo về Bp. TLSV trước ít nhất 03 ngày (không tính thứ 7, chủ nhật) để được cập nhật danh sách.\n- Đối với sinh viên học học phần Kiến tập nghề nghiệp, trường hợp vi phạm quy định trên sẽ bị rớt môn.\nMọi thắc mắc vui lòng liên hệ Bp. TLSV qua email tlsv@fit.hcmus.edu.vn để được hỗ trợ.",
+  "tags": [
+    "explicit_drl",
+    "duplicate"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Tham quan công ty VNG",
+        "start_date": "2026-11-26",
+        "start_time": "09:00",
+        "end_date": "2026-11-26",
+        "end_time": "11:30",
+        "format": "offline",
+        "location_text": "VNG Campus – Lô Z06, Đường số 13, phường Tân Thuận, TP.HCM",
+        "explicit_drl": [
+          {
+            "category_text": null,
+            "points_min": null,
+            "points_max": null
+          }
+        ],
+        "null_fields": [
+          "online_platform"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

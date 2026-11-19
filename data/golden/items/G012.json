@@ -1,0 +1,30 @@
+{
+  "id": "G012",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/su-kien-postgraduate-phd-pathways-in-singapore-co-hoi-tim-hieu-chuong-trinh-tien-si-va-thac-si-nghien-cuu-tai-singapore",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-11-10",
+  "text": "Sự kiện \"PostGraduate PhD Pathways in Singapore\": Cơ hội tìm hiểu chương trình Tiến sĩ và Thạc sĩ nghiên cứu tại Singapore\nTHÔNG BÁO\nKhoa CNTTT chuyển tiếp đến các sinh viên, học viên và nghiên cứu sinh quan tâm đến nghiên cứu về sự kiện tư vấn sau đại học “PostGraduate PhD Pathways in Singapore” tại TP. Hồ Chí Minh.\nSự kiện do Đại học Quốc gia Singapore (NUS) phối hợp với Đại học Công nghệ Nanyang (NTU), Đại học Công nghệ và Thiết kế Singapore (SUTD), Học viện Công nghệ Singapore (SIT) và Cơ quan Khoa học, Công nghệ và Nghiên cứu Singapore (A*STAR) tổ chức. Đây là một phần trong chuỗi sự kiện tại TP. Hồ Chí Minh, Đà Nẵng và Hà Nội. Sự kiện dành cho sinh viên có thành tích học tập tốt và những người muốn theo đuổi con đường nghiên cứu, đặc biệt là các chương trình Tiến sĩ (PhD) và Thạc sĩ nghiên cứu (Master’s by Research) tại Singapore.\nTHÔNG TIN SỰ KIỆN\n- Thời gian: 14:00 - 18:00, Thứ Hai, ngày 16/11/2026\n- Địa điểm: Hội trường Văn Khoa, Trường Đại học Khoa học Xã hội và Nhân văn, ĐHQG-HCM\nQuyền lợi: Người tham dự được phục vụ ăn nhẹ và nhận quà tặng.\nSố lượng chỗ có hạn. Các bạn vui lòng đăng ký sớm.\nNỘI DUNG CHÍNH\n- Gặp gỡ 4 trường đại học hàng đầu Singapore: Người tham dự có thể trao đổi với đại diện NUS, NTU, SUTD và SIT trong cùng một buổi và so sánh cách mỗi trường hỗ trợ mục tiêu học tập sau đại học của mình.\n- Tìm hiểu các lộ trình sau đại học (PhD): Sự kiện giới thiệu các loại hình chương trình Tiến sĩ tại Singapore và mức độ phù hợp với định hướng học thuật của từng người.\n- Trao đổi trực tiếp với lãnh đạo các trường: Sau phần chia sẻ, người tham dự có thể ghé gian hàng của từng trường để trao đổi với lãnh đạo học thuật và đại diện tuyển sinh.\n- Trải nghiệm nghiên cứu: Các trường giới thiệu những chương trình ngắn hạn và thực tập nghiên cứu (IRIS, GCF và IROP), giúp người tham dự hình dung về môi trường nghiên cứu và cuộc sống sau đại học tại Singapore.\n- Học bổng và nguồn tài trợ: Sự kiện cung cấp thông tin về các học bổng và nguồn tài trợ cho hành trình nghiên cứu sau đại học tại Singapore.\n- Học bổng sau Tiến sĩ: Người tham dự được giới thiệu các con đường nhận học bổng nghiên cứu sau Tiến sĩ (Post-Doctoral Fellowship) cùng A*STAR.\nThông tin chi tiết về sự kiện và cách thức đăng ký, các bạn vui lòng xem tại link đính kèm.\nTrân trọng.\n-----\nBP. Giáo Vụ SĐH, Khoa CNTT\nEmail: giaovusdh@fit.hcmus.edu.vn\nWebsite: https://www.fit.hcmus.edu.vn/sau-dai-hoc\nFacebook: https://www.facebook.com/sdh.fit.hcmus/",
+  "tags": [],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "PostGraduate PhD Pathways in Singapore",
+        "start_date": "2026-11-16",
+        "start_time": "14:00",
+        "end_date": "2026-11-16",
+        "end_time": "18:00",
+        "format": "offline",
+        "location_text": "Hội trường Văn Khoa, Trường Đại học Khoa học Xã hội và Nhân văn, ĐHQG-HCM",
+        "null_fields": [
+          "explicit_drl",
+          "online_platform"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

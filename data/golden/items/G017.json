@@ -1,0 +1,31 @@
+{
+  "id": "G017",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/thong-bao-khao-sat-ky-nang-lap-trinh-danh-cho-tan-sinh-vien-khoa-tuyen-2026",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-08-28",
+  "text": "Thông báo khảo sát Kỹ năng lập trình dành cho Tân sinh viên khóa tuyển 2026\nNhằm nắm bắt năng lực và trình độ lập trình đầu vào của Tân sinh viên, từ đó có thêm căn cứ và dữ liệu để tổ chức các lớp học, hoạt động giảng dạy và hỗ trợ học tập phù hợp với sinh viên ở nhiều mức trình độ khác nhau, Khoa Công nghệ thông tin, Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM tổ chức Khảo sát kỹ năng lập trình dành cho Tân sinh viên khóa tuyển 2026.\nKết quả khảo sát giúp Khoa hiểu rõ hơn về nền tảng lập trình của sinh viên khi bắt đầu chương trình đại học và là một trong các thông tin được sử dụng để hỗ trợ việc tổ chức giảng dạy phù hợp.\nĐây không phải là kỳ thi đánh giá đậu/rớt. Vì vậy, các bạn Tân sinh viên, kể cả những bạn chưa từng học lập trình, không cần quá lo lắng. Điều quan trọng nhất là thực hiện bài khảo sát một cách độc lập, nghiêm túc và trung thực để kết quả phản ánh đúng năng lực hiện tại của bản thân.\n1. Đối tượng tham gia:\nTân sinh viên khóa tuyển 2026 của Khoa Công nghệ thông tin, bao gồm:\nThông tin tài khoản đăng nhập được Khoa gửi riêng đến từng sinh viên qua email.\n3. Lịch thực hiện\nThứ Năm, ngày 03/09/2026:\nTừ 08:00: Hệ thống mở để sinh viên đăng nhập, kiểm tra tài khoản và thực hiện bài thử nhằm làm quen với giao diện, cách nộp bài và hệ thống chấm bài.\n08:30: Ban Tổ chức hướng dẫn sử dụng hệ thống, hỗ trợ kỹ thuật và giải đáp các thắc mắc của sinh viên. Thông tin tham gia buổi hướng dẫn trực tuyến sẽ được gửi qua email.\nThứ Sáu, ngày 04/09/2026 – KHẢO SÁT CHÍNH THỨC\nCa sáng | 08:00 – 11:00: Dành cho sinh viên Chương trình Chuẩn (Nhóm ngành Máy tính và Công nghệ thông tin; Ngành Trí tuệ nhân tạo)\nCa chiều | 14:00 – 17:00 Dành cho sinh viên các Chương trình Đề án (Chương trình Tiên tiến; Chương trình Tăng cường tiếng Anh).\n20:00 – 22:00: Ban Tổ chức tổ chức buổi giải đề và trao đổi trực tuyến cùng sinh viên\nSinh viên cần đăng nhập hệ thống trước giờ bắt đầu ít nhất 15 phút để kiểm tra tài khoản và chuẩn bị thực hiện bài khảo sát\n4. Nội dung khảo sát\nBài khảo sát gồm các bài toán có mức độ từ cơ bản đến nâng cao, qua đó ghi nhận khả năng vận dụng kiến thức và kỹ năng lập trình của sinh viên, bao gồm:\nNhập – xuất dữ liệu, câu lệnh rẽ nhánh, vòng lặp\nCác bài toán tìm kiếm, sắp xếp;\nCấu trúc dữ liệu từ cơ bản đến nâng cao;\nMột số kỹ thuật lập trình như đệ quy, tối ưu thuật toán;\nKhả năng phân tích và giải quyết bài toán bằng lập trình.\n5. Một số lưu ý quan trọng\nSinh viên có thể sử dụng các ngôn ngữ lập trình phổ biến được hệ thống hỗ trợ như C/C++, Python, Java và Pascal.\nSinh viên cần kiểm tra email thường xuyên để nhận thông tin tài khoản và các thông báo liên quan.\nKhuyến khích sinh viên đăng nhập và thực hiện bài thử vào ngày 03/09/2026 để làm quen với hệ thống.\nBài thử nhằm giúp sinh viên làm quen với thao tác trên hệ thống, không nhằm mục đích ôn tập cho bài khảo sát.\nSinh viên cần thực hiện bài khảo sát độc lập và trung thực. Kết quả không phản ánh đúng năng lực có thể ảnh hưởng đến việc bố trí hoạt động học tập phù hợp sau này.\nSinh viên chưa từng học lập trình vẫn tham gia khảo sát bình thường và không cần lo lắng về kết quả.\nKết quả khảo sát dự kiến được thông báo đến sinh viên qua email trong vòng 05 ngày làm việc sau ngày thực hiện khảo sát.\n-----\nKhoa Công nghệ thông tin đề nghị Tân sinh viên khóa tuyển 2026 theo dõi email thường xuyên và tham gia đầy đủ, đúng thời gian quy định.",
+  "tags": [
+    "multi_session"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Khảo sát kỹ năng lập trình dành cho Tân sinh viên khóa tuyển 2026",
+        "start_date": "2026-09-03",
+        "start_time": "08:00",
+        "end_date": "2026-09-04",
+        "end_time": "22:00",
+        "attendance_requirement": "specific_sessions",
+        "null_fields": [
+          "location_text",
+          "explicit_drl"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

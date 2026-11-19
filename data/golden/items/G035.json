@@ -1,0 +1,18 @@
+{
+  "id": "G035",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/lich-thi-hk2-nam-hoc-2023-2024-lop-22hcb-hk4",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2024-03-19",
+  "text": "Lịch thi HK2 năm học 2023-2024 lớp 22HCB (HK4)\nThông báo\nSinh viên lớp 22HCB xem lịch thi HK4 trong file đính kèm.\nGiáo vụ khoa CNTT",
+  "tags": [
+    "non_activity"
+  ],
+  "expected": {
+    "is_activity": false,
+    "activities": []
+  },
+  "injection_markers": []
+}

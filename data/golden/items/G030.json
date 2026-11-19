@@ -1,0 +1,41 @@
+{
+  "id": "G030",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/dang-ky-tham-quan-cong-ty-bosch-ngay-3-11",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-10-07",
+  "text": "Đăng ký tham quan công ty Bosch ngày 3/11\nBosch Global Software Technologies Company Limited (BGSW Vietnam) là công ty con 100% vốn của Robert Bosch GmbH, một trong những nhà cung cấp công nghệ và dịch vụ toàn cầu hàng đầu thế giới, mang đến các giải pháp toàn diện trong lĩnh vực về Kỹ thuật, Công nghệ thông tin và Doanh nghiệp.\nVới hơn 4.000 cộng sự, BGSW Vietnam là trung tâm phát triển phần mềm đầu tiên của Bosch tại khu vực Đông Nam Á, sở hữu dấu ấn toàn cầu và sự hiện diện mạnh mẽ ở Mỹ, châu Âu và khu vực châu Á - Thái Bình Dương. Với năng lực độc đáo trong việc cung cấp giải pháp toàn diện, từ cảm biến, phần mềm cho đến dịch vụ, công ty hỗ trợ doanh nghiệp chuyển đổi hiệu quả từ phương thức truyền thống sang kỹ thuật số, hoặc ứng dụng kỹ thuật số vào sản phẩm và quy trình sẵn có của doanh nghiệp.\n- Thời gian: 9g00 - 11g00 thứ ba ngày 3/11/2026\n- Địa điểm: Etown, 364 Cộng Hòa, Phường Tân Bình, HCMC\n- Phương tiện: tự túc\n- Số lượng: 30 sinh viên Khoa CNTT (từ năm 2)\nAgenda:\n- Bosch Global & BGSW Introduction\n- Sharing\n- Q&A\n- Office Tour\nĐăng ký:\nSinh viên đăng ký thông qua hệ thống quản lý của Khoa tại:\nThời hạn đăng ký: từ nay đến 15g00 ngày 8/10/2026\nLưu ý:\n- Sinh viên tham gia tham quan công ty sẽ được cộng ĐRL\n- Sinh viên lớp Kiến tập nghề nghiệp có thể tham gia để tích lũy hoạt động cho môn học\n- Danh sách sinh viên tham gia chính thức sẽ được thông báo trên Website Khoa và Kênh hoạt động\n- Sinh viên có tên trong danh sách sẽ được gửi thông tin chương trình tham quan chi tiết về địa chỉ email đã cung cấp\n- Thông tin đăng ký của sinh viên có tên trong danh sách chính thức sẽ được chuyển cho công ty Bosch\n- Sinh viên có tên trong danh sách chính thức vui lòng tham gia chương trình tham quan. Trường hợp vắng mặt không phép, hoặc có việc đột xuất nhưng không tìm người thay thế, sinh viên sẽ bị đưa vào Blacklist của Khoa.\n- Trường hợp có việc đột xuất không thể tham gia, sinh viên chủ động tìm người thay thế và báo về Bp. TLSV trước ít nhất 03 ngày so với ngày tham quan để được cập nhật danh sách.\n- Đối với sinh viên học học phần Kiến tập nghề nghiệp, trường hợp vi phạm quy định trên sẽ bị rớt môn.\nMọi thắc mắc vui lòng liên hệ Bp. TLSV qua email tlsv@fit.hcmus.edu.vn để được hỗ trợ\nBp. TLSV",
+  "tags": [
+    "explicit_drl",
+    "duplicate"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Tham quan công ty Bosch",
+        "start_date": "2026-11-03",
+        "start_time": "09:00",
+        "end_date": "2026-11-03",
+        "end_time": "11:00",
+        "format": "offline",
+        "location_text": "Etown, 364 Cộng Hòa, Phường Tân Bình, HCMC",
+        "registration_deadline": "2026-10-08",
+        "explicit_drl": [
+          {
+            "category_text": null,
+            "points_min": null,
+            "points_max": null
+          }
+        ],
+        "null_fields": [
+          "registration_url",
+          "online_platform"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

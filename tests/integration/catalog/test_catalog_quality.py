@@ -198,15 +198,16 @@ def test_synthetic_identical_projection_provenance_and_known_false_same():
     # Check local golden repository state
     assert GOLDEN_PAIRS_PATH.exists(), "Missing golden dup_pairs.json"
     golden_pairs = json.loads(GOLDEN_PAIRS_PATH.read_text(encoding="utf-8"))
-    assert len(golden_pairs) == 0, "Golden pairs expected to be empty in P0/pre-golden baseline"
-
-    if GOLDEN_ITEMS_DIR.exists():
-        json_items = list(GOLDEN_ITEMS_DIR.glob("*.json"))
-        assert len(json_items) == 0, "Golden items directory expected to contain zero fixtures"
+    assert isinstance(golden_pairs, list), "Golden dup_pairs.json must be a list of pairs"
+    item_ids = {path.stem for path in GOLDEN_ITEMS_DIR.glob("*.json")}
+    for pair in golden_pairs:
+        assert set(pair) == {"a", "b", "same"}, f"Malformed golden pair: {pair}"
+        assert isinstance(pair["same"], bool), f"Golden pair 'same' must be a bool: {pair}"
+        assert {pair["a"], pair["b"]} <= item_ids, f"Golden pair refers to a missing item: {pair}"
 
     # Explicit report/provenance assertion:
-    # True duplicate recall >= 80% and true 0 false SAME on live HCMUS data are unverified
-    # because the repository currently lacks ground-truth labelled pairs.
+    # True duplicate recall >= 80% and 0 false SAME on the M3 golden pairs are measured by the
+    # M3 dedup evaluation suite (T3.6, scripts/run_eval.py --suite dedup), not by this test.
 
 
 def test_paired_venue_change_refetch_vs_independent_events():

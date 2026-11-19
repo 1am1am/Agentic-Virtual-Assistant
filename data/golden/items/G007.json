@@ -1,0 +1,42 @@
+{
+  "id": "G007",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/hoi-thao-gioi-thieu-doanh-nghiep-va-cac-vi-tri-tuyen-dung-2026",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-04-02",
+  "text": "Hội thảo Giới thiệu Doanh nghiệp và các vị trí tuyển dụng 2026\nNhằm tạo cầu nối giữa sinh viên và Doanh nghiệp trước thềm Ngày hội việc làm 2026, Khoa Công nghệ Thông tin thân mời các bạn tham gia \"Hội thảo giới thiệu Doanh nghiệp và các vị trí tuyển dụng\" với sự tham gia của các Doanh nghiệp: Netcompany, NAB Innovation Centre Vietnam, FireGroup\nThời gian: 8g00 - 11g30, thứ bảy, ngày 11 tháng 04 năm 2026\nĐịa điểm: Giảng đường 1, 227 Nguyễn Văn Cừ, Phường Chợ Quán, TP.HCM\nĐối tượng: sinh viên Khoa CNTT\nLink đăng ký: https://link.hcmus.edu.vn/HTGTDN2026\nThời gian đăng ký: đến hết ngày 06/04/2026 (Link sẽ đóng sớm nếu đủ số lượng đăng ký)\nLưu ý:\n- Sinh viên tham gia sẽ được cộng ĐRL.\n- Sinh viên lớp Kiến tập nghề nghiệp HK2/ NH 2025 - 2026 có thể tham gia để tích lũy cho môn học.\n- Danh sách sinh viên tham gia chính thức sẽ được thông báo tại Website Khoa và Kênh hoạt động.\nMọi thắc mắc vui lòng liên hệ Bp. Trợ lý sinh viên qua email tlsv@fit.hcmus.edu.vn để được hỗ trợ.",
+  "tags": [
+    "explicit_drl",
+    "duplicate"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Hội thảo giới thiệu Doanh nghiệp và các vị trí tuyển dụng",
+        "start_date": "2026-04-11",
+        "start_time": "08:00",
+        "end_date": "2026-04-11",
+        "end_time": "11:30",
+        "format": "offline",
+        "campus_code": "nvc",
+        "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ, Phường Chợ Quán, TP.HCM",
+        "registration_url": "https://link.hcmus.edu.vn/HTGTDN2026",
+        "registration_deadline": "2026-04-06",
+        "explicit_drl": [
+          {
+            "category_text": null,
+            "points_min": null,
+            "points_max": null
+          }
+        ],
+        "null_fields": [
+          "online_platform"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

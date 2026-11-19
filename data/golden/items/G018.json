@@ -1,0 +1,34 @@
+{
+  "id": "G018",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/dang-ky-le-tot-nghiep-khoa-cong-nghe-thong-tin",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-11-18",
+  "text": "Đăng ký Lễ tốt nghiệp khoa Công nghệ thông tin\nKhoa Công nghệ thông tin, Trường Đại học Khoa học tự nhiên, ĐHQG-HCM trân trọng thông báo đến các bạn sinh viên về việc đăng ký tham dự Lễ tốt nghiệp năm 2026 do Khoa tổ chức.\n1. THÔNG TIN TỔ CHỨC\n- Thời gian: Chủ nhật, ngày 06/12/2026\n  - Buổi sáng (dự kiến bắt đầu lúc 08g00): Sinh viên chương trình Chất lượng cao, chương trình Tiên tiến và chương trình Việt - Pháp.\n  - Buổi chiều (dự kiến bắt đầu lúc 14g00): Sinh viên chương trình Chính quy chuẩn (Nhóm ngành Máy tính và Công nghệ thông tin, Cử nhân tài năng, Trí tuệ nhân tạo) và chương trình Đào tạo từ xa.\n- Địa điểm: Giảng đường 1, cơ sở 227 Nguyễn Văn Cừ, Trường Đại học Khoa học tự nhiên.\n2. ĐỐI TƯỢNG ĐĂNG KÝ\n- Sinh viên tốt nghiệp các đợt tháng 3, 4 và 6 năm 2026 (ưu tiên sinh viên chưa tham dự Lễ tốt nghiệp cấp Trường vào tháng 7/2026).\n- Tất cả sinh viên tốt nghiệp đợt tháng 9 năm 2026.\n3. ĐĂNG KÝ THAM DỰ\nSinh viên có nguyện vọng tham dự Lễ tốt nghiệp vui lòng hoàn thành biểu mẫu đăng ký:\n- Link đăng ký: https://link.hcmus.edu.vn/dk-letotnghiep2026\n- Thời hạn đăng ký: Đến 12g00 ngày 20/11/2026\nSau khi kết thúc thời gian đăng ký, Khoa sẽ rà soát, tổng hợp danh sách và gửi email xác nhận tham dự chính thức đến sinh viên.\n4. LỄ PHỤC VÀ PHÍ CAM KẾT\n- Phí cam kết lễ phục: 500.000 đồng/sinh viên.\n- Phương thức đóng: Tiền mặt, thực hiện cùng ngày nhận lễ phục.\n- Hoàn trả phí cam kết: Khoa sẽ hoàn trả toàn bộ 500.000 đồng sau khi sinh viên hoàn trả lễ phục nguyên vẹn, không hư hại.\nThời gian, địa điểm nhận lễ phục và đóng phí cam kết sẽ được thông báo cụ thể qua email xác nhận đăng ký gửi sau ngày 20/11/2026.\n5. MỘT SỐ LƯU Ý\n- Sinh viên cần cung cấp đầy đủ, chính xác các thông tin trong biểu mẫu để phục vụ công tác xác nhận, bố trí và tổ chức buổi lễ.\n- Việc hoàn thành biểu mẫu đăng ký chưa đồng nghĩa với việc được xác nhận tham dự. Sinh viên vui lòng theo dõi email thông báo danh sách chính thức từ Khoa.\n- Khoa chỉ nhận phí cam kết bằng tiền mặt, không nhận chuyển khoản.\n- Trong thời gian diễn ra buổi lễ, phụ huynh và người thân sẽ theo dõi chương trình qua màn hình tại Hội trường I.\n- Sinh viên vui lòng thường xuyên kiểm tra email để cập nhật các hướng dẫn liên quan đến việc nhận lễ phục, thời gian có mặt và quy trình tham dự.\nMọi thắc mắc liên quan đến Lễ tốt nghiệp Khoa CNTT, sinh viên vui lòng liên hệ: tlsv@fit.hcmus.edu.vn.",
+  "tags": [
+    "multi_session"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Lễ tốt nghiệp năm 2026",
+        "start_date": "2026-12-06",
+        "start_time": "08:00",
+        "format": "offline",
+        "campus_code": "nvc",
+        "location_text": "Giảng đường 1, cơ sở 227 Nguyễn Văn Cừ, Trường Đại học Khoa học tự nhiên",
+        "registration_url": "https://link.hcmus.edu.vn/dk-letotnghiep2026",
+        "registration_deadline": "2026-11-20",
+        "attendance_requirement": "specific_sessions",
+        "null_fields": [
+          "end_at",
+          "explicit_drl"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

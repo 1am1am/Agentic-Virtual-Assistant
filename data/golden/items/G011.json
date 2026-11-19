@@ -1,0 +1,33 @@
+{
+  "id": "G011",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/talkshow-innovate-your-future-doi-moi-tu-duy-kien-tao-gia-tri-dan-loi-tuong-lai",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-07-30",
+  "text": "Talkshow Innovate Your Future – Đối mới tư duy, Kiến tạo giá trị, Dẫn lối tương lai\nTrong bối cảnh trí tuệ nhân tạo, chuyển đổi số và thị trường lao động liên tục thay đổi, sinh viên công nghệ không chỉ cần nền tảng chuyên môn vững chắc mà còn phải có khả năng nhận diện vấn đề, phát triển ý tưởng, phối hợp liên ngành và tạo ra những sản phẩm mang lại giá trị thực tế.\nNhằm giúp sinh viên từng bước hình thành những năng lực đó, Khoa Công nghệ thông tin, Trường Đại học Khoa học tự nhiên, ĐHQG-HCM tổ chức Talkshow “Innovate Your Future” với ba định hướng chính:\nInnovation Mindset – Product Thinking – Career Growth\nChương trình có sự tham gia của hai khách mời giàu kinh nghiệm trong lĩnh vực đổi mới sáng tạo và phát triển sản phẩm:\n- Thạc sĩ TRẦN VŨ - Phó Giám đốc Trung tâm Đổi mới sáng tạo ĐHQG-HCH (VNUHCM Innovation Hub) với chuyên đề: Đổi mới sáng tạo – Góc nhìn và hành trang dành cho sinh viên\n- Ms.HỒ NGỌC HUỲNH MAI - Head of Product, ShopeeFood, cựu sinh viên Chương trình Tiên tiến (APCS) khóa 2013 với chuyên đề: “Product Thinking in the AI Era – Xây dựng sản phẩm tạo ra giá trị trong thời đại AI”\nSau hai chuyên đề, sinh viên SẼ trực tiếp trao đổi với các khách mời về các vấn đề liên quan đến đổi mới sáng tạo, phát triển sản phẩm, kỹ năng nghề nghiệp, lộ trình sự nghiệp và cách biến ý tưởng công nghệ thành giá trị thực tiễn.\nThông tin chương trình:\n- Thời gian: 09 giờ 00 – 12 giờ 00, ngày 08/8/2026 (Thứ Bảy)\n- Địa điểm: Hội trường I, cơ sở 227 Nguyễn Văn Cừ, Phường Chợ Quán, Thành phố Hồ Chí Minh\nVới tinh thần Đổi mới tư duy – Kiến tạo giá trị – Dẫn lối tương lai, Talkshow “Innovate Your Future” kỳ vọng sẽ góp phần giúp sinh viên mở rộng góc nhìn, nhận diện rõ hơn năng lực cần chuẩn bị và chủ động xây dựng hành trình nghề nghiệp trong thời đại AI.\n  Đối tượng: Toàn thể sinh viên nhà trường và giảng viên của Khoa\n\nĐăng ký qua hệ thống: https://ems-fit.hcmus.edu.vn/events/8\n\n(Hướng dẫn tại sử dụng tại trang đăng nhập)\nThời gian đăng ký: đến hết ngày 03/8/2026\nThắc mắc cần hỗ trợ vui lòng liên hệ tlsv@fit.hcmus.edu.vn",
+  "tags": [],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Talkshow Innovate Your Future",
+        "start_date": "2026-08-08",
+        "start_time": "09:00",
+        "end_date": "2026-08-08",
+        "end_time": "12:00",
+        "format": "offline",
+        "campus_code": "nvc",
+        "location_text": "Hội trường I, cơ sở 227 Nguyễn Văn Cừ, Phường Chợ Quán, Thành phố Hồ Chí Minh",
+        "registration_url": "https://ems-fit.hcmus.edu.vn/events/8",
+        "registration_deadline": "2026-08-03",
+        "null_fields": [
+          "explicit_drl",
+          "online_platform"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

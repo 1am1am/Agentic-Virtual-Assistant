@@ -1,0 +1,34 @@
+{
+  "id": "G010",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/toa-dam-chuyen-de-giai-quyet-van-de-trong-moi-truong-cong-nghiep",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-11-16",
+  "text": "Tọa đàm chuyên đề: Giải quyết vấn đề trong môi trường công nghiệp\nNhằm tạo điều kiện cho sinh viên tiếp cận kiến thức, kinh nghiệm thực tiễn và phương pháp giải quyết vấn đề trong môi trường công nghiệp, Trường Đại học Khoa học tự nhiên phối hợp Tập đoàn Bosch tổ chức chương trình Tọa đàm chuyên đề (Technical Talk) với các thông tin cụ thể như sau:\n- Chủ đề: “Problem Solving in Industry” (Giải quyết vấn đề trong môi trường công nghiệp)\n- Thời gian: 09g00 – 11g45, thứ Tư, ngày 25/11/2026\n- Địa điểm: Giảng đường 1, Trường Đại học Khoa học tự nhiên, 227 Nguyễn Văn Cừ, phường Chợ Quán, TP.HCM\n- Diễn giả: Ông Đỗ Thanh Long – Chuyên gia cấp cao về giải quyết vấn đề tại nhà máy, Nhà máy Bosch tại KCN Long Thành\n- Đối tượng: Sinh viên các ngành kỹ thuật của Trường, ưu tiên sinh viên năm thứ ba, năm cuối và học viên sau đại học\nThông qua chương trình, sinh viên sẽ được tìm hiểu về tư duy giải quyết vấn đề trong môi trường công nghiệp, phương pháp phân tích nguyên nhân gốc rễ (Root Cause Analysis), nâng cao hiệu quả triển khai dự án và các kỹ năng cần thiết có thể vận dụng trong học tập, nghiên cứu cũng như công việc sau khi tốt nghiệp.\nLink đăng ký: tại đây\nMọi thắc mắc liên quan đến chương trình, vui lòng liên hệ: qhdn@hcmus.edu.vn",
+  "tags": [
+    "duplicate"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Tọa đàm chuyên đề: Giải quyết vấn đề trong môi trường công nghiệp",
+        "start_date": "2026-11-25",
+        "start_time": "09:00",
+        "end_date": "2026-11-25",
+        "end_time": "11:45",
+        "format": "offline",
+        "campus_code": "nvc",
+        "location_text": "Giảng đường 1, Trường Đại học Khoa học tự nhiên, 227 Nguyễn Văn Cừ, phường Chợ Quán, TP.HCM",
+        "null_fields": [
+          "registration_url",
+          "explicit_drl",
+          "online_platform"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

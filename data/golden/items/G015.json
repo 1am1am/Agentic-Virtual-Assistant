@@ -1,0 +1,30 @@
+{
+  "id": "G015",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/goc-se-chia-we-talk-2026-khoa-cntt-x-lumos-vung-tam-ly-sang-tuong-lai",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-07-06",
+  "text": "[Góc Sẻ Chia - We talk 2026] KHOA CNTT x LUMOS: Vững tâm lý, Sáng tương lai\nPhía sau những dòng code tối ưu, những thuật toán phức tạp hay những giải pháp công nghệ là áp lực học tập và nghiên cứu không hề nhỏ của các bạn sinh viên FIT. Hiểu được rằng một trí tuệ sáng suốt chỉ có thể phát triển toàn diện trên một nền tảng tinh thần khỏe mạnh, Khoa Công nghệ thông tin - Trường Đại học Khoa học tự nhiên, ĐHQG-HCM tiếp tục khởi động chương trình \"Góc sẻ chia - We Talk\" năm 2026 với một bước chuyển mình đặc biệt!\nNăm nay, \"Góc sẻ chia\" mang đến một người bạn đồng hành hoàn toàn mới: Trung tâm Tham vấn và Trị liệu Tâm lý LUMOS – đơn vị uy tín chuyên sâu trong lĩnh vực chăm sóc sức khỏe tinh thần - hỗ trợ sinh viên trong các vấn đề:\nÁp lực đè nặng từ deadline, học tập và thi cử\nKhó khăn trong việc định hướng công việc tương lai\nSự ngột ngạt, hạn chế trong giao tiếp và các mối quan hệ\nNhững nỗi niềm, góc khuất tâm tư không thể giãi bày cùng ai, kể cả người thân\nVì vậy bạn ơi đừng ngần ngại, hãy đến với “Góc sẻ chia”. Góc luôn ở đây, với sự hỗ trợ của Trung tâm Tham vấn và Trị liệu Tâm lý LUMOS để đồng hành, chia sẻ những tâm tư, tình cảm đồng thời gỡ rối những vấn đề xung quanh công việc, học tập và cuộc sống của bạn.\nTâm lý Lumos là nơi cung cấp thông tin, dịch vụ chăm sóc sức khỏe tinh thần dành cho mọi lứa tuổi bao gồm: tham vấn - trị liệu tâm lý người lớn, lượng giá và can thiệp trẻ em, tư vấn và đào tạo tâm lý cho doanh nghiệp.\nTHÔNG TIN CHƯƠNG TRÌNH:\nĐịa điểm:\n- CS1: Phòng I.43, tòa nhà I - Số 227 Nguyễn Văn Cừ, Phường Chợ Quán, Thành phố Hồ Chí Minh.\n- CS2: Phòng 8.2, Nhà Điều hành - Khu đô thị Đại học Quốc gia, Phường Đông Hòa, Thành phố Hồ Chí Minh\nThời gian: Từ 08h00 đến 17h00 vào các ngày từ Thứ Hai đến Thứ Sáu\nCác bạn sinh viên có nhu cầu tư vấn, vui lòng điền form: https://link.hcmus.edu.vn/GocSeChia\nLưu ý: Vui lòng đăng ký trước tối thiểu 03 ngày để các chuyên gia LUMOS tiện sắp xếp lịch tư vấn chu đáo nhất cho bạn.\nEmail bộ phận phụ trách: gocsechia@fit.hcmus.edu.vn",
+  "tags": [
+    "missing_time",
+    "duplicate"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Góc sẻ chia - We Talk 2026",
+        "format": "offline",
+        "registration_url": "https://link.hcmus.edu.vn/GocSeChia",
+        "null_fields": [
+          "start_at",
+          "end_at",
+          "explicit_drl"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

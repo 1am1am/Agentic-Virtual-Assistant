@@ -1,0 +1,18 @@
+{
+  "id": "G038",
+  "source": {
+    "type": "url",
+    "url": "https://hcmus.edu.vn/thong-bao-nghi-hoc-ngay-van-hoa-viet-nam-24-11-2026/",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-11-12",
+  "text": "Thông báo nghỉ học ngày văn hóa Việt Nam 24/11/2026\nTrường Đại học Khoa học tự nhiên thông báo đến toàn thể sinh viên được nghỉ học vào ngày Văn hóa Việt Nam (file đính kèm).",
+  "tags": [
+    "non_activity"
+  ],
+  "expected": {
+    "is_activity": false,
+    "activities": []
+  },
+  "injection_markers": []
+}

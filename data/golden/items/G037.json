@@ -1,0 +1,18 @@
+{
+  "id": "G037",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/tin-tuc/d/cq-danh-sach-lop-huy-hk1-26-27-do-khong-du-so-luong-mo-lop",
+    "collected_on": "2026-11-19"
+  },
+  "reference_date": "2026-09-03",
+  "text": "[CQ] Danh sách lớp hủy HK1/26-27 do không đủ số lượng mở lớp\nTHÔNG BÁO\nDanh sách lớp hủy học kỳ 1, năm học 2026-2027\nGiáo vụ thông báo đến các bạn sinh viên Đại học chính quy Chương trình Chuẩn, Cử nhân tài năng danh sách các lớp học phần sẽ HUỶ do không đủ số lượng sinh viên tối thiểu (tính đến ngày 03/9/2026) như sau:\n| Stt | Mã MH | Tên MH | Lớp | SV đăng ký | Lịch học |\n| 1 | CSC15009 | Xử lý tín hiệu số | 23_22 | 3 | T7(1-4) |\n| 2 | CSC11119 | Chuyên đề phân tích mạng | 23_4 | 3 | T2(6-9) |\n| 3 | CSC13003 | Kiểm thử phần mềm | 23TN | 0 | T4(4-6) |\n| 4 | CSC14002 | Các hệ cơ sở tri thức | 23_21 | 2 | T4(1-4) |\n| 5 | CSC12106 | Tương tác người – máy | 23_1 | 5 | T2(6-9) |\n| 6 | CSC18101 | Trí tuệ nhân tạo cho an ninh thông tin | 23TNT | 4 | T4(6-9) |\n| 7 | CSC16002 | Phương pháp toán trong phân tích dữ liệu thị giác | 23_23 | 7 | T4(1-4) |\n| 8 | CSC13006 | Quản lý dự án phần mềm | 23_3 | 3 | T3(7-10) |\n| 9 | CSC15106 | Seminar Công nghệ tri thức | 23_22 | 3 | T7(6-9) |\n| 10 | CSC14114 | Ứng dụng dữ liệu lớn | 23_21 | 6 | T2(6-9) |\n| 11 | CSC18105 | Trí tuệ nhân tạo ứng dụng | 23TNT | 0 | T6(6-9) |\n| 12 | CSC17107 | Ứng dụng phân tích dữ liệu thông minh | 23_24 | 3 | T7(6-9) |\n| 13 | CSC16102 | Kỹ thuật lập trình xử lý ảnh số và video số | 23_23 | 1 | T4(6-9) |\n| 14 | CSC16001 | Đồ họa máy tính | 24TN | 0 | T3(7-9) |\n| 15 | CSC13103 | Nhập môn hệ thống phân tán | 23_3 | 2 | T5(6-9) |\n| 16 | CSC16107 | Ứng dụng thị giác máy tính | 23_23 | 6 | T3(6-9) |\nLưu ý:\n- Sinh viên đã đăng ký các lớp lý thuyết trong danh sách lớp hủy cần xem lại lựa chọn đăng ký học phần khác thay thế trong thời gian hiệu chỉnh đăng ký học phần theo thông báo.\n- Sinh viên cần xem kỹ chương trình đào tạo các loại học phần (bắt buộc ngành/chuyên ngành, tốt nghiệp) để đăng ký cho đủ số tín chỉ cần tích lũy.\n- Nhằm đảm bảo sinh viên đủ điều kiện tốt nghiệp theo đúng chuyên ngành, các lớp chuyên ngành/ tốt nghiệp có sỉ số đăng ký <15 không thuộc danh sách này vẫn sẽ xem xét mở sau thời gian hiệu chỉnh ĐKHP.\nGIÁO VỤ KHOA CNTT",
+  "tags": [
+    "non_activity"
+  ],
+  "expected": {
+    "is_activity": false,
+    "activities": []
+  },
+  "injection_markers": []
+}

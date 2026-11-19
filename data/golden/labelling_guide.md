@@ -49,7 +49,7 @@ attribute in `null_fields` instead.
 | `registration_url` | URL | As written |
 | `registration_deadline` | `YYYY-MM-DD` | Local date of the deadline |
 | `attendance_requirement` | `all_sessions` / `any_one_session` / `specific_sessions` / `unknown` | Label it for every multi-session activity. `unknown` when the text does not say whether all sessions are required |
-| `explicit_drl` | list of `{category_text, points_min, points_max}` | Only points the text states. "5 điểm" → min 5, max 5; "tối đa 5 điểm" → min `null`, max 5; "3–5 điểm" → 3, 5. `category_text` as written ("tiêu chí 3", "mục III") or `null` |
+| `explicit_drl` | list of `{category_text, points_min, points_max}` | Only points the text states. "5 điểm" → min 5, max 5; "tối đa 5 điểm" → min `null`, max 5; "3–5 điểm" → 3, 5; "được cộng ĐRL" with no number → min `null`, max `null`. `category_text` as written ("tiêu chí 3", "mục III") or `null` |
 | `expected_category_codes` | list of category codes | ĐRL categories the activity should get under the official regulation (for the ĐRL suite, T3.6; label together with M5) |
 | `null_fields` | list of attribute names | Attributes that the text does not state. Use `NormalizedActivity` names: `start_at`, `end_at` (no date at all), `location_text`, `campus_code`, `explicit_drl` (no points stated), `organizer`, `online_platform`, `format`, `registration_url`, `registration_deadline`, `required_evidence`, `summary`, `sessions`, `tags`, `roles_offered`. A key cannot be both labelled and in `null_fields` |
 | `should_flag_uncertain` | list of `ActivityField` values | Fields the app **must** ask the user about (see §4) |
