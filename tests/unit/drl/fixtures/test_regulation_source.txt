@@ -1,0 +1,22 @@
+TEST Regulation Fixture
+TEST-FIXTURE-0 — Synthetic fixture for CampusQuest tests
+Hiệu lực từ 2026-01-01. Đánh giá theo học kỳ.
+
+C1 — TEST Category 1, tối đa 20 điểm.
+C2 — TEST Category 2, tối đa 20 điểm.
+C3 — TEST Category 3, tối đa 20 điểm.
+C4 — TEST Category 4, tối đa 20 điểm.
+C5 — TEST Category 5, tối đa 20 điểm.
+Tên gọi tương đương theo thứ tự: tiêu chí 1 / mục I, tiêu chí 2 / mục II,
+tiêu chí 3 / mục III, tiêu chí 4 / mục IV, tiêu chí 5 / mục V.
+
+TEST mục 1 (C2). Điều kiện: tham dự hoạt động mẫu (test_attendance) với vai trò người tham gia.
+Hoạt động mẫu được 2 điểm giả, tối đa 6 điểm giả mỗi kỳ.
+
+TEST mục 2 (C3). Điều kiện: dự cuộc thi mẫu (test_competition) với vai trò thí sinh.
+Cuộc thi mẫu được từ 1 đến 3 điểm giả.
+
+TEST mục 3 (C5). Điều kiện: có thành tích mẫu (test_recognition).
+Thành tích mẫu được ghi nhận theo mô tả định tính.
+
+Nhãn dự phòng competition_academic dùng test_competition.

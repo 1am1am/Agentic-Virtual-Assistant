@@ -26,3 +26,6 @@ reports/eval/*.json
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Reference binaries
+*.pdf
