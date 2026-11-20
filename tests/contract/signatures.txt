@@ -1,0 +1,26 @@
+# Public entry-file signatures (tests/contract/test_signatures.py). Approval: M1.
+app.modules.catalog.service.apply_user_changes(db: 'Session', actor_user_id: 'UUID | None', activity_id: 'UUID', edit: 'ActivityEdit', reason: 'RevisionReason') -> 'RevisionDTO | None'
+app.modules.catalog.service.create_manual_activity(db: 'Session', submitter_user_id: 'UUID', raw_announcement_id: 'UUID | None', edit: 'ActivityEdit') -> 'UpsertOutcome'
+app.modules.catalog.service.find_by_canonical_url(db: 'Session', url: 'str', *, viewer_user_id: 'UUID | None') -> 'UUID | None'
+app.modules.catalog.service.get_activities(db: 'Session', ids: 'list[UUID]') -> 'list[ActivityDTO]'
+app.modules.catalog.service.get_activity(db: 'Session', activity_id: 'UUID', *, viewer_user_id: 'UUID | None') -> 'ActivityDTO'
+app.modules.catalog.service.link_source(db: 'Session', activity_id: 'UUID', raw_announcement_id: 'UUID', url: 'str | None') -> 'None'
+app.modules.catalog.service.list_recommendable_activities(db: 'Session', now: 'datetime') -> 'list[ActivityDTO]'
+app.modules.catalog.service.list_revisions(db: 'Session', activity_id: 'UUID') -> 'list[RevisionDTO]'
+app.modules.catalog.service.merge_into(db: 'Session', actor_user_id: 'UUID', from_activity_id: 'UUID', into_activity_id: 'UUID', field_choices: "dict[ActivityField, Literal['existing', 'new']]") -> 'RevisionDTO | None'
+app.modules.catalog.service.publish_activity(db: 'Session', actor_user_id: 'UUID', activity_id: 'UUID', edit: 'ActivityEdit | None', confirmed_fields: 'list[ActivityField]') -> 'ActivityDTO'
+app.modules.catalog.service.reject_activity(db: 'Session', actor_user_id: 'UUID | None', activity_id: 'UUID', reason: 'RejectReason') -> 'None'
+app.modules.catalog.service.search_activities(db: 'Session', query: 'ActivitySearchQuery') -> 'Page[ActivitySummaryDTO]'
+app.modules.catalog.service.set_cancelled(db: 'Session', actor_user_id: 'UUID | None', activity_id: 'UUID', source_raw_announcement_id: 'UUID | None') -> 'RevisionDTO'
+app.modules.catalog.service.upsert_from_extraction(db: 'Session', raw_announcement_id: 'UUID', activity: 'NormalizedActivity', submitter_user_id: 'UUID | None', source_url: 'str | None') -> 'UpsertOutcome'
+app.modules.drl.regulation.check_explicit_claims(regulation: 'RegulationDTO', claims: 'list[ExplicitDRLClaim]') -> 'list[UncertainField]'
+app.modules.drl.regulation.map_category_alias(regulation: 'RegulationDTO', text: 'str | None') -> 'str | None'
+app.modules.extraction.service.compute_confidence(a: app.contracts.extraction.NormalizedActivity) -> app.contracts.enums.ConfidenceLevel
+app.modules.extraction.service.current_prompt_version() -> str
+app.modules.extraction.service.normalize(output: app.contracts.extraction.ExtractionOutputLLM, source_text: str, reference_date: datetime.date, regulation: app.contracts.drl.RegulationDTO | None) -> list[app.contracts.extraction.NormalizedActivity]
+app.modules.extraction.service.parse_local_datetime(value: str, reference_date: datetime.date) -> tuple[datetime.datetime | None, bool, bool]
+app.modules.extraction.service.uncertainty(a: app.contracts.extraction.NormalizedActivity) -> tuple[list[app.contracts.common.UncertainField], bool]
+app.modules.quality.guardrails.contains_injected_value(output: dict, injected_markers: list[str]) -> bool
+app.modules.quality.guardrails.excerpt_in_source(excerpt: str, source_text: str, threshold: int = 90) -> bool
+app.modules.quality.guardrails.prepare_untrusted_text(text: str, max_chars: int = 20000) -> str
+app.modules.quality.guardrails.wrap_untrusted(text: str) -> str
