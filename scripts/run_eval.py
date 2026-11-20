@@ -12,12 +12,14 @@ passed, 1 = a threshold failed (the report is still written), 2 = the suite cann
 import argparse
 import json
 import sys
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:  # run from the repo root as `uv run python scripts/run_eval.py`
     sys.path.insert(0, str(REPO_ROOT))
+
+from app.core.timeutil import now, to_local  # noqa: E402
 
 # docs/handoff/Module_IO_Rules.md §10.3: evaluation scripts may call the catalog's pure dedup
 # functions (similarity, decide), which live in catalog/dedup.py (§10.6).
@@ -30,7 +32,7 @@ from app.modules.quality.dedup_eval import (  # noqa: E402
     pair_features,
     score_dedup,
 )
-from app.modules.quality.golden import LOCAL_TZ, load_dup_pairs, load_items  # noqa: E402
+from app.modules.quality.golden import load_dup_pairs, load_items  # noqa: E402
 from app.modules.quality.metrics import ThresholdResult  # noqa: E402
 
 BLOCKED = {
@@ -128,7 +130,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--suite", choices=["extraction", "dedup", "drl"], required=True)
     parser.add_argument("--out", type=Path, default=REPO_ROOT / "reports" / "eval")
-    # TODO(M3): default to app.core.timeutil.now() once M1 implements it (AGENTS.md §5).
     parser.add_argument("--date", type=_parse_date, default=None, help="report date, YYYY-MM-DD")
     args = parser.parse_args(argv)
 
@@ -136,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Suite '{args.suite}' is not available yet: {BLOCKED[args.suite]}.", file=sys.stderr)
         return 2
 
-    run_date = args.date or datetime.now(LOCAL_TZ).date()
+    run_date = args.date or to_local(now()).date()
     results = run_dedup()
     metrics = score_dedup(results)
     checks = check_dedup_thresholds(metrics)
