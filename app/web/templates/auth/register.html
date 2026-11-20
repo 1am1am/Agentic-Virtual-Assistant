@@ -1,1 +1,37 @@
-{# Register page | Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{#- Registration page. Context: email, display_name, next, errors (field name -> Vietnamese message), csrf_token, csrf_field_name.
+    Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: minimal and standalone (T1.5); T1.7 moves it onto base.html.
+    Autoescape is on: never use |safe here. Labels are proposals until the team confirms Frontend doc §5. The password is never sent back to the page. -#}
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đăng ký</title>
+</head>
+<body>
+  <main class="container">
+    <h1>Đăng ký</h1>
+    <form method="post" action="/register">
+      <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      <label>Email
+        <input type="email" name="email" value="{{ email }}" required autocomplete="username" autofocus
+               {% if errors.email %}aria-invalid="true"{% endif %}>
+      </label>
+      {% if errors.email %}<small role="alert">{{ errors.email }}</small>{% endif %}
+      <label>Tên hiển thị (không bắt buộc)
+        <input type="text" name="display_name" value="{{ display_name }}" maxlength="100" autocomplete="name"
+               {% if errors.display_name %}aria-invalid="true"{% endif %}>
+      </label>
+      {% if errors.display_name %}<small role="alert">{{ errors.display_name }}</small>{% endif %}
+      <label>Mật khẩu (ít nhất 8 ký tự)
+        <input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password"
+               {% if errors.password %}aria-invalid="true"{% endif %}>
+      </label>
+      {% if errors.password %}<small role="alert">{{ errors.password }}</small>{% endif %}
+      <button type="submit">Đăng ký</button>
+    </form>
+    <p>Đã có tài khoản? <a href="/login{% if next %}?next={{ next|urlencode }}{% endif %}">Đăng nhập</a></p>
+  </main>
+</body>
+</html>

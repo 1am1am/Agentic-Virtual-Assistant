@@ -108,7 +108,7 @@ A module may call any module in a **lower** layer. Same-layer calls are listed e
 | catalog → `drl.get_current_evaluations` (for `overall_basis`) | catalog reads `overall_basis` from the view `activity_drl_filter` (column added, §16 CR-20) |
 | any module → `recommendation.invalidate_user_cache` | publish `UserContextChanged` (§7) |
 | drl.service → tracker (planned participations for *potential*) | tracker calls `drl.sync_participation_scores(snapshot)` after every transition; M5 stores planned estimates itself (§10.5) |
-| core login → profile (`onboarding_completed`) | login redirects to `/`; the home route (M7 `web.py`) redirects to `/onboarding` when `profile.onboarding_completed` is false |
+| core login → profile (`onboarding_completed`) | login redirects to `safe_next(next, "/")` (`/` unless the form carries a safe `next`, §14.3; T1.5); the home route (M7 `web.py`) redirects to `/onboarding` when `profile.onboarding_completed` is false |
 
 **IO-17** No lazy imports inside function bodies to escape a cycle. If you need one, the design is wrong. Stop and report.
 
@@ -387,7 +387,7 @@ def load_prompt(purpose: LLMPurpose, version: str) -> PromptTemplate
 | Gateway logging | own session, committed independently (IO-47); never stores prompt text or personal data |
 | Gateway errors | `LLMUnavailableError` after retries on 429/5xx/timeout; `LLMOutputInvalidError` after one corrective retry |
 | `user_id` on gateway calls | only for `purpose=timetable` (P1 rate limiting); otherwise `None` |
-| Login | always redirects to `/` (IO-16). The home route decides about onboarding |
+| Login, register | redirect to `safe_next(next, "/")`: `/` unless a safe `next` is given (IO-16, §14.3; T1.5). HTMX gets `HX-Redirect`. The home route decides about onboarding |
 
 ### 10.2 M2 — Extraction (L2)
 
@@ -841,7 +841,7 @@ class NotificationPayload(BaseModel):
 | IO-62 | A route parses form data into a contract input DTO in `web.py`, calls services, and renders a template. No business rules in routes or templates. |
 | IO-63 | Full pages extend `base.html`. Partials (`/partials/...`) return a fragment only, accept only path IDs and the current user, and render their own empty and error state ("Không tải được phần này"). One failing partial never breaks the page. |
 | IO-64 | Form errors → status 422 with the same form re-rendered and `details` shown per field. HTMX success → a fragment; non-HTMX success → redirect (303). |
-| IO-65 | Every POST checks CSRF. Every route except `/login`, `/register`, `/health` requires `require_user`. |
+| IO-65 | Every POST checks CSRF. Every route except `/login`, `/register`, `/health` (and the `/static` files) requires `require_user`. `app/main.py` enforces both: a global CSRF dependency, and every module router is included with `dependencies=[Depends(require_user)]`; `tests/integration/test_authz.py` fails when a route skips it (T1.5). |
 
 ### 14.2 Cross-module UI events (`HX-Trigger`) `[v1.3]`
 
@@ -915,7 +915,7 @@ These changes were adopted on 2026-11-14 and merged into doc 01/02/03 v1.3 (`CON
 | CR-19 | `StatusHistoryEntry`, `FieldConflict` display strings + `JsonValue`, `Suggestion`, `RankComponents`, `UsefulGain.by_category: dict[str, PointRange]` | Breaking | M8, M6, M9, M7, M5 | D-25 to D-28 |
 | CR-20 | View `activity_drl_filter` + column `overall_basis`; catalog stops calling M5 | Breaking (schema) | M5, M6 | B.3 |
 | CR-21 | `UserContextChanged` replaces `CalendarSynced` and public `invalidate_user_cache` | Breaking | M7, M5, M8 | B.3 |
-| CR-22 | Login always redirects to `/`; home route handles onboarding redirect | Behavior | M1, M7 | B.3 |
+| CR-22 | Login does not decide about onboarding: it redirects to `/` (or to a `next` accepted by `safe_next`, T1.5); the home route handles the onboarding redirect | Behavior | M1, M7 | B.3 |
 | CR-23 | Kind labels on every function (`commits` on `refetch_activity_source`); gateway own session; pipeline savepoints | Clarification | M1, M9 | D-29 to D-31 |
 | CR-24 | Permission-check ownership (§9); `apply_user_changes(actor_user_id: UUID \| None)` | Clarification + additive | M6, M9 | D-32, D-34 |
 | CR-25 | New enums (§12.1) replacing `Literal`s | Additive | all | D-37 |
@@ -946,6 +946,7 @@ M3 adds these tests to CI (standard library only, no new dependency):
 | `tests/contract/test_events.py` | every event class has ≥ 1 registered subscriber; handlers swallow exceptions | IO-51 |
 | `tests/contract/test_enum_checks.py` | DB `CHECK` lists equal enum values | IO-38 |
 | `tests/integration/test_privacy.py` (exists) | gateway payloads contain no personal values | IO-10, IO-57 |
+| `tests/integration/test_authz.py` (M1) | every non-public route depends on `require_user` and redirects an anonymous visitor to `/login`; every registered `AuthzCase` gives another user a 404 that looks like the 404 of a missing id | IO-54, IO-65 |
 
 Changing `signatures.txt` requires M1's approval through CODEOWNERS.
 

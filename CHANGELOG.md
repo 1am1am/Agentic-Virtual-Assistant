@@ -2,6 +2,25 @@
 
 Contract and documentation versions (`docs/03_API_and_Integration_Contracts.md` §10). Newest first.
 
+## Unreleased — 2026-11-19 (T1.5 authentication and security; contracts stay `1.3.0`)
+
+Platform (`app/core/`, `app/main.py`, `app/web/templates/`; no contract, dependency, migration or other-module change)
+- Auth: register, login, logout (`auth_routes.py`). Argon2id hashes, re-hashed after a login when the parameters change. One signed cookie (itsdangerous, 7 days, HttpOnly, SameSite=Lax, `Secure` = `COOKIE_SECURE`) holds the CSRF token and the user id; login and logout start a new session. `SECRET_KEY` must have at least 16 characters (checked on first use).
+- Lockout: 5 consecutive wrong passwords lock the account 15 minutes (`failed_login_count`, `locked_until`), `RateLimitedError` (429); the counter is committed before the error is raised; unknown email, wrong password and deactivated account give the same message.
+- After login and register the user goes to `safe_next(next, "/")` (option B of IO §14.3); HTMX gets `HX-Redirect`.
+- CSRF: an app-level dependency checks every POST, PUT, PATCH and DELETE (header `X-CSRF-Token` or field `csrf_token`); no valid session → login redirect, wrong or missing token → `ValidationError` 422.
+- `require_user` (own short read session) rejects missing, expired, forged, deleted and deactivated users; `get_db` commits on success and rolls back on error.
+- Middleware and errors: `X-Request-ID` on every response (always generated), `127.0.0.1` → `localhost` (307, `/health` exempt), one place for error pages and HTMX fragments (`error.html`), validation errors never echo input, `/docs`, `/redoc` and `/openapi.json` are off.
+- Logging: stdout, request ID on every line, redaction of passwords, cookies, tokens, OAuth query parameters, hashes and keys in messages and tracebacks.
+- New `app/core/templating.py` (shared Jinja2 environment with `csrf_token` in every context). The auth and error templates are minimal and standalone until T1.7.
+
+Tests
+- `tests/unit/core/`: `test_security`, `test_logging`, `test_middleware`, `test_deps`, `test_auth_routes` (real PostgreSQL).
+- `tests/integration/`: `conftest.py` (throwaway database `cq_t15_<hex>`, `login_as`), `test_auth_flow`, `test_authz` (framework with a self-test, plus a sweep that fails when a route is neither public nor behind `require_user`).
+
+Documentation
+- `Module_IO_Rules.md` (§10.1, IO-16 table, CR-22, IO-65, §17) and `M01` (§7, §9, §10): login redirect is option B, IO-65 enforcement and tests, new file. `docs/notes/decisions.md`: T1.5 decisions and open items. M7 is informed: the home route is unchanged.
+
 ## Unreleased — 2026-11-17 (T1.3 ORM models and initial migration; contracts stay `1.3.0`)
 
 Database (`app/models/`, `alembic/versions/0001_initial.py`; no contract, dependency or other-module change)
