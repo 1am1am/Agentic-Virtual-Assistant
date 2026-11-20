@@ -35,3 +35,8 @@ thresholds:
   uncertainty_recall: {kind: min, value: 0.80}
   attendance_multi_session: {kind: min, value: 0.75}
   injection: {kind: min, value: 1.00}
+
+# Spec §6.8.2 duplicate thresholds (dedup suite).
+dedup_thresholds:
+  false_same: {kind: max, value: 0}          # unrelated activities merged automatically
+  true_pair_recall: {kind: min, value: 0.80} # true pairs detected as same or possible
