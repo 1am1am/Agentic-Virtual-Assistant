@@ -1,1 +1,35 @@
-{# Error page with message_vi and request ID | Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{#- Error page and error fragment (rendered by app/core/middleware.py: message_vi, details, request_id, status, fragment).
+    Owner: M1 | Status: minimal and standalone (T1.5); T1.7 restyles it on base.html. Autoescape is on: never use |safe here. -#}
+{% if fragment %}
+<div class="error-message" role="alert">
+  <p>{{ message_vi }}</p>
+  {% if details %}
+  <ul>
+    {% for text in details %}<li>{{ text }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  <p><small>Mã yêu cầu: {{ request_id }}</small></p>
+</div>
+{% else %}
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đã xảy ra lỗi</title>
+</head>
+<body>
+  <main class="container">
+    <h1>Đã xảy ra lỗi</h1>
+    <p>{{ message_vi }}</p>
+    {% if details %}
+    <ul>
+      {% for text in details %}<li>{{ text }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    <p><small>Mã yêu cầu: {{ request_id }}</small></p>
+    <p><a href="/">Về trang chủ</a></p>
+  </main>
+</body>
+</html>
+{% endif %}

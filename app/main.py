@@ -1,17 +1,41 @@
 """App factory create_app(): routers, static files, middleware, event handler and job registration.
 
-Owner: M1 | Layer: edge | Status: minimal (T1.1: GET /health only; T1.4/T1.5 add routers, middleware, handlers, jobs)
+Owner: M1 | Layer: edge | Status: partial (T1.5 chunks B+C: middleware, error handlers, CSRF, static files, no API docs, auth router; module routers, handlers and jobs still to add in T1.4)
 Composition root / edge code.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
+
+Wiring rules (IO-65)
+- ``csrf_protect`` is an app-level dependency: every POST/PUT/PATCH/DELETE of every router is
+  checked, nobody has to remember it.
+- Every MODULE router is included with ``dependencies=[Depends(require_user)]`` (central login
+  check). The public routes (``/login``, ``/register``, ``/health``, ``/static``) are mounted
+  without it. A route may still declare ``user: CurrentUser = Depends(require_user)`` to receive the
+  user; FastAPI runs the dependency once per request.
+- No JSON API in P0 (ADR-02), so ``/docs``, ``/redoc`` and ``/openapi.json`` are switched off
+  (they would be unauthenticated pages).
+- Middleware order: ``add_middleware`` makes the last one added the outermost, so the request ID
+  wraps everything, including the localhost redirect.
 """
 
+from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, Response
+from fastapi import Depends, FastAPI, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 
 from app.config import Settings, get_settings
+from app.core.auth_routes import router as auth_router
+from app.core.deps import csrf_protect
+from app.core.logging import configure_logging
+from app.core.middleware import (
+    LocalhostRedirectMiddleware,
+    RequestContextMiddleware,
+    register_error_handlers,
+)
 from app.db import ping_db
+
+STATIC_DIR = Path(__file__).resolve().parent / "web" / "static"
 
 
 class HealthResponse(BaseModel):
@@ -28,7 +52,20 @@ class HealthResponse(BaseModel):
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the FastAPI app. `uvicorn --factory` calls it without arguments."""
     cfg = settings or get_settings()
-    app = FastAPI(title="CampusQuest Assistant")
+    configure_logging()
+    app = FastAPI(
+        title="CampusQuest Assistant",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        dependencies=[Depends(csrf_protect)],
+    )
+    app.state.settings = cfg
+    register_error_handlers(app)
+    app.add_middleware(LocalhostRedirectMiddleware)
+    app.add_middleware(RequestContextMiddleware)  # last added = outermost
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.include_router(auth_router)  # /login, /register (public) and /logout (require_user)
 
     @app.get("/health", response_model=HealthResponse)
     def health(response: Response) -> HealthResponse:
