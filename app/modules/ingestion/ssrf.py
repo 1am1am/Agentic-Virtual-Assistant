@@ -107,10 +107,16 @@ def _fallback_canonicalize_url(url: str) -> str:
 
 
 def canonicalize_input_url(url: str) -> str:
-    """Canonicalize a URL using M1's `app.core.urls.canonicalize_url` when available."""
+    """Canonicalize a URL using M1's `app.core.urls.canonicalize_url` (IO rules §10.1)."""
     core_fn = getattr(_core_urls, "canonicalize_url", None)
     if callable(core_fn):
-        return str(core_fn(url))
+        try:
+            return str(core_fn(url))
+        except Exception as exc:
+            raise_app_error(
+                BlockedUrlError,
+                getattr(exc, "message_vi", "Đường dẫn không hợp lệ."),
+            )
     return _fallback_canonicalize_url(url)
 
 

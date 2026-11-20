@@ -8,19 +8,17 @@ Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
 import yaml
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import app.core.errors as _core_errors
-import app.core.timeutil as _core_timeutil
 import app.modules.notifications.service as _notifications_service
 from app.contracts.activity import UpsertOutcome
 from app.contracts.common import UncertainField
@@ -36,6 +34,8 @@ from app.contracts.enums import (
 from app.contracts.ingestion import PipelineOutcome
 from app.contracts.notifications import NotificationPayload
 from app.contracts.verification import VerificationPayload, VerificationTaskDTO
+from app.core.timeutil import now as _timeutil_now
+from app.core.timeutil import to_local as _timeutil_to_local
 from app.models.verification import VerificationTask
 from app.modules.ingestion.content import _FallbackAppError
 
@@ -43,8 +43,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 _VERIFICATION_CONFIG_PATH = _REPO_ROOT / "data" / "config" / "verification.yaml"
 _REPORT_FIELDS_PATH = _REPO_ROOT / "data" / "vocab" / "report_fields.yaml"
 _ACTIVITY_FIELDS_PATH = _REPO_ROOT / "data" / "vocab" / "activity_fields.yaml"
-
-_FALLBACK_LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
 
 class _FallbackNotFoundError(_FallbackAppError):
@@ -88,23 +86,13 @@ InvalidStateError: type[Exception] = getattr(
 
 
 def current_utc_now() -> datetime:
-    """Return timezone-aware UTC `now()` from `app.core.timeutil.now()` when implemented."""
-    fn = getattr(_core_timeutil, "now", None)
-    if callable(fn):
-        dt = fn()
-        if isinstance(dt, datetime):
-            return dt
-    return datetime.now(UTC)
+    """Return timezone-aware UTC `now()` from `app.core.timeutil.now()`."""
+    return _timeutil_now()
 
 
 def local_today_date() -> Any:
     """Return current local date in `Asia/Ho_Chi_Minh`."""
-    now_dt = current_utc_now()
-    to_local_fn = getattr(_core_timeutil, "to_local", None)
-    if callable(to_local_fn):
-        return to_local_fn(now_dt).date()
-    tz = getattr(_core_timeutil, "LOCAL_TZ", _FALLBACK_LOCAL_TZ)
-    return now_dt.astimezone(tz).date()
+    return _timeutil_to_local(_timeutil_now()).date()
 
 
 @dataclass(frozen=True)
