@@ -48,3 +48,14 @@ Notes:
 | `make restore FILE=backups/x.dump` | `docker compose stop app`, `docker compose cp backups/x.dump db:/tmp/restore.dump`, `docker compose exec -T db pg_restore -U campusquest -d campusquest --clean --if-exists --no-owner /tmp/restore.dump` |
 
 CI (GitHub Actions) runs the same checks: ruff, pytest with a Postgres + pgvector service, and a gitleaks secret scan. Details: `docs/planning/04_Local_Runtime_and_Demonstration.md` §2.
+
+## How to run evaluations
+
+The AI quality suites (spec §6.8.2) run from the repository root and need no database:
+
+```bash
+uv run python scripts/run_eval.py --suite dedup   # also: extraction, drl
+```
+
+Reports go to `reports/eval/`. Suites, exit codes, thresholds and the golden dataset:
+[`reports/eval/README.md`](reports/eval/README.md) (owner M3).
