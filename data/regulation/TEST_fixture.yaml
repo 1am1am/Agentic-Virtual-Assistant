@@ -1,2 +1,45 @@
-# Clearly fake regulation for development and tests (owner M4, docs/modules/M04 §4).
-# Categories must be named "TEST Category 1...5". Never activate for the demo.
+# Synthetic data for development and tests (M04 §4).
+code: TEST-FIXTURE-0
+name: TEST Regulation Fixture
+is_test_fixture: true
+document_reference: Synthetic fixture for CampusQuest tests
+term_scope: semester
+effective_from: 2026-01-01
+features:
+  - test_attendance
+  - test_competition
+  - test_recognition
+categories:
+  - {code: C1, name: TEST Category 1, max_points: 20, aliases: ["tiêu chí 1", "mục I"]}
+  - {code: C2, name: TEST Category 2, max_points: 20, aliases: ["tiêu chí 2", "mục II"]}
+  - {code: C3, name: TEST Category 3, max_points: 20, aliases: ["tiêu chí 3", "mục III"]}
+  - {code: C4, name: TEST Category 4, max_points: 20, aliases: ["tiêu chí 4", "mục IV"]}
+  - {code: C5, name: TEST Category 5, max_points: 20, aliases: ["tiêu chí 5", "mục V"]}
+rules:
+  - code: C2.TEST1
+    category: C2
+    description: Điểm cố định cho hoạt động mẫu
+    conditions: {features_all: [test_attendance], roles_any: [participant]}
+    points_min: 2
+    points_max: 2
+    per_term_cap: 6
+    citation: TEST mục 1
+    source_text: Hoạt động mẫu được 2 điểm giả, tối đa 6 điểm giả mỗi kỳ.
+  - code: C3.TEST2
+    category: C3
+    description: Khoảng điểm cho cuộc thi mẫu
+    conditions: {features_any: [test_competition], roles_any: [competitor]}
+    points_min: 1
+    points_max: 3
+    citation: TEST mục 2
+    source_text: Cuộc thi mẫu được từ 1 đến 3 điểm giả.
+  - code: C5.TEST3
+    category: C5
+    description: Ghi nhận mẫu chưa có điểm
+    conditions: {features_all: [test_recognition]}
+    points_min: null
+    points_max: null
+    citation: TEST mục 3
+    source_text: Thành tích mẫu được ghi nhận theo mô tả định tính.
+tag_feature_fallback:
+  competition_academic: [test_competition]
