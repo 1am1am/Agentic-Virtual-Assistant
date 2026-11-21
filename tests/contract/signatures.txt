@@ -13,6 +13,7 @@ app.modules.catalog.service.reject_activity(db: 'Session', actor_user_id: 'UUID 
 app.modules.catalog.service.search_activities(db: 'Session', query: 'ActivitySearchQuery') -> 'Page[ActivitySummaryDTO]'
 app.modules.catalog.service.set_cancelled(db: 'Session', actor_user_id: 'UUID | None', activity_id: 'UUID', source_raw_announcement_id: 'UUID | None') -> 'RevisionDTO'
 app.modules.catalog.service.upsert_from_extraction(db: 'Session', raw_announcement_id: 'UUID', activity: 'NormalizedActivity', submitter_user_id: 'UUID | None', source_url: 'str | None') -> 'UpsertOutcome'
+app.modules.drl.jobs.sweep_unevaluated(now: 'datetime') -> 'int'
 app.modules.drl.regulation.check_explicit_claims(regulation: 'RegulationDTO', claims: 'list[ExplicitDRLClaim]') -> 'list[UncertainField]'
 app.modules.drl.regulation.map_category_alias(regulation: 'RegulationDTO', text: 'str | None') -> 'str | None'
 app.modules.extraction.service.compute_confidence(a: app.contracts.extraction.NormalizedActivity) -> app.contracts.enums.ConfidenceLevel
