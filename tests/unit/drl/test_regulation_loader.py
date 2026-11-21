@@ -45,6 +45,12 @@ def test_read_test_regulation() -> None:
         ("points_min: 2", "points_min: 4", "Điểm tối thiểu vượt điểm tối đa"),
         ("points_max: 2", "points_max: .inf", "finite"),
         ("max_points: 20", "max_points: 0", "greater than 0"),
+        ("max_points: 20", "max_points: 0.001", "tối đa hai chữ số thập phân"),
+        ("max_points: 20", "max_points: 20.000000000000001", "tối đa hai chữ số thập phân"),
+        ("max_points: 20", "max_points: 1000", "999.99"),
+        ("points_min: 2", "points_min: 0.001", "tối đa hai chữ số thập phân"),
+        ("points_max: 2", "points_max: 1000", "999.99"),
+        ("per_term_cap: 6", "per_term_cap: 6.001", "tối đa hai chữ số thập phân"),
         ("citation: TEST mục 1", "citation: '  '", "Không được bỏ trống"),
         ("source_text: Hoạt động mẫu", "unknown_field: Hoạt động mẫu", "source_text"),
         ("roles_any: [participant]", "roles_any: [invalid_role]", "roles_any"),
@@ -60,6 +66,22 @@ def test_rejects_invalid_data(tmp_path: Path, original: str, replacement: str, e
 
     with pytest.raises(ValidationError, match=error):
         read_regulation_file(path)
+
+
+def test_accepts_largest_storable_points_without_rounding(tmp_path: Path) -> None:
+    path = tmp_path / "points-limit.yaml"
+    path.write_text(
+        FIXTURE.read_text(encoding="utf-8")
+        .replace("max_points: 20", "max_points: 999.99", 1)
+        .replace("points_max: 2", "points_max: 999.99", 1)
+        .replace("per_term_cap: 6", "per_term_cap: 999.99", 1),
+        encoding="utf-8",
+    )
+    with pytest.warns(UserWarning, match="khác 100"):
+        regulation = read_regulation_file(path)
+    assert regulation.categories[0].max_points == 999.99
+    assert regulation.rules[0].points_max == 999.99
+    assert regulation.rules[0].per_term_cap == 999.99
 
 
 @pytest.mark.parametrize(

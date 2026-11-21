@@ -166,3 +166,49 @@ def test_explicit_and_splits_combination_groups(monkeypatch) -> None:
     options = normalize_explicit_claims(claims, reg)
 
     assert options[0].combination_group != options[1].combination_group
+
+
+def test_explicit_with_real_m4_map_category_alias() -> None:
+    reg = RegulationDTO(
+        id=uuid4(),
+        code="TEST-FIXTURE-0",
+        name="TEST Regulation Fixture",
+        is_test_fixture=True,
+        term_scope=TermScope.SEMESTER,
+        categories=[
+            CategoryDTO(code="C1", name="TEST Category 1", max_points=20.0, position=1),
+            CategoryDTO(code="C2", name="TEST Category 2", max_points=20.0, position=2),
+            CategoryDTO(code="C3", name="TEST Category 3", max_points=20.0, position=3),
+        ],
+        rules=[],
+        features=[],
+        total_max=100.0,
+    )
+    claims = [
+        ExplicitDRLClaim(
+            category_text="Tiêu chí III",
+            points_text="5 điểm",
+            points_min=5.0,
+            points_max=5.0,
+            applies_to_role=ParticipantRole.PARTICIPANT,
+            combination_hint=None,
+            excerpt="Cộng 5 điểm Tiêu chí III",
+        ),
+        ExplicitDRLClaim(
+            category_text="TC2",
+            points_text="3 điểm",
+            points_min=3.0,
+            points_max=3.0,
+            applies_to_role=None,
+            combination_hint=None,
+            excerpt="Cộng 3 điểm TC2",
+        ),
+    ]
+
+    options = normalize_explicit_claims(claims, reg)
+
+    assert len(options) == 2
+    assert options[0].category_code == "C3"
+    assert options[0].confidence == ConfidenceLevel.HIGH
+    assert options[1].category_code == "C2"
+    assert options[1].confidence == ConfidenceLevel.HIGH

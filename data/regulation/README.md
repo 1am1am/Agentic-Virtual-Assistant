@@ -13,6 +13,19 @@ python -m scripts.load_regulation data/regulation/TEST_fixture.yaml --check
 
 This command reports validation errors and warnings without requiring PostgreSQL.
 
+With the initial migration applied to a **development** PostgreSQL database,
+activate the TEST fixture with:
+
+```powershell
+python -m scripts.load_regulation data/regulation/TEST_fixture.yaml --activate
+```
+
+Use `--load` to store a version without activating it. A version code identifies
+one exact file. Reimporting that file reuses its version, and a different file
+needs a new code. Activation archives the previous version and dispatches
+`RegulationActivated` after commit. Demo activation of TEST requires an
+explicit `ALLOW_TEST_REGULATION=true` setting.
+
 Generate and check a review draft using a synthetic Gemini response:
 
 ```powershell
