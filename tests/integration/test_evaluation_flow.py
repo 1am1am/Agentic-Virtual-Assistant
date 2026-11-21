@@ -70,8 +70,6 @@ def test_evaluation_versioning_and_queries(
                 status="active",
                 is_test_fixture=True,
                 term_scope=TermScope.SEMESTER.value,
-                features=["volunteer"],
-                total_max=100,
             )
         )
         db.flush()
