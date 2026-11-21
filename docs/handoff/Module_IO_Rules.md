@@ -385,7 +385,10 @@ def load_prompt(purpose: LLMPurpose, version: str) -> PromptTemplate
 |---|---|
 | `canonicalize_url` behavior | lowercase scheme and host; drop default ports, fragment, `utm_*`, `fbclid`, `gclid`; sort remaining query parameters; drop a trailing `/` except for the root path |
 | Gateway logging | own session, committed independently (IO-47); never stores prompt text or personal data |
-| Gateway errors | `LLMUnavailableError` after retries on 429/5xx/timeout; `LLMOutputInvalidError` after one corrective retry |
+| Gateway errors | `LLMUnavailableError` after retries on 429/5xx/timeout and for every other failure to get an answer (no key or model in `real` mode, quota refusal, `replay` miss, `fake` call without an answer, other 4xx); `LLMOutputInvalidError` after one corrective retry (T1.6) |
+| Gateway modes | `real`: cache then Gemini; `fake`: `FakeLLM` rules then `tests/fixtures/llm/<purpose>/<sha>.json`, no cache; `replay`: cache only. Details: doc 03 §6 (T1.6) |
+| Gateway test hooks (T1.6) | `app.llm.fake.FakeLLM.register(purpose, matcher, response)` / `.clear()`; `app.llm.logging.capture_payloads()` (backs `capture_gateway_payloads()`; observers see every prompt in every mode, exceptions propagate); `app.llm.gateway.install_memory_stores()` / `reset_gateway()` (in-memory cache and log, no database). Fixture code for M3: `docs/notes/t1-6-gateway-notes.md` §5 |
+| Prompt files | front matter `version` must equal `<purpose>/vN` (§12.3); `load_prompt` raises `PromptError` otherwise. `render_user` accepts exactly the `{placeholders}` the file contains |
 | `user_id` on gateway calls | only for `purpose=timetable` (P1 rate limiting); otherwise `None` |
 | Login, register | redirect to `safe_next(next, "/")`: `/` unless a safe `next` is given (IO-16, §14.3; T1.5). HTMX gets `HX-Redirect`. The home route decides about onboarding |
 
