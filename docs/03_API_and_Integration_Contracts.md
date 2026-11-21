@@ -733,7 +733,17 @@ def embed_texts(texts: list[str], *, task: Literal["similarity", "retrieval_docu
 def load_prompt(purpose: LLMPurpose, version: str) -> PromptTemplate   # version "<purpose>/vN"
 ```
 
-Behavior: `google-genai` `client.models.generate_content(model=GEMINI_MODEL, contents=..., config=GenerateContentConfig(system_instruction=..., response_mime_type="application/json", response_schema=..., temperature=...))` → Pydantic validation → on failure one retry with the error text → `LLMOutputInvalidError`. Retries ×2 on 429/5xx/timeout (30 s) → `LLMUnavailableError`. Cache for `cacheable=True` (never `timetable`). One `llm_call_logs` row per call, written with cache rows in the gateway's own session and committed independently of the caller. `LLM_MODE=real|fake|replay`. Embeddings 768 dims, batch ≤ 100, L2-normalized. No tool calling (no chatbot). **Verify SDK names against the installed version on Day 2 (DEV-07).**
+Types (implemented in `app/llm/schema.py`; `gateway.py` re-exports `LLMResult` and `PromptTemplate`): `LLMResult[T]` and `PromptTemplate(purpose, version, system, user_template, model_notes)` are frozen models; `Part(mime_type: str, data: bytes)` is the binary input of the P1 poster (P0 passes `str`). `to_gemini_schema(model)` (same file) converts a Pydantic model to the JSON-Schema subset Gemini accepts: it inlines `$defs`, turns `anyOf [X, null]` into `nullable`, drops `title` and `additionalProperties`, and raises `ValueError` for recursive models, other unions or unknown keywords. Prompt files must carry `version: <purpose>/vN` in their front matter; `load_prompt` raises when it differs from the requested version.
+
+Behavior: `google-genai` `client.models.generate_content(model=GEMINI_MODEL, contents=..., config=GenerateContentConfig(system_instruction=..., response_mime_type="application/json", response_schema=<to_gemini_schema output>, temperature=...))` → Pydantic validation → on failure ONE retry with the error locations and messages appended (never the rejected values) → `LLMOutputInvalidError`. Retries ×2 on 429, 5xx, 408, timeouts and connection errors (1 s, then 4 s; request timeout 30 s) → `LLMUnavailableError`; other 4xx, a missing key or model in `real` mode, a quota refusal, a `replay` miss and a `fake` call without an answer also raise `LLMUnavailableError`. Network errors are recognised by class name (the SDK may raise `httpx2` errors). Cache for `cacheable=True` (never `timetable`). One `llm_call_logs` row per call (per API request for embeddings; one `cache_hit` row for a call served from the cache), written in the gateway's own session and committed independently of the caller; the log holds no prompt text and `error` holds only the exception class and HTTP code. Embeddings 768 dims, batch ≤ 100, L2-normalized, cached per text. `LLM_MAX_CALLS_PER_MINUTE` is a token bucket with one token per API request (waits up to 10 s, then `LLMUnavailableError`). No tool calling (no chatbot).
+
+| `LLM_MODE` | Source of the answer | `llm_cache` | Key needed |
+|---|---|---|---|
+| `real` | cache, else Gemini | read and write | yes (a cache hit needs none) |
+| `fake` | `FakeLLM` rules, else `tests/fixtures/llm/<purpose>/<sha>.json` (`<sha>` = SHA-256 of the normalized input without the model); validated like a real answer | not used | no |
+| `replay` | cache only; a miss raises `LLMUnavailableError` | read | no |
+
+SDK names were verified against `google-genai` 3.3.0 on 2026-11-21 (DEV-07): `response_schema` accepts the converted dict (the raw Pydantic schema is rejected for `additionalProperties`; `response_json_schema` also works but is not used); `HttpOptions(timeout=...)` in milliseconds; `EmbedContentConfig(task_type, output_dimensionality)`; errors are `errors.ClientError` / `errors.ServerError` with an integer `code`.
 
 ---
 
@@ -761,8 +771,8 @@ All routes require login except `/login`, `/register`, `/health`. POST routes ch
 | Method | Path | Owner | Purpose |
 |---|---|---|---|
 | GET/POST | `/login`, `/register`; POST `/logout` | M1 | Auth |
-| GET | `/health` | M1 | `{status, db, llm_mode, calendar_mode}` |
-| GET | `/dev/llm-logs` | M1 | LLM call log without content (flag `SHOW_LLM_LOG_PAGE`) |
+| GET | `/health` | M1 | `{status, db, llm_mode, llm, calendar_mode}`; `llm` is `ok`, `misconfigured` (`LLM_MODE=real` without key or model; never makes the status 503), `fake` or `replay` |
+| GET | `/dev/llm-logs` | M1 | LLM call log without content (flag `SHOW_LLM_LOG_PAGE`; login required; 404 when the flag is off) |
 | GET | `/` | M7 | Home: open tasks banner (M9 partial), top 5 recommendations, upcoming tracked activities |
 | GET | `/recommendations`; POST `/recommendations/hide`, `/recommendations/not-interested` | M7 | Ranked list, corrections |
 | GET | `/partials/for-me/{activity_id}` | M7 | "Dành cho bạn" box |

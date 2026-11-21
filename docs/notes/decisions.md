@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Owner | M1 (Tech Lead); updated in stand-up |
-| Last update | 2026-11-19 |
+| Last update | 2026-11-21 |
 
 Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file tracks what is still **open** or **assumed**, and the GitHub setup status.
 
@@ -11,7 +11,7 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 
 | ID | Question | Owner | Needed by | Status |
 |---|---|---|---|---|
-| D-01 | Gemini model ID, embedding model ID, quota and data terms | M1 | D1 | Open |
+| D-01 | Gemini model ID, embedding model ID, quota and data terms | M1 | D1 | Partly decided: T1.6 ran with `models/gemini-3.5-flash-lite` and `models/gemini-embedding-001` (set in `.env`, never in code); quota and data terms still open |
 | D-02 | Does the course accept a non-conversational assistant (no chatbot) and a localhost demo? | Team | D3 | Open |
 | D-08 | Official HCMUS ĐRL regulation document received | M4 | D3 | Open |
 | D-14 | ĐRL period: semester or school year (from the regulation) | M4 | D3 | Open |
@@ -20,7 +20,10 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 | — | Branch protection is not available (repository is private on GitHub Free, and the owner is not M1). Until the owner `1am1am` makes the repository public or upgrades the plan, the rule is manual: merge to `main` only through a PR with ≥ 1 approval and `Lint`, `Tests`, `Secret scan` all green; no force-push | Team / repo owner | D1 | Open (manual rule applies) |
 | — | Name mapping M1–M9 (`docs/planning/02` §1) and GitHub handles in `.github/CODEOWNERS` | Team | D1 | Open |
 | — | `add_evidence_note(kind)`: doc 03 §4.11 and IO §10.8 say `Literal["note", "link"]`, but IO §12.1 says it switches to `EvidenceKind` (`note`, `link`, `file`). Proposal: keep `Literal["note", "link"]` in P0 (files are P1) and switch to `EvidenceKind` together with the file upload | M8 + M1 | Before T8 evidence work | Open |
-| — | T1.6 smoke test: which JSON-schema keywords does the installed `google-genai` reject for `response_schema` (expected `additionalProperties`, `title`)? | M1 | D4 | Open |
+| — | T1.6: `version` in the front matter of `prompts/drl_tagger/v1.md` (M5), `prompts/change_summary/v1.md` (M6) and `prompts/regulation_draft/v1.md` (M4) must be `<purpose>/v1` (IO §15, doc 03 §6); today they say `v1` and `load_prompt` raises `PromptError`. Fix in a front-matter-only change (no new prompt version needed) | M4, M5, M6 | Before their first `load_prompt` call | Open |
+| — | T1.6: M3 adds the conftest fixtures `capture_gateway_payloads`, `fake_llm` and `llm_memory_stores` (code in `docs/notes/t1-6-gateway-notes.md` §5) and sets `LLM_MODE=fake` for the test session | M3 | Before T3 privacy suite | Open |
+| — | T1.6: `HttpOptions(timeout=30_000)` assumes milliseconds (SDK field); a probe with `timeout=1` failed at once with `ConnectTimeout`. Confirm by timing the failure if a timeout ever looks wrong. `types.Part.from_bytes` / `Part.from_text` (P1 poster) are covered by a mock test only | M1, M9 | Before P1 poster | Open |
+| — | T1.6: `replay` needs a cache warmed with the same model ID, prompt version, system and user text, schema and temperature; re-warm after any of them changes | M1 + M3 | T1.11 | Open |
 | — | T1.3 review: every table owner (M2, M4, M5, M6, M7, M8, M9) reviews their model file against doc 02 §4 and §10 (`docs/notes/t1-3-model-notes.md`) | M2, M4–M9 | Before the T1.3 PR is merged (MS1, D3) | Open |
 | — | INV-12: the unique index of `verification_tasks` includes `coalesce(payload ->> 'report_field', '')` so that one `report_resolution` task per field can be open (M09 §7). Does M9 agree? | M9 | Before the T1.3 PR is merged | Open (M1 proposal) |
 | — | A same-user re-submission that conflicts with a published activity while a `conflicting_update` task is open, and a second `possible_duplicate` candidate for one pending activity, collide with the INV-12 index; M9 must supersede or reuse the open task | M9 | Before T9 confirmation work | Open |
@@ -40,6 +43,17 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 
 | Date | Decision |
 |---|---|
+| 2026-11-21 | T1.6: gateway modes — `real`: cache then Gemini; `fake`: `FakeLLM` rules then recorded fixtures, validated, the cache is not used; `replay`: cache only, a miss raises `LLMUnavailableError`. A cache hit is served even without a key; a miss without key or model raises `LLMUnavailableError` and the app still starts |
+| 2026-11-21 | T1.6: cache key = SHA-256(purpose, model, prompt version, normalized input) joined with `\x1f`; the normalized input covers system text, user text, the converted schema and the temperature; `input_hash` in the log is the same value; fake fixtures are named by the digest of the normalized input without the model; embeddings are cached per text (task + 768 dims + text) |
+| 2026-11-21 | T1.6: cache and log stores are best effort (database errors are logged with the exception class only and the call goes on), use their own session and commit independently (IO-47); `error` in the log is the exception class plus HTTP code, never a message; output tokens include "thinking" tokens |
+| 2026-11-21 | T1.6: retries ×2 (1 s, 4 s) on 429, 5xx, 408, timeouts and connection errors; other 4xx and unexpected errors are not retried; every failure to get an answer is `LLMUnavailableError`; invalid output gets one corrective retry (error locations and messages only) then `LLMOutputInvalidError`. Network errors are recognised by class name because the SDK raised `httpx2` errors |
+| 2026-11-21 | T1.6: quota — `LLM_MAX_CALLS_PER_MINUTE` token bucket, one token per Gemini request including retries; waits up to 10 s, then `LLMUnavailableError` and a `rate_limited` log row (IO-53 has no other class) |
+| 2026-11-21 | T1.6: smoke test result (google-genai 3.3.0) — `response_schema` accepts the converted dict; the raw Pydantic schema is rejected for `additionalProperties`; `response_json_schema` also works but doc 03 §6 stays on `response_schema`; `to_gemini_schema` drops `title`, `additionalProperties` and `default`; embeddings need `output_dimensionality=768` and arrive with norm ≈ 0.59, so the gateway normalizes them |
+| 2026-11-21 | T1.6: `GET /health` gains `llm` (`ok`, `misconfigured`, `fake`, `replay`); a missing key never makes `/health` 503; doc 03 §8 updated (additive, no contract version change). `GET /dev/llm-logs` is always registered behind `require_user` and answers 404 unless `SHOW_LLM_LOG_PAGE=true` (default false); it shows no content, hash or user id |
+| 2026-11-21 | T1.6: `Part(mime_type, data)` is defined in `app/llm/schema.py` (doc 03 §6 used `Part` without defining it); `render_user` is a function in `prompts.py`; `PromptError(ValueError)` is the error for a bad prompt file (a developer error, not an `AppError`) |
+| 2026-11-21 | T1.6: model IDs have no default in `Settings`; `/health` reports `misconfigured` in `real` mode when key, model or embed model is empty |
+| 2026-11-21 | T1.6: tests use run-time placeholders for API keys (`"fake-" * 4`) because gitleaks `generic-api-key` flags any quoted key-like literal; no `.gitleaksignore` entry. Tests in `tests/unit/llm/` drop the LLM environment variables (`Settings(_env_file=None)` still reads real ones) |
+| 2026-11-21 | T1.6: scope exceptions used once: `app/llm/quota.py`, `app/core/dev_routes.py`, `scripts/llm_smoke.py`, `tests/unit/core/{test_llm_stores_pg,test_health}.py`, `tests/integration/test_llm_logs_page.py` (no new `AuthzCase`: the route has no per-user data and the IO-65 sweep covers it) |
 | 2026-11-14 | Module I/O rules v1.3 adopted (`docs/handoff/Module_IO_Rules.md`); contracts `1.3.0` |
 | 2026-11-14 | Documentation lives in `docs/`; `AGENTS.md` is the single source of the AI rules |
 | 2026-11-14 | Docker runs only the database in development; the app runs on the host (ADR-17) |

@@ -112,12 +112,12 @@ No role column: every user is a student (spec §6.1).
 | purpose | text | `extraction`, `drl_tagger`, `embedding`, `regulation_draft`; P1: `poster`, `timetable`, `change_summary` |
 | model_id | text | not null |
 | prompt_version | text | null for embeddings |
-| input_hash | text | SHA-256 of the full request |
+| input_hash | text | SHA-256 of purpose + model + prompt version + normalized request (system text, user text, converted schema, temperature): the same value as the cache key of the call. For an embedding request: of the cache keys of its texts |
 | cache_hit | boolean | not null |
 | input_tokens, output_tokens | int | null |
 | latency_ms | int | |
 | status | text | CHECK in (`ok`,`invalid_output`,`error`,`timeout`,`rate_limited`) |
-| error | text | null; never prompt text |
+| error | text | null; only the exception class and HTTP code (e.g. `ClientError (429)`), at most 200 characters; never a provider message or prompt text |
 | user_id | uuid | null; set **only** for `timetable` (P1 rate limiting): CHECK `user_id IS NULL OR purpose = 'timetable'`; FK users SET NULL (the log row stays when the user is deleted) |
 | created_at | timestamptz | index |
 
@@ -125,12 +125,12 @@ No role column: every user is a student (spec §6.1).
 
 | Column | Type | Notes |
 |---|---|---|
-| cache_key | text | PK = SHA-256(purpose + model + prompt_version + normalized input) |
+| cache_key | text | PK = SHA-256(purpose + model + prompt_version + normalized input), joined with the separator `\x1f`. The normalized input covers system text, user text, the converted schema and the temperature (NFC, `\n` line endings, stripped). Embeddings: one row per text; the input is task + 768 dims + text |
 | purpose, model_id, prompt_version | text | |
-| response_json | jsonb | parsed output |
+| response_json | jsonb | the validated output as JSON: an object (structured output), a JSON string (text) or an array of 768 floats (embedding) |
 | created_at | timestamptz | |
 
-`timetable` is never cached (CHECK `purpose <> 'timetable'`).
+`timetable` is never cached (CHECK `purpose <> 'timetable'`). The first write of a key wins (`ON CONFLICT DO NOTHING`); a row is never updated. Cache and log writes are best effort: a database error is logged (exception class only) and the LLM call continues (T1.6).
 
 ### 4.2 Ingestion & verification (M9)
 

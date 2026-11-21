@@ -1,1 +1,56 @@
-{# /dev/llm-logs (no prompt content) | Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{#- /dev/llm-logs: the LLM call log, no prompt content. Context: rows (LogRow list), page, has_next.
+    Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: minimal and standalone (T1.6); T1.7 moves it onto base.html.
+    Autoescape is on: never use |safe here. Labels are proposals until the team confirms Frontend doc §5. -#}
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nhật ký gọi LLM</title>
+</head>
+<body>
+  <main class="container">
+    <h1>Nhật ký gọi LLM</h1>
+    <p><small>Chỉ hiển thị mục đích, mô hình, phiên bản prompt, cache, độ trễ, trạng thái và mã lỗi. Không có nội dung prompt và không có dữ liệu cá nhân.</small></p>
+    {% if rows %}
+    <div style="overflow-x: auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Thời gian</th>
+            <th>Mục đích</th>
+            <th>Mô hình</th>
+            <th>Phiên bản prompt</th>
+            <th>Cache</th>
+            <th>Độ trễ (ms)</th>
+            <th>Trạng thái</th>
+            <th>Lỗi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <td>{{ row.created_at }}</td>
+            <td>{{ row.purpose }}</td>
+            <td>{{ row.model_id }}</td>
+            <td>{{ row.prompt_version or "—" }}</td>
+            <td>{{ "Có" if row.cache_hit else "Không" }}</td>
+            <td>{{ row.latency_ms }}</td>
+            <td>{{ row.status }}</td>
+            <td>{{ row.error or "—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p>Chưa có lượt gọi LLM nào.</p>
+    {% endif %}
+    <p>
+      {% if page > 1 %}<a href="/dev/llm-logs?page={{ page - 1 }}">← Mới hơn</a>{% endif %}
+      {% if has_next %}<a href="/dev/llm-logs?page={{ page + 1 }}">Cũ hơn →</a>{% endif %}
+    </p>
+    <p><a href="/">Về trang chủ</a></p>
+  </main>
+</body>
+</html>
