@@ -10,9 +10,9 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from google.genai import errors as genai_errors
 
 from app.config import Settings
+from app.llm._sdk import genai_errors
 from app.llm.fake import fake_embedding
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "llm_smoke.py"

@@ -14,16 +14,16 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from google.genai import errors as genai_errors
 from pydantic import BaseModel
 
 from app.config import Settings, get_settings
 from app.contracts.enums import LLMCallStatus, LLMPurpose
 from app.core.errors import LLMOutputInvalidError, LLMUnavailableError
 from app.llm import gateway
+from app.llm._sdk import genai_errors
 from app.llm.cache import MemoryCacheStore
 from app.llm.fake import FakeLLM
-from app.llm.gateway import Gateway, classify_error, llm_status
+from app.llm.gateway import Gateway, _classify_error, llm_status
 from app.llm.logging import MemoryCallLogStore, capture_payloads
 from app.llm.quota import TokenBucket
 from app.llm.schema import Part, to_gemini_schema
@@ -678,7 +678,7 @@ def test_embeddings_fake_and_replay() -> None:
     ],
 )
 def test_classify_error(exc: Exception, expected: tuple[bool, LLMCallStatus]) -> None:
-    assert classify_error(exc) == expected
+    assert _classify_error(exc) == expected
 
 
 @pytest.mark.parametrize(
@@ -755,13 +755,13 @@ def test_module_functions_use_the_installed_gateway(monkeypatch: pytest.MonkeyPa
 
 def test_errors_are_recognised_by_class_name_not_by_package() -> None:
     assert ConnectTimeout.__module__ == __name__  # not httpx, not httpx2
-    assert classify_error(ConnectTimeout("t")) == (True, LLMCallStatus.TIMEOUT)
-    assert classify_error(ConnectTimeoutHelper("t")) == (False, LLMCallStatus.ERROR)
+    assert _classify_error(ConnectTimeout("t")) == (True, LLMCallStatus.TIMEOUT)
+    assert _classify_error(ConnectTimeoutHelper("t")) == (False, LLMCallStatus.ERROR)
 
 
 @pytest.mark.parametrize("package", ["httpx", "httpx2"])
 def test_real_http_library_exceptions_are_recognised(package: str) -> None:
     lib = pytest.importorskip(package)
-    assert classify_error(lib.ConnectTimeout("t")) == (True, LLMCallStatus.TIMEOUT)
-    assert classify_error(lib.ReadTimeout("t")) == (True, LLMCallStatus.TIMEOUT)
-    assert classify_error(lib.ConnectError("c")) == (True, LLMCallStatus.ERROR)
+    assert _classify_error(lib.ConnectTimeout("t")) == (True, LLMCallStatus.TIMEOUT)
+    assert _classify_error(lib.ReadTimeout("t")) == (True, LLMCallStatus.TIMEOUT)
+    assert _classify_error(lib.ConnectError("c")) == (True, LLMCallStatus.ERROR)

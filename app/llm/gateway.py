@@ -20,14 +20,12 @@ from functools import partial
 from typing import Any, Literal, NoReturn
 from uuid import UUID
 
-from google import genai
-from google.genai import errors as genai_errors
-from google.genai import types as genai_types
 from pydantic import BaseModel, ValidationError
 
 from app.config import Settings, get_settings
 from app.contracts.enums import LLMCallStatus, LLMPurpose
 from app.core.errors import LLMOutputInvalidError, LLMUnavailableError
+from app.llm._sdk import genai, genai_errors, genai_types
 from app.llm.cache import (
     CacheEntry,
     CacheStore,
@@ -152,12 +150,12 @@ def _class_names(exc: BaseException) -> frozenset[str]:
     return frozenset(cls.__name__ for cls in type(exc).__mro__)
 
 
-def classify_error(exc: BaseException) -> tuple[bool, LLMCallStatus]:
+def _classify_error(exc: BaseException) -> tuple[bool, LLMCallStatus]:
     """Return (retryable, log status) for an exception raised by a Gemini request.
 
-    >>> classify_error(TimeoutError())
+    >>> _classify_error(TimeoutError())
     (True, <LLMCallStatus.TIMEOUT: 'timeout'>)
-    >>> classify_error(RuntimeError("closed"))
+    >>> _classify_error(RuntimeError("closed"))
     (False, <LLMCallStatus.ERROR: 'error'>)
     """
     if isinstance(exc, genai_errors.APIError):
@@ -661,7 +659,7 @@ class Gateway:
             try:
                 return send()
             except Exception as exc:  # noqa: BLE001 - classified below, never leaked
-                retryable, status = classify_error(exc)
+                retryable, status = _classify_error(exc)
                 last = exc
                 if not retryable or attempt == len(RETRY_DELAYS_SECONDS):
                     break
