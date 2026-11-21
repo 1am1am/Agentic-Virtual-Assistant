@@ -1,0 +1,165 @@
+"""M8 pages and partials through FastAPI (SQLite + stubs): render, forms, HTMX, authz, XSS escaping."""
+
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.contracts.common import CurrentUser
+from app.core.deps import csrf_protect, get_db, require_user
+from app.main import create_app
+from tests.m8_support import M8Env, clock, env, make_activity, register, vn  # noqa: F401
+
+HX = {"HX-Request": "true"}
+
+
+class Users:
+    def __init__(self, m8: M8Env) -> None:
+        self.alice = CurrentUser(id=m8.user(), email="a@example.com", display_name=None)
+        self.bob = CurrentUser(id=m8.user(), email="b@example.com", display_name=None)
+        self.current = self.alice
+
+
+@pytest.fixture
+def setup(clock, env: M8Env) -> Iterator[tuple[TestClient, Users, M8Env]]:  # noqa: F811
+    users = Users(env)
+    app = create_app()
+
+    def _db() -> Iterator:
+        session = env.session()
+        try:
+            yield session
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    app.dependency_overrides[get_db] = _db
+    app.dependency_overrides[require_user] = lambda: users.current
+    # Login + CSRF are M1's and tested by M1 (tests/integration/test_auth_flow.py); here they are
+    # replaced so the M8 pages run on SQLite without the users table / signed cookie.
+    app.dependency_overrides[csrf_protect] = lambda: None
+    with TestClient(app) as client:
+        yield client, users, env
+
+
+def test_profile_page_and_save(setup) -> None:
+    client, _, _ = setup
+    page = client.get("/profile")
+    assert page.status_code == 200
+    assert "Hồ sơ của bạn" in page.text and "Lịch học hằng tuần" in page.text
+    ok = client.post(
+        "/profile",
+        data={"faculty_code": "cntt", "cohort": "K2024", "interest_tags": ["volunteer"]},
+        follow_redirects=False,
+    )
+    assert ok.status_code == 303
+    bad = client.post("/profile", data={"faculty_code": "khong_co"})
+    assert bad.status_code == 422 and "Khoa không có trong danh sách." in bad.text
+
+
+def test_busy_slot_htmx_flow_and_authz(setup) -> None:
+    client, users, _ = setup
+    r = client.post(
+        "/profile/busy-slots",
+        headers=HX,
+        data={
+            "kind": "weekly",
+            "weekday": "5",
+            "start_time": "07:00",
+            "end_time": "09:00",
+            "label": "CTDL",
+        },
+    )
+    assert r.status_code == 200 and r.headers["HX-Trigger"] == "busySlotsChanged"
+    assert "CTDL" in r.text
+    overnight = client.post(
+        "/profile/busy-slots",
+        headers=HX,
+        data={"kind": "weekly", "weekday": "1", "start_time": "22:00", "end_time": "01:00"},
+    )
+    assert overnight.status_code == 422 and "nửa đêm" in overnight.text
+    slot_id = r.text.split("/profile/busy-slots/")[1].split("/delete")[0]
+    users.current = users.bob
+    assert client.post(f"/profile/busy-slots/{slot_id}/delete", headers=HX).status_code == 404
+    users.current = users.alice
+    assert client.post(f"/profile/busy-slots/{slot_id}/delete", headers=HX).status_code == 200
+
+
+def test_onboarding_three_steps(setup) -> None:
+    client, _, _ = setup
+    assert "Bước 1" in client.get("/onboarding").text
+    r = client.post(
+        "/onboarding/1", data={"action": "next", "faculty_code": "cntt"}, follow_redirects=False
+    )
+    assert r.headers["location"] == "/onboarding?step=2"
+    assert "score-form" in client.get("/onboarding?step=2").text
+    step3 = client.get("/onboarding?step=3")
+    assert "Kết nối Google Calendar" in step3.text and "Lịch bận 7 ngày tới" in step3.text
+    done = client.post("/onboarding/3", data={"action": "skip"}, follow_redirects=False)
+    assert done.headers["location"] == "/"
+
+
+def test_timetable_fallback_routes(setup) -> None:
+    client, _, _ = setup
+    parsed = client.post(
+        "/profile/timetable/parse", headers=HX, data={"text": "Thứ 2 07:30-09:30 CTDL"}
+    )
+    assert parsed.status_code == 200 and "Đã nhận diện 1 buổi học" in parsed.text
+    saved = client.post(
+        "/profile/timetable/confirm",
+        headers=HX,
+        data={
+            "include": "0",
+            "weekday": "0",
+            "start_time": "07:30",
+            "end_time": "09:30",
+            "label": "CTDL",
+        },
+    )
+    assert "Đã lưu 1 buổi học" in saved.text
+    nothing = client.post("/profile/timetable/parse", headers=HX, data={"text": "abc"})
+    assert nothing.status_code == 422 and "đang phát triển" in nothing.text
+
+
+def test_tracker_flow_conflict_partial_and_xss(setup) -> None:
+    client, users, _ = setup
+    act = register(
+        make_activity(
+            title="<script>alert(1)</script>",
+            start_at=vn(2026, 11, 21, 7, 30),
+            start_has_time=True,
+            end_at=vn(2026, 11, 21, 11),
+        )
+    )
+    button = client.get(f"/partials/track-button/{act.id}")
+    assert "Theo dõi hoạt động" in button.text
+    tracked = client.post(f"/tracker/track/{act.id}", headers=HX)
+    assert tracked.headers["HX-Trigger"] == "participationChanged" and "Quan tâm" in tracked.text
+    page = client.get("/tracker")
+    assert page.status_code == 200
+    assert "<script>alert(1)</script>" not in page.text and "&lt;script&gt;" in page.text
+    pid = page.text.split('id="p-')[1].split('"')[0]
+    planned = client.post(f"/tracker/{pid}/transition", headers=HX, data={"to_status": "planned"})
+    assert planned.status_code == 200 and "Dự định tham gia" in planned.text
+    early = client.post(f"/tracker/{pid}/transition", headers=HX, data={"to_status": "attended"})
+    assert early.status_code == 409 and "sau khi buổi hoạt động bắt đầu" in early.text
+    conflict = client.get(f"/partials/conflict/{act.id}")
+    assert "Không trùng lịch" in conflict.text
+    users.current = users.bob
+    assert (
+        client.post(
+            f"/tracker/{pid}/transition", headers=HX, data={"to_status": "withdrawn"}
+        ).status_code
+        == 404
+    )
+    assert "Bạn chưa theo dõi hoạt động nào" in client.get("/tracker").text
+
+
+def test_partials_render_error_state_instead_of_failing(setup) -> None:
+    client, _, _ = setup
+    missing = "00000000-0000-4000-8000-00000000dead"
+    r = client.get(f"/partials/conflict/{missing}")
+    assert r.status_code == 200 and "Không tải được phần này" in r.text

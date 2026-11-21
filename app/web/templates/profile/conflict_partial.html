@@ -1,0 +1,13 @@
+{# /partials/conflict/{activity_id} | Owner: M8 | Status: implemented
+   Context: activity_id, conflict (ConflictResult | None), error (bool). Reloads when busy time changes (IO §14.2).
+   One failing partial never breaks the page (IO-63). #}
+{% from "components/conflict_badge.html" import conflict_badge %}
+<div id="conflict-{{ activity_id }}" hx-get="/partials/conflict/{{ activity_id }}"
+     hx-trigger="busySlotsChanged from:body, calendarChanged from:body, participationChanged from:body"
+     hx-swap="outerHTML">
+  {% if error %}
+    <p class="cq-error">Không tải được phần này. <a href="#" hx-get="/partials/conflict/{{ activity_id }}" hx-target="#conflict-{{ activity_id }}" hx-swap="outerHTML">Thử lại</a></p>
+  {% else %}
+    {{ conflict_badge(conflict) }}
+  {% endif %}
+</div>

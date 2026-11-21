@@ -1,1 +1,24 @@
-{# /tracker grouped by status | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# /tracker grouped by status | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
+   Context: layout, groups ([(status, label, [ParticipationDTO])]), activities (id -> ActivityDTO), evidence (pid -> items),
+   status_labels, role_labels, show_add_to_calendar. #}
+{% extends layout %}
+{% block title %}Theo dõi hoạt động{% endblock %}
+{% block content %}
+<h1>Hoạt động bạn đang theo dõi</h1>
+<p class="cq-muted"><small>“Đã tham gia” là bạn tự ghi nhận; điểm chỉ “Đã xác nhận” khi bạn nhập kết quả chính thức.</small></p>
+{% set any_items = groups | map(attribute=2) | map("length") | sum %}
+{% if not any_items %}
+  <p>Bạn chưa theo dõi hoạt động nào. Hãy vào <a href="/activities">danh sách hoạt động</a> hoặc <a href="/recommendations">gợi ý cho bạn</a> và bấm “Theo dõi hoạt động”.</p>
+{% endif %}
+{% for status, label, items in groups if items %}
+  <section>
+    <h2>{{ label }} ({{ items | length }})</h2>
+    {% for p in items %}
+      {% set activity = activities.get(p.activity.id) %}
+      {% set evidence_items = evidence.get(p.id, []) %}
+      {% set error = None %}
+      {% include "tracker/item.html" %}
+    {% endfor %}
+  </section>
+{% endfor %}
+{% endblock %}

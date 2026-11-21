@@ -1,6 +1,261 @@
 """/tracker, transitions, evidence, /partials/track-button/{activity_id}.
 
-Owner: M8 | Layer: L5 | Status: skeleton (not implemented)
+Owner: M8 | Layer: L5 | Status: implemented
 Routes and partials of this module. Edge layer: may call any module's service.py.
 Module doc: docs/modules/M08_Profile_Schedule_and_Tracker.md
+
+Every POST returns `HX-Trigger: participationChanged` on success (IO §14.2) so the track button,
+M7's add-to-calendar and "Dành cho bạn" partials reload themselves.
 """
+
+import logging
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from sqlalchemy.orm import Session
+
+from app.contracts.common import CurrentUser
+from app.contracts.drl import OfficialPoints
+from app.contracts.enums import EvidenceKind, ParticipantRole, ParticipationStatus
+from app.contracts.tracker import ParticipationDTO, TransitionRequest
+from app.core.deps import get_db, require_user
+from app.core.errors import AppError, ValidationError
+from app.core.templating import TEMPLATES_DIR, templates
+from app.modules.calendar import service as calendar_service
+from app.modules.tracker import evidence, integrations, service, state_machine
+from app.web.filters import register_filters
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+# M1's shared environment (CSRF token in every context); filters registered idempotently.
+register_filters(templates.env)
+
+
+def _pick_layout() -> str:
+    # TODO: Future update - M1 base layout: same switch as app/modules/profile/web.py::_pick_layout.
+    base = TEMPLATES_DIR / "base.html"
+    if base.is_file() and "block content" in base.read_text(encoding="utf-8"):
+        return "base.html"
+    return "profile/_fallback_base.html"
+
+
+LAYOUT = _pick_layout()
+STATUS_LABELS = {s.value: label for s, label in state_machine.STATUS_LABELS_VI.items()}
+ROLE_LABELS = {
+    ParticipantRole.PARTICIPANT.value: "Người tham gia",
+    ParticipantRole.VOLUNTEER.value: "Tình nguyện viên",
+    ParticipantRole.ORGANIZER.value: "Ban tổ chức",
+    ParticipantRole.COMPETITOR.value: "Thí sinh",
+    ParticipantRole.OTHER.value: "Khác",
+}
+# Display groups of /tracker, in order.
+GROUPS = [
+    ParticipationStatus.PLANNED,
+    ParticipationStatus.REGISTERED,
+    ParticipationStatus.INTERESTED,
+    ParticipationStatus.ATTENDED,
+    ParticipationStatus.CONFIRMED,
+    ParticipationStatus.NOT_AWARDED,
+    ParticipationStatus.MISSED,
+    ParticipationStatus.WITHDRAWN,
+]
+TRIGGER = "participationChanged"
+
+
+def _add_to_calendar_ready() -> bool:
+    # TODO: Future update - M7 add-to-calendar partial (/partials/add-to-calendar/{pid}): shown
+    # automatically once calendar.google_calendar_link exists (M08 §6: hidden while late).
+    return callable(getattr(calendar_service, "google_calendar_link", None))
+
+
+def _is_htmx(request: Request) -> bool:
+    return request.headers.get("HX-Request") == "true"
+
+
+def _render(
+    request: Request,
+    name: str,
+    context: dict[str, object],
+    *,
+    status: int = 200,
+    trigger: str | None = None,
+) -> HTMLResponse:
+    context.setdefault("layout", LAYOUT)
+    context.setdefault("status_labels", STATUS_LABELS)
+    context.setdefault("role_labels", ROLE_LABELS)
+    context.setdefault("show_add_to_calendar", _add_to_calendar_ready())
+    response = templates.TemplateResponse(request, name, context, status_code=status)
+    if trigger:
+        response.headers["HX-Trigger"] = trigger
+    return response
+
+
+def _item(
+    request: Request,
+    db: Session,
+    user: CurrentUser,
+    p: ParticipationDTO,
+    *,
+    error: str | None = None,
+    status: int = 200,
+    trigger: str | None = None,
+) -> HTMLResponse:
+    try:
+        activity = integrations.get_activity(db, p.activity.id, viewer_user_id=user.id)
+    except AppError:
+        activity = None
+    context: dict[str, object] = {
+        "p": p,
+        "activity": activity,
+        "error": error,
+        "evidence_items": evidence.list_evidence(db, user.id, p.id),
+    }
+    return _render(request, "tracker/item.html", context, status=status, trigger=trigger)
+
+
+@router.get("/tracker", response_class=HTMLResponse)
+def tracker_page(
+    request: Request,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """GET /tracker — hoạt động đang theo dõi, nhóm theo trạng thái, chỉ hiện thao tác hợp lệ."""
+    items = service.list_participations(db, user.id)
+    activities = {a.id: a for a in integrations.get_activities(db, [p.activity.id for p in items])}
+    groups = [
+        (s.value, STATUS_LABELS[s.value], [p for p in items if p.status == s]) for s in GROUPS
+    ]
+    context: dict[str, object] = {
+        "groups": groups,
+        "activities": activities,
+        "evidence": {p.id: evidence.list_evidence(db, user.id, p.id) for p in items},
+    }
+    return _render(request, "tracker/list.html", context)
+
+
+@router.post("/tracker/track/{activity_id}", response_model=None)
+def track(
+    request: Request,
+    activity_id: UUID,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """POST /tracker/track/{activity_id} — theo dõi (idempotent); HTMX trả lại nút theo dõi."""
+    try:
+        participation = service.track(db, user.id, activity_id)
+    except ValidationError as exc:
+        db.rollback()
+        context = {"activity_id": activity_id, "participation": None, "error": exc.message_vi}
+        return _render(request, "components/track_button.html", context, status=422)
+    if not _is_htmx(request):
+        return RedirectResponse("/tracker", status_code=303)
+    context = {"activity_id": activity_id, "participation": participation, "error": None}
+    return _render(request, "components/track_button.html", context, trigger=TRIGGER)
+
+
+def _official_points(categories: list[str], points: list[str]) -> list[OfficialPoints] | None:
+    result: list[OfficialPoints] = []
+    for code, value in zip(categories, points, strict=False):
+        code, value = code.strip(), value.strip()
+        if not code and not value:
+            continue
+        try:
+            result.append(OfficialPoints(category_code=code, points=round(float(value), 2)))
+        except ValueError as exc:
+            raise ValidationError(
+                "Điểm chính thức chưa hợp lệ.",
+                details={"official_points": "Nhập mã tiêu chí và số điểm."},
+            ) from exc
+    return result or None
+
+
+@router.post("/tracker/{participation_id}/transition", response_model=None)
+def transition(
+    request: Request,
+    participation_id: UUID,
+    to_status: str = Form(...),
+    session_ids: list[UUID] = Form([]),
+    role: str = Form(""),
+    note: str | None = Form(None),
+    official_category: list[str] = Form([]),
+    official_points: list[str] = Form([]),
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """POST /tracker/{pid}/transition — chuyển trạng thái (409/422 hiển thị lỗi tại chỗ)."""
+    try:
+        if to_status not in ParticipationStatus:
+            raise ValidationError(
+                "Trạng thái không hợp lệ.", details={"to_status": "Không hợp lệ."}
+            )
+        fields: dict[str, object] = {
+            "to_status": ParticipationStatus(to_status),
+            "selected_session_ids": session_ids,
+            "official_points": _official_points(official_category, official_points),
+        }
+        if role in ParticipantRole:
+            fields["role"] = ParticipantRole(role)
+        if note is not None:
+            fields["note"] = note
+        participation = service.transition(
+            db, user.id, participation_id, TransitionRequest.model_validate(fields)
+        )
+    except AppError as exc:  # ValidationError (422) / InvalidTransitionError (409)
+        if exc.status == 404:
+            raise
+        db.rollback()
+        current = service.get_participation(db, user.id, participation_id)
+        if not _is_htmx(request):
+            return RedirectResponse("/tracker", status_code=303)
+        return _item(request, db, user, current, error=exc.message_vi, status=exc.status)
+    if not _is_htmx(request):
+        return RedirectResponse(f"/tracker#p-{participation_id}", status_code=303)
+    return _item(request, db, user, participation, trigger=TRIGGER)
+
+
+@router.post("/tracker/{participation_id}/evidence", response_model=None)
+def add_evidence(
+    request: Request,
+    participation_id: UUID,
+    kind: str = Form("note"),
+    text: str = Form(""),
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """POST /tracker/{pid}/evidence — lưu ghi chú/đường dẫn; "file" (P1) → báo đang phát triển."""
+    error = None
+    status = 200
+    try:
+        if kind == EvidenceKind.FILE:
+            raise ValidationError(evidence.UPLOAD_DEVELOPING_VI)
+        if kind not in (EvidenceKind.NOTE, EvidenceKind.LINK):
+            raise ValidationError("Loại minh chứng không hợp lệ.")
+        service.add_evidence_note(db, user.id, participation_id, EvidenceKind(kind), text)
+    except ValidationError as exc:
+        db.rollback()
+        error, status = exc.message_vi, 422
+    current = service.get_participation(db, user.id, participation_id)
+    if not _is_htmx(request):
+        return RedirectResponse(f"/tracker#p-{participation_id}", status_code=303)
+    return _item(
+        request, db, user, current, error=error, status=status, trigger=None if error else TRIGGER
+    )
+
+
+@router.get("/partials/track-button/{activity_id}", response_class=HTMLResponse)
+def track_button_partial(
+    request: Request,
+    activity_id: UUID,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """GET /partials/track-button/{activity_id} — nút "Theo dõi" hoặc trạng thái hiện tại."""
+    context: dict[str, object] = {"activity_id": activity_id, "participation": None, "error": None}
+    try:
+        context["participation"] = service.get_participation_for_activity(db, user.id, activity_id)
+    except Exception:  # IO-63: a failing partial renders its own error state
+        logger.exception("track button partial failed")
+        context["error"] = "Không tải được phần này."
+    return _render(request, "components/track_button.html", context)

@@ -1,1 +1,25 @@
-{# conflict_badge(conflict) | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# conflict_badge(conflict) | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
+   Input: ConflictResult | None. Labels exactly as Frontend doc §5; status shown by text + icon, never by colour only.
+   "unknown" is shown as a neutral note, never as a conflict warning (REC-02 c). #}
+{% macro source_text(src) -%}
+  {%- set base = {"class": "Lịch học", "busy": "Lịch bận", "google": "Lịch Google", "activity": "Hoạt động khác"}[src.kind] -%}
+  {%- if src.label and src.kind != "google" %}{{ base }}: {{ src.label }}{% else %}{{ base }}{% endif -%}
+{%- endmacro %}
+
+{% macro conflict_badge(conflict) -%}
+{% if conflict %}
+  {% set meta = {
+      "conflict": ("⚠", "Trùng lịch", "cq-conflict"),
+      "partial": ("◐", "Trùng một phần", "cq-partial"),
+      "no_conflict": ("✓", "Không trùng lịch", "cq-free"),
+      "unknown": ("?", "Chưa rõ thời gian", "cq-unknown"),
+  }[conflict.status] %}
+  <div class="cq-conflict-badge {{ meta[2] }}" role="status">
+    <strong><span aria-hidden="true">{{ meta[0] }}</span> {{ meta[1] }}</strong>
+    {% if conflict.conflicts_with and conflict.status != "unknown" %}
+      <span class="cq-sources">— {% for src in conflict.conflicts_with %}{{ source_text(src) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+    {% endif %}
+    <br><small>{{ conflict.message_vi }}</small>
+  </div>
+{% endif %}
+{%- endmacro %}

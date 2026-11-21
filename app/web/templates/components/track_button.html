@@ -1,1 +1,20 @@
-{# Track button (hx-get /partials/track-button/{id}) | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Track button (hx-get /partials/track-button/{id}) | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
+   Context: activity_id, participation (ParticipationDTO | None), status_labels, error (str | None).
+   Reloads itself on the participationChanged HX-Trigger (IO §14.2). #}
+<div id="track-button-{{ activity_id }}" class="cq-track-button"
+     hx-get="/partials/track-button/{{ activity_id }}"
+     hx-trigger="participationChanged from:body"
+     hx-swap="outerHTML">
+  {% if error %}
+    <p class="cq-error" role="alert">{{ error }}</p>
+  {% elif participation %}
+    <p>Đang theo dõi: <strong>{{ status_labels[participation.status] }}</strong>
+       · <a href="/tracker#p-{{ participation.id }}">Xem trong trang Theo dõi</a></p>
+  {% else %}
+    <form method="post" action="/tracker/track/{{ activity_id }}"
+          hx-post="/tracker/track/{{ activity_id }}" hx-target="#track-button-{{ activity_id }}" hx-swap="outerHTML">
+      {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+      <button type="submit">☆ Theo dõi hoạt động</button>
+    </form>
+  {% endif %}
+</div>

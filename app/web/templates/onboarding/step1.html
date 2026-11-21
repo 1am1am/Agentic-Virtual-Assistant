@@ -1,1 +1,19 @@
-{# Onboarding step 1: profile | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Onboarding step 1: profile | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
+   Context: layout, steps, step, profile, faculties, campuses, formats, tags, errors. Skippable. #}
+{% extends layout %}
+{% block title %}Làm quen — Hồ sơ{% endblock %}
+{% block content %}
+<h1>Chào mừng bạn đến CampusQuest</h1>
+{% include "onboarding/_progress.html" %}
+<p>Cho chúng tôi biết một chút về bạn để gợi ý hoạt động phù hợp. Bạn có thể bỏ qua và sửa sau ở trang Hồ sơ.</p>
+{% if errors %}<p class="cq-error" role="alert">Hồ sơ chưa hợp lệ. Vui lòng kiểm tra các ô được đánh dấu.</p>{% endif %}
+<form method="post" action="/onboarding/1">
+  {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+  {% set terms = None %}
+  {% include "profile/_profile_fields.html" %}
+  <div class="grid">
+    <button type="submit" name="action" value="next">Lưu và tiếp tục</button>
+    <button type="submit" name="action" value="skip" class="secondary" formnovalidate>Bỏ qua</button>
+  </div>
+</form>
+{% endblock %}
