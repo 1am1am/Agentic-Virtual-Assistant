@@ -1,6 +1,6 @@
 """App factory create_app(): routers, static files, middleware, event handler and job registration.
 
-Owner: M1 | Layer: edge | Status: partial (T1.5 chunks B+C: middleware, error handlers, CSRF, static files, no API docs, auth router; module routers, handlers and jobs still to add in T1.4)
+Owner: M1 | Layer: edge | Status: partial (T1.5 chunks B+C: middleware, error handlers, CSRF, static files, no API docs, auth router; T1.6: /health llm field, /dev/llm-logs router; module routers, handlers and jobs still to add in T1.4)
 Composition root / edge code.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 
@@ -26,7 +26,8 @@ from pydantic import BaseModel, ConfigDict
 
 from app.config import Settings, get_settings
 from app.core.auth_routes import router as auth_router
-from app.core.deps import csrf_protect
+from app.core.deps import csrf_protect, require_user
+from app.core.dev_routes import router as dev_router
 from app.core.logging import configure_logging
 from app.core.middleware import (
     LocalhostRedirectMiddleware,
@@ -34,6 +35,7 @@ from app.core.middleware import (
     register_error_handlers,
 )
 from app.db import ping_db
+from app.llm.gateway import llm_status
 
 STATIC_DIR = Path(__file__).resolve().parent / "web" / "static"
 
@@ -46,6 +48,8 @@ class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     db: Literal["ok", "error"]
     llm_mode: str
+    # T1.6 (M01 §8): "misconfigured" when LLM_MODE=real lacks the key or a model; never calls Gemini.
+    llm: Literal["ok", "misconfigured", "fake", "replay"]
     calendar_mode: str
 
 
@@ -66,6 +70,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestContextMiddleware)  # last added = outermost
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(auth_router)  # /login, /register (public) and /logout (require_user)
+    # /dev/llm-logs: login required here; the route itself answers 404 unless SHOW_LLM_LOG_PAGE.
+    app.include_router(dev_router, dependencies=[Depends(require_user)])
 
     @app.get("/health", response_model=HealthResponse)
     def health(response: Response) -> HealthResponse:
@@ -77,6 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status="ok" if db_ok else "degraded",
             db="ok" if db_ok else "error",
             llm_mode=cfg.llm_mode,
+            llm=llm_status(cfg),
             calendar_mode=cfg.google_calendar_mode,
         )
 
