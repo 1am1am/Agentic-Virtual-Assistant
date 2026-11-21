@@ -30,6 +30,18 @@ app.modules.extraction.service.extract(db: sqlalchemy.orm.session.Session, raw: 
 app.modules.extraction.service.normalize(output: app.contracts.extraction.ExtractionOutputLLM, source_text: str, reference_date: datetime.date, regulation: app.contracts.drl.RegulationDTO | None) -> list[app.contracts.extraction.NormalizedActivity]
 app.modules.extraction.service.parse_local_datetime(value: str, reference_date: datetime.date) -> tuple[datetime.datetime | None, bool, bool]
 app.modules.extraction.service.uncertainty(a: app.contracts.extraction.NormalizedActivity) -> tuple[list[app.contracts.common.UncertainField], bool]
+app.modules.profile.service.add_busy_slot(db: 'Session', user_id: 'UUID', term_id: 'UUID', slot: 'BusySlotCreate') -> 'BusySlotDTO'
+app.modules.profile.service.check_conflict(db: 'Session', user_id: 'UUID', activity: 'ActivityDTO', selected_session_ids: 'list[UUID] | None' = None) -> 'ConflictResult'
+app.modules.profile.service.delete_busy_slot(db: 'Session', user_id: 'UUID', slot_id: 'UUID') -> 'None'
+app.modules.profile.service.detect_conflict(busy: 'list[Interval]', activity: 'ActivityDTO', selected_session_ids: 'list[UUID] | None' = None) -> 'ConflictResult'
+app.modules.profile.service.get_busy_intervals(db: 'Session', user_id: 'UUID', start: 'datetime', end: 'datetime', exclude_activity: 'ActivityDTO | None' = None) -> 'list[Interval]'
+app.modules.profile.service.get_current_term(db: 'Session') -> 'TermDTO'
+app.modules.profile.service.get_profile(db: 'Session', user_id: 'UUID') -> 'ProfileDTO'
+app.modules.profile.service.get_term_for(db: 'Session', when: 'datetime | None') -> 'TermDTO'
+app.modules.profile.service.list_busy_slots(db: 'Session', user_id: 'UUID', term_id: 'UUID') -> 'list[BusySlotDTO]'
+app.modules.profile.service.parse_timetable_text(db: 'Session', user_id: 'UUID', text: 'str') -> 'list[BusySlotCreate]'
+app.modules.profile.service.resolve_term(db: 'Session', user_id: 'UUID') -> 'TermDTO'
+app.modules.profile.service.update_profile(db: 'Session', user_id: 'UUID', update: 'ProfileUpdate') -> 'ProfileDTO'
 app.modules.quality.guardrails.contains_injected_value(output: dict, injected_markers: list[str]) -> bool
 app.modules.quality.guardrails.excerpt_in_source(excerpt: str, source_text: str, threshold: int = 90) -> bool
 app.modules.quality.guardrails.prepare_untrusted_text(text: str, max_chars: int = 20000) -> str

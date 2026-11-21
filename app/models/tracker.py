@@ -8,9 +8,10 @@ Module doc: docs/modules/M08_Profile_Schedule_and_Tracker.md
 import uuid
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, UniqueConstraint, Uuid, text
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, UniqueConstraint, Uuid, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.types import TypeDecorator
 
 from app.contracts.enums import EvidenceKind, ParticipantRole, ParticipationStatus
 from app.models.base import (
@@ -22,6 +23,20 @@ from app.models.base import (
     UUIDPrimaryKeyMixin,
     enum_check,
 )
+
+
+class _UUIDListJSON(TypeDecorator[list[uuid.UUID]]):
+    """SQLite-only stand-in for `uuid[]`: a JSON list of UUID strings (M8 unit tests only)."""
+
+    impl = JSON
+    cache_ok = True
+
+    def process_bind_param(self, value: Any, dialect: Any) -> Any:
+        return None if value is None else [str(v) for v in value]
+
+    def process_result_value(self, value: Any, dialect: Any) -> Any:
+        return None if value is None else [uuid.UUID(str(v)) for v in value]
+
 
 # docs/02 §4.8 and spec §6.6.12: an evidence file is at most 5 MB. Read as 5 MiB (C3).
 EVIDENCE_MAX_BYTES = 5 * 1024 * 1024
@@ -42,14 +57,18 @@ class Participation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     status: Mapped[str]
     role: Mapped[str] = mapped_column(server_default=text(f"'{ParticipantRole.PARTICIPANT.value}'"))
     selected_session_ids: Mapped[list[uuid.UUID]] = mapped_column(
-        ARRAY(Uuid()), nullable=False, server_default=text(EMPTY_UUID_ARRAY)
+        ARRAY(Uuid()).with_variant(_UUIDListJSON(), "sqlite"),
+        nullable=False,
+        server_default=text(EMPTY_UUID_ARRAY),
     )
     evaluation_id_at_planning: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("drl_evaluations.id", ondelete="SET NULL")
     )
     has_evidence: Mapped[bool] = mapped_column(server_default=text("false"))
     status_history: Mapped[Any] = mapped_column(
-        JSONB, nullable=False, server_default=text(EMPTY_JSONB_ARRAY)
+        JSONB().with_variant(JSON(), "sqlite"),
+        nullable=False,
+        server_default=text(EMPTY_JSONB_ARRAY),
     )
     note: Mapped[str | None]
 
