@@ -36,6 +36,7 @@ from app.core.middleware import (
 )
 from app.db import ping_db
 from app.llm.gateway import llm_status
+from app.modules.tracker import handlers as tracker_handlers
 
 STATIC_DIR = Path(__file__).resolve().parent / "web" / "static"
 
@@ -72,6 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)  # /login, /register (public) and /logout (require_user)
     # /dev/llm-logs: login required here; the route itself answers 404 unless SHOW_LLM_LOG_PAGE.
     app.include_router(dev_router, dependencies=[Depends(require_user)])
+    tracker_handlers.register()  # M8: event subscribers (IO-51)
 
     @app.get("/health", response_model=HealthResponse)
     def health(response: Response) -> HealthResponse:
