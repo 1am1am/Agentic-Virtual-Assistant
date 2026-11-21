@@ -14,24 +14,29 @@ from difflib import SequenceMatcher
 from typing import TYPE_CHECKING
 
 from app.contracts import common, enums
+from app.modules.drl.regulation_loader import (
+    _normalize_alias,
+    activate_version,
+    get_active_regulation,
+    get_regulation,
+    load_regulation_file,
+)
 
 if TYPE_CHECKING:
     from app.contracts.common import UncertainField
     from app.contracts.drl import RegulationDTO
     from app.contracts.extraction import ExplicitDRLClaim
 
-_ROMAN_NUMERALS = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5"}
 _ALIAS_MATCH_THRESHOLD = 0.90
 
-
-def _normalize_alias(text: str) -> str:
-    normalized = unicodedata.normalize("NFC", text.lower())
-    normalized = re.sub(r"[\W_]+", " ", normalized).strip()
-    normalized = re.sub(r"^tc(?=\s|[0-9]+$|[iv]+$)", "tiêu chí ", normalized)
-    words = normalized.split()
-    if words:
-        words[-1] = _ROMAN_NUMERALS.get(words[-1], words[-1])
-    return " ".join(words)
+__all__ = [
+    "activate_version",
+    "get_active_regulation",
+    "get_regulation",
+    "load_regulation_file",
+    "map_category_alias",
+    "check_explicit_claims",
+]
 
 
 def _without_accents(text: str) -> str:
