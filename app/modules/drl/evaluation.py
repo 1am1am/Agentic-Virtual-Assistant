@@ -106,11 +106,7 @@ def _row_to_evaluation_dto(
     regulation: RegulationDTO | None = None,
 ) -> EvaluationDTO:
     reg = regulation or _load_regulation_for_row(db, row.regulation_version_id)
-    cat_by_id = (
-        {cat.id: cat for cat in reg.categories} if reg and hasattr(reg, "categories") else {}
-    )
-    # CategoryDTO in contracts does not carry DB id, so we match by regulation if needed;
-    # rule_code/citation also come from regulation.rules when available.
+    # CategoryDTO in contracts does not carry DB id; rule_code/citation come from regulation.rules.
     rule_by_id = {r.id: r for r in reg.rules} if reg else {}
 
     option_rows = list(
@@ -125,9 +121,6 @@ def _row_to_evaluation_dto(
         if reg is not None and cat_code is not None:
             matched_cat = next((c for c in reg.categories if c.code == cat_code), None)
             cat_name = matched_cat.name if matched_cat is not None else None
-        elif opt.category_id is not None and opt.category_id in cat_by_id:
-            cat_code = cat_by_id[opt.category_id].code
-            cat_name = cat_by_id[opt.category_id].name
 
         options.append(
             AwardOptionDTO(

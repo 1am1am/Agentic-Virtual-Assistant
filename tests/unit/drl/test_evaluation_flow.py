@@ -285,3 +285,134 @@ def test_evaluate_activity_returns_none_for_non_published_or_missing_regulation(
 
     with pytest.raises(NotFoundError):
         evaluation.get_evaluation(_EmptyDb(), uuid4())  # type: ignore[arg-type]
+
+
+def test_row_to_evaluation_dto_handles_category_dto_without_id() -> None:
+    from app.models.drl_eval import DrlAwardOption, DrlEvaluation
+    from app.modules.drl import evaluation
+
+    reg = _make_regulation()
+    rule = reg.rules[0]
+    row = DrlEvaluation(
+        id=uuid4(),
+        activity_id=uuid4(),
+        regulation_version_id=reg.id,
+        evaluator_version=evaluation.EVALUATOR_VERSION,
+        drl_features=["volunteer"],
+        organizer_level=OrganizerLevel.UNKNOWN.value,
+        overall_basis=OverallBasis.MIXED.value,
+        is_current=True,
+    )
+    row.created_at = datetime(2020, 1, 1, tzinfo=UTC)
+
+    opt_explicit = DrlAwardOption(
+        id=uuid4(),
+        evaluation_id=row.id,
+        category_id=None,
+        basis=DRLBasis.EXPLICIT.value,
+        points_min=5.0,
+        points_max=5.0,
+        role_condition=ParticipantRole.PARTICIPANT.value,
+        combination_group=1,
+        confidence=ConfidenceLevel.HIGH.value,
+        rule_id=None,
+        explanation="Thông báo ghi rõ: “5 điểm”.",
+        evidence_excerpt="5 điểm",
+    )
+    opt_estimated = DrlAwardOption(
+        id=uuid4(),
+        evaluation_id=row.id,
+        category_id=None,
+        basis=DRLBasis.ESTIMATED.value,
+        points_min=2.0,
+        points_max=2.0,
+        role_condition=None,
+        combination_group=1,
+        confidence=ConfidenceLevel.LOW.value,
+        rule_id=rule.id,
+        explanation="Ước tính theo Mục II.",
+        evidence_excerpt=None,
+    )
+
+    class _FakeDb:
+        def scalars(self, _q: object) -> object:
+            class _Res:
+                def all(self) -> list[DrlAwardOption]:
+                    return [opt_explicit, opt_estimated]
+
+            return _Res()
+
+    dto = evaluation._row_to_evaluation_dto(_FakeDb(), row, reg)  # type: ignore[arg-type]
+    assert dto.id == row.id
+    assert len(dto.options) == 2
+    assert dto.options[0].basis == DRLBasis.EXPLICIT
+    assert dto.options[1].category_code == "C2"
+    assert dto.options[1].rule_code == "R2.1"
+
+
+def test_on_regulation_activated_continues_when_one_activity_fails(monkeypatch) -> None:
+    a1 = _make_activity()
+    a2 = _make_activity()
+    calls: list[tuple[object, bool]] = []
+    committed = False
+
+    class _DummyDb:
+        def commit(self) -> None:
+            nonlocal committed
+            committed = True
+
+    @contextmanager
+    def fake_factory():
+        yield _DummyDb()
+
+    def fake_evaluate(_db: object, aid: object, *, force: bool = False) -> None:
+        calls.append((aid, force))
+        if aid == a1.id:
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(handlers, "get_session_factory", lambda: fake_factory)
+    monkeypatch.setattr(
+        handlers.catalog_service,
+        "list_recommendable_activities",
+        lambda _db, _now: [a1, a2],
+    )
+    monkeypatch.setattr(handlers, "evaluate_activity", fake_evaluate)
+
+    handlers.on_regulation_activated(RegulationActivated(regulation_version_id=uuid4()))
+
+    assert calls == [(a1.id, True), (a2.id, True)]
+    assert committed is True
+
+
+def test_sweep_unevaluated_continues_when_one_activity_fails(monkeypatch) -> None:
+    a1 = _make_activity()
+    a2 = _make_activity()
+    committed = False
+
+    class _DummyDb:
+        def commit(self) -> None:
+            nonlocal committed
+            committed = True
+
+    @contextmanager
+    def fake_factory():
+        yield _DummyDb()
+
+    def fake_evaluate(_db: object, aid: object) -> object:
+        if aid == a1.id:
+            raise RuntimeError("boom")
+        return object()
+
+    monkeypatch.setattr(jobs, "get_session_factory", lambda: fake_factory)
+    monkeypatch.setattr(
+        jobs.catalog_service,
+        "list_recommendable_activities",
+        lambda _db, _now: [a1, a2],
+    )
+    monkeypatch.setattr(jobs, "get_current_evaluations", lambda _db, _ids: {})
+    monkeypatch.setattr(jobs, "evaluate_activity", fake_evaluate)
+
+    count = jobs.sweep_unevaluated(datetime(2026, 11, 21, 12, 0, tzinfo=UTC))
+
+    assert count == 1
+    assert committed is True
