@@ -36,7 +36,7 @@ def test_evaluation_versioning_and_queries(
     session_factory: sessionmaker,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    now = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
+    now = datetime(2020, 1, 1, 12, 0, tzinfo=UTC)
     act_id = uuid4()
     reg_id = uuid4()
     cat_id = uuid4()
