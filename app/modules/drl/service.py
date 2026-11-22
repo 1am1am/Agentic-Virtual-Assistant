@@ -23,6 +23,7 @@ from app.modules.drl.scores import (
     get_score_summary,
     list_score_entries,
     set_target,
+    sync_participation_scores,
     update_score_entry,
 )
 
@@ -39,5 +40,6 @@ __all__ = [
     "get_score_summary",
     "list_score_entries",
     "set_target",
+    "sync_participation_scores",
     "update_score_entry",
 ]

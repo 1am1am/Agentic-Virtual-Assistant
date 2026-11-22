@@ -10,21 +10,29 @@ from __future__ import annotations
 from collections import defaultdict
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 import app.modules.drl.regulation as regulation_mod
 from app.contracts.drl import (
+    AwardOptionDTO,
     CategoryScoreSummary,
+    ParticipationSnapshot,
     RegulationDTO,
     ScoreEntryDTO,
     ScoreSummary,
 )
-from app.contracts.enums import ScoreSource, ScoreStage
+from app.contracts.enums import (
+    DRLBasis,
+    ParticipationStatus,
+    ScoreSource,
+    ScoreStage,
+)
 from app.contracts.events import UserContextChanged
 from app.core import events
 from app.core.errors import NotFoundError, ValidationError
-from app.models.drl_eval import ScoreEntry, TermTarget
+from app.models.drl_eval import DrlAwardOption, DrlEvaluation, ScoreEntry, TermTarget
+from app.modules.drl.evaluation import _row_to_evaluation_dto
 
 
 def _to_float(value: object) -> float:
@@ -329,3 +337,205 @@ def set_target(
         row.per_category = dict(per_category) if per_category is not None else None
     db.flush()
     events.publish(db, UserContextChanged(user_id=user_id, reason="target"))
+
+
+def _select_estimated_options_for_role(
+    db: Session,
+    snapshot: ParticipationSnapshot,
+) -> tuple[UUID | None, list[tuple[UUID, AwardOptionDTO]]]:
+    """Load target DrlEvaluation and pick best option per combination_group for ``snapshot.role``."""
+    eval_row: DrlEvaluation | None = None
+    if snapshot.evaluation_id is not None:
+        eval_row = db.get(DrlEvaluation, snapshot.evaluation_id)
+    if eval_row is None:
+        eval_row = db.scalar(
+            select(DrlEvaluation).where(
+                DrlEvaluation.activity_id == snapshot.activity_id,
+                DrlEvaluation.is_current.is_(True),
+            )
+        )
+    if eval_row is None:
+        return None, []
+
+    option_rows = list(
+        db.scalars(select(DrlAwardOption).where(DrlAwardOption.evaluation_id == eval_row.id)).all()
+    )
+    eval_dto = _row_to_evaluation_dto(db, eval_row)
+    if len(option_rows) != len(eval_dto.options):
+        return eval_row.regulation_version_id, []
+
+    groups: dict[int, list[tuple[UUID, AwardOptionDTO]]] = defaultdict(list)
+    for row, dto in zip(option_rows, eval_dto.options, strict=True):
+        if dto.basis == DRLBasis.UNKNOWN or dto.category_code is None:
+            continue
+        if dto.points_min is None and dto.points_max is None:
+            continue
+        if dto.role_condition is None or dto.role_condition == snapshot.role:
+            groups[dto.combination_group].append((row.id, dto))
+
+    chosen: list[tuple[UUID, AwardOptionDTO]] = []
+    for _group_id, items in sorted(groups.items()):
+        best = max(
+            items,
+            key=lambda item: (
+                1 if item[1].role_condition == snapshot.role else 0,
+                item[1].points_min if item[1].points_min is not None else 0.0,
+                item[1].points_max if item[1].points_max is not None else 0.0,
+            ),
+        )
+        chosen.append(best)
+
+    return eval_row.regulation_version_id, chosen
+
+
+def sync_participation_scores(db: Session, snapshot: ParticipationSnapshot) -> None:
+    """[service] Idempotently sync ``score_entries`` to match ``snapshot.status`` (ADR-15, IO-45).
+
+    Called by M8 tracker inside the tracker's transaction; flushes but never commits.
+    """
+    pid = snapshot.participation_id
+    status = snapshot.status
+
+    if status in (
+        ParticipationStatus.INTERESTED,
+        ParticipationStatus.WITHDRAWN,
+        ParticipationStatus.MISSED,
+    ):
+        db.execute(
+            delete(ScoreEntry).where(
+                ScoreEntry.participation_id == pid,
+                ScoreEntry.source_type == ScoreSource.SYSTEM_ESTIMATED.value,
+            )
+        )
+        db.flush()
+        return
+
+    if status in (
+        ParticipationStatus.PLANNED,
+        ParticipationStatus.REGISTERED,
+        ParticipationStatus.ATTENDED,
+    ):
+        target_stage = (
+            ScoreStage.ATTENDED if status == ParticipationStatus.ATTENDED else ScoreStage.PLANNED
+        )
+        reg_version_id, chosen = _select_estimated_options_for_role(db, snapshot)
+        if reg_version_id is None or not chosen:
+            db.execute(
+                delete(ScoreEntry).where(
+                    ScoreEntry.participation_id == pid,
+                    ScoreEntry.source_type == ScoreSource.SYSTEM_ESTIMATED.value,
+                )
+            )
+            db.flush()
+            return
+
+        chosen_ids = {opt_id for opt_id, _ in chosen}
+        existing_rows = list(
+            db.scalars(
+                select(ScoreEntry).where(
+                    ScoreEntry.participation_id == pid,
+                    ScoreEntry.source_type == ScoreSource.SYSTEM_ESTIMATED.value,
+                )
+            ).all()
+        )
+        by_option_id = {row.award_option_id: row for row in existing_rows}
+
+        for row in existing_rows:
+            if row.award_option_id not in chosen_ids:
+                db.delete(row)
+
+        for opt_id, dto in chosen:
+            assert dto.category_code is not None
+            pts_min = round(dto.points_min if dto.points_min is not None else 0.0, 2)
+            pts_max = round(dto.points_max, 2) if dto.points_max is not None else None
+            existing = by_option_id.get(opt_id)
+            if existing is not None:
+                existing.term_id = snapshot.term_id
+                existing.category_code = dto.category_code
+                existing.regulation_version_id = reg_version_id
+                existing.points = pts_min
+                existing.points_max = pts_max
+                existing.superseded = False
+                existing.stage = target_stage.value
+            else:
+                db.add(
+                    ScoreEntry(
+                        id=uuid4(),
+                        user_id=snapshot.user_id,
+                        term_id=snapshot.term_id,
+                        category_code=dto.category_code,
+                        regulation_version_id=reg_version_id,
+                        source_type=ScoreSource.SYSTEM_ESTIMATED.value,
+                        points=pts_min,
+                        points_max=pts_max,
+                        participation_id=pid,
+                        award_option_id=opt_id,
+                        superseded=False,
+                        stage=target_stage.value,
+                        note=None,
+                    )
+                )
+        db.flush()
+        return
+
+    if status == ParticipationStatus.CONFIRMED:
+        if not snapshot.official_points:
+            raise ValidationError(
+                message_vi="Cần có điểm chính thức khi xác nhận kết quả tham gia.",
+                details={"participation_id": str(pid)},
+            )
+        regulation = _require_active_regulation(db)
+        for op in snapshot.official_points:
+            _validate_category_points(regulation, op.category_code, op.points)
+
+        db.execute(
+            update(ScoreEntry)
+            .where(
+                ScoreEntry.participation_id == pid,
+                ScoreEntry.source_type == ScoreSource.SYSTEM_ESTIMATED.value,
+            )
+            .values(superseded=True)
+        )
+        db.execute(
+            delete(ScoreEntry).where(
+                ScoreEntry.participation_id == pid,
+                ScoreEntry.source_type == ScoreSource.OFFICIAL.value,
+            )
+        )
+        for op in snapshot.official_points:
+            db.add(
+                ScoreEntry(
+                    id=uuid4(),
+                    user_id=snapshot.user_id,
+                    term_id=snapshot.term_id,
+                    category_code=op.category_code,
+                    regulation_version_id=regulation.id,
+                    source_type=ScoreSource.OFFICIAL.value,
+                    points=round(op.points, 2),
+                    points_max=None,
+                    participation_id=pid,
+                    award_option_id=None,
+                    superseded=False,
+                    stage=None,
+                    note=None,
+                )
+            )
+        db.flush()
+        return
+
+    if status == ParticipationStatus.NOT_AWARDED:
+        db.execute(
+            update(ScoreEntry)
+            .where(
+                ScoreEntry.participation_id == pid,
+                ScoreEntry.source_type == ScoreSource.SYSTEM_ESTIMATED.value,
+            )
+            .values(superseded=True)
+        )
+        db.execute(
+            delete(ScoreEntry).where(
+                ScoreEntry.participation_id == pid,
+                ScoreEntry.source_type == ScoreSource.OFFICIAL.value,
+            )
+        )
+        db.flush()
