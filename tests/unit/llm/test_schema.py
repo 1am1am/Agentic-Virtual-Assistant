@@ -94,6 +94,19 @@ def test_every_object_keeps_all_fields_required(model: type[BaseModel]) -> None:
             assert sorted(node["required"]) == sorted(node["properties"])
 
 
+class _WithDefault(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    flag: bool = False
+
+
+def test_a_field_with_a_python_default_is_still_required_for_gemini() -> None:
+    """Pydantic leaves defaulted fields out of `required`; Gemini must still return them."""
+    schema = to_gemini_schema(_WithDefault)
+    assert sorted(schema["required"]) == ["flag", "name"]
+    assert "default" not in schema["properties"]["flag"]
+
+
 def test_extraction_nullable_enum_is_inlined() -> None:
     fmt = find_property(to_gemini_schema(ExtractionOutputLLM), "format")
     assert fmt["nullable"] is True

@@ -1,6 +1,6 @@
 """to_gemini_schema(), LLMResult, PromptTemplate, Part.
 
-Owner: M1 | Layer: L0 | Status: implemented (T1.6 chunk A)
+Owner: M1 | Layer: L0 | Status: implemented (T1.6 chunk A; contracts 1.3.1: every property is required)
 Shared platform code (owner M1). Any module may import it.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 """
@@ -71,7 +71,9 @@ def to_gemini_schema(model: type[BaseModel]) -> dict[str, Any]:
 
     Inlines every `$ref` / `$defs`, turns `anyOf: [X, {"type": "null"}]` into `X` plus
     `nullable: true`, turns a single-value `const` into a one-value `enum`, and drops
-    `title`, `additionalProperties` and `default`. Recursive models, unions of two or more
+    `title`, `additionalProperties` and `default`, and lists EVERY property of an object as
+    required (Pydantic omits defaulted fields, but Gemini must return them: a field with a Python
+    default, such as `LLMActivity.notice`, only keeps old outputs valid). Recursive models, unions of two or more
     non-null types and any other keyword raise `ValueError`, so an unsupported schema fails in
     a unit test instead of at the API.
 
@@ -138,6 +140,8 @@ def _convert(node: Any, defs: dict[str, Any], resolving: tuple[str, ...]) -> dic
             out[key] = _convert(value, defs, resolving)
         else:
             out[key] = value
+    if isinstance(out.get("properties"), dict):
+        out["required"] = list(out["properties"])
     if out.get("type") == "null":
         raise ValueError("a bare `null` type is not supported")
     if nullable:
