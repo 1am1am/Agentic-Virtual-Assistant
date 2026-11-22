@@ -91,7 +91,9 @@ def env(monkeypatch):
         models, not_found_error_factory=SimulatedNotFound, use_drl_filter_view=False
     )
     labels = yaml.safe_load(
-        (Path(__file__).resolve().parents[3] / "data/vocab/activity_fields.yaml").read_text()
+        (Path(__file__).resolve().parents[3] / "data/vocab/activity_fields.yaml").read_text(
+            encoding="utf-8"
+        )
     )
     clock = Mock(return_value=NOW)
     publisher = Mock()

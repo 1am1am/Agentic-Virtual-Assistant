@@ -30,7 +30,7 @@ def test_dedup_suite_writes_markdown_and_json(tmp_path: Path) -> None:
     data = json.loads((tmp_path / "2026-11-19_dedup.json").read_text(encoding="utf-8"))
     assert report.exists()
     assert data["metrics"]["pairs"] == len(
-        json.loads((REPO_ROOT / "data/golden/dup_pairs.json").read_text())
+        json.loads((REPO_ROOT / "data/golden/dup_pairs.json").read_text(encoding="utf-8"))
     )
     assert {c["metric"] for c in data["thresholds"]} == {"false_same", "true_pair_recall"}
     assert "embedding" in report.read_text(encoding="utf-8").lower()  # the limitation is stated
