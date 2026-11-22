@@ -269,12 +269,12 @@ def test_drl_panel_partial_renders_no_regulation_and_unevaluated_states(monkeypa
 
     client = TestClient(test_app)
 
-    monkeypatch.setattr(web, "_has_active_regulation", lambda _db: False)
+    monkeypatch.setattr(web, "_get_active_regulation", lambda _db: None)
     resp_no_reg = client.get(f"/partials/drl-panel/{act.id}")
     assert resp_no_reg.status_code == 200
     assert "Chưa có quy định ĐRL được kích hoạt." in resp_no_reg.text
 
-    monkeypatch.setattr(web, "_has_active_regulation", lambda _db: True)
+    monkeypatch.setattr(web, "_get_active_regulation", lambda _db: _make_regulation())
     resp_uneval = client.get(f"/partials/drl-panel/{act.id}")
     assert resp_uneval.status_code == 200
     assert "Hoạt động này chưa được đánh giá ĐRL." in resp_uneval.text

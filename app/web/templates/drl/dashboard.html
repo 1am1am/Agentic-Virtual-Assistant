@@ -1,1 +1,75 @@
-{# /dashboard per-category bars | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# ĐRL Dashboard (/dashboard) | Owner: M5 | Standalone until M1 T1.7 base.html lands #}
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bảng điểm ĐRL — CampusQuest</title>
+</head>
+<body class="container">
+  <main>
+    <h1>Bảng điểm Rèn luyện</h1>
+
+    {% if error_vi %}
+      <article role="alert">{{ error_vi }}</article>
+    {% elif summary %}
+      <section aria-label="Tổng quan điểm ĐRL">
+        <div class="grid">
+          <article>
+            <header>Đã xác nhận</header>
+            <strong>{{ "%g"|format(summary.total_confirmed) }} / 100</strong>
+          </article>
+          <article>
+            <header>Hiện tại (gồm Tự khai)</header>
+            <strong>{{ "%g"|format(summary.total_current) }} / 100</strong>
+          </article>
+          <article>
+            <header>Dự kiến (đã tham gia)</header>
+            <strong>{{ "%g"|format(summary.total_expected_min) }}–{{ "%g"|format(summary.total_expected_max) }}</strong>
+          </article>
+          <article>
+            <header>Ước tính tối đa (đã lên lịch)</header>
+            <strong>{{ "%g"|format(summary.total_potential_min) }}–{{ "%g"|format(summary.total_potential_max) }}</strong>
+          </article>
+        </div>
+        <p>Mục tiêu học kỳ: <strong>{{ "%g"|format(summary.target_total) }}</strong> · Còn thiếu: <strong>{{ "%g"|format(summary.gap) }} điểm</strong></p>
+      </section>
+
+      <section aria-label="Chi tiết theo tiêu chí">
+        <table>
+          <thead>
+            <tr>
+              <th>Tiêu chí</th>
+              <th>Đã xác nhận</th>
+              <th>Tự khai / Hiện tại</th>
+              <th>Dự kiến</th>
+              <th>Ước tính tối đa</th>
+              <th>Trần</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for cat in summary.categories %}
+              <tr>
+                <td>{{ cat.name }}</td>
+                <td>{{ "%g"|format(cat.confirmed) }}</td>
+                <td>{{ "%g"|format(cat.current) }}</td>
+                <td>{{ "%g"|format(cat.expected_min) }}–{{ "%g"|format(cat.expected_max) }}</td>
+                <td>{{ "%g"|format(cat.potential_min) }}–{{ "%g"|format(cat.potential_max) }}</td>
+                <td>{{ "%g"|format(cat.max_points) }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </section>
+
+      {% with target_total=summary.target_total, saved=false, error_vi=none %}
+        {% include "components/target_form.html" %}
+      {% endwith %}
+
+      {% include "components/score_form.html" %}
+    {% else %}
+      <p>Chọn học kỳ để xem và cập nhật sổ điểm ĐRL.</p>
+    {% endif %}
+  </main>
+</body>
+</html>
