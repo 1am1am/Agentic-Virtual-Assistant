@@ -198,7 +198,24 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
 
     monkeypatch.setattr(web, "_get_active_regulation", lambda _db: reg)
     monkeypatch.setattr(web, "get_score_summary", lambda _db, _u, _t: summary)
-    monkeypatch.setattr(web, "list_score_entries", lambda _db, _u, _t: [])
+    monkeypatch.setattr(
+        web,
+        "list_score_entries",
+        lambda _db, _u, _t: [
+            scores.ScoreEntryDTO(
+                id=eid,
+                term_id=tid,
+                category_code="C3",
+                source_type=ScoreSource.SELF_REPORTED,
+                points=5.0,
+                points_max=None,
+                participation_id=None,
+                superseded=False,
+                note="Hiến máu",
+                stage=None,
+            )
+        ],
+    )
 
     client = TestClient(test_app)
 
@@ -207,6 +224,8 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
     assert "Đã xác nhận" in dash.text
     assert "Tự nhập" in dash.text
     assert "Tiềm năng" in dash.text
+    assert "Hoạt động CT-XH" in dash.text
+    assert "<td>C3</td>" not in dash.text
 
     def _fake_add(_db, _u, _t, _cat, pts, _src, _note):
         if pts > 20:

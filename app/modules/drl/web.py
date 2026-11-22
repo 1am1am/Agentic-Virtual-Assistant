@@ -49,9 +49,11 @@ def _score_form_context(
 ) -> dict[str, object]:
     reg = _get_active_regulation(db)
     entries: list[ScoreEntryDTO] = list_score_entries(db, user_id, term_id) if reg else []
+    categories = reg.categories if reg else []
     return {
         "term_id": term_id,
-        "categories": reg.categories if reg else [],
+        "categories": categories,
+        "category_names": {c.code: c.name for c in categories},
         "entries": entries,
         "error_vi": error_vi,
     }
@@ -102,6 +104,7 @@ def drl_dashboard(
         summary = get_score_summary(db, user.id, term_id)
         entries = list_score_entries(db, user.id, term_id)
 
+    categories = reg.categories if reg else []
     return templates.TemplateResponse(
         request,
         "drl/dashboard.html",
@@ -111,7 +114,8 @@ def drl_dashboard(
             "regulation": reg,
             "summary": summary,
             "entries": entries,
-            "categories": reg.categories if reg else [],
+            "categories": categories,
+            "category_names": {c.code: c.name for c in categories},
             "error_vi": error_vi,
         },
     )

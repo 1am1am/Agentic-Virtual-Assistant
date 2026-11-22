@@ -54,7 +54,7 @@
       <tbody>
         {% for entry in entries %}
           <tr>
-            <td>{{ entry.category_code }}</td>
+            <td>{{ category_names.get(entry.category_code, entry.category_code) if category_names is defined else entry.category_code }}</td>
             <td>
               {% if entry.source_type == "official" %}
                 Đã xác nhận
