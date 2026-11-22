@@ -561,6 +561,14 @@ def test_outputs_cannot_overwrite_input_with_artifact_filename(tmp_path, name):
     assert input_path.read_bytes() == original
 
 
+def _symlink_or_skip(link, target):
+    """Create a symlink, or skip the test where the OS forbids it (Windows without Developer Mode)."""
+    try:
+        link.symlink_to(target)
+    except OSError as exc:
+        pytest.skip(f"cannot create symbolic links here ({exc}); enable Windows Developer Mode")
+
+
 @pytest.mark.parametrize("kind", ["symlink", "hardlink"])
 @pytest.mark.parametrize("name", ["dedup_sweep_report.json", "fit_metrics.csv"])
 def test_outputs_cannot_overwrite_input_through_alias(tmp_path, kind, name):
@@ -572,7 +580,7 @@ def test_outputs_cannot_overwrite_input_through_alias(tmp_path, kind, name):
     out.mkdir()
     target = out / name
     if kind == "symlink":
-        target.symlink_to(source)
+        _symlink_or_skip(target, source)
     else:
         os.link(source, target)
     with pytest.raises(SweepValidationError, match="must not overwrite"):
@@ -585,7 +593,7 @@ def test_output_symlink_to_other_data_is_rejected(tmp_path):
     original.write_text("Keep this unrelated file\n", encoding="utf-8")
     out = tmp_path / "out"
     out.mkdir()
-    (out / "dedup_sweep_report.json").symlink_to(original)
+    _symlink_or_skip(out / "dedup_sweep_report.json", original)
     with pytest.raises(SweepValidationError, match="symbolic links"):
         run_sweep(FIXTURE_PATH, out)
     assert original.read_text(encoding="utf-8") == "Keep this unrelated file\n"
