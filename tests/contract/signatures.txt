@@ -26,6 +26,7 @@ app.modules.drl.regulation.check_explicit_claims(regulation: 'RegulationDTO', cl
 app.modules.drl.regulation.map_category_alias(regulation: 'RegulationDTO', text: 'str | None') -> 'str | None'
 app.modules.extraction.service.compute_confidence(a: app.contracts.extraction.NormalizedActivity) -> app.contracts.enums.ConfidenceLevel
 app.modules.extraction.service.current_prompt_version() -> str
+app.modules.extraction.service.extract(db: sqlalchemy.orm.session.Session, raw: app.contracts.ingestion.RawAnnouncementDTO) -> app.contracts.extraction.ExtractionResult
 app.modules.extraction.service.normalize(output: app.contracts.extraction.ExtractionOutputLLM, source_text: str, reference_date: datetime.date, regulation: app.contracts.drl.RegulationDTO | None) -> list[app.contracts.extraction.NormalizedActivity]
 app.modules.extraction.service.parse_local_datetime(value: str, reference_date: datetime.date) -> tuple[datetime.datetime | None, bool, bool]
 app.modules.extraction.service.uncertainty(a: app.contracts.extraction.NormalizedActivity) -> tuple[list[app.contracts.common.UncertainField], bool]
