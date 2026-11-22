@@ -1,6 +1,6 @@
 """ĐRL feature tagger (Gemini, public fields only).
 
-Owner: M5 | Layer: L4 | Status: partial (T5.5 prep functions ready; gateway call waiting for T1.6)
+Owner: M5 | Layer: L4 | Status: implemented (T5.5)
 Private to this module: other modules must not import it.
 Module doc: docs/modules/M05_DRL_Evaluation_and_Scores.md
 """
@@ -8,12 +8,18 @@ Module doc: docs/modules/M05_DRL_Evaluation_and_Scores.md
 from __future__ import annotations
 
 import json
+import logging
 
 import app.modules.drl.regulation as regulation_mod
 from app.contracts.activity import ActivityDTO
 from app.contracts.drl import RegulationDTO, TaggerOutputLLM
-from app.contracts.enums import OrganizerLevel
+from app.contracts.enums import LLMPurpose, OrganizerLevel
+from app.core.errors import LLMOutputInvalidError, LLMUnavailableError
+from app.llm.gateway import generate_structured, load_prompt
+from app.llm.prompts import render_user
 from app.modules.quality.guardrails import wrap_untrusted
+
+logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "drl_tagger/v1"
 
@@ -75,3 +81,35 @@ def fallback_tags(
         allowed = set(regulation.features)
         return [f for f in raw if f in allowed], OrganizerLevel.UNKNOWN
     return [], OrganizerLevel.UNKNOWN
+
+
+def tag_activity(
+    activity: ActivityDTO,
+    regulation: RegulationDTO,
+) -> tuple[list[str], OrganizerLevel, bool]:
+    """Tag public activity attributes via the LLM gateway, falling back on failure.
+
+    Returns ``(features, organizer_level, used_fallback)``.
+    """
+    template = load_prompt(LLMPurpose.DRL_TAGGER, PROMPT_VERSION)
+    payload = build_tagger_payload(activity, regulation)
+    user_content = render_user(template, content=payload)
+
+    try:
+        result = generate_structured(
+            purpose=LLMPurpose.DRL_TAGGER,
+            prompt_version=template.version,
+            system_instruction=template.system,
+            user_content=user_content,
+            schema=TaggerOutputLLM,
+        )
+    except (LLMUnavailableError, LLMOutputInvalidError):
+        logger.warning(
+            "drl_tagger failed for activity %s; using tag_feature_fallback",
+            activity.id,
+        )
+        feats, org_level = fallback_tags(activity, regulation)
+        return feats, org_level, True
+
+    filtered = filter_tagger_output(result.value, regulation)
+    return filtered.features, filtered.organizer_level, False

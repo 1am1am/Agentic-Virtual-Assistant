@@ -28,8 +28,9 @@ from app.core.errors import NotFoundError
 from app.models.drl_eval import DrlAwardOption, DrlEvaluation
 from app.modules.drl.explicit import normalize_explicit_claims
 from app.modules.drl.rules_engine import evaluate_with_rules
+from app.modules.drl.tagger import tag_activity
 
-EVALUATOR_VERSION = "rules-1.0.0+drl_tagger/v0"
+EVALUATOR_VERSION = "rules-1.0.0+drl_tagger/v1"
 
 
 def _to_float(value: object) -> float | None:
@@ -189,9 +190,15 @@ def evaluate_activity(
     ):
         return _row_to_evaluation_dto(db, current, regulation)
 
-    features = _fallback_features(activity, regulation)
-    organizer_level = OrganizerLevel.UNKNOWN
+    features, organizer_level, used_fallback = tag_activity(activity, regulation)
     options = build_evaluation_options(activity, features, organizer_level, regulation)
+    if used_fallback:
+        options = [
+            opt.model_copy(update={"confidence": ConfidenceLevel.LOW})
+            if opt.basis == DRLBasis.ESTIMATED
+            else opt
+            for opt in options
+        ]
     overall_basis = _compute_overall_basis(options)
 
     if current is not None:

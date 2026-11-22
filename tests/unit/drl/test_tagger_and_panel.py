@@ -35,8 +35,16 @@ from app.contracts.enums import (
     ValueSource,
 )
 from app.core.deps import get_db, require_user
+from app.core.errors import LLMUnavailableError
+from app.llm.fake import FakeLLM
+from app.llm.gateway import install_memory_stores, reset_gateway
 from app.modules.drl import web
-from app.modules.drl.tagger import build_tagger_payload, fallback_tags, filter_tagger_output
+from app.modules.drl.tagger import (
+    build_tagger_payload,
+    fallback_tags,
+    filter_tagger_output,
+    tag_activity,
+)
 
 
 def _make_activity() -> ActivityDTO:
@@ -128,6 +136,43 @@ def test_fallback_tags_returns_empty_without_regulation_helper() -> None:
     feats, org_lvl = fallback_tags(_make_activity(), _make_regulation())
     assert feats == []
     assert org_lvl == OrganizerLevel.UNKNOWN
+
+
+def test_tag_activity_uses_gateway_and_filters_features(monkeypatch) -> None:
+    from app.contracts.enums import LLMPurpose
+
+    monkeypatch.setenv("LLM_MODE", "fake")
+    FakeLLM.clear()
+    reset_gateway()
+    install_memory_stores()
+    FakeLLM.register(
+        LLMPurpose.DRL_TAGGER,
+        None,
+        TaggerOutputLLM(
+            features=["blood_donation", "hallucinated_feature"],
+            organizer_level=OrganizerLevel.UNIVERSITY,
+            evidence=["Hiến máu tình nguyện"],
+        ),
+    )
+    try:
+        feats, org_lvl, used_fallback = tag_activity(_make_activity(), _make_regulation())
+        assert feats == ["blood_donation"]
+        assert org_lvl == OrganizerLevel.UNIVERSITY
+        assert used_fallback is False
+    finally:
+        FakeLLM.clear()
+        reset_gateway()
+
+
+def test_tag_activity_falls_back_when_gateway_unavailable(monkeypatch) -> None:
+    def _raise_unavailable(**_kwargs: object) -> object:
+        raise LLMUnavailableError(message_vi="Tạm ngưng")
+
+    monkeypatch.setattr("app.modules.drl.tagger.generate_structured", _raise_unavailable)
+    feats, org_lvl, used_fallback = tag_activity(_make_activity(), _make_regulation())
+    assert feats == []
+    assert org_lvl == OrganizerLevel.UNKNOWN
+    assert used_fallback is True
 
 
 def test_drl_panel_partial_renders_options_and_user_confirmation_note(monkeypatch) -> None:
