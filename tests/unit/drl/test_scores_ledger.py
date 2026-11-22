@@ -205,8 +205,8 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
     dash = client.get(f"/dashboard?term_id={tid}")
     assert dash.status_code == 200
     assert "Đã xác nhận" in dash.text
-    assert "Tự khai" in dash.text
-    assert "Ước tính" in dash.text
+    assert "Tự nhập" in dash.text
+    assert "Tiềm năng" in dash.text
 
     def _fake_add(_db, _u, _t, _cat, pts, _src, _note):
         if pts > 20:

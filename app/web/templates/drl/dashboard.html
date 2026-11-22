@@ -20,15 +20,15 @@
             <strong>{{ "%g"|format(summary.total_confirmed) }} / 100</strong>
           </article>
           <article>
-            <header>Hiện tại (gồm Tự khai)</header>
+            <header>Hiện tại (gồm điểm tự nhập)</header>
             <strong>{{ "%g"|format(summary.total_current) }} / 100</strong>
           </article>
           <article>
-            <header>Dự kiến (đã tham gia)</header>
+            <header>Dự kiến (gồm hoạt động đã tham gia)</header>
             <strong>{{ "%g"|format(summary.total_expected_min) }}–{{ "%g"|format(summary.total_expected_max) }}</strong>
           </article>
           <article>
-            <header>Ước tính tối đa (đã lên lịch)</header>
+            <header>Tiềm năng (gồm hoạt động đã lên lịch)</header>
             <strong>{{ "%g"|format(summary.total_potential_min) }}–{{ "%g"|format(summary.total_potential_max) }}</strong>
           </article>
         </div>
@@ -41,10 +41,10 @@
             <tr>
               <th>Tiêu chí</th>
               <th>Đã xác nhận</th>
-              <th>Tự khai / Hiện tại</th>
+              <th>Hiện tại</th>
               <th>Dự kiến</th>
-              <th>Ước tính tối đa</th>
-              <th>Trần</th>
+              <th>Tiềm năng</th>
+              <th>Tối đa</th>
             </tr>
           </thead>
           <tbody>

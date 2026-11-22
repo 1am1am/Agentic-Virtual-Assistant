@@ -217,7 +217,7 @@ def add_score_entry(
     """Create a self-reported or official score entry for ``user_id``."""
     if source_type not in (ScoreSource.SELF_REPORTED, ScoreSource.OFFICIAL):
         raise ValidationError(
-            message_vi="Chỉ được nhập điểm Tự khai hoặc Đã xác nhận.",
+            message_vi="Chỉ được nhập điểm Tự nhập hoặc Đã xác nhận.",
             details={"source_type": source_type.value},
         )
     regulation = _require_active_regulation(db)
