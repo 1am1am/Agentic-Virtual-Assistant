@@ -257,6 +257,7 @@ def test_no_candidate_creates_faithful_rows_and_outcome(env, pending, actor, url
         "is_past_event",
         "is_cancellation_notice",
         "needs_user_confirmation",
+        "notice",
     }:
         assert getattr(projected, name) == getattr(activity, name), name
     assert len(row.sessions) == 2

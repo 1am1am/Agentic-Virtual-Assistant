@@ -272,7 +272,7 @@ def test_load_item_error_names_the_file(tmp_path: Path) -> None:
 def test_load_items_sorted_by_id(tmp_path: Path) -> None:
     write_item(tmp_path, item_dict(id="G010"))
     write_item(tmp_path, item_dict(id="G002"))
-    (tmp_path / ".gitkeep").write_text("")
+    (tmp_path / ".gitkeep").write_text("", encoding="utf-8")
     assert [item.id for item in load_items(tmp_path)] == ["G002", "G010"]
 
 

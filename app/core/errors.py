@@ -1,6 +1,6 @@
 """AppError hierarchy (docs/03 §9; one class per code in IO rules §8.1). Error handlers come with T1.5/T1.7.
 
-Owner: M1 | Layer: L0 | Status: implemented (T1.4: hierarchy; HTML/HTMX error handlers still to come)
+Owner: M1 | Layer: L0 | Status: implemented (T1.4: hierarchy; contracts 1.3.1 adds NoticeTargetNotFoundError)
 Shared platform code (owner M1). Any module may import it.
 Contract: docs/handoff/Module_IO_Rules.md §8; docs/03 §9
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
@@ -101,6 +101,21 @@ class InvalidStateError(_CodedError):
     CODE = "INVALID_STATE"
     STATUS = 409
     DEFAULT_MESSAGE_VI = "Thao tác này không áp dụng được cho hoạt động ở trạng thái hiện tại."
+
+
+class NoticeTargetNotFoundError(_CodedError):
+    """A cancel/postpone notice names no activity in the catalog (M6 raises, M9 catches).
+
+    A business outcome, not a system failure: M9 catches it outside the SAVEPOINT and records
+    ``PipelineOutcome(kind=notice_target_not_found, activity_id=None)``; the catalog is unchanged.
+    """
+
+    CODE = "NOTICE_TARGET_NOT_FOUND"
+    STATUS = 422
+    DEFAULT_MESSAGE_VI = (
+        "Không tìm thấy hoạt động mà thông báo hủy/hoãn này nhắc tới. "
+        "Danh mục hoạt động được giữ nguyên."
+    )
 
 
 class TaskClosedError(_CodedError):
