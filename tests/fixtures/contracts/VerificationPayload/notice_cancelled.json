@@ -1,0 +1,14 @@
+{
+  "uncertain_fields": [],
+  "similarity": null,
+  "conflicts": [],
+  "cancellation": true,
+  "report_field": null,
+  "suggestions": [],
+  "notice_kind": "cancelled",
+  "notice_target_ids": [
+    "00000000-0000-4000-8000-000000000001",
+    "00000000-0000-4000-8000-000000000002"
+  ],
+  "notice_edit": null
+}

@@ -1,0 +1,9 @@
+{
+  "is_activity": true,
+  "duplicate_choice": null,
+  "edit": null,
+  "confirmed_fields": [],
+  "field_choices": {},
+  "notice_action": "cancel",
+  "notice_target_activity_id": "00000000-0000-4000-8000-000000000001"
+}

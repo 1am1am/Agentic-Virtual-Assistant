@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Audience | **The AI coding assistant of every team member (M1–M9)** and the humans who review its PRs |
-| Status | **v1.3 — adopted** (2026-11-14). Doc 01, 02 and 03 v1.3 include every change listed in §16 |
+| Status | **v1.3 — adopted** (2026-11-14); **1.3.1** (2026-11-22) adds CR-35 to CR-39 (§16). Doc 01, 02 and 03 include every change listed in §16 |
 | Based on | `00_Product_Specification.md` v1.2, `01_Architecture_Overview.md` v1.2, `02_Database_Design.md` v1.2, `03_API_and_Integration_Contracts.md` v1.3, `AGENTS.md` |
 | Owner | M1 (contract custodian); each module owner co-owns their section in §10 |
 | Rule IDs | Every rule has an ID (`IO-xx`). Cite the ID in PR descriptions and review comments |
@@ -37,7 +37,7 @@ If two sources still disagree after applying this table: **stop, do not guess, a
 
 ### 0.3 The `[v1.3]` marker
 
-Items marked **`[v1.3]`** changed from contract v1.2; §16 lists them. They are adopted: `CONTRACTS_VERSION` in `app/contracts/__init__.py` is `"1.3.0"` and doc 01/02/03 v1.3 contain them. Use them and never re-create the v1.2 shapes (`dict` payloads, `CalendarSynced`, per-transition score hooks, caller-built dedupe keys).
+Items marked **`[v1.3]`** changed from contract v1.2; §16 lists them. They are adopted: `CONTRACTS_VERSION` in `app/contracts/__init__.py` is `"1.3.1"` (1.3.1 is additive, §16 CR-35 to CR-39) and doc 01/02/03 contain them. Use them and never re-create the v1.2 shapes (`dict` payloads, `CalendarSynced`, per-transition score hooks, caller-built dedupe keys).
 
 ---
 
@@ -176,7 +176,7 @@ def fn(db: Session, user_id_or_actor_user_id: UUID, <target ids>, <input DTO>, *
 
 The "Significant" and "ĐRL-relevant" columns repeat doc 03 §3.4 and spec §6.6.5. M6 owns the mapping in `app/contracts/activity.py: FIELD_COLUMNS` (and `[v1.3]` `LLM_FIELD_KEYS`, `SIGNIFICANT_FIELDS`, `DRL_RELEVANT_FIELDS`). T1.2 (M1) built the first version from this table as read-only constants (`MappingProxyType`, `frozenset`). Two conventions: `sessions` maps to the table `activity_sessions`, and `status` is in `SIGNIFICANT_FIELDS` but counts only when the new value is `cancelled` (a `frozenset` cannot say that, so M6 checks the value). Changing these constants needs a contract change request.
 
-**IO-26** `[v1.3]` `ActivityField.STATUS` is used **only** in revisions and feedback. A cancellation conflict is always expressed with the boolean flags `UpsertOutcome.cancellation_conflict` / `VerificationPayload.cancellation`, never as a `FieldConflict(field=status)`.
+**IO-26** `[v1.3]` `ActivityField.STATUS` is used **only** in revisions and feedback. A cancellation conflict is always expressed with the boolean flags `UpsertOutcome.cancellation_conflict` / `VerificationPayload.cancellation`, never as a `FieldConflict(field=status)`. `[1.3.1]` The same holds for answers: `ConfirmationAnswer.field_choices` never carries `ActivityField.STATUS`; a cancel/postpone notice is answered with `notice_action` and `notice_target_activity_id`, and `VerificationPayload.cancellation` is kept only as the compatibility flag of `notice_kind`.
 
 **IO-27** Vietnamese labels for every `ActivityField` live in **one** file, `data/vocab/activity_fields.yaml` (owner M1) `[v1.3]`, used by the template filter `field_label` and by the report form. `data/vocab/report_fields.yaml` (M9) only selects **which** `ActivityField` values can be reported, and its keys must be a subset of `ActivityField`.
 
@@ -307,6 +307,7 @@ All inherit `AppError(code: str, message_vi: str, status: int, details: dict[str
 | `UNAUTHENTICATED` | `UnauthenticatedError` | 401 | M1 |
 | `INVALID_TRANSITION` | `InvalidTransitionError` | 409 | M8 tracker |
 | `INVALID_STATE` | `InvalidStateError` | 409 | M6 (e.g. publishing a non-pending activity) `[v1.3]` |
+| `NOTICE_TARGET_NOT_FOUND` | `NoticeTargetNotFoundError` | 422 | M6 (a cancel/postpone notice with no target in the catalog); M9 catches it outside the SAVEPOINT `[1.3.1]` |
 | `TASK_CLOSED` | `TaskClosedError` | 409 | M9 |
 | `NOT_SUBMITTER` | `NotSubmitterError` | 403 | M9 |
 | `DUPLICATE_FEEDBACK` | `DuplicateFeedbackError` | 409 | M9 |
@@ -514,7 +515,8 @@ Rules: the tagger receives only the public fields listed in §11. Never output p
 
 ```python
 def upsert_from_extraction(db, raw_announcement_id: UUID, activity: NormalizedActivity,
-                           submitter_user_id: UUID | None, source_url: str | None) -> UpsertOutcome
+                           submitter_user_id: UUID | None, source_url: str | None,
+                           *, batch_activity_count: int | None = None) -> UpsertOutcome   # [1.3.1] see doc 03 §4.4
 def create_manual_activity(db, submitter_user_id: UUID, raw_announcement_id: UUID | None,
                            edit: ActivityEdit) -> UpsertOutcome            # ValidationError if title or start date missing
 def get_activity(db, activity_id: UUID, *, viewer_user_id: UUID | None) -> ActivityDTO   # pending → creator only, else NotFoundError
@@ -550,6 +552,7 @@ def merge_plan(existing: ActivityDTO, new: NormalizedActivity, same_url: bool) -
 | SAME, different source with different values | `created=False, conflicts=[...]` (not applied), `needs_user_confirmation=True` | `ActivityChanged` for the applied part only |
 | SAME, cancellation notice from a different source | `cancellation_conflict=True`, not applied | — |
 | SAME, cancellation notice from the same URL | applied via `set_cancelled` | `ActivityCancelled` |
+| Notice (cancel, postpone, unclear) with several possible targets `[1.3.1]` | `created=False, activity_id=<best>, cancellation_conflict=True, notice_target_ids=[<best>, ...]` (at least two, no repeats), not applied, `needs_user_confirmation=True` | — |
 
 Rules: `ActivitySummaryDTO.overall_basis` comes from `activity_drl_filter.overall_basis` `[v1.3]`, `None` when no evaluation. `FieldConflict` includes `existing_display_vi` / `new_display_vi` `[v1.3]`. Never overwrite a non-null value with null; never overwrite a `user`-sourced value except by a user action or a same-URL re-fetch (INV-11). Never auto-merge on title alone. All fields of a new activity start with source `ai`; all fields of a manual activity start with source `user`.
 
@@ -683,7 +686,12 @@ def expire_tasks(now: datetime) -> int                                          
 | created, `pending_confirmation`, with candidate | `possible_duplicate` (+ `uncertain_fields` if any) | `needs_confirmation` |
 | `created=False`, no conflicts | — | `merged` |
 | `created=False`, `conflicts` or `cancellation_conflict` | `conflicting_update` | `merged_needs_confirmation` |
+| notice (`notice.kind != none`), one target, same source | — (M6 cancels or applies the new schedule) | `merged` |
+| notice, target ambiguous or from another source | `conflicting_update` with `notice_kind`, `notice_target_ids` (from `UpsertOutcome.notice_target_ids`), `notice_edit` `[1.3.1]` | `merged_needs_confirmation` |
+| notice, `NoticeTargetNotFoundError` | — | `notice_target_not_found` (`activity_id=None`, reason in `message_vi`) `[1.3.1]` |
 | same `content_hash` already `done` with `current_prompt_version()` | — (call `catalog.link_source` for each linked activity) | `reused_previous` |
+
+`[1.3.1]` M9 reads `len(extraction_res.activities)` once before the loop and passes it as `batch_activity_count` on every `upsert_from_extraction` call (a three-session activity is still 1). It catches `NoticeTargetNotFoundError` outside the SAVEPOINT of IO-48 and records a `PipelineOutcome(kind=notice_target_not_found, activity_id=None)`; that case is neither `failed` nor a confirmation task, and the catalog is unchanged. `submit_confirmation` reads `notice_action`, never `field_choices[STATUS]`.
 
 Rules: canonicalize every URL with `core.urls.canonicalize_url`. A URL already in the catalog (`catalog.find_by_canonical_url`) is shown instead of re-submitted. Store `ExtractionResult.prompt_version` in the new column `raw_announcements.extraction_prompt_version` `[v1.3]` so reuse can be checked without reading M2's tables. `create_task` sends `verification_needed` with `payload.task_id` (M4 builds the key, §10.4). Report keys come from `report_fields.yaml` and are `ActivityField` values (IO-27). `VerificationPayload.suggestions` and `FieldReportSummary.suggestions` are `list[Suggestion]` `[v1.3]`. When the submitter has deleted their account, auto-apply calls `catalog.apply_user_changes(actor_user_id=None, reason=report_correction)`.
 
@@ -738,6 +746,14 @@ class WarningCode(StrEnum):       # initial list from spec §6.6.3 and M02 §7�
     POINTS_OVER_CATEGORY_MAX="points_over_category_max"; CATEGORY_UNMAPPED="category_unmapped"
     EXCERPT_NOT_FOUND="excerpt_not_found"; TAG_DROPPED="tag_dropped"; CAMPUS_UNMAPPED="campus_unmapped"
     FACULTY_UNMAPPED="faculty_unmapped"; URL_INVALID="url_invalid"
+```
+
+New in 1.3.1:
+
+```python
+class NoticeKind(StrEnum):    NONE="none"; CANCELLED="cancelled"; POSTPONED="postponed"; UNCLEAR="unclear"
+class NoticeAction(StrEnum):  KEEP="keep"; CANCEL="cancel"; POSTPONE="postpone"
+# PipelineOutcomeKind gains NOTICE_TARGET_NOT_FOUND="notice_target_not_found"
 ```
 
 `BusySlotDTO.kind/source`, `ExtractionResult.status`, the `EvidenceKind` literal of `add_evidence_note` and `RegulationDTO.term_scope` switch from `Literal` to these enums. A `StrEnum` compares equal to its string, so stored values do not change.
@@ -819,7 +835,7 @@ class NotificationPayload(BaseModel):
 |---|---|---|
 | Prompt version | `<purpose>/v<N>` | `extraction/v3` |
 | Evaluator version | `rules-<semver>+drl_tagger/v<N>` | `rules-1.2.0+drl_tagger/v2` |
-| Contracts | semver in `CONTRACTS_VERSION` | `1.3.0` |
+| Contracts | semver in `CONTRACTS_VERSION` | `1.3.1` |
 | CLI `--prompt-version` | full prompt version | `--prompt-version extraction/v3` |
 
 ---
@@ -893,7 +909,7 @@ All Vietnamese labels follow `modules/Frontend_and_User_Interface.md` §5 exactl
 
 ## 16. Changes against v1.2 (contract change request)
 
-These changes were adopted on 2026-11-14 and merged into doc 01/02/03 v1.3 (`CONTRACTS_VERSION = "1.3.0"`). Further changes follow doc 03 §10.
+CR-01 to CR-34 were adopted on 2026-11-14 to 2026-11-16 (`CONTRACTS_VERSION = "1.3.0"`); CR-35 to CR-39 on 2026-11-22 (`"1.3.1"`). Further changes follow doc 03 §10.
 
 | CR | Change | Type | Affected | Proposal ref |
 |---|---|---|---|---|
@@ -931,6 +947,11 @@ These changes were adopted on 2026-11-14 and merged into doc 01/02/03 v1.3 (`CON
 | CR-32 | `DomainEvent.occurred_at: datetime \| None = None`; `publish()` fills it with `model_copy` | Clarification | M1 (T1.4), all subscribers | T1.2 |
 | CR-33 | `ActivityCardExtras` lives in `recommendation.py` (doc 03 §3.9); the comment in §12.2 is corrected | Clarification | M7 and the page owners | T1.2 |
 | CR-34 | `common.FrozenModel` base; `LLM_FIELD_KEYS`, `SIGNIFICANT_FIELDS`, `DRL_RELEVANT_FIELDS` as read-only constants; `FIELD_COLUMNS[sessions] = ("activity_sessions",)` | Clarification + additive | M1, M6, M2 | T1.2 |
+| CR-35 | `upsert_from_extraction(..., *, batch_activity_count: int \| None = None)`; the same-URL shortcut only for a one-activity batch (doc 03 §4.4) | Additive | M6, M9 (M2 unchanged) | M6 request 2026-11-21 |
+| CR-36 | `NoticeKind`, `LLMNotice`, `ActivityNotice`, `NormalizedActivity.notice` (legacy flag read rule), `LLMActivity.notice`, `LLM_FIELD_KEYS[STATUS]`; prompt `extraction/v4` | Additive | M2, M6, M9 | M6 request 2026-11-21 |
+| CR-37 | `NoticeTargetNotFoundError` (`NOTICE_TARGET_NOT_FOUND`, 422) and `PipelineOutcomeKind.NOTICE_TARGET_NOT_FOUND` | Additive | M6, M9 | M6 request 2026-11-21 |
+| CR-38 | `NoticeAction`, `ConfirmationAnswer.notice_action` / `notice_target_activity_id`, `VerificationPayload.notice_kind` / `notice_target_ids` / `notice_edit`; `cancellation` kept as a compatibility flag | Additive | M9, M6 | M6 request 2026-11-21 |
+| CR-39 | `UpsertOutcome.notice_target_ids` (several possible targets of a notice; validated: empty or at least two different ids, first = `activity_id`, `created=False`, `cancellation_conflict=True`) | Additive | M6, M9 | M1 follow-up 2026-11-22 |
 
 "Proposal ref" points to `docs/archive/IO_Unification_Proposal.md`.
 

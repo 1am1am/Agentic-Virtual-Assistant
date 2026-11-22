@@ -4,7 +4,7 @@
 |---|---|
 | Dành cho | Cả 9 thành viên (M1–M9). Đọc trước khi viết dòng code đầu tiên |
 | Phạm vi | MVP **P0** theo `docs/00_Product_Specification.md` v1.2 |
-| Phiên bản | v1.3 (14/11/2026), khớp với contract `CONTRACTS_VERSION = "1.3.0"` |
+| Phiên bản | v1.3 (14/11/2026), khớp với contract `CONTRACTS_VERSION = "1.3.1"` |
 | Dựa trên | `docs/01_Architecture_Overview.md`, `docs/02_Database_Design.md`, `docs/03_API_and_Integration_Contracts.md`, `docs/handoff/Module_IO_Rules.md`, `docs/planning/*` |
 
 > **Tóm tắt.** Repo là **một ứng dụng duy nhất** chia thành 9 module. Mỗi người sở hữu một module: một package trong `app/modules/`, các bảng của mình, template, file cấu hình và test của mình. Module chỉ nói chuyện với nhau qua `service.py`, các kiểu trong `app/contracts/`, event và job. Nếu bạn chỉ sửa trong "vùng" của mình và gọi người khác đúng chữ ký trong doc 03, code của 9 người sẽ ghép vào nhau mà không xung đột.
@@ -39,7 +39,7 @@ Agentic-Virtual-Assistant/
 ├── alembic/versions/             # migration (chỉ M1 merge)
 ├── app/
 │   ├── main.py  config.py  db.py  jobs.py
-│   ├── contracts/                # kiểu dùng chung, ĐÃ FREEZE từ D3 (v1.3.0)
+│   ├── contracts/                # kiểu dùng chung, ĐÃ FREEZE từ D3 (v1.3.1)
 │   ├── core/                     # auth, CSRF, event bus, lỗi, giờ, mã hoá, urls, stubs
 │   ├── llm/                      # cổng DUY NHẤT tới Gemini
 │   ├── models/                   # ORM, mỗi chủ một file

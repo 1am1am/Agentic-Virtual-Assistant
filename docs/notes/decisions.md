@@ -86,6 +86,10 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 | 2026-11-15 | `ruff`: rules `E,F,I,UP,B,SIM`, line length 100, `E501` and `B008` ignored; `ruff format` never touches Markdown; pytest uses `--import-mode=importlib` |
 | 2026-11-15 | Secret scan is `gitleaks` (pre-commit hook + CI full-history scan; `.gitleaks.toml`, `.gitleaksignore`); coverage is reported in CI without a threshold until M3 sets one |
 | 2026-11-15 | `GET /health` returns 503 with `status: degraded`, `db: error` when the database is down; `make db-reset` refuses on `APP_ENV=demo` unless `FORCE=1`; minimal `alembic.ini` and `alembic/env.py` exist from T1.1 (T1.3 extends them) |
+| 2026-11-22 | Contracts `1.3.1` (additive) for M6's request: `batch_activity_count`, cancel/postpone notice (`notice`), `NoticeTargetNotFoundError`, `notice_action` answers. Version `1.3.1`, not `1.4.0`. Notes for M2/M6/M9: `docs/notes/notice-contract-1-3-1-notes.md` |
+| 2026-11-22 | `UpsertOutcome.notice_target_ids` added to 1.3.1 (CR-39) so M6 can pass several possible notice targets to M9; empty for every other outcome |
+| 2026-11-22 | When the LLM's flag and `notice.kind` disagree, M2 uses `unclear` and adds `contradictory_values`: a contradictory signal never auto-cancels. `LLMActivity.notice` has a Python default (old outputs stay valid); `to_gemini_schema()` forces every property required |
+| 2026-11-22 | `field_choices[STATUS]` stays accepted by `ConfirmationAnswer` (additive release) but is deprecated: M9 must read `notice_action` (IO-26). Reject the key in a later contract change if M9 confirms nothing uses it |
 
 ## GitHub setup (repository `1am1am/Agentic-Virtual-Assistant`)
 
