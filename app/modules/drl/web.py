@@ -1,6 +1,6 @@
 """/regulation (M4); /dashboard, ĐRL panel, score and target forms (M5).
 
-Owner: M4 + M5 | Layer: L4 | Status: implemented (T5.6 + T5.7)
+Owner: M4 + M5 | Layer: L4 | Status: implemented (T4.7 + T5.6 + T5.7)
 Routes and partials of this module. Edge layer: may call any module's service.py.
 """
 
@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 import app.modules.catalog.service as catalog_service
 import app.modules.drl.regulation as regulation_mod
 from app.contracts.common import CurrentUser
-from app.contracts.drl import RegulationDTO, ScoreEntryDTO, ScoreSummary
-from app.contracts.enums import ActivityField, ScoreSource, ValueSource
+from app.contracts.drl import CategoryDTO, RegulationDTO, RuleDTO, ScoreEntryDTO, ScoreSummary
+from app.contracts.enums import ActivityField, ScoreSource, TermScope, ValueSource
 from app.core.deps import get_db, require_user
 from app.core.errors import AppError
 from app.core.templating import templates
@@ -57,6 +57,82 @@ def _score_form_context(
         "entries": entries,
         "error_vi": error_vi,
     }
+
+
+def _format_number(value: float) -> str:
+    return f"{value:g}"
+
+
+def _format_rule_points(rule: RuleDTO) -> str:
+    if rule.points_min is None and rule.points_max is None:
+        return "Chưa rõ"
+    if rule.points_min is not None and rule.points_max is not None:
+        if rule.points_min == rule.points_max:
+            return f"{_format_number(rule.points_min)} điểm"
+        return f"{_format_number(rule.points_min)}–{_format_number(rule.points_max)} điểm"
+    single = rule.points_min if rule.points_min is not None else rule.points_max
+    assert single is not None
+    return f"{_format_number(single)} điểm"
+
+
+def _regulation_page_context(
+    user: CurrentUser,
+    reg: RegulationDTO | None,
+) -> dict[str, object]:
+    if reg is None:
+        return {
+            "user": user,
+            "regulation": None,
+            "term_scope_label": None,
+            "category_sections": [],
+            "category_sum": 0.0,
+        }
+
+    ordered_categories: list[CategoryDTO] = sorted(reg.categories, key=lambda c: c.position)
+    rules_by_cat: dict[str, list[dict[str, object]]] = {c.code: [] for c in ordered_categories}
+    for rule in sorted(reg.rules, key=lambda r: (r.category_code, r.code)):
+        rules_by_cat.setdefault(rule.category_code, []).append(
+            {
+                "code": rule.code,
+                "description": rule.description,
+                "points_label": _format_rule_points(rule),
+                "is_unknown_points": rule.points_min is None and rule.points_max is None,
+                "per_term_cap": (
+                    f"Tối đa {_format_number(rule.per_term_cap)} điểm/kỳ"
+                    if rule.per_term_cap is not None
+                    else None
+                ),
+                "citation": rule.citation,
+                "source_text": rule.source_text,
+            }
+        )
+
+    sections = [
+        {"category": cat, "rules": rules_by_cat.get(cat.code, [])} for cat in ordered_categories
+    ]
+    term_scope_label = "Theo học kỳ" if reg.term_scope == TermScope.SEMESTER else "Theo năm học"
+    return {
+        "user": user,
+        "regulation": reg,
+        "term_scope_label": term_scope_label,
+        "category_sections": sections,
+        "category_sum": sum(c.max_points for c in ordered_categories),
+    }
+
+
+@router.get("/regulation", response_class=HTMLResponse)
+def regulation_page(
+    request: Request,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Render the active ĐRL regulation page with categories, rules and citations (T4.7)."""
+    reg = _get_active_regulation(db)
+    return templates.TemplateResponse(
+        request,
+        "drl/regulation.html",
+        _regulation_page_context(user, reg),
+    )
 
 
 @router.get("/partials/drl-panel/{activity_id}", response_class=HTMLResponse)
