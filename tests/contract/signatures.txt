@@ -30,6 +30,12 @@ app.modules.extraction.service.extract(db: sqlalchemy.orm.session.Session, raw: 
 app.modules.extraction.service.normalize(output: app.contracts.extraction.ExtractionOutputLLM, source_text: str, reference_date: datetime.date, regulation: app.contracts.drl.RegulationDTO | None) -> list[app.contracts.extraction.NormalizedActivity]
 app.modules.extraction.service.parse_local_datetime(value: str, reference_date: datetime.date) -> tuple[datetime.datetime | None, bool, bool]
 app.modules.extraction.service.uncertainty(a: app.contracts.extraction.NormalizedActivity) -> tuple[list[app.contracts.common.UncertainField], bool]
+app.modules.notifications.service.cancel_pending(db: 'Session', user_id: 'UUID', activity_id: 'UUID', types: 'list[NotificationType]') -> 'int'
+app.modules.notifications.service.list_notifications(db: 'Session', user_id: 'UUID', unread_only: 'bool' = False, limit: 'int' = 30) -> 'list[NotificationDTO]'
+app.modules.notifications.service.mark_all_read(db: 'Session', user_id: 'UUID') -> 'None'
+app.modules.notifications.service.mark_read(db: 'Session', user_id: 'UUID', notification_id: 'UUID') -> 'None'
+app.modules.notifications.service.notify(db: 'Session', user_id: 'UUID', type: 'NotificationType', activity_id: 'UUID | None', title_vi: 'str', message_vi: 'str', *, payload: 'NotificationPayload', due_at: 'datetime | None' = None) -> 'None'
+app.modules.notifications.service.unread_count(db: 'Session', user_id: 'UUID') -> 'int'
 app.modules.quality.guardrails.contains_injected_value(output: dict, injected_markers: list[str]) -> bool
 app.modules.quality.guardrails.excerpt_in_source(excerpt: str, source_text: str, threshold: int = 90) -> bool
 app.modules.quality.guardrails.prepare_untrusted_text(text: str, max_chars: int = 20000) -> str
