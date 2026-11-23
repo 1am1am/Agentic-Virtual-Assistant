@@ -123,6 +123,7 @@ rules:
     conditions:
       features_any: [competition_participation]
       roles_any: [competitor, participant]
+      organizer_levels_any: [university, faculty]
     points_min: 5
     points_max: 5
     citation: "Khoản 1.6 Mục 1 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 2 điểm b"
@@ -134,6 +135,7 @@ rules:
     conditions:
       features_any: [competition_participation]
       roles_any: [organizer, volunteer]
+      organizer_levels_any: [university, faculty]
     points_min: 5
     points_max: 10
     citation: "Khoản 1.7 Mục 1 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 2 điểm a"
@@ -190,6 +192,7 @@ rules:
     conditions:
       features_any: [university_mobilization_activity]
       roles_any: [participant]
+      organizer_levels_any: [university, faculty]
     points_min: 5
     points_max: 5
     citation: "Khoản 3.3 Mục 3 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 3 điểm a"
@@ -201,6 +204,7 @@ rules:
     conditions:
       features_any: [career_and_admission_consulting]
       roles_any: [participant]
+      organizer_levels_any: [university, faculty]
     points_min: 5
     points_max: 5
     citation: "Khoản 3.8 Mục 3 Phụ lục QĐ 2139/QĐ-KHTN; Điều 17 khoản 3 điểm a"
@@ -221,7 +225,7 @@ rules:
     category: C3
     description: "Thành viên Ban tổ chức, cộng tác viên hoạt động chính trị, văn hóa, thể thao"
     conditions:
-      features_any: [political_cultural_sports_activity, career_and_admission_consulting]
+      features_any: [political_cultural_sports_activity, sports_festival_fitness, career_and_admission_consulting]
       roles_any: [organizer, volunteer]
     points_min: 3
     points_max: 10
@@ -358,6 +362,7 @@ rules:
     conditions:
       features_any: [competition_award_or_recognition]
       roles_any: [competitor]
+      organizer_levels_any: [university, faculty]
     points_min: 3
     points_max: 5
     citation: "Khoản 5.2 Mục 5 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 5 điểm c"
@@ -376,12 +381,12 @@ rules:
 
   - code: C5.SCIENTIFIC_PAPER
     category: C5
-    description: "Tác giả bài báo khoa học đăng trên tạp chí, hội thảo khoa học uy tín"
+    description: "Tác giả bài báo khoa học đăng trên tạp chí, hội thảo khoa học uy tín (tối đa theo trần nhóm C5 = 20đ)"
     conditions:
       features_any: [scientific_paper_publication]
       roles_any: [participant]
     points_min: 15
-    points_max: 25
+    points_max: 20  # Giới hạn theo trần nhóm C5 = 20 điểm của TT 40/2026 (QĐ 2139 ghi +25 điểm cho tạp chí quốc tế)
     citation: "Khoản 5.4 và 5.5 Mục 5 Phụ lục QĐ 2139/QĐ-KHTN; Điều 17 khoản 5 điểm c"
     source_text: "Là tác giả bài báo khoa học đăng trên tạp chí quốc tế (+25 điểm), tạp chí trong nước hoặc kỷ yếu hội thảo quốc gia (+15 điểm)."
 

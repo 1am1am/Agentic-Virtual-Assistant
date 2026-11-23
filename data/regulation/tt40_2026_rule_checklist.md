@@ -2,7 +2,7 @@
 
 Trạng thái: **chờ M4 và M5 đối chiếu từng dòng**. Phiếu được sinh từ YAML; tính hợp lệ của dữ liệu không chứng minh văn bản đang áp dụng hay số điểm đã đúng.
 
-- SHA-256 YAML: `ed8b07dc8423cb1f381ef80ff0306cb1533aefebfe1f5bff8676e08181883d2a`
+- SHA-256 YAML: `a86aeb3bd462540ac8e1ee7d6c4e6d9ad8a91dffb3356920f8ef473e525f9854`
 - Căn cứ ghi trong YAML: Thông tư 40/2026/TT-BGDĐT; QĐ 1028/QĐ-KHTN (2020) và QĐ 2139/QĐ-KHTN (2023) HCMUS
 - Kỳ tính điểm: `semester`.
 - Hiệu lực ghi trong YAML: `2026-09-01`; kết thúc: `chưa ghi`.
@@ -50,7 +50,7 @@ Mỗi người rà độc lập tên nhóm, trần, nguồn áp dụng đúng h�
 | C5.INTERNATIONAL_EXCHANGE | C5 | Đại biểu chính thức chương trình giao lưu, trao đổi văn hóa, học thuật quốc tế | 10–15 | null | Khoản 3.12 và 3.13 Mục 3 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 5 điểm c | [ ] | [ ] |
 | C5.COMPETITION_AWARD | C5 | Đạt giải thưởng cuộc thi học thuật, chuyên môn từ cấp khoa trở lên | 3–5 | null | Khoản 5.2 Mục 5 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 5 điểm c | [ ] | [ ] |
 | C5.SPECIAL_MERIT_AWARD | C5 | Nhận Giấy khen Hiệu trưởng, Bằng khen ĐHQG, Ủy ban nhân dân tỉnh/thành phố | 10–15 | null | Khoản 5.1 Mục 5 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 5 điểm c | [ ] | [ ] |
-| C5.SCIENTIFIC_PAPER | C5 | Tác giả bài báo khoa học đăng trên tạp chí, hội thảo khoa học uy tín | 15–25 | null | Khoản 5.4 và 5.5 Mục 5 Phụ lục QĐ 2139/QĐ-KHTN; Điều 17 khoản 5 điểm c | [ ] | [ ] |
+| C5.SCIENTIFIC_PAPER | C5 | Tác giả bài báo khoa học đăng trên tạp chí, hội thảo khoa học uy tín (tối đa theo trần nhóm C5 = 20đ) | 15–20 | null | Khoản 5.4 và 5.5 Mục 5 Phụ lục QĐ 2139/QĐ-KHTN; Điều 17 khoản 5 điểm c | [ ] | [ ] |
 
 - [ ] M4 và M5 xác nhận văn bản áp dụng, học kỳ, chương trình và toàn bộ luật ở trên.
 - [ ] Đối chiếu từng `source_text` với bản gốc; kiểm tra điều kiện, điểm và giới hạn.
