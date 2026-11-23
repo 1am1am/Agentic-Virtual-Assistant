@@ -1,7 +1,7 @@
 """Shared test fixtures for every test (T3.4).
 
-Owner: M3 | Layer: edge | Status: partial (clock and JSON fixtures; gateway capture and fake
-calendar wait for app/llm/gateway.py, M1 T1.6, and the fake Google client, M7)
+Owner: M3 | Layer: edge | Status: partial (clock, JSON fixtures, fake LLM and payload capture;
+fake_calendar waits for the fake Google client, M7)
 Module doc: docs/modules/M03_AI_Quality_and_Safety.md §5; docs/planning/03 §3-§4.
 
 Fixtures
@@ -11,6 +11,10 @@ Fixtures
   students: CurrentUser + ProfileDTO + persona).
 - ``fixture_activities``: ``{case: ActivityDTO}`` from tests/fixtures/activities.json (25 cases,
   dates set around DEFAULT_NOW).
+- ``fake_llm``: the gateway in ``LLM_MODE=fake`` with in-memory cache and call-log stores (no
+  database); register answers with ``app.llm.fake.FakeLLM.register``. Cleared after the test.
+- ``capture_gateway_payloads``: list of every ``GatewayPayload`` (purpose, system instruction,
+  user content) sent through the gateway during the test (M1's payload observer).
 
 Database, app and login helpers (``integration_engine``, ``app``, ``make_client``, ``make_user``,
 ``login_as``) live in tests/integration/conftest.py (M1, T1.5) and are used from there.
@@ -23,10 +27,14 @@ from pathlib import Path
 import pytest
 from pydantic import TypeAdapter
 
+from app.config import get_settings
 from app.contracts.activity import ActivityDTO
 from app.contracts.common import CurrentUser, FrozenModel
 from app.contracts.profile import ProfileDTO
 from app.core import timeutil
+from app.llm import gateway
+from app.llm.fake import FakeLLM
+from app.llm.logging import GatewayPayload, capture_payloads
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 DEFAULT_NOW = "2026-11-12T09:00:00+07:00"
@@ -86,3 +94,25 @@ def fixture_users() -> dict[str, FixtureUser]:
 @pytest.fixture(scope="session")
 def fixture_activities() -> dict[str, ActivityDTO]:
     return load_fixture_activities()
+
+
+@pytest.fixture
+def fake_llm(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Gateway in fake mode with in-memory stores; no Gemini key, network or database."""
+    monkeypatch.setenv("LLM_MODE", "fake")
+    get_settings.cache_clear()
+    FakeLLM.clear()
+    gateway.install_memory_stores()
+    try:
+        yield
+    finally:
+        FakeLLM.clear()
+        gateway.reset_gateway()
+        get_settings.cache_clear()
+
+
+@pytest.fixture
+def capture_gateway_payloads() -> Iterator[list[GatewayPayload]]:
+    """Every prompt sent through the gateway during the test, in order (IO §10.3)."""
+    with capture_payloads() as payloads:
+        yield payloads
