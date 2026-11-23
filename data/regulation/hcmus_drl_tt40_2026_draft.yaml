@@ -1,12 +1,13 @@
 # Quy chế ĐRL HCMUS: Khung 5 nhóm năm 2026 kết hợp Biểu điểm chi tiết QĐ 1028/2020 & QĐ 2139/2023
 # Nguồn văn bản: Điều 17 TT 40/2026/TT-BGDĐT & Phụ lục QĐ 1028/QĐ-KHTN (04/09/2020), QĐ 2139/QĐ-KHTN (12/12/2023)
+# VERIFY: Xác nhận biểu điểm chi tiết áp dụng cùng khung 2026 và đồng duyệt từng luật.
 code: HCMUS-DRL-2026-COMBINED
 name: "Quy chế Đánh giá kết quả rèn luyện sinh viên HCMUS (Khung 2026 kết hợp Biểu điểm chi tiết QĐ 1028/2139)"
 is_test_fixture: false
 document_reference: "Thông tư 40/2026/TT-BGDĐT; QĐ 1028/QĐ-KHTN (2020) và QĐ 2139/QĐ-KHTN (2023) HCMUS"
 term_scope: semester
 effective_from: 2026-09-01
-approved_by: "M4, M5 — 2026-11-17"
+approved_by: null
 
 features:
   - legal_compliance_education

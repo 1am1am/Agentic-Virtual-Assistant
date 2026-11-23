@@ -1,0 +1,15 @@
+{
+  "description": "M4 curated synthetic regression cases; not a measured sample of real announcements. TEST categories use no official scores.",
+  "cases": [
+    ["C1", "C1"], ["c2", "C2"], ["C3", "C3"], ["c4", "C4"], ["C5", "C5"],
+    ["Tiêu chí 1", "C1"], ["Tiêu chí 2", "C2"], ["Tiêu chí 3", "C3"], ["Tiêu chí 4", "C4"], ["Tiêu chí 5", "C5"],
+    ["Tiêu chí I", "C1"], ["Tiêu chí II", "C2"], ["Tiêu chí III", "C3"], ["Tiêu chí IV", "C4"], ["Tiêu chí V", "C5"],
+    ["TC1", "C1"], ["TC2", "C2"], ["tc3", "C3"], ["tc4", "C4"], ["TC5", "C5"],
+    ["TC I", "C1"], ["TCII", "C2"], ["tc III", "C3"], ["TCIV", "C4"], ["TC V", "C5"],
+    ["Mục 1", "C1"], ["MỤC II", "C2"], ["mục III", "C3"], ["Mục IV", "C4"], ["mục V", "C5"],
+    ["  Tiêu chí: III.  ", "C3"], ["TIEU CHI 2", "C2"], ["tiêu chí 4", "C4"], ["Tiêu chii 3", "C3"], ["TEST Category 5", "C5"],
+    [null, null], ["", null], ["   ", null], ["Tình nguyện", null], ["Tiêu chí 6", null],
+    ["TC0", null], ["C8", null], ["Tiêu chí III hoặc IV", null], ["Tiêu chí", null], ["mục 35", null],
+    ["3", null], ["TC IIII", null], ["C3 và C5", null]
+  ]
+}
