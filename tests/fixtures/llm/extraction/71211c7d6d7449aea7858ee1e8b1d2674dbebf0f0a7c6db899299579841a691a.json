@@ -1,0 +1,53 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "career"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [
+          "từ năm 2"
+        ],
+        "faculties": [
+          "Khoa CNTT"
+        ],
+        "open_to_all_students": false,
+        "other_conditions": "Giới hạn 30 sinh viên"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Etown, 364 Cộng Hòa, Phường Tân Bình, HCMC",
+        "overall_start": "9g00 - 11g00 thứ ba ngày 3/11/2026",
+        "title": "Đăng ký tham quan công ty Bosch ngày 3/11"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Etown, 364 Cộng Hòa, Phường Tân Bình, HCMC",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Bp. TLSV",
+      "overall_end": "2026-11-03T11:00",
+      "overall_start": "2026-11-03T09:00",
+      "registration_deadline": "2026-10-08T15:00",
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Chương trình tham quan công ty Bosch Global Software Technologies Company Limited (BGSW Vietnam) do Bp. TLSV tổ chức. Sự kiện bao gồm giới thiệu công ty, chia sẻ, hỏi đáp và tham quan văn phòng. Thời gian diễn ra từ 9g00 đến 11g00 ngày 3/11/2026 tại Etown, 364 Cộng Hòa, Phường Tân Bình, HCMC. Dành cho 30 sinh viên Khoa CNTT từ năm 2.",
+      "title": "Đăng ký tham quan công ty Bosch ngày 3/11"
+    }
+  ],
+  "detection_reason": "Văn bản thông báo về hoạt động tham quan công ty Bosch và hướng dẫn cách thức đăng ký tham gia dành cho sinh viên.",
+  "is_activity": true
+}

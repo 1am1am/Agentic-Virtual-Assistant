@@ -113,6 +113,23 @@ uv run pytest tests/contract/test_prompt_registry.py -q
   (AGENTS.md §4.9).
 - Never paste the Gemini key or other secrets into a report, an issue or an AI tool.
 
+## Recording fake-LLM fixtures
+
+`scripts/record_llm_fixture.py` saves recorded answers to `tests/fixtures/llm/<purpose>/<digest>.json`
+so tests and offline demos run in `LLM_MODE=fake` with real model output. It runs the real code
+path (M2 `extract()`, M5 `tag_activity`) in fake mode, so each file has exactly the digest the
+fake LLM looks up; the answer comes from `--source-mode replay` (default, the LLM cache, no
+quota) or `real`. Needs the database. Public announcement text only.
+
+```bash
+uv run python scripts/record_llm_fixture.py --golden all --tagger-from-json reports/eval/2026-11-23_extraction_v1.json
+uv run python scripts/record_llm_fixture.py --text data/demo/inputs/a.txt --reference-date 2026-11-20
+```
+
+With the golden fixtures recorded, `--llm-mode fake` reproduces the replay results exactly
+(checked on 24/11/2026 for `extraction/v1` and `drl_tagger/v1`). Re-record after a prompt
+change: the digest changes with the prompt, so old fixtures are simply not found.
+
 ## Tests of the evaluation code
 
 ```bash

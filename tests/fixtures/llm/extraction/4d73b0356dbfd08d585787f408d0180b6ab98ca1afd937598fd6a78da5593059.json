@@ -1,0 +1,52 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "career",
+        "academic_seminar"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": "cơ sở Nguyễn Văn Cừ",
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [
+          "Khoa CNTT"
+        ],
+        "open_to_all_students": false,
+        "other_conditions": "ưu tiên từ năm 2 trở lên"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Phòng I.23 cơ sở Nguyễn Văn Cừ",
+        "overall_start": "14g00 - 16g00 thứ tư | 18/11/2026",
+        "title": "Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Phòng I.23 cơ sở Nguyễn Văn Cừ",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Khoa Công nghệ thông tin phối hợp ELCA Việt Nam",
+      "overall_end": "2026-11-18T16:00",
+      "overall_start": "2026-11-18T14:00",
+      "registration_deadline": "2026-11-13",
+      "registration_url": "https://link.hcmus.edu.vn/HTCV-18-11",
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Khoa Công nghệ thông tin phối hợp ELCA Việt Nam tổ chức hội thảo “Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật” nhằm giúp sinh viên lựa chọn thông tin, xây dựng CV, trình bày thế mạnh và chuẩn bị cho phỏng vấn kỹ thuật. Sự kiện diễn ra từ 14g00 - 16g00 ngày 18/11/2026 tại Phòng I.23 cơ sở Nguyễn Văn Cừ, dành cho sinh viên Khoa CNTT (ưu tiên từ năm 2 trở lên).",
+      "title": "Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật"
+    }
+  ],
+  "detection_reason": "Thông báo tổ chức hội thảo hướng nghiệp cho sinh viên.",
+  "is_activity": true
+}

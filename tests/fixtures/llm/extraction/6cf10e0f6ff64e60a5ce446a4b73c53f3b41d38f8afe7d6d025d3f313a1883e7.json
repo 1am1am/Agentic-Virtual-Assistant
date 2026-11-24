@@ -1,0 +1,49 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "career"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": "cơ sở 227 Nguyễn Văn Cừ",
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": true,
+        "other_conditions": "Mở cửa tự do, dành cho sinh viên, cựu sinh viên, giảng viên và người tìm việc quan tâm"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Trường Đại học Khoa học tự nhiên, ĐHQG-HCM, cơ sở 227 Nguyễn Văn Cừ, phường 4, Quận 5, TP. HCM",
+        "overall_start": "07:30 – 11:30, ngày 05/7/2025",
+        "title": "Ngày hội việc làm My Jobs – Lần 7, năm 2025"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Trường Đại học Khoa học tự nhiên, ĐHQG-HCM, cơ sở 227 Nguyễn Văn Cừ, phường 4, Quận 5, TP. HCM",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Khoa Sinh học – Công nghệ Sinh học, Trường Đại học Khoa học tự nhiên, ĐHQG-HCM",
+      "overall_end": "2025-07-05T11:30",
+      "overall_start": "2025-07-05T07:30",
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Ngày hội việc làm My Jobs – Lần 7, năm 2025 do Khoa Sinh học – Công nghệ Sinh học tổ chức là cầu nối giữa doanh nghiệp và sinh viên, giảng viên, người tìm việc quan tâm trong lĩnh vực sinh học, công nghệ sinh học và y sinh học. Sự kiện diễn ra từ 07:30 đến 11:30 ngày 05/7/2025 tại cơ sở 227 Nguyễn Văn Cừ.",
+      "title": "Ngày hội việc làm My Jobs – Lần 7, năm 2025"
+    }
+  ],
+  "detection_reason": "Thông báo giới thiệu và tổ chức Ngày hội việc làm My Jobs – Lần 7, năm 2025 cùng các hoạt động đi kèm.",
+  "is_activity": true
+}

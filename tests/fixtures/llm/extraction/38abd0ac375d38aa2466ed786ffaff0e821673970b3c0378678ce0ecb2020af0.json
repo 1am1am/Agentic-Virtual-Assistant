@@ -1,0 +1,51 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "career"
+      ],
+      "ambiguities": [
+        "Năm của sự kiện không được ghi rõ trong văn bản (chỉ có ngày 21/04)."
+      ],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": null,
+        "overall_start": "Ngày 21/04",
+        "title": "Ngày hội việc làm khoa Công nghệ Thông tin năm 2024"
+      },
+      "format": null,
+      "is_cancellation_notice": false,
+      "is_past_event": true,
+      "location_text": null,
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "khoa Công nghệ Thông tin",
+      "overall_end": "XXXX-04-21",
+      "overall_start": "XXXX-04-21",
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Ngày 21/04, khoa Công nghệ Thông tin tổ chức Ngày hội việc làm năm 2024 với sự tham gia của 32 doanh nghiệp và 43 gian hàng nhằm kết nối sinh viên với nhà tuyển dụng, giúp sinh viên tìm kiếm việc làm, học hỏi kỹ năng và tham gia các hoạt động như OpenDay@FIT, Phỏng vấn thử, việc thật, trao học bổng Hành trang hướng nghiệp.",
+      "title": "Ngày hội việc làm khoa Công nghệ Thông tin năm 2024"
+    }
+  ],
+  "detection_reason": "Văn bản là bài viết tường thuật và tổng kết về Ngày hội việc làm khoa Công nghệ Thông tin năm 2024 đã diễn ra.",
+  "is_activity": true
+}

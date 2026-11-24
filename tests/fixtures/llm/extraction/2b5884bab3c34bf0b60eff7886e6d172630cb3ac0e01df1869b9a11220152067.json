@@ -1,0 +1,49 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "career"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": "Sinh viên có tên trong danh sách tham quan"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "VNG Campus – Lô Z06, Đường số 13, phường Tân Thuận, TP.HCM",
+        "overall_start": "09g00 – 11g30, thứ năm, ngày 26/11/2026",
+        "title": "tham quan công ty VNG"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "VNG Campus – Lô Z06, Đường số 13, phường Tân Thuận, TP.HCM",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Bp. TLSV",
+      "overall_end": "2026-11-26T11:30",
+      "overall_start": "2026-11-26T09:00",
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Chuyến tham quan VNG Campus giúp sinh viên khám phá môi trường doanh nghiệp, tìm hiểu về các lĩnh vực hoạt động, cơ hội nghề nghiệp, cách ứng dụng AI trong công việc và các kỹ năng cần thiết trong ngành công nghệ.",
+      "title": "tham quan công ty VNG"
+    }
+  ],
+  "detection_reason": "Thông báo về chuyến tham quan công ty VNG dành cho sinh viên có danh sách đã đăng ký.",
+  "is_activity": true
+}

@@ -1,0 +1,50 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "academic_seminar",
+        "career"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": null,
+        "overall_start": "09h00, Chủ nhật ngày 08/11/2026",
+        "title": "WEBINAR: FROM AI LEARNER TO AI ENGINEER"
+      },
+      "format": "online",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": null,
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": "Zoom",
+      "organizer": "Human Forward Academy",
+      "overall_end": null,
+      "overall_start": "2026-11-08T09:00",
+      "registration_deadline": null,
+      "registration_url": "https://forms.gle/DfoUkqCmncXtASQE7",
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Webinar 'From AI Learner to AI Engineer. Build Your Career with AI Builder Residency' do Human Forward Academy và VNG tổ chức nhằm chia sẻ kiến thức, kinh nghiệm thực tế về nghề AI Engineer và giới thiệu chương trình AI Builder Residency 2026. Sự kiện diễn ra theo hình thức trực tuyến qua Zoom vào lúc 09h00, Chủ nhật ngày 08/11/2026.",
+      "title": "WEBINAR: FROM AI LEARNER TO AI ENGINEER"
+    }
+  ],
+  "detection_reason": "Thông báo về buổi hội thảo trực tuyến (webinar) và chương trình đào tạo mà sinh viên có thể tham gia đăng ký.",
+  "is_activity": true
+}

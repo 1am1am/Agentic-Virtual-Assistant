@@ -1,0 +1,54 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "career",
+        "academic_seminar"
+      ],
+      "ambiguities": [
+        "Số điểm ĐRL cụ thể không được nêu trong văn bản."
+      ],
+      "attendance_requirement": "unknown",
+      "campus_hint": "227 Nguyễn Văn Cừ",
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [
+          "Khoa Công nghệ Thông tin"
+        ],
+        "open_to_all_students": null,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ, Phường Chợ Quán, TP.HCM",
+        "overall_start": "8g00 - 11g30, thứ bảy, ngày 11 tháng 04 năm 2026",
+        "title": "Hội thảo giới thiệu Doanh nghiệp và các vị trí tuyển dụng"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ, Phường Chợ Quán, TP.HCM",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Khoa Công nghệ Thông tin",
+      "overall_end": "2026-04-11T11:30",
+      "overall_start": "2026-04-11T08:00",
+      "registration_deadline": null,
+      "registration_url": "tại đây",
+      "required_evidence": "điểm danh đầu vào (trước hội thảo)",
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Khoa Công nghệ Thông tin tổ chức hội thảo giới thiệu Doanh nghiệp (Netcompany, NAB Innovation Centre Vietnam, FireGroup) và các vị trí tuyển dụng nhằm tạo cầu nối cho sinh viên trước Ngày hội việc làm 2026. Sự kiện diễn ra vào sáng thứ Bảy, ngày 11/04/2026 tại Giảng đường 1, 227 Nguyễn Văn Cừ.",
+      "title": "Hội thảo giới thiệu Doanh nghiệp và các vị trí tuyển dụng"
+    }
+  ],
+  "detection_reason": "Thông báo mời sinh viên tham gia hội thảo giới thiệu doanh nghiệp và tuyển dụng.",
+  "is_activity": true
+}

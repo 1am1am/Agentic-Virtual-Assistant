@@ -1,0 +1,52 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "academic_seminar",
+        "career"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": "Cơ sở Khu đô thị ĐHQG-HCM",
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [
+          "Khoa Công nghệ thông tin"
+        ],
+        "open_to_all_students": false,
+        "other_conditions": "ưu tiên sinh viên từ năm 2 trở lên"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Phòng F.102, Cơ sở Khu đô thị ĐHQG-HCM, phường Đông Hòa",
+        "overall_start": "09g00 – 11g00, thứ Năm, ngày 12/11/2026",
+        "title": "Hội thảo: Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Phòng F.102, Cơ sở Khu đô thị ĐHQG-HCM, phường Đông Hòa",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Khoa Công nghệ thông tin phối hợp cùng Công ty Fujinet Systems",
+      "overall_end": "2026-11-12T11:30",
+      "overall_start": "2026-11-12T09:00",
+      "registration_deadline": "2026-11-04",
+      "registration_url": "https://link.hcmus.edu.vn/HTKN-12-11",
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Khoa Công nghệ thông tin phối hợp cùng Công ty Fujinet Systems tổ chức hội thảo \"Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật\" nhằm giúp sinh viên hiểu rõ hơn về cách viết CV và kỹ năng phỏng vấn. Sự kiện diễn ra từ 09g00 – 11g00, ngày 12/11/2026 tại Phòng F.102, Cơ sở Khu đô thị ĐHQG-HCM, phường Đông Hòa, với diễn giả là anh Nguyễn Văn Trung – Trưởng phòng Tuyển dụng – Đào tạo, Công ty Fujinet Systems. Đối tượng tham gia là sinh viên Khoa Công nghệ thông tin, ưu tiên sinh viên từ năm 2 trở lên.",
+      "title": "Hội thảo: Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật"
+    }
+  ],
+  "detection_reason": "Thông báo tổ chức hội thảo hướng nghiệp và phỏng vấn cho sinh viên.",
+  "is_activity": true
+}

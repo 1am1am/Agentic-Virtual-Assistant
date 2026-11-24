@@ -1,0 +1,49 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "arts_culture"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": null,
+        "overall_start": "21.11\nTháng 11 21 @ 08:00",
+        "title": "Lễ tốt nghiệp cử nhân khoa học đợt 2 – Năm 2026 (Ngày 21.11)"
+      },
+      "format": null,
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": null,
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": null,
+      "overall_end": "2026-11-21T12:00",
+      "overall_start": "2026-11-21T08:00",
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Lễ tốt nghiệp cử nhân khoa học đợt 2 – Năm 2026 diễn ra vào ngày 21.11 từ 08:00 đến 12:00.",
+      "title": "Lễ tốt nghiệp cử nhân khoa học đợt 2 – Năm 2026"
+    }
+  ],
+  "detection_reason": "Thông báo về Lễ tốt nghiệp cử nhân khoa học đợt 2 – Năm 2026 mà sinh viên có thể tham dự.",
+  "is_activity": true
+}

@@ -1,0 +1,51 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "workshop_skills"
+      ],
+      "ambiguities": [
+        "Chương trình diễn ra định kỳ từ Thứ Hai đến Thứ Sáu nhưng không nêu rõ ngày bắt đầu và kết thúc cụ thể."
+      ],
+      "attendance_requirement": "unknown",
+      "campus_hint": "cơ sở Nguyễn Văn Cừ",
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": "Vui lòng đăng ký trước tối thiểu 03 ngày"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Phòng I.43, tòa nhà I - Số 227 Nguyễn Văn Cừ, Phường Chợ Quán, Thành phố Hồ Chí Minh",
+        "overall_start": null,
+        "title": "[Góc Sẻ Chia - We talk 2026] KHOA CNTT x LUMOS: Vững tâm lý, Sáng tương lai"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Phòng I.43, tòa nhà I - Số 227 Nguyễn Văn Cừ, Phường Chợ Quán, Thành phố Hồ Chí Minh và Phòng 8.2, Nhà Điều hành - Khu đô thị Đại học Quốc gia, Phường Đông Hòa, Thành phố Hồ Chí Minh",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Khoa Công nghệ thông tin - Trường Đại học Khoa học tự nhiên, ĐHQG-HCM",
+      "overall_end": null,
+      "overall_start": null,
+      "registration_deadline": null,
+      "registration_url": "https://link.hcmus.edu.vn/GocSeChia",
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Chương trình Góc sẻ chia - We talk 2026 do Khoa Công nghệ thông tin kết hợp với Trung tâm Tham vấn và Trị liệu Tâm lý LUMOS tổ chức nhằm hỗ trợ sinh viên giải tỏa áp lực học tập, định hướng công việc và các vấn đề tâm lý khác. Chương trình diễn ra từ Thứ Hai đến Thứ Sáu hằng tuần, thời gian từ 08h00 đến 17h00 tại cả hai cơ sở của trường.",
+      "title": "Góc Sẻ Chia - We talk 2026"
+    }
+  ],
+  "detection_reason": "Thông báo về chương trình tư vấn tâm lý Góc sẻ chia - We talk 2026 dành cho sinh viên.",
+  "is_activity": true
+}

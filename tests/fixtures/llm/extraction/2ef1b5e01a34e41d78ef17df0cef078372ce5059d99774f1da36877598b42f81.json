@@ -1,0 +1,49 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "career"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": true,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Trường Đại học Khoa học tự nhiên, ĐHQG-HCM, Khu đô thị ĐHQG-HCM, Phường Đông Hoà, TP. Hồ Chí Minh",
+        "overall_start": "07:30 – 11:00, ngày 18/04/2026",
+        "title": "Ngày hội việc làm My Jobs lần VIII năm 2026"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Trường Đại học Khoa học tự nhiên, ĐHQG-HCM, Khu đô thị ĐHQG-HCM, Phường Đông Hoà, TP. Hồ Chí Minh",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Khoa Sinh học – Công nghệ Sinh học",
+      "overall_end": "2026-04-18T11:00",
+      "overall_start": "2026-04-18T07:30",
+      "registration_deadline": null,
+      "registration_url": "https://forms.gle/vgnwW6r3BuDdBZYRA",
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Khoa Sinh học – Công nghệ Sinh học tổ chức Ngày hội việc làm My Jobs – Lần VIII, năm 2026 nhằm kết nối sinh viên với các doanh nghiệp trong lĩnh vực Khoa học sự sống, Sinh học và Công nghệ sinh học. Sự kiện diễn ra vào lúc 07:30 – 11:00 ngày 18/04/2026 tại Trường Đại học Khoa học tự nhiên, ĐHQG-HCM, Khu đô thị ĐHQG-HCM, Phường Đông Hoà, TP. Hồ Chí Minh.",
+      "title": "Ngày hội việc làm My Jobs lần VIII năm 2026"
+    }
+  ],
+  "detection_reason": "Thông báo về Ngày hội việc làm My Jobs lần VIII năm 2026 mà sinh viên có thể tham gia.",
+  "is_activity": true
+}
