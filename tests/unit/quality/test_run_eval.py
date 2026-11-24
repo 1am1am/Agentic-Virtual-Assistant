@@ -1,4 +1,4 @@
-"""Tests of scripts/run_eval.py (dedup and extraction suites end to end on the golden data).
+"""Tests of scripts/run_eval.py (dedup, extraction and ĐRL suites end to end on the golden data).
 
 Owner: M3 | Layer: test
 CLI: docs/modules/M03_AI_Quality_and_Safety.md §5. No real LLM, database or network: the
@@ -10,11 +10,13 @@ import json
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import Mock, create_autospec
+from uuid import UUID
 
 import pytest
 from sqlalchemy.orm import Session
 
-from app.contracts.enums import LLMPurpose
+from app.contracts.drl import CategoryDTO, RegulationDTO, RuleConditions, RuleDTO, TaggerOutputLLM
+from app.contracts.enums import LLMPurpose, OrganizerLevel, TermScope
 from app.contracts.extraction import ExtractionOutputLLM
 from app.llm.fake import FakeLLM
 from app.modules.drl import regulation
@@ -52,13 +54,11 @@ def test_exit_code_reflects_thresholds(tmp_path: Path) -> None:
     assert code == (1 if failed else 0)
 
 
-@pytest.mark.parametrize("suite", ["drl"])
-def test_blocked_suites_explain_why(
-    suite: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_blocked_suite_explains_why(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run_eval = load_script()
-    assert run_eval.main(["--suite", suite, "--out", str(tmp_path)]) == 2
-    assert "not available yet" in capsys.readouterr().err
+    run_eval.BLOCKED["dedup"] = "waiting for a test reason"
+    assert run_eval.main(["--suite", "dedup", "--out", str(tmp_path)]) == 2
+    assert "not available yet: waiting for a test reason" in capsys.readouterr().err
     assert list(tmp_path.iterdir()) == []
 
 
@@ -189,3 +189,166 @@ def test_run_capture_keeps_writes_in_memory(stub_session: Mock) -> None:
     stub_session.scalar.assert_called_once_with("query")
     with pytest.raises(RuntimeError):
         capture.commit()
+
+
+# --- ĐRL suite ------------------------------------------------------------------------------
+
+CAREER_RULE_REGULATION = RegulationDTO(
+    id=UUID(int=7),
+    code="TEST-DRL",
+    name="Quy định mẫu",
+    is_test_fixture=True,
+    term_scope=TermScope.SEMESTER,
+    categories=[CategoryDTO(code="C3", name="CT-XH", max_points=20.0, position=3)],
+    rules=[
+        RuleDTO(
+            id=UUID(int=8),
+            code="C3.CAREER",
+            category_code="C3",
+            description="Ngày hội việc làm",
+            conditions=RuleConditions(
+                features_any=["career_and_admission_consulting"], roles_any=["participant"]
+            ),
+            points_min=5.0,
+            points_max=5.0,
+            per_term_cap=None,
+            citation="Mục III",
+            source_text="...",
+            specificity=1,
+        )
+    ],
+    features=["career_and_admission_consulting"],
+)
+
+# G022 is labelled C3 ("Ngày hội việc làm My Jobs – Lần 7, năm 2025", 05/07/2025).
+G022_ACTIVITY: dict[str, object] = {
+    "title": "Ngày hội việc làm My Jobs – Lần 7, năm 2025",
+    "summary": "Ngày hội việc làm của Khoa Sinh học – Công nghệ Sinh học.",
+    "organizer": "Khoa Sinh học – Công nghệ Sinh học",
+    "format": "offline",
+    "location_text": None,
+    "campus_code": None,
+    "online_platform": None,
+    "start_at": "2025-07-05T00:30:00Z",
+    "start_has_time": True,
+    "end_at": None,
+    "sessions": [],
+    "attendance_requirement": "unknown",
+    "registration_url": None,
+    "registration_deadline": None,
+    "eligibility": {},
+    "roles_offered": ["participant"],
+    "required_evidence": None,
+    "tags": ["career"],
+    "explicit_drl": [],
+    "is_past_event": True,
+    "is_cancellation_notice": False,
+    "year_inferred": False,
+    "confidence_level": "high",
+    "missing_fields": [],
+    "warnings": [],
+    "uncertain_fields": [],
+    "needs_user_confirmation": False,
+    "field_evidence": {},
+}
+
+
+def run_of(item_id: str, *activities: dict[str, object]) -> dict[str, object]:
+    return {
+        "item_id": item_id,
+        "result": {
+            "raw_announcement_id": str(UUID(int=1)),
+            "extraction_run_id": None,
+            "prompt_version": "extraction/v1",
+            "status": "ok" if activities else "not_activity",
+            "is_activity": bool(activities),
+            "detection_reason": None,
+            "activities": list(activities),
+        },
+    }
+
+
+@pytest.fixture
+def extraction_json(tmp_path: Path) -> Path:
+    """An extraction report with G019 read as a non-activity and G022 extracted."""
+    path = tmp_path / "2026-11-23_extraction_v1.json"
+    runs = [run_of("G019"), run_of("G022", G022_ACTIVITY)]
+    path.write_text(json.dumps({"runs": runs}, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def run_drl(tmp_path: Path, run_eval: ModuleType, source: Path, session: Mock) -> int:
+    run_eval.open_session = lambda: session
+    out = tmp_path / "out"
+    args = ["--suite", "drl", "--from-json", str(source), "--llm-mode", "fake"]
+    return run_eval.main([*args, "--out", str(out), "--date", "2026-11-24"])
+
+
+@pytest.fixture
+def regulation_session(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    session = create_autospec(Session, instance=True)
+    monkeypatch.setattr(
+        regulation, "get_active_regulation", Mock(return_value=CAREER_RULE_REGULATION)
+    )
+    return session
+
+
+def test_drl_suite_scores_the_tagged_categories(
+    tmp_path: Path, fake_llm, extraction_json: Path, regulation_session: Mock
+) -> None:
+    FakeLLM.register(
+        LLMPurpose.DRL_TAGGER,
+        None,
+        TaggerOutputLLM(
+            features=["career_and_admission_consulting"],
+            organizer_level=OrganizerLevel.FACULTY,
+            evidence=["Ngày hội việc làm"],
+        ),
+    )
+    run_eval = load_script()
+    assert run_drl(tmp_path, run_eval, extraction_json, regulation_session) == 0
+    data = json.loads((tmp_path / "out" / "2026-11-24_drl.json").read_text(encoding="utf-8"))
+    by_item = {(s["item_id"], s["activity"]): s for s in data["scores"]}
+    assert by_item[("G022", 0)]["predicted_codes"] == ["C3"]
+    assert by_item[("G022", 0)]["contains_expected"] is True
+    assert by_item[("G019", 0)]["extracted"] is False  # read as a non-activity: not scored
+    assert data["metrics"]["category_present"]["numerator"] == 1
+    assert data["metrics"]["category_present"]["denominator"] == 1
+    assert data["tagger_prompt"] == "drl_tagger/v1" and data["regulation"] == "TEST-DRL"
+    report = (tmp_path / "out" / "2026-11-24_drl.md").read_text(encoding="utf-8")
+    assert "TEST fixture" in report
+    regulation_session.commit.assert_not_called()
+
+
+def test_drl_suite_warns_when_the_tagger_falls_back(
+    tmp_path: Path, fake_llm, extraction_json: Path, regulation_session: Mock
+) -> None:
+    run_eval = load_script()  # no fake answer registered: the tagger falls back
+    assert run_drl(tmp_path, run_eval, extraction_json, regulation_session) == 1
+    report = (tmp_path / "out" / "2026-11-24_drl.md").read_text(encoding="utf-8")
+    assert "**Warning:**" in report and "(fallback)" in report
+
+
+def test_drl_suite_needs_an_extraction_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_eval = load_script()
+    run_eval.open_session = Mock(side_effect=AssertionError("not reached"))
+    assert run_eval.main(["--suite", "drl", "--out", str(tmp_path)]) == 2
+    assert "--from-json" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_drl_suite_without_database_or_regulation_exits_2(
+    tmp_path: Path,
+    fake_llm,
+    extraction_json: Path,
+    stub_session: Mock,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_eval = load_script()
+    assert run_drl(tmp_path, run_eval, extraction_json, None) == 2  # type: ignore[arg-type]
+    assert "database" in capsys.readouterr().err
+    assert run_drl(tmp_path, run_eval, extraction_json, stub_session) == 2  # no regulation
+    assert "regulation" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()

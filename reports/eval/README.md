@@ -10,7 +10,7 @@ from the repository root after `uv sync`. They need no database.
 |---|---|---|---|
 | Dedup | `uv run python scripts/run_eval.py --suite dedup` | M6 `similarity` + `decide` on `data/golden/dup_pairs.json`: false SAME count, recall of true pairs | Runs. No embeddings yet, so recall is a lower bound |
 | Extraction | `uv run python scripts/run_eval.py --suite extraction --llm-mode real` | M2 `extract()` on `data/golden/items/`: detection, fields, hallucination, uncertainty recall, injection | Runs. Needs the database and, for `real`, a Gemini key in `.env` |
-| ĐRL | `uv run python scripts/run_eval.py --suite drl` | M5 category assignment vs `expected_category_codes` (≥ 70% of labelled activities contain the expected category, M05 §9) | Exits 2: labels (25 activities, drafts) and scoring (`app/modules/quality/drl_eval.py`) are ready; running needs M5's `tag_activity` in `drl.service` |
+| ĐRL | `uv run python scripts/run_eval.py --suite drl --from-json reports/eval/<date>_extraction_<prompt>.json --llm-mode real` | M5 tagger (`drl.tagger.tag_activity`, called directly with M5's approval of 24/11/2026) + `evaluate_with_rules` on the activities that extraction produced vs `expected_category_codes` (≥ 70% of labelled activities contain the expected category, M05 §9) | Runs. Needs the database (active regulation, LLM cache) and the extraction JSON report; 25 labelled activities (drafts) |
 
 Options: `--out DIR` (default `reports/eval`), `--date YYYY-MM-DD` (default: today in
 Asia/Ho_Chi_Minh, from `app.core.timeutil.now()`). Extraction only:
@@ -33,6 +33,20 @@ First real run of a prompt version (put `GEMINI_API_KEY` and `GEMINI_MODEL` in `
 ```bash
 uv run python scripts/run_eval.py --suite extraction --llm-mode real --limit 3
 uv run python scripts/run_eval.py --suite extraction --llm-mode real
+```
+
+ĐRL suite (`--llm-mode` and `--limit` as above; `--limit N` = first N labelled activities):
+
+- `--from-json` is required: the tagger reads the activity M2 extracted for each item (matched to
+  the label like the extraction metrics), because the labels have no summary, tags or roles.
+  Activities that extraction missed are listed as "not extracted" and not scored.
+- One tagger call per scored activity (22 with `extraction/v1`). Run `real` once per tagger prompt
+  version, then `replay`. Cases where the tagger did not answer are marked "(fallback)" and the
+  report warns: `drl.tagger`'s fallback currently returns no features (see the notes for M5).
+
+```bash
+uv run python scripts/run_eval.py --suite drl --from-json reports/eval/2026-11-23_extraction_v1.json --llm-mode real --limit 3
+uv run python scripts/run_eval.py --suite drl --from-json reports/eval/2026-11-23_extraction_v1.json --llm-mode real
 ```
 
 Exit codes: `0` every threshold passed · `1` a threshold failed (the report is still written) ·

@@ -1,6 +1,6 @@
 """python scripts/run_eval.py --suite extraction|dedup|drl [--out reports/eval] [--date YYYY-MM-DD]
 
-Owner: M3 | Layer: edge | Status: partial (dedup and extraction suites; drl waits for the M5 tagger in drl.service)
+Owner: M3 | Layer: edge | Status: implemented (dedup, extraction and drl suites)
 Composition root / edge code.
 Module doc: docs/modules/M03_AI_Quality_and_Safety.md §5, §7; how to run: reports/eval/README.md
 
@@ -12,6 +12,10 @@ Extraction suite: runs M2's extract() on every golden item with LLM_MODE=real|re
 It needs the database (active regulation, gateway cache and call logs) but never keeps a row of
 its own: extract()'s ExtractionRun rows stay in memory (RunCapture) and the session is rolled back.
 `--from-json` re-scores a previous JSON report without the LLM or the database.
+
+ĐRL suite: reads the activities of an extraction JSON report (`--from-json`), runs M5's tagger
+(LLM_MODE as above) and `evaluate_with_rules` with the active regulation, and checks the labelled
+categories (docs/modules/M05 §9). Writes <date>_drl.md and .json.
 """
 
 import argparse
@@ -39,6 +43,13 @@ from app.db import get_session_factory, ping_db  # noqa: E402
 # functions (similarity, decide), which live in catalog/dedup.py (§10.6).
 from app.modules.catalog.dedup import decide, similarity  # noqa: E402
 from app.modules.drl.regulation import get_active_regulation  # noqa: E402
+from app.modules.drl.service import evaluate_with_rules  # noqa: E402
+
+# M5 approved on 24/11/2026 that this script calls the tagger directly (docs/modules/M05 §9:
+# tagger accuracy on golden items with M3). drl/tagger.py is not in drl.service; scripts are edge
+# code and are not scanned by tests/contract/test_layering.py.
+from app.modules.drl.tagger import PROMPT_VERSION as DRL_TAGGER_PROMPT  # noqa: E402
+from app.modules.drl.tagger import tag_activity  # noqa: E402
 from app.modules.extraction.service import current_prompt_version, extract  # noqa: E402
 from app.modules.quality.dedup_eval import (  # noqa: E402
     DedupMetrics,
@@ -47,6 +58,17 @@ from app.modules.quality.dedup_eval import (  # noqa: E402
     dates_disjoint,
     pair_features,
     score_dedup,
+)
+from app.modules.quality.drl_eval import (  # noqa: E402
+    DrlScore,
+    activity_dto,
+    aggregate_drl,
+    check_drl_thresholds,
+    drl_cases,
+    not_extracted,
+    predicted_activity,
+    render_drl_report,
+    score_drl,
 )
 from app.modules.quality.extraction_eval import (  # noqa: E402
     ExtractionRun,
@@ -57,14 +79,7 @@ from app.modules.quality.extraction_eval import (  # noqa: E402
 from app.modules.quality.golden import GoldenItem, load_dup_pairs, load_items  # noqa: E402
 from app.modules.quality.metrics import ThresholdResult, aggregate, check_thresholds  # noqa: E402
 
-BLOCKED = {
-    "drl": (
-        "the ĐRL suite needs the M5 tagger: labels (expected_category_codes) and scoring\n"
-        "(app/modules/quality/drl_eval.py) are ready, but drl.service exposes only\n"
-        "evaluate_with_rules to evaluation scripts (Module_IO_Rules §10.3); tag_activity must\n"
-        "be added to drl.service first (change request to M5/M1)"
-    ),
-}
+BLOCKED: dict[str, str] = {}  # suite -> why it cannot run yet
 
 
 def run_dedup() -> list[PairResult]:
@@ -288,6 +303,96 @@ def dedup_suite(args: argparse.Namespace, run_date: date) -> int:
     return 1 if any(check.passed is False for check in checks) else 0
 
 
+def drl_suite(args: argparse.Namespace, run_date: date) -> int:
+    """Run M5's tagger and rules on the labelled activities and write the ĐRL report.
+
+    Input: a previous extraction JSON (`--from-json`), so the tagger reads the activity that M2
+    produced. The tagger calls the LLM (`--llm-mode`); the rules read the active regulation.
+    """
+    if args.from_json is None:
+        print(
+            "The ĐRL suite reads M2's extracted activities: pass an extraction report with "
+            "--from-json (for example reports/eval/2026-11-23_extraction_v1.json).",
+            file=sys.stderr,
+        )
+        return 2
+    data = json.loads(args.from_json.read_text(encoding="utf-8"))
+    results = {
+        run.item_id: run.result
+        for run in (ExtractionRun.model_validate(raw) for raw in data["runs"])
+    }
+    items = {item.id: item for item in load_items()}
+    cases = drl_cases(list(items.values()))
+    if args.limit:
+        cases = cases[: args.limit]
+
+    with llm_mode(args.llm_mode):
+        session = open_session()
+        if session is None:
+            print(
+                "The ĐRL suite needs the database (active regulation, LLM cache and call logs): "
+                "start it with `docker compose up -d --wait db`, then `uv run alembic upgrade head`.",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            regulation = get_active_regulation(session)
+        finally:
+            session.rollback()
+            session.close()
+        if regulation is None:
+            print(
+                "No active regulation: load one with scripts/load_regulation.py --activate.",
+                file=sys.stderr,
+            )
+            return 2
+        scores: list[DrlScore] = []
+        for case in cases:
+            result = results.get(case.item_id)
+            predicted = (
+                predicted_activity(items[case.item_id], result, case.activity) if result else None
+            )
+            if predicted is None:
+                scores.append(not_extracted(case))
+                continue
+            activity = activity_dto(case.item_id, case.activity, predicted)
+            features, organizer_level, used_fallback = tag_activity(activity, regulation)
+            options = evaluate_with_rules(activity, features, organizer_level, regulation)
+            scores.append(score_drl(case, options, features=features, used_fallback=used_fallback))
+        settings = get_settings()
+        model = "fake" if settings.llm_mode == "fake" else settings.gemini_model
+
+    regulation_name = regulation.code + (" (TEST fixture)" if regulation.is_test_fixture else "")
+    source = (
+        f"{DRL_TAGGER_PROMPT} · LLM mode {args.llm_mode} · model {model} · "
+        f"extraction {args.from_json.name}"
+    )
+    metrics = aggregate_drl(scores)
+    checks = check_drl_thresholds(metrics)
+    report = render_drl_report(
+        run_date=run_date,
+        features_source=source,
+        regulation=regulation_name,
+        cases=cases,
+        scores=scores,
+    )
+    payload = {
+        "suite": "drl",
+        "date": run_date.isoformat(),
+        "tagger_prompt": DRL_TAGGER_PROMPT,
+        "llm_mode": args.llm_mode,
+        "model": model,
+        "regulation": regulation.code,
+        "extraction": args.from_json.name,
+        "metrics": metrics.model_dump(mode="json"),
+        "thresholds": [c.model_dump(mode="json") for c in checks],
+        "scores": [s.model_dump(mode="json") for s in scores],
+    }
+    _write(args.out / f"{run_date.isoformat()}_drl", report, payload)
+    print(report)
+    return 1 if any(check.passed is False for check in checks) else 0
+
+
 def _parse_date(value: str) -> date:
     try:
         return date.fromisoformat(value)
@@ -306,11 +411,16 @@ def main(argv: list[str] | None = None) -> int:
         "--llm-mode",
         choices=["real", "replay", "fake"],
         default="replay",
-        help="extraction: real calls Gemini (once per prompt version), replay uses the LLM cache",
+        help="extraction, drl: real calls Gemini (once per prompt version), replay uses the cache",
     )
-    parser.add_argument("--limit", type=int, default=None, help="extraction: first N golden items")
     parser.add_argument(
-        "--from-json", type=Path, default=None, help="extraction: re-score a previous JSON report"
+        "--limit", type=int, default=None, help="extraction: first N items; drl: first N cases"
+    )
+    parser.add_argument(
+        "--from-json",
+        type=Path,
+        default=None,
+        help="extraction: re-score a previous JSON report; drl: the extraction report to read",
     )
     args = parser.parse_args(argv)
 
@@ -320,6 +430,8 @@ def main(argv: list[str] | None = None) -> int:
     run_date = args.date or to_local(now()).date()
     if args.suite == "extraction":
         return extraction_suite(args, run_date)
+    if args.suite == "drl":
+        return drl_suite(args, run_date)
     return dedup_suite(args, run_date)
 
 

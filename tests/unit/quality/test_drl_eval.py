@@ -6,19 +6,31 @@ network.
 """
 
 import doctest
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
+from uuid import UUID
 
 import yaml
 
 from app.contracts.drl import AwardOptionDTO
-from app.contracts.enums import ConfidenceLevel, DRLBasis
+from app.contracts.enums import (
+    ActivityStatus,
+    ActivityTag,
+    ConfidenceLevel,
+    DRLBasis,
+    ExtractionStatus,
+    ParticipantRole,
+)
+from app.contracts.extraction import ExtractionResult, NormalizedActivity
 from app.modules.quality import drl_eval
 from app.modules.quality.drl_eval import (
     DrlCase,
+    activity_dto,
     aggregate_drl,
     check_drl_thresholds,
     drl_cases,
+    not_extracted,
+    predicted_activity,
     render_drl_report,
     score_drl,
 )
@@ -120,16 +132,128 @@ def test_no_cases_is_no_data() -> None:
 
 
 def test_report_lists_threshold_and_activities() -> None:
-    cases = [case("C3")]
+    cases = [case("C3"), case("C2")]
     report = render_drl_report(
         run_date=date(2026, 11, 24),
         features_source="fake",
         regulation="TEST-FIXTURE",
         cases=cases,
-        scores=[score_drl(cases[0], [option("C3")])],
+        scores=[
+            score_drl(cases[0], [option("C3")], features=["career_and_admission_consulting"]),
+            not_extracted(cases[1]),
+        ],
     )
     assert "category_present" in report and "PASS" in report
-    assert "| G001 | Ngày hội việc làm | C3 | C3 | yes |" in report
+    assert (
+        "| G001 | Ngày hội việc làm | C3 | C3 | yes | career_and_admission_consulting |" in report
+    )
+    assert "| C2 | not extracted | not scored | — |" in report
+    assert "Warning" not in report
+
+
+def test_not_extracted_cases_are_not_scored() -> None:
+    """Extraction misses (G019 read as non-activity) are reported, not counted as tagger errors."""
+    metrics = aggregate_drl([score_drl(case("C3"), [option("C3")]), not_extracted(case("C2"))])
+    assert metrics.cases == 2 and metrics.not_extracted == 1
+    assert (metrics.category_present.numerator, metrics.category_present.denominator) == (1, 1)
+
+
+def test_fallback_cases_are_counted_and_warned() -> None:
+    cases = [case("C3")]
+    scores = [score_drl(cases[0], [option(None, DRLBasis.UNKNOWN)], used_fallback=True)]
+    assert aggregate_drl(scores).fallback.numerator == 1
+    report = render_drl_report(
+        run_date=date(2026, 11, 24),
+        features_source="fake",
+        regulation="TEST-FIXTURE",
+        cases=cases,
+        scores=scores,
+    )
+    assert "**Warning:**" in report and "— (fallback)" in report
+
+
+# --- tagger input -----------------------------------------------------------------------
+
+
+def normalized(**changes: object) -> NormalizedActivity:
+    data: dict[str, object] = {
+        "title": "Ngày hội việc làm",
+        "summary": "Ngày hội việc làm của khoa.",
+        "organizer": "Khoa CNTT",
+        "format": "offline",
+        "location_text": "Sảnh nhà I",
+        "campus_code": "nvc",
+        "online_platform": None,
+        "start_at": datetime(2026, 11, 21, 1, 0, tzinfo=UTC),  # 08:00 local
+        "start_has_time": True,
+        "end_at": None,
+        "sessions": [
+            {
+                "label": "Buổi sáng",
+                "start_at": datetime(2026, 11, 21, 1, 0, tzinfo=UTC),
+                "start_has_time": True,
+                "end_at": None,
+                "location_text": None,
+                "campus_code": None,
+            }
+        ],
+        "attendance_requirement": "unknown",
+        "registration_url": None,
+        "registration_deadline": None,
+        "eligibility": {},
+        "roles_offered": ["participant"],
+        "required_evidence": None,
+        "tags": ["career"],
+        "explicit_drl": [],
+        "is_past_event": False,
+        "is_cancellation_notice": False,
+        "year_inferred": False,
+        "confidence_level": "high",
+        "missing_fields": [],
+        "warnings": [],
+        "uncertain_fields": [],
+        "needs_user_confirmation": False,
+        "field_evidence": {"title": "Ngày hội việc làm"},
+    }
+    data.update(changes)
+    return NormalizedActivity.model_validate(data)
+
+
+def extraction(*activities: NormalizedActivity) -> ExtractionResult:
+    return ExtractionResult(
+        raw_announcement_id=UUID(int=1),
+        extraction_run_id=None,
+        prompt_version="extraction/v1",
+        status=ExtractionStatus.OK if activities else ExtractionStatus.NOT_ACTIVITY,
+        is_activity=bool(activities),
+        detection_reason=None,
+        activities=list(activities),
+    )
+
+
+def test_predicted_activity_is_the_matched_one() -> None:
+    golden = item(expected_category_codes=["C3"])
+    sports = normalized(title="Hội thao")
+    fair = normalized()
+    assert predicted_activity(golden, extraction(sports, fair), 0) == fair
+    assert predicted_activity(golden, extraction(sports, fair), 1) == sports
+
+
+def test_no_predicted_activity_when_not_extracted_or_not_matched() -> None:
+    golden = item(expected_category_codes=["C3"])
+    assert predicted_activity(golden, extraction(), 0) is None
+    assert predicted_activity(golden, extraction(normalized(title="Lễ tốt nghiệp")), 0) is None
+
+
+def test_activity_dto_copies_public_fields_only() -> None:
+    dto = activity_dto("G022", 0, normalized())
+    assert dto.status == ActivityStatus.PUBLISHED
+    assert dto.title == "Ngày hội việc làm" and dto.tags == [ActivityTag.CAREER]
+    assert dto.roles_offered == [ParticipantRole.PARTICIPANT]
+    assert dto.created_by is None and dto.confirmed_by is None and dto.field_sources == {}
+    assert dto.sessions[0].label == "Buổi sáng"
+    assert activity_dto("G022", 0, normalized()).id == dto.id  # stable ids
+    assert activity_dto("G022", 1, normalized()).id != dto.id
 
 
 def test_golden_codes_exist_in_the_official_regulation() -> None:

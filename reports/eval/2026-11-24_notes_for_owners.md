@@ -2,8 +2,9 @@
 
 Nguồn số liệu: [2026-11-23_extraction_v1.md](2026-11-23_extraction_v1.md). Gemini
 `models/gemini-3.5-flash-lite`, prompt `extraction/v1`, 44 item, một lần chạy, chấm lại sau khi
-M3 sửa 2 lỗi metric (giờ kết thúc 23:59 theo IO-33; dấu câu trong tiêu đề). Nhãn golden vẫn là
-bản nháp, chưa có người duyệt. Mỗi mục dưới đây do đúng chủ module quyết định; M3 không sửa code
+M3 sửa lỗi metric (giờ kết thúc 23:59 theo IO-33; dấu câu trong tiêu đề; ngày kết thúc trùng ngày
+bắt đầu không có giờ) và duyệt nhãn 5 item (G018, G019, G021, G024, G042; quy tắc mới trong
+`data/golden/labelling_guide.md`). Các nhãn khác vẫn là bản nháp. Mỗi mục dưới đây do đúng chủ module quyết định; M3 không sửa code
 hay prompt của module khác.
 
 ## M2 — Trích xuất
@@ -13,8 +14,8 @@ hay prompt của module khác.
 - 12 thông báo có câu "Sinh viên tham gia sẽ được cộng ĐRL" (không có số điểm). Kết quả không có
   mục `explicit_drl` nào và không có cảnh báo `excerpt_not_found`, nên Gemini không trả ra mục nào,
   không phải Python loại bỏ.
-- Không bị gắn cờ, nên người gửi không được hỏi lại. `uncertainty_recall` = 0.19 chủ yếu vì lỗi
-  này.
+- Không bị gắn cờ, nên người gửi không được hỏi lại. `uncertainty_recall` = 0.11 (2/18): 12 trong
+  18 lỗi là lỗi này.
 - Nguyên nhân có khả năng nhất (`prompts/extraction/v1.md`): dòng 66 yêu cầu thêm mục khi văn bản
   hứa ĐRL, nhưng dòng 68–72 chỉ mô tả số điểm (`points_text` là "cụm từ nêu điểm", `excerpt` là
   "đoạn chứa điểm"), và quy tắc 4 (dòng 20) nói "chỉ chép điểm văn bản ghi rõ".
@@ -30,7 +31,7 @@ hay prompt của module khác.
    ĐRL, DRL, điểm rèn luyện; không tính "trừ") + `explicit_drl` rỗng → gắn cờ `explicit_drl` với
    `UncertaintyCode.MISSING` và lý do tiếng Việt. Danh sách từ khóa đặt trong `data/`. Chỉ gắn
    cờ, không để Python tự tạo mục ĐRL. Trên lần chạy này, riêng bước này đưa
-   `uncertainty_recall` từ 4/21 lên khoảng 16/21.
+   `uncertainty_recall` từ 2/18 lên 14/18 (0.78).
 3. Sau `v2`: thử rẻ bằng `--limit 9` (G001–G009 có 8 item ĐRL), rồi chạy đủ 44 item một lần và
    commit báo cáo (AGENTS.md §4.9).
 
@@ -46,16 +47,48 @@ Giờ kết thúc không có `field_evidence` (chỉ có title, overall_start, l
 không kiểm tra được. Thêm bằng chứng cho `overall_end` là thay đổi contract (frozen): cần change
 request qua M1.
 
-`hallucination` = 0.09 (4/47), ngưỡng ≤ 0.05.
+`hallucination` = 0.06 (3/47), ngưỡng ≤ 0.05: G018 và G020 (2 lỗi) ở bảng trên.
+
+### 3. Thông báo có nhiều hoạt động con (G024)
+
+Ngày truyền thống Khoa SH-CNSH có hội thao ngày 21/6 và ngày hội việc làm ngày 5/7, mỗi cái có
+tên, ngày và cách đăng ký riêng. Gemini gộp thành một hoạt động nhiều buổi, bắt đầu 21/6, và bịa
+giờ 07:30–17:00 cho ngày 21/6 (văn bản không ghi giờ). Nhãn tách thành 3 hoạt động (quy tắc mới
+trong `labelling_guide.md` §2). Đề xuất cho `v2`: hoạt động con có tên, ngày hoặc đăng ký riêng
+thì tách ra; không điền giờ cho buổi không ghi giờ.
+
+### 4. "Sáng / chiều / tối" không có giờ (đề xuất, cần change request)
+
+Hiện tại "Sáng ngày 19/04" chỉ lưu ngày (prompt v1 dòng 48; AGENTS.md §4.6), nên thông tin "buổi
+sáng" bị mất và M8 không kiểm tra được trùng lịch. Gemini đôi khi tự điền 07:00–12:00 (G020) và
+lỗi này bị tính là bịa.
+
+Đề xuất giữ thông tin buổi mà không đoán giờ:
+
+1. Contract (M1): thêm `start_part_of_day: morning | afternoon | evening | None`. Gemini chỉ chép
+   buổi được ghi trong văn bản, `start_has_time` vẫn là `False`.
+2. Khung giờ của từng buổi do Python quyết định, đặt trong `data/` và lấy từ nguồn chính thức
+   (ví dụ giờ các tiết học của HCMUS); không để LLM chọn giờ.
+3. M8 chỉ dùng khung giờ để cảnh báo "có thể trùng lịch buổi sáng"; không ghi vào `start_at` và
+   không hiển thị như giờ thật. Giao diện ghi "Buổi sáng (chưa rõ giờ)" (AGENTS.md §4.7).
+4. M3 thêm nhãn `start_part_of_day` vào golden và một metric cho trường này.
+
+Cần M1 (contract), M2 (prompt và chuẩn hóa), M8 (xung đột lịch) và người làm giao diện thống nhất.
 
 ## M5 — ĐRL
 
-1. **Cần `tag_activity` trong `drl.service`.** M05 §9 yêu cầu đo độ chính xác thật của tagger
-   trên 20 item golden cùng M3 (≥ 70% chứa đúng nhóm). Nhưng Module_IO_Rules §10.3 chỉ cho script
-   eval gọi `drl.service.evaluate_with_rules`, và `tag_activity` chưa có trong `service.py`. Hai
-   tài liệu đang mâu thuẫn; cần M5 (và M1 cho contract) quyết định. Phía M3 đã sẵn sàng: nhãn
+1. **Đã xong (24/11):** M5 đồng ý cho `scripts/run_eval.py` gọi thẳng `drl.tagger.tag_activity`;
+   suite `--suite drl` đã chạy được. Bối cảnh ban đầu như sau. M05 §9 yêu cầu đo độ chính xác thật của
+   tagger trên 20 item golden cùng M3 (≥ 70% chứa đúng nhóm). Module_IO_Rules §10.3 chỉ liệt kê
+   `drl.service.evaluate_with_rules` cho script eval, và `tag_activity` chưa có trong
+   `service.py`. Đề xuất của M3: cho `scripts/run_eval.py` import trực tiếp
+   `app.modules.drl.tagger.tag_activity`. Script và test là "edge code", không bị
+   `test_layering.py` quét, và `tests/integration/test_privacy.py` đã import tagger như vậy. Không
+   cần đổi `service.py` hay contract. Nếu M5 muốn làm sạch hơn: thêm `tag_activity` vào
+   `drl.service` và cập nhật §10.3 (change request qua M1). Phía M3 đã sẵn sàng: nhãn
    `expected_category_codes` cho 25 hoạt động và phần chấm điểm
-   `app/modules/quality/drl_eval.py`.
+   `app/modules/quality/drl_eval.py`; một lần chạy thật tốn khoảng 25 lần gọi Gemini, các lần sau
+   dùng cache.
 2. **Duyệt nhãn nhóm ĐRL (bản nháp của M3).**
    - C2 (hội thảo, workshop, tư vấn hướng nghiệp): G005–G013, G031, G032.
    - C3 (ngày hội việc làm, ngày truyền thống, hội thao): G019–G023, cả 3 hoạt động của G024.
