@@ -89,6 +89,20 @@ Cần M1 (contract), M2 (prompt và chuẩn hóa), M8 (xung đột lịch) và n
    `expected_category_codes` cho 25 hoạt động và phần chấm điểm
    `app/modules/quality/drl_eval.py`; một lần chạy thật tốn khoảng 25 lần gọi Gemini, các lần sau
    dùng cache.
+   **Kết quả lần chạy thật đầu tiên** ([2026-11-24_drl.md](2026-11-24_drl.md), `drl_tagger/v1`,
+   `gemini-3.5-flash-lite`): `category_present` = 0.82 (18/22), **PASS** (ngưỡng ≥ 0.7).
+   - 4 trường hợp sai đều là tham quan công ty: G001–G004 được gắn
+     `career_and_admission_consulting` → chỉ có C3, trong khi nhãn là C2.
+   - Không nhất quán: G029 và G030 (cũng là tham quan công ty) lại được gắn
+     `academic_seminar_workshop` → C2. G004 và G029 là cùng một buổi tham quan VNG (cặp trùng
+     trong `dup_pairs.json`) nhưng ra hai nhóm khác nhau. Cần M5 quyết định tham quan công ty
+     thuộc C2 hay C3, rồi M3 sửa nhãn hoặc M5 sửa prompt tagger cho thống nhất.
+   - 11/22 hoạt động có thêm nhóm ngoài nhãn (thường là C2 và C3 cùng lúc, ví dụ hội thảo tuyển
+     dụng). Các phương án khác nhóm là lựa chọn thay thế (D-09), nên không cộng dồn điểm.
+   - Lần chạy đầu có 3 lần gọi lỗi tạm thời (2 lần 503, 1 lần 429). Khi đó tagger rơi vào
+     fallback, và fallback trả về rỗng (xem mục 4). Chạy lại thì cả 3 đều thành công.
+   - 3 hoạt động không chấm được vì M2 không trích ra: G019 và 2 hoạt động của G024.
+
 2. **Duyệt nhãn nhóm ĐRL (bản nháp của M3).**
    - C2 (hội thảo, workshop, tư vấn hướng nghiệp): G005–G013, G031, G032.
    - C3 (ngày hội việc làm, ngày truyền thống, hội thao): G019–G023, cả 3 hoạt động của G024.
@@ -97,6 +111,13 @@ Cần M1 (contract), M2 (prompt và chuẩn hóa), M8 (xung đột lịch) và n
      G044.
 3. Bộ golden thiếu hoạt động thuộc C1, C4, C5 (hiến máu, tình nguyện, quyên góp…) và chưa có
    thông báo nào ghi số điểm. M3 sẽ bổ sung khi có thông báo thật.
+4. **Fallback của tagger không chạy.** Khi Gemini lỗi, `drl/tagger.py` (`fallback_tags`) và
+   `drl/evaluation.py` (`_fallback_features`) gọi `regulation_mod.tag_feature_fallback`. Hàm này
+   không tồn tại trong `drl/regulation.py` (đã kiểm tra lúc chạy: `hasattr` = False), và
+   `RegulationDTO` cũng không chứa bảng `tag_feature_fallback` của file YAML. Vì vậy mỗi lần
+   Gemini lỗi, hoạt động chỉ nhận "Chưa đủ thông tin", thay vì được ước tính từ tag của M2
+   (M05 §8: "Tagger fails → explicit claims + `tag_feature_fallback`"). Lần chạy eval đã gặp đúng
+   trường hợp này với lỗi 503 và 429. Cần M5 (tagger) hoặc M4 (`regulation.py`) sửa.
 
 ## M1 — Khung ứng dụng
 
