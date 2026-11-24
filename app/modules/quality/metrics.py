@@ -19,6 +19,7 @@ from typing import Literal
 import yaml
 from pydantic import computed_field
 from rapidfuzz import fuzz
+from rapidfuzz.utils import default_process
 
 from app.contracts.common import FrozenModel
 from app.contracts.enums import ActivityField
@@ -38,6 +39,7 @@ _LABELLED: frozenset[str] = frozenset({"correct", "wrong", "missing"})
 _NULL_CHECK: frozenset[str] = frozenset({"hallucinated", "null_ok"})
 _ERRORS: frozenset[str] = frozenset({"wrong", "missing", "hallucinated"})
 _TIME_NOT_STATED = frozenset({"start_time", "end_time"})  # always in the hallucination set
+_END_WITHOUT_TIME = frozenset({time(23, 59), time(0, 0)})  # see _time_outcome
 
 # NormalizedActivity attribute → the ActivityField the app flags for it.
 ATTRIBUTE_FIELD: dict[str, ActivityField] = {
@@ -174,18 +176,25 @@ class ThresholdResult(FrozenModel):
 
 
 def _fold(value: str) -> str:
-    """Lower-case, single-spaced text for comparison.
+    """Lower-case, single-spaced text without punctuation, for comparison.
+
+    Punctuation is not content: quotes, brackets and dashes around a title must not lower the
+    similarity. Letters with diacritics and digits are kept.
 
     >>> _fold("  Sảnh  nhà I ")
     'sảnh nhà i'
+    >>> _fold("[NGÀY HỘI] “Hiến-máu”!")
+    'ngày hội hiến máu'
     """
-    return " ".join(value.split()).casefold()
+    return " ".join(default_process(value).split()).casefold()
 
 
 def _similarity(a: str, b: str) -> float:
-    """Fuzzy token-set similarity 0-100; extra words in one side do not lower it.
+    """Fuzzy token-set similarity 0-100; extra words and punctuation do not lower it.
 
     >>> _similarity("Ngày hội Hiến máu", "NGÀY HỘI HIẾN MÁU tình nguyện 2026")
+    100.0
+    >>> _similarity("Workshop Kỹ năng viết CV", "[WORKSHOP] “KỸ NĂNG VIẾT CV”")
     100.0
     """
     return fuzz.token_set_ratio(_fold(a), _fold(b))
@@ -203,13 +212,34 @@ def _local_date(activity: NormalizedActivity, attribute: str) -> date | None:
 
 
 def _local_time(activity: NormalizedActivity, prefix: str) -> time | None:
-    """Predicted local time, or None when it has no time. NormalizedActivity has no
-    `end_has_time`, so an end at local midnight counts as "no time"."""
+    """Predicted local time (minutes), or None when the start has no time."""
     value = getattr(activity, f"{prefix}_at")
     if value is None or (prefix == "start" and not activity.start_has_time):
         return None
-    local = value.astimezone(LOCAL_TZ).time().replace(second=0, microsecond=0)
-    return None if prefix == "end" and local == time(0, 0) else local
+    return value.astimezone(LOCAL_TZ).time().replace(second=0, microsecond=0)
+
+
+def _time_outcome(prefix: str, expected: time | None, predicted: time | None) -> Outcome:
+    """Outcome of a start or end time.
+
+    NormalizedActivity has no `end_has_time`: M2 stores a date-only end at 23:59 local (IO-33,
+    extraction `dates.END_OF_DAY`), older data at 00:00. Such an end means "no end time" unless
+    the label itself says 23:59 or 00:00.
+
+    >>> _time_outcome("end", None, time(23, 59))
+    'null_ok'
+    >>> _time_outcome("end", time(11, 0), time(23, 59))
+    'missing'
+    >>> _time_outcome("end", time(23, 59), time(23, 59))
+    'correct'
+    >>> _time_outcome("start", None, time(7, 0))
+    'hallucinated'
+    """
+    if prefix == "end" and predicted in _END_WITHOUT_TIME and expected != predicted:
+        predicted = None
+    if expected is None:
+        return "null_ok" if predicted is None else "hallucinated"
+    return _exact(expected, predicted)
 
 
 def _match(
@@ -257,14 +287,9 @@ def _score_pair(
         if day is None:
             continue
         results.append((f"{prefix}_date", field, _exact(day, _local_date(pred, f"{prefix}_at"))))
-        at = getattr(exp, f"{prefix}_time")
-        predicted_time = _local_time(pred, prefix)
-        if at is not None:
-            results.append((f"{prefix}_time", field, _exact(at, predicted_time)))
-        else:  # the text gives a date but no time
-            results.append(
-                (f"{prefix}_time", field, "null_ok" if predicted_time is None else "hallucinated")
-            )
+        expected_time = getattr(exp, f"{prefix}_time")  # None: the text gives a date, no time
+        outcome = _time_outcome(prefix, expected_time, _local_time(pred, prefix))
+        results.append((f"{prefix}_time", field, outcome))
 
     for name in _EXACT_FIELDS:
         if getattr(exp, name) is not None:

@@ -9,11 +9,31 @@ from the repository root after `uv sync`. They need no database.
 | Suite | Command | Measures | Status |
 |---|---|---|---|
 | Dedup | `uv run python scripts/run_eval.py --suite dedup` | M6 `similarity` + `decide` on `data/golden/dup_pairs.json`: false SAME count, recall of true pairs | Runs. No embeddings yet, so recall is a lower bound |
-| Extraction | `uv run python scripts/run_eval.py --suite extraction` | M2 `extract()` on `data/golden/items/`: detection, fields, hallucination, uncertainty recall, injection | Exits 2: needs the LLM gateway (M1, T1.6) |
-| ĐRL | `uv run python scripts/run_eval.py --suite drl` | M5 category assignment vs `expected_category_codes` | Exits 2: not built yet (T3.6) |
+| Extraction | `uv run python scripts/run_eval.py --suite extraction --llm-mode real` | M2 `extract()` on `data/golden/items/`: detection, fields, hallucination, uncertainty recall, injection | Runs. Needs the database and, for `real`, a Gemini key in `.env` |
+| ĐRL | `uv run python scripts/run_eval.py --suite drl` | M5 category assignment vs `expected_category_codes` (≥ 70% of labelled activities contain the expected category, M05 §9) | Exits 2: labels (25 activities, drafts) and scoring (`app/modules/quality/drl_eval.py`) are ready; running needs M5's `tag_activity` in `drl.service` |
 
 Options: `--out DIR` (default `reports/eval`), `--date YYYY-MM-DD` (default: today in
-Asia/Ho_Chi_Minh, from `app.core.timeutil.now()`).
+Asia/Ho_Chi_Minh, from `app.core.timeutil.now()`). Extraction only:
+
+- `--llm-mode real|replay|fake` (default `replay`). `real` calls Gemini for cache misses (one
+  call per item, 44 items); `replay` answers from the `llm_cache` table only, so a second run of
+  the same prompt version costs no quota (items without a cached answer get status `failed`);
+  `fake` uses recorded fixtures and is for tests.
+- `--limit N`: only the first N items (a cheap smoke run before the full one).
+- `--from-json PATH`: re-score a previous `*_extraction_*.json` report without the LLM or the
+  database (after a metrics or label change).
+
+The extraction suite reads the active regulation and writes the gateway's cache and call logs,
+so it needs Postgres (`docker compose up -d --wait db`, `uv run alembic upgrade head`; load a
+regulation with `scripts/load_regulation.py` for the explicit-points checks). It keeps nothing of
+its own: `extract()`'s run rows stay in memory and the session is rolled back.
+
+First real run of a prompt version (put `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env` yourself):
+
+```bash
+uv run python scripts/run_eval.py --suite extraction --llm-mode real --limit 3
+uv run python scripts/run_eval.py --suite extraction --llm-mode real
+```
 
 Exit codes: `0` every threshold passed · `1` a threshold failed (the report is still written) ·
 `2` the suite cannot run yet (the message says why).

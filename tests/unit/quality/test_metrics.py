@@ -254,6 +254,48 @@ def test_invented_time_when_text_gives_none_is_a_hallucination() -> None:
     assert outcomes(score)["start_time"] == "null_ok"
 
 
+END_OF_DAY_21_11 = datetime(2026, 11, 21, 16, 59, tzinfo=UTC)  # 23:59 local, M2 IO-33
+
+
+def test_date_only_end_at_end_of_day_is_not_an_invented_time() -> None:
+    """M2 stores a date-only end at 23:59 local (IO-33): that is "no end time", not a guess."""
+    date_only_end = label(end_time=...)
+    pred = predicted(end_at=END_OF_DAY_21_11)
+    found = outcomes(score_extraction(item(date_only_end), result(pred)))
+    assert found["end_date"] == "correct"
+    assert found["end_time"] == "null_ok"
+
+
+def test_end_of_day_end_when_the_text_gives_an_end_time_is_missing() -> None:
+    found = outcomes(score_extraction(item(LABEL), result(predicted(end_at=END_OF_DAY_21_11))))
+    assert found["end_time"] == "missing"
+
+
+def test_end_time_2359_written_in_the_text_is_correct() -> None:
+    until_midnight = label(end_time="23:59")
+    found = outcomes(
+        score_extraction(item(until_midnight), result(predicted(end_at=END_OF_DAY_21_11)))
+    )
+    assert found["end_time"] == "correct"
+
+
+def test_invented_end_time_is_still_a_hallucination() -> None:
+    date_only_end = label(end_time=...)
+    pred = predicted(end_at=datetime(2026, 11, 21, 11, 0, tzinfo=UTC))  # 18:00 local
+    found = outcomes(score_extraction(item(date_only_end), result(pred)))
+    assert found["end_time"] == "hallucinated"
+
+
+@pytest.mark.parametrize(
+    "predicted_title",
+    ["“Ngày hội Hiến máu”!", "[NGÀY HỘI] HIẾN-MÁU", "Ngày hội: Hiến máu."],
+)
+def test_title_punctuation_does_not_matter(predicted_title: str) -> None:
+    score = score_extraction(item(LABEL), result(predicted(title=predicted_title)))
+    assert score.activities_matched == 1
+    assert outcomes(score)["title"] == "correct"
+
+
 def test_value_where_label_says_not_stated_is_a_hallucination() -> None:
     not_stated = label(
         location_text=..., campus_code=..., null_fields=["location_text", "online_platform"]
