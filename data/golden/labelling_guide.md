@@ -9,7 +9,9 @@ Items are validated by `app/modules/quality/golden.py` (`uv run pytest tests/uni
 
 1. **Label only what the announcement text says.** Never use outside knowledge (no room, address,
    year, organizer or points that are not written). If a human reader cannot be sure, the label is
-   "not stated".
+   "not stated". CI checks it (`golden.ungrounded_labels`): title, location, organizer, platform
+   and evidence must appear in the text (fuzzy), URLs verbatim, dates and times in a usual form
+   ("21/11", "ngày 21 tháng 11", "7g30", "8 giờ"). If a correct label fails, add its form there.
 2. **Real public announcements only** (HCMUS pages, faculty/union posts copied as text). No student
    personal data: remove student names, student IDs, personal phone numbers and emails before you
    save the text. Organizer contact numbers that are already public may stay. Never put calendar
