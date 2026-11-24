@@ -32,7 +32,10 @@ hay prompt của module khác.
    `UncertaintyCode.MISSING` và lý do tiếng Việt. Danh sách từ khóa đặt trong `data/`. Chỉ gắn
    cờ, không để Python tự tạo mục ĐRL. Trên lần chạy này, riêng bước này đưa
    `uncertainty_recall` từ 2/18 lên 14/18 (0.78).
-3. Sau `v2`: thử rẻ bằng `--limit 9` (G001–G009 có 8 item ĐRL), rồi chạy đủ 44 item một lần và
+3. Từ 24/11, CI có kiểm tra prompt registry (QA-03). `prompts/extraction/v1.md` đã được đăng
+   ký, nên **không sửa trực tiếp file này**. Cần tạo `v2.md`, chạy eval, rồi thêm mục `v2` vào
+   `reports/eval/prompt_registry.yaml` trong cùng PR (xem `reports/eval/README.md`).
+   Sau `v2`: thử rẻ bằng `--limit 9` (G001–G009 có 8 item ĐRL), rồi chạy đủ 44 item một lần và
    commit báo cáo (AGENTS.md §4.9).
 
 ### 2. Giờ bị bịa hoặc lệch, không bị gắn cờ
@@ -134,6 +137,19 @@ Cần M1 (contract), M2 (prompt và chuẩn hóa), M8 (xung đột lịch) và n
   M8 không phát hiện được vì dùng stub. M3 phát hiện khi viết authz cases (24/11):
   `tracker-transition` và `tracker-evidence` trong `tests/integration/test_authz.py` đang được
   đánh dấu `xfail(strict=True)`. Khi M1 nối catalog, hai test này sẽ báo XPASS; khi đó M3 gỡ dấu.
+
+## M6 — Danh mục hoạt động
+
+- `prompts/change_summary/v1.md` có front matter `version: v1`, nhưng `load_prompt` yêu cầu
+  `change_summary/v1`. `app/modules/catalog/summary.py` đang gọi `prompt_version="change_summary/v1"`.
+  Sửa front matter không bị tính là thay đổi prompt, nên không cần phiên bản mới. Trong
+  `reports/eval/prompt_registry.yaml`, prompt này đang được đăng ký với `waiver` (bản nháp P1,
+  chưa eval). Cần eval trước khi bật tính năng.
+
+## M8 — Hồ sơ và tracker
+
+- `prompts/timetable/v1.md` được đăng ký với `waiver` (P1, chưa dùng). Theo M08 §9, cần eval
+  trước khi bật `FEATURE_TIMETABLE_PARSE`.
 
 ## M9 — Xác nhận
 

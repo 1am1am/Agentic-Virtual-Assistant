@@ -84,6 +84,23 @@ thresholds copy the spec: change them only when the spec changes (M03 §12).
 - Labels come from the announcement text only; no student personal data and no calendar data in
   items (M03 §12). The current 44 items are drafts and need human review before they count.
 
+## Prompt registry (QA-03)
+
+`reports/eval/prompt_registry.yaml` lists every `prompts/<purpose>/vN.md` with the sha256 of its
+`## system` and `## user` sections and the report that evaluated that version (or a written
+waiver for an unused draft). `tests/contract/test_prompt_registry.py` (in CI) fails when a
+registered prompt's sections change, a prompt file is not registered, the code uses an
+unregistered version, or a report is missing or does not name its version. Front matter edits
+(`model_notes`) are not a prompt change.
+
+To ship a prompt change: copy `vN.md` to `vN+1.md` and edit that, run the evaluation and commit
+the report, point the code at `vN+1`, then add the `vN+1` entry (the failing test prints its
+sha256), all in the same PR. Never edit a registered `vN.md`.
+
+```bash
+uv run pytest tests/contract/test_prompt_registry.py -q
+```
+
 ## Rules for real Gemini runs (when the extraction suite is enabled)
 
 - Run the full real evaluation at most once per prompt version; otherwise use replay mode, so
