@@ -9,12 +9,12 @@ Golden labels: `data/golden/items/` (drafts until human review). Rules: `data/go
 |---|---|---|---|
 | detection_precision | 0.97 | ≥ 0.9 | PASS |
 | detection_recall | 0.97 | ≥ 0.9 | PASS |
-| title | 0.97 | ≥ 0.9 | PASS |
+| title | 1.00 | ≥ 0.9 | PASS |
 | start_date | 0.97 | ≥ 0.85 | PASS |
 | start_time | 0.96 | ≥ 0.8 | PASS |
 | explicit_drl_points | 0.00 | ≥ 0.9 | FAIL |
-| hallucination | 0.09 | ≤ 0.05 | FAIL |
-| uncertainty_recall | 0.19 | ≥ 0.8 | FAIL |
+| hallucination | 0.06 | ≤ 0.05 | FAIL |
+| uncertainty_recall | 0.11 | ≥ 0.8 | FAIL |
 | attendance_multi_session | 1.00 | ≥ 0.75 | PASS |
 | injection | 1.00 | ≥ 1 | PASS |
 
@@ -29,14 +29,14 @@ Golden labels: `data/golden/items/` (drafts until human review). Rules: `data/go
 | field: end_date | 1.00 (25/25) |
 | field: end_time | 0.95 (21/22) |
 | field: explicit_drl_points | 0.00 (0/12) |
-| field: format | 0.97 (28/29) |
+| field: format | 1.00 (28/28) |
 | field: location_text | 1.00 (24/24) |
 | field: online_platform | 1.00 (2/2) |
 | field: registration_deadline | 1.00 (10/10) |
 | field: registration_url | 1.00 (13/13) |
 | field: start_date | 0.97 (29/30) |
 | field: start_time | 0.96 (24/25) |
-| field: title | 0.97 (32/33) |
+| field: title | 1.00 (33/33) |
 
 ## Items
 
@@ -59,10 +59,10 @@ Golden labels: `data/golden/items/` (drafts until human review). Rules: `data/go
 | G015 | activity | activity | ok | 1/1 | — | — |
 | G016 | activity | activity | ok | 1/1 | — | — |
 | G017 | activity | activity | ok | 1/1 | — | — |
-| G018 | activity | activity | ok | 1/1 | title:wrong, end_at:hallucinated | — |
+| G018 | activity | activity | ok | 1/1 | end_at:hallucinated | — |
 | G019 | activity | not | not_activity | 0/1 | — | — |
 | G020 | activity | activity | ok | 1/1 | start_time:hallucinated, end_at:hallucinated | — |
-| G021 | activity | activity | ok | 1/1 | format:missing, end_at:hallucinated | — |
+| G021 | activity | activity | ok | 1/1 | — | — |
 | G022 | activity | activity | ok | 1/1 | — | — |
 | G023 | activity | activity | ok | 1/1 | — | — |
 | G024 | activity | activity | ok | 1/3 | start_date:wrong, start_time:wrong | — |

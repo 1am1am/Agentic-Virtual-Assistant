@@ -286,6 +286,27 @@ def test_invented_end_time_is_still_a_hallucination() -> None:
     assert found["end_time"] == "hallucinated"
 
 
+NO_END = label(end_date=..., end_time=..., null_fields=["end_at", "online_platform"])
+
+
+def test_same_day_end_without_time_when_no_end_is_stated_is_not_a_hallucination() -> None:
+    """ "Ngày 21/11" read as ending on 21/11 invents nothing (G021)."""
+    found = outcomes(score_extraction(item(NO_END), result(predicted(end_at=END_OF_DAY_21_11))))
+    assert found["end_at"] == "null_ok"
+
+
+@pytest.mark.parametrize(
+    "end_at",
+    [
+        datetime(2026, 11, 21, 11, 0, tzinfo=UTC),  # 18:00 the same day: invented time (G018)
+        datetime(2026, 11, 22, 16, 59, tzinfo=UTC),  # date-only end on another day
+    ],
+)
+def test_invented_end_when_no_end_is_stated_is_a_hallucination(end_at: datetime) -> None:
+    found = outcomes(score_extraction(item(NO_END), result(predicted(end_at=end_at))))
+    assert found["end_at"] == "hallucinated"
+
+
 @pytest.mark.parametrize(
     "predicted_title",
     ["“Ngày hội Hiến máu”!", "[NGÀY HỘI] HIẾN-MÁU", "Ngày hội: Hiến máu."],

@@ -242,6 +242,20 @@ def _time_outcome(prefix: str, expected: time | None, predicted: time | None) ->
     return _exact(expected, predicted)
 
 
+def _same_day_end_without_time(activity: NormalizedActivity) -> bool:
+    """A date-only end on the start day: it only says "a one-day event", nothing invented.
+
+    Used when the label says the end is not stated (`end_at` in `null_fields`): "Ngày 21/04"
+    read as ending on 21/04 is not a hallucination; an end time (18:00) or another day is.
+    """
+    if activity.start_at is None or activity.end_at is None:
+        return False
+    start = activity.start_at.astimezone(LOCAL_TZ)
+    end = activity.end_at.astimezone(LOCAL_TZ)
+    clock = end.time().replace(second=0, microsecond=0)
+    return start.date() == end.date() and clock in _END_WITHOUT_TIME
+
+
 def _match(
     expected: list[ExpectedActivity], predicted: list[NormalizedActivity], title_min: int
 ) -> list[tuple[int, int]]:
@@ -266,6 +280,19 @@ def _match(
             used_p.add(p_index)
             pairs.append((e_index, p_index))
     return sorted(pairs)
+
+
+def match_activities(
+    expected: list[ExpectedActivity],
+    predicted: list[NormalizedActivity],
+    title_min: int = CONFIG.title_min,
+) -> list[tuple[int, int]]:
+    """[pure] The activity matching of the extraction metrics, for the other suites (ĐRL).
+
+    >>> match_activities([], [])
+    []
+    """
+    return _match(expected, predicted, title_min)
 
 
 def _score_pair(
@@ -340,6 +367,8 @@ def _score_pair(
     for name in exp.null_fields:
         value = getattr(pred, name)
         present = value is not None and value != [] and value != ""
+        if name == "end_at" and _same_day_end_without_time(pred):
+            present = False
         results.append((name, ATTRIBUTE_FIELD[name], "hallucinated" if present else "null_ok"))
     return results
 
