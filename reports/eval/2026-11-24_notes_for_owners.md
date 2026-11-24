@@ -129,6 +129,13 @@ Cần M1 (contract), M2 (prompt và chuẩn hóa), M8 (xung đột lịch) và n
   tự động. Theo đầu file `main.py`, đây là phần còn lại của T1.4.
 - Khi xong, M3 thêm integration test: văn bản → chờ xác nhận → xác nhận → đăng → có đánh giá ĐRL
   (M03 §9).
+- **Router chưa được nối (chặn MS3).** `create_app()` mới include auth, `/dev`, profile và
+  tracker. Theo docs/03 §8, còn thiếu các router: M9 (`/submit`, `/tasks`, `/confirm`), M6
+  (`/activities`), M5 (`/dashboard`, `/scores`, `/target`), M7 (`/calendar`, `/recommendations`)
+  và M4 (`/notifications`). Trong `drl/web.py` đã có route mà vẫn chưa được include.
+  `tests/e2e/test_mvp_script.py` (M3, 24/11) đã chạy thật bước 1 của spec §6.8.1; các bước còn
+  lại là kiểm tra route `xfail(strict=True)`. Khi một router được nối, kiểm tra tương ứng báo
+  XPASS, và M3 viết tiếp bước đó.
 - **Catalog chưa được nối trong ứng dụng thật (ưu tiên cao).** `create_app()` không gọi
   `catalog.service._bind_catalog_reads` hay `_bind_catalog_mutations`; chỉ unit test của M6 gọi.
   Vì vậy trong ứng dụng thật, `catalog.get_activity` báo `RuntimeError: Catalog read runtime is not
