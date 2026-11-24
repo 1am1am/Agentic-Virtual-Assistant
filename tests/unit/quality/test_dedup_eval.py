@@ -185,3 +185,22 @@ def test_pair_lookup_by_id() -> None:
     items = {"G001": golden("G001"), "G002": golden("G002")}
     a, b = dedup_eval.pair_features(DupPair(a="G001", b="G002", same=True), items)
     assert (a.title, b.title) == ("Tham quan công ty VNG", "Tham quan công ty VNG")
+
+
+def test_pair_features_carry_summaries_and_embeddings() -> None:
+    items = {"G001": golden("G001"), "G002": golden("G002")}
+    vector = [0.6, 0.8]
+    a, b = dedup_eval.pair_features(
+        DupPair(a="G001", b="G002", same=True),
+        items,
+        summaries={"G001": "Tham quan văn phòng VNG."},
+        embeddings={"G001": vector},
+    )
+    assert (a.summary, a.embedding) == ("Tham quan văn phòng VNG.", vector)
+    assert (b.summary, b.embedding) == (None, None)  # not given: semantic signal missing
+
+
+def test_embedding_text_is_m6_public_text() -> None:
+    """Same format as catalog/embeddings.py: "title — summary", or the title alone."""
+    assert dedup_eval.embedding_text("A", "B") == "A — B"
+    assert dedup_eval.embedding_text("A", "") == "A"

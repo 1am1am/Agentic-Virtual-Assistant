@@ -7,6 +7,10 @@ Module doc: docs/modules/M03_AI_Quality_and_Safety.md §7 (dedup false-SAME coun
 This module never imports the catalog (L3): scripts/run_eval.py calls M6's pure `similarity` and
 `decide` and passes the decisions in (docs/handoff/Module_IO_Rules.md §10.3). Features are built
 from the human labels, so the suite measures the dedup policy on correct extractions.
+
+Embeddings (optional): the script embeds `embedding_text(title, summary)`, the same public text
+M6 embeds (catalog/embeddings.py, docs/03 §6), through the LLM gateway, and passes the vectors in.
+The summary comes from M2's extraction when an extraction report is given (labels have none).
 """
 
 from datetime import date
@@ -35,6 +39,7 @@ class PairResult(FrozenModel):
     total: float  # M6 similarity total
     same_url: bool
     dates_disjoint: bool
+    semantic: float | None = None  # M6 semantic signal (cosine); None = no embeddings
 
 
 class DedupMetrics(FrozenModel):
@@ -47,10 +52,24 @@ class DedupMetrics(FrozenModel):
     missed_pairs: list[str]
 
 
-def activity_features(item: GoldenItem) -> DedupFeatures:
-    """[pure] DedupFeatures of the single labelled activity of an item (no embedding, no summary).
+def embedding_text(title: str, summary: str | None) -> str:
+    """[pure] The public text M6 embeds for an activity (catalog/embeddings.py, docs/03 §6).
 
-    Raises ValueError when the item does not have exactly one labelled activity.
+    >>> embedding_text("Ngày hội việc làm", "Gặp 30 doanh nghiệp.")
+    'Ngày hội việc làm — Gặp 30 doanh nghiệp.'
+    >>> embedding_text("Ngày hội việc làm", None)
+    'Ngày hội việc làm'
+    """
+    return f"{title} — {summary}" if summary else title
+
+
+def activity_features(
+    item: GoldenItem, *, summary: str | None = None, embedding: list[float] | None = None
+) -> DedupFeatures:
+    """[pure] DedupFeatures of the single labelled activity of an item.
+
+    `summary` (from extraction) and `embedding` are optional; without them the semantic signal
+    is missing. Raises ValueError when the item does not have exactly one labelled activity.
     """
     activities = item.expected.activities
     if len(activities) != 1:
@@ -59,7 +78,7 @@ def activity_features(item: GoldenItem) -> DedupFeatures:
     return DedupFeatures(
         activity_id=None,
         title=label.title,
-        summary=None,
+        summary=summary,
         organizer=label.organizer,
         start_at=label.start_at,
         end_at=label.end_at,
@@ -68,15 +87,25 @@ def activity_features(item: GoldenItem) -> DedupFeatures:
         campus_code=label.campus_code,
         online_platform=label.online_platform,
         canonical_url=item.source.url,
-        embedding=None,
+        embedding=embedding,
     )
 
 
 def pair_features(
-    pair: DupPair, items: dict[str, GoldenItem]
+    pair: DupPair,
+    items: dict[str, GoldenItem],
+    *,
+    summaries: dict[str, str | None] | None = None,
+    embeddings: dict[str, list[float]] | None = None,
 ) -> tuple[DedupFeatures, DedupFeatures]:
-    """[pure] Features of both items of a golden pair."""
-    return activity_features(items[pair.a]), activity_features(items[pair.b])
+    """[pure] Features of both items of a golden pair (summaries and embeddings by item id)."""
+    summaries, embeddings = summaries or {}, embeddings or {}
+    return tuple(  # type: ignore[return-value]
+        activity_features(
+            items[item_id], summary=summaries.get(item_id), embedding=embeddings.get(item_id)
+        )
+        for item_id in (pair.a, pair.b)
+    )
 
 
 def _local_range(features: DedupFeatures) -> tuple[date, date] | None:

@@ -36,8 +36,10 @@ if str(REPO_ROOT) not in sys.path:  # run from the repo root as `uv run python s
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.config import get_settings  # noqa: E402
+from app.core.errors import LLMUnavailableError  # noqa: E402
 from app.core.timeutil import now, to_local  # noqa: E402
 from app.db import get_session_factory, ping_db  # noqa: E402
+from app.llm.gateway import embed_texts  # noqa: E402  (L0: any module may import it)
 
 # docs/handoff/Module_IO_Rules.md §10.3: evaluation scripts may call the catalog's pure dedup
 # functions (similarity, decide), which live in catalog/dedup.py (§10.6).
@@ -56,6 +58,7 @@ from app.modules.quality.dedup_eval import (  # noqa: E402
     PairResult,
     check_dedup_thresholds,
     dates_disjoint,
+    embedding_text,
     pair_features,
     score_dedup,
 )
@@ -82,12 +85,18 @@ from app.modules.quality.metrics import ThresholdResult, aggregate, check_thresh
 BLOCKED: dict[str, str] = {}  # suite -> why it cannot run yet
 
 
-def run_dedup() -> list[PairResult]:
-    """Score every golden pair with M6's similarity and decide (no embeddings yet)."""
+def run_dedup(
+    summaries: dict[str, str | None] | None = None,
+    embeddings: dict[str, list[float]] | None = None,
+) -> list[PairResult]:
+    """Score every golden pair with M6's similarity and decide.
+
+    Without `embeddings` the semantic signal is missing (M6 then never auto-merges by score).
+    """
     items = {item.id: item for item in load_items()}
     results = []
     for pair in load_dup_pairs():
-        a, b = pair_features(pair, items)
+        a, b = pair_features(pair, items, summaries=summaries, embeddings=embeddings)
         sim = similarity(a, b)
         same_url = a.canonical_url is not None and a.canonical_url == b.canonical_url
         disjoint = dates_disjoint(a, b)
@@ -100,9 +109,40 @@ def run_dedup() -> list[PairResult]:
                 total=round(sim.total, 4),
                 same_url=same_url,
                 dates_disjoint=disjoint,
+                semantic=round(sim.semantic, 4) if embeddings else None,
             )
         )
     return results
+
+
+def dedup_inputs(from_json: Path | None) -> dict[str, str | None]:
+    """Summary of each paired item from an extraction report (M6 embeds "title — summary").
+
+    The labels have no summary; without a report every item is embedded by its title only.
+    """
+    if from_json is None:
+        return {}
+    data = json.loads(from_json.read_text(encoding="utf-8"))
+    results = {
+        run.item_id: run.result
+        for run in (ExtractionRun.model_validate(raw) for raw in data["runs"])
+    }
+    items = {item.id: item for item in load_items()}
+    summaries: dict[str, str | None] = {}
+    for pair in load_dup_pairs():
+        for item_id in (pair.a, pair.b):
+            result = results.get(item_id)
+            matched = predicted_activity(items[item_id], result, 0) if result else None
+            summaries[item_id] = matched.summary if matched else None
+    return summaries
+
+
+def embed_pair_items(summaries: dict[str, str | None]) -> dict[str, list[float]]:
+    """One gateway call (task "similarity") for the text of every paired item."""
+    items = {item.id: item for item in load_items()}
+    ids = sorted({item_id for pair in load_dup_pairs() for item_id in (pair.a, pair.b)})
+    texts = [embedding_text(items[i].expected.activities[0].title, summaries.get(i)) for i in ids]
+    return dict(zip(ids, embed_texts(texts, task="similarity"), strict=True))
 
 
 def _fmt(value: float | None) -> str:
@@ -113,8 +153,19 @@ def _status(passed: bool | None) -> str:
     return {True: "PASS", False: "FAIL", None: "NO DATA"}[passed]
 
 
+NO_EMBEDDING_NOTE = [
+    "**Limitation:** run without embeddings (`--embeddings` not given), so the semantic signal (35%",
+    "of the weight in `data/config/dedup.yaml`) is 0 for every pair and M6 never auto-merges by score",
+    "alone. Recall here is a lower bound.",
+]
+
+
 def render_dedup_report(
-    run_date: date, metrics: DedupMetrics, checks: list[ThresholdResult], results: list[PairResult]
+    run_date: date,
+    metrics: DedupMetrics,
+    checks: list[ThresholdResult],
+    results: list[PairResult],
+    embedding_source: str | None = None,
 ) -> str:
     """Markdown report of the dedup suite."""
     lines = [
@@ -123,10 +174,7 @@ def render_dedup_report(
         "Suite: dedup (M6 `similarity` + `decide` on the golden pairs in `data/golden/dup_pairs.json`).",
         "Features come from the human labels (correct extraction), so this measures the dedup policy.",
         "",
-        "**Limitation:** no embedding is available yet (the LLM gateway, M1 T1.6, is a skeleton), so the",
-        "semantic signal (35% of the weight in `data/config/dedup.yaml`) is 0 for every pair. Without it",
-        "the total cannot reach the SAME threshold except through the same-URL rule, so recall here is a",
-        "lower bound. Re-run when embeddings exist.",
+        *([f"Embeddings: {embedding_source}."] if embedding_source else NO_EMBEDDING_NOTE),
         "",
         "## Thresholds (spec §6.8.2)",
         "",
@@ -147,13 +195,14 @@ def render_dedup_report(
         "",
         "## Pairs",
         "",
-        "| Pair | Label | Decision | Total | Same URL | Dates disjoint |",
-        "|---|---|---|---|---|---|",
+        "| Pair | Label | Decision | Total | Semantic | Same URL | Dates disjoint |",
+        "|---|---|---|---|---|---|---|",
     ]
     for r in results:
         label = "same" if r.same else "different"
         lines.append(
-            f"| {r.a}-{r.b} | {label} | {r.decision.value} | {r.total:.2f} | {r.same_url} | {r.dates_disjoint} |"
+            f"| {r.a}-{r.b} | {label} | {r.decision.value} | {r.total:.2f} | {_fmt(r.semantic)} "
+            f"| {r.same_url} | {r.dates_disjoint} |"
         )
     return "\n".join(lines) + "\n"
 
@@ -285,15 +334,51 @@ def extraction_suite(args: argparse.Namespace, run_date: date) -> int:
 
 
 def dedup_suite(args: argparse.Namespace, run_date: date) -> int:
-    """Run the dedup suite and write its report."""
-    results = run_dedup()
+    """Run the dedup suite and write its report.
+
+    `--embeddings` embeds every paired item through the gateway (`--llm-mode`; real and replay
+    need the database for the cache and call logs); `--from-json` adds the extracted summaries.
+    """
+    embeddings: dict[str, list[float]] | None = None
+    source = None
+    if args.embeddings:
+        summaries = dedup_inputs(args.from_json)
+        with llm_mode(args.llm_mode):
+            if args.llm_mode != "fake":
+                session = open_session()
+                if session is None:
+                    print(
+                        "Embeddings need the database (LLM cache and call logs): start it with "
+                        "`docker compose up -d --wait db`, then `uv run alembic upgrade head`.",
+                        file=sys.stderr,
+                    )
+                    return 2
+                session.close()
+            try:
+                embeddings = embed_pair_items(summaries)
+            except LLMUnavailableError:
+                print(
+                    "The embedding model did not answer (in replay mode: no cached vector). "
+                    "Run once with --llm-mode real.",
+                    file=sys.stderr,
+                )
+                return 2
+            settings = get_settings()
+            model = "fake" if settings.llm_mode == "fake" else settings.gemini_embed_model
+        text = "title — summary" if args.from_json else "title only"
+        source = f"`{model}` ({args.llm_mode}), text {text}" + (
+            f" from `{args.from_json.name}`" if args.from_json else ""
+        )
+        results = run_dedup(summaries, embeddings)
+    else:
+        results = run_dedup()
     metrics = score_dedup(results)
     checks = check_dedup_thresholds(metrics)
-    report = render_dedup_report(run_date, metrics, checks, results)
+    report = render_dedup_report(run_date, metrics, checks, results, source)
     payload = {
         "suite": "dedup",
         "date": run_date.isoformat(),
-        "embedding": None,
+        "embedding": source,
         "metrics": metrics.model_dump(mode="json"),
         "thresholds": [c.model_dump(mode="json") for c in checks],
         "pairs": [r.model_dump(mode="json") for r in results],
@@ -414,13 +499,18 @@ def main(argv: list[str] | None = None) -> int:
         help="extraction, drl: real calls Gemini (once per prompt version), replay uses the cache",
     )
     parser.add_argument(
+        "--embeddings",
+        action="store_true",
+        help="dedup: embed the paired items through the LLM gateway (semantic signal)",
+    )
+    parser.add_argument(
         "--limit", type=int, default=None, help="extraction: first N items; drl: first N cases"
     )
     parser.add_argument(
         "--from-json",
         type=Path,
         default=None,
-        help="extraction: re-score a previous JSON report; drl: the extraction report to read",
+        help="extraction: re-score a previous JSON report; drl, dedup: the extraction report to read",
     )
     args = parser.parse_args(argv)
 

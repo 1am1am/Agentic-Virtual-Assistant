@@ -46,6 +46,33 @@ def test_dedup_suite_writes_markdown_and_json(tmp_path: Path) -> None:
     assert "embedding" in report.read_text(encoding="utf-8").lower()  # the limitation is stated
 
 
+def test_dedup_suite_with_fake_embeddings_reports_the_semantic_signal(
+    tmp_path: Path, fake_llm
+) -> None:
+    """Fake mode: deterministic vectors, no database; the semantic column is filled."""
+    run_eval = load_script()
+    run_eval.open_session = Mock(side_effect=AssertionError("fake mode needs no database"))
+    args = ["--suite", "dedup", "--embeddings", "--llm-mode", "fake"]
+    code = run_eval.main([*args, "--out", str(tmp_path), "--date", "2026-11-24"])
+    assert code in (0, 1)
+    data = json.loads((tmp_path / "2026-11-24_dedup.json").read_text(encoding="utf-8"))
+    assert data["embedding"].startswith("`fake` (fake), text title only")
+    assert all(pair["semantic"] is not None for pair in data["pairs"])
+    report = (tmp_path / "2026-11-24_dedup.md").read_text(encoding="utf-8")
+    assert "Embeddings: `fake`" in report and "| Semantic |" in report
+
+
+def test_dedup_embeddings_without_database_exit_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_eval = load_script()
+    run_eval.open_session = lambda: None
+    args = ["--suite", "dedup", "--embeddings", "--llm-mode", "replay", "--out", str(tmp_path)]
+    assert run_eval.main(args) == 2
+    assert "database" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_exit_code_reflects_thresholds(tmp_path: Path) -> None:
     run_eval = load_script()
     code = run_eval.main(["--suite", "dedup", "--out", str(tmp_path), "--date", "2026-11-19"])

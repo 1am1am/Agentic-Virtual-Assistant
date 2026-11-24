@@ -147,6 +147,18 @@ Cần M1 (contract), M2 (prompt và chuẩn hóa), M8 (xung đột lịch) và n
 
 ## M6 — Danh mục hoạt động
 
+- **Dedup với embedding thật** ([2026-11-24_dedup.md](2026-11-24_dedup.md),
+  `gemini-embedding-001`, văn bản "title — summary" giống `catalog/embeddings.py`): `false_same`
+  = 0 và `true_pair_recall` = 1.00 (5/5), cả hai **PASS**. Có 3 điểm cần M6 xem (T6.7):
+  1. Cả 5 cặp trùng thật đều chỉ ra **POSSIBLE** (tổng 0.67–0.80), không cặp nào đạt SAME
+     (≥ 0.85). Không cùng URL và không khớp địa điểm thì tổng tối đa khoảng 0.80, nên người dùng
+     luôn bị hỏi "cùng hay khác?".
+  2. Tín hiệu ngữ nghĩa phân biệt kém: các cặp **khác nhau** vẫn có cosine 0.88–0.98 (ví dụ
+     G025-G026, hai lễ tốt nghiệp khác đợt, được 0.98). Ngày tháng mới là tín hiệu thực sự tách
+     các cặp.
+  3. G019-G020 chỉ được 0.67, sát ngưỡng POSSIBLE 0.65. G015-G016 (khác nhau, cùng khoảng ngày)
+     được 0.55.
+
 - `prompts/change_summary/v1.md` có front matter `version: v1`, nhưng `load_prompt` yêu cầu
   `change_summary/v1`. `app/modules/catalog/summary.py` đang gọi `prompt_version="change_summary/v1"`.
   Sửa front matter không bị tính là thay đổi prompt, nên không cần phiên bản mới. Trong

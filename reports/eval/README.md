@@ -8,7 +8,7 @@ from the repository root after `uv sync`. They need no database.
 
 | Suite | Command | Measures | Status |
 |---|---|---|---|
-| Dedup | `uv run python scripts/run_eval.py --suite dedup` | M6 `similarity` + `decide` on `data/golden/dup_pairs.json`: false SAME count, recall of true pairs | Runs. No embeddings yet, so recall is a lower bound |
+| Dedup | `uv run python scripts/run_eval.py --suite dedup --embeddings --llm-mode replay --from-json reports/eval/<date>_extraction_<prompt>.json` | M6 `similarity` + `decide` on `data/golden/dup_pairs.json`: false SAME count, recall of true pairs | Runs. With `--embeddings` the paired items are embedded through the gateway (M6's text "title — summary", summary from the extraction report); without it the semantic signal is 0 and recall is a lower bound (no database needed) |
 | Extraction | `uv run python scripts/run_eval.py --suite extraction --llm-mode real` | M2 `extract()` on `data/golden/items/`: detection, fields, hallucination, uncertainty recall, injection | Runs. Needs the database and, for `real`, a Gemini key in `.env` |
 | ĐRL | `uv run python scripts/run_eval.py --suite drl --from-json reports/eval/<date>_extraction_<prompt>.json --llm-mode real` | M5 tagger (`drl.tagger.tag_activity`, called directly with M5's approval of 24/11/2026) + `evaluate_with_rules` on the activities that extraction produced vs `expected_category_codes` (≥ 70% of labelled activities contain the expected category, M05 §9) | Runs. Needs the database (active regulation, LLM cache) and the extraction JSON report; 25 labelled activities (drafts) |
 
@@ -34,6 +34,10 @@ First real run of a prompt version (put `GEMINI_API_KEY` and `GEMINI_MODEL` in `
 uv run python scripts/run_eval.py --suite extraction --llm-mode real --limit 3
 uv run python scripts/run_eval.py --suite extraction --llm-mode real
 ```
+
+Dedup suite: `--embeddings` makes one gateway call (task `similarity`) for the paired items
+(about 21). `real` once, then `replay` (cached vectors; a miss exits 2). Real and replay need the
+database for the cache; `fake` gives deterministic vectors for tests only.
 
 ĐRL suite (`--llm-mode` and `--limit` as above; `--limit N` = first N labelled activities):
 
