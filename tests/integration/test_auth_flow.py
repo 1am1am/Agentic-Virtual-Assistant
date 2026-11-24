@@ -37,15 +37,20 @@ TOKEN_RE = re.compile(r'name="csrf_token" value="([^"]*)"')
 
 @pytest.fixture
 def pages(app: FastAPI) -> FastAPI:
-    """The real app plus two stand-in protected pages (the module pages arrive with T1.4)."""
+    """The real app plus stand-in protected pages for modules that have no page yet.
+
+    A stand-in must use a path that no module router serves: a real page (M8 /tracker) is
+    registered first and would win. M7 owns /calendar and /recommendations; when M7 ships them,
+    pick another path from ``_NEXT_SEGMENT_PREFIXES`` or drop the stand-in.
+    """
 
     @app.get("/me")
     def me(user: CurrentUser = Depends(require_user)) -> dict[str, str]:
         return {"email": user.email}
 
-    @app.get("/tracker")
-    def tracker(user: CurrentUser = Depends(require_user)) -> dict[str, str]:
-        return {"page": "tracker", "email": user.email}
+    @app.get("/calendar")
+    def calendar(user: CurrentUser = Depends(require_user)) -> dict[str, str]:
+        return {"page": "calendar", "email": user.email}
 
     @app.get("/recommendations")
     def recommendations(user: CurrentUser = Depends(require_user)) -> dict[str, str]:
@@ -79,26 +84,26 @@ def test_the_whole_journey_register_logout_login(
     browser = make_client()
 
     # 1. An anonymous visitor is sent to the login page and the page they wanted is remembered.
-    first = browser.get("/tracker")
+    first = browser.get("/calendar")
     assert first.status_code == 303
-    assert first.headers["location"] == "/login?next=%2Ftracker"
+    assert first.headers["location"] == "/login?next=%2Fcalendar"
     form = browser.get(first.headers["location"])
     assert form.status_code == 200
-    assert 'name="next" value="/tracker"' in form.text
+    assert 'name="next" value="/calendar"' in form.text
 
     # 2. They register (with the same next): logged in at once, landed on the page they wanted.
-    registered = _register(browser, next="/tracker")
-    assert (registered.status_code, registered.headers["location"]) == (303, "/tracker")
-    assert browser.get("/tracker").json() == {"page": "tracker", "email": EMAIL}
+    registered = _register(browser, next="/calendar")
+    assert (registered.status_code, registered.headers["location"]) == (303, "/calendar")
+    assert browser.get("/calendar").json() == {"page": "calendar", "email": EMAIL}
 
     # 3. Logout: the session stops working at once.
     out = browser.post("/logout", data={"csrf_token": _token(browser)})
     assert (out.status_code, out.headers["location"]) == (303, "/login")
-    assert browser.get("/tracker").status_code == 303
+    assert browser.get("/calendar").status_code == 303
 
     # 4. Login again, with next: back on the page, with the same account.
-    back = _login(browser, next="/tracker")
-    assert (back.status_code, back.headers["location"]) == (303, "/tracker")
+    back = _login(browser, next="/calendar")
+    assert (back.status_code, back.headers["location"]) == (303, "/calendar")
     assert browser.get("/me").json() == {"email": EMAIL}
 
 
