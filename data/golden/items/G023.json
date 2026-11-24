@@ -23,6 +23,9 @@
         "campus_code": "linh_trung",
         "location_text": "Trường Đại học Khoa học tự nhiên, ĐHQG-HCM, Khu đô thị ĐHQG-HCM, Phường Đông Hoà, TP. Hồ Chí Minh",
         "registration_url": "https://forms.gle/vgnwW6r3BuDdBZYRA",
+        "expected_category_codes": [
+          "C3"
+        ],
         "null_fields": [
           "explicit_drl"
         ]

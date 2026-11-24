@@ -22,6 +22,7 @@ dataset_minimums:
   missing_time: 5
   injection: 2
   dup_pairs: 10
+  drl_categories: 20  # activities with expected_category_codes (plan T3.6)
 
 # Spec §6.8.2. kind: min = value must be >= threshold, max = value must be <= threshold.
 thresholds:
@@ -40,3 +41,8 @@ thresholds:
 dedup_thresholds:
   false_same: {kind: max, value: 0}          # unrelated activities merged automatically
   true_pair_recall: {kind: min, value: 0.80} # true pairs detected as same or possible
+
+# ĐRL suite (plan T3.6/T5.10, docs/modules/M05 §9): share of labelled activities whose ĐRL
+# options contain every expected category.
+drl_thresholds:
+  category_present: {kind: min, value: 0.70}

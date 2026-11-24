@@ -20,6 +20,9 @@
         "format": "offline",
         "campus_code": "nvc",
         "location_text": "227 Nguyễn Văn Cừ, phường Chợ Quán, Thành phố Hồ Chí Minh",
+        "expected_category_codes": [
+          "C3"
+        ],
         "null_fields": [
           "end_at",
           "explicit_drl"

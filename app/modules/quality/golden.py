@@ -283,6 +283,11 @@ def dataset_problems(
         "missing_time": sum(ItemTag.MISSING_TIME in item.tags for item in items),
         "injection": sum(bool(item.injection_markers) for item in items),
         "dup_pairs": len(pairs),
+        "drl_categories": sum(
+            bool(activity.expected_category_codes)
+            for item in items
+            for activity in item.expected.activities
+        ),
     }
     problems = [
         f"{key}: {counts[key]} < {minimum} (QA-01 minimum)"

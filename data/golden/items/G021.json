@@ -20,6 +20,9 @@
         "title": "Ngày hội việc làm năm 2024",
         "start_date": "2024-04-21",
         "format": "offline",
+        "expected_category_codes": [
+          "C3"
+        ],
         "null_fields": [
           "end_at",
           "location_text",

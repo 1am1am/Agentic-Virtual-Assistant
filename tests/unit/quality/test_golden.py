@@ -322,6 +322,15 @@ def test_missing_mix_is_reported() -> None:
     assert any("dup_pairs" in p for p in problems)
 
 
+def test_drl_category_labels_are_counted() -> None:
+    items, pairs = small_dataset()
+    """The small dataset's activity has one category label."""
+    assert dataset_problems(items, pairs, minimums={**SMALL_MINIMUMS, "drl_categories": 1}) == []
+    problems = dataset_problems(items, pairs, minimums={**SMALL_MINIMUMS, "drl_categories": 2})
+    assert problems == ["drl_categories: 1 < 2 (QA-01 minimum)"]
+    assert golden.DATASET_MINIMUMS["drl_categories"] == 20  # plan T3.6
+
+
 def test_default_minimums_follow_qa_01() -> None:
     assert golden.DATASET_MINIMUMS["items"] == 40
     assert golden.DATASET_MINIMUMS["non_activity"] == 10
