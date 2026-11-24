@@ -126,6 +126,14 @@ Cần M1 (contract), M2 (prompt và chuẩn hóa), M8 (xung đột lịch) và n
   tự động. Theo đầu file `main.py`, đây là phần còn lại của T1.4.
 - Khi xong, M3 thêm integration test: văn bản → chờ xác nhận → xác nhận → đăng → có đánh giá ĐRL
   (M03 §9).
+- **Catalog chưa được nối trong ứng dụng thật (ưu tiên cao).** `create_app()` không gọi
+  `catalog.service._bind_catalog_reads` hay `_bind_catalog_mutations`; chỉ unit test của M6 gọi.
+  Vì vậy trong ứng dụng thật, `catalog.get_activity` báo `RuntimeError: Catalog read runtime is not
+  configured; M1 platform binding is pending`. Mọi luồng cần đọc hoạt động đều hỏng: theo dõi hoạt
+  động (tracker), đánh giá ĐRL (`evaluate_activity`), và có thể cả đăng hoạt động. Test riêng của
+  M8 không phát hiện được vì dùng stub. M3 phát hiện khi viết authz cases (24/11):
+  `tracker-transition` và `tracker-evidence` trong `tests/integration/test_authz.py` đang được
+  đánh dấu `xfail(strict=True)`. Khi M1 nối catalog, hai test này sẽ báo XPASS; khi đó M3 gỡ dấu.
 
 ## M9 — Xác nhận
 
