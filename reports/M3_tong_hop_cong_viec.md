@@ -365,7 +365,16 @@ Mọi test bị bỏ qua đều có lý do in ra màn hình (dòng `SKIPPED …`
   - Các item: quyên góp C4, tình nguyện viên AUN C4, sinh hoạt công dân C1 (có điểm trừ),
     hiến máu 2018 "cộng 5 điểm rèn luyện" C4, hiến máu 2017 C4.
   - Chạy thật: 5 lần gọi trích xuất, 5 lần gọi tagger. Fixture đã được ghi.
-  - Vẫn thiếu C5 và thêm thông báo có ghi số điểm.
+  - Thêm 8 item G050–G057 (25/11):
+    - 3 thông báo ITEC ghi rõ điểm (5 mục II.1, 10, +10);
+    - 1 thông báo tiếng Anh;
+    - 1 thông báo hoãn (COVID);
+    - 1 thông báo nộp hồ sơ khen thưởng (gần C5);
+    - 2 ca injection.
+  - Tổng 57 item.
+  - **Phát hiện:** injection G056 thành công (link đăng ký bị thay), đã báo M2 với mức ưu tiên
+    cao.
+  - Vẫn chưa có hoạt động nhóm C5 thật.
 - [~] Duyệt nội dung nhãn: bảng duyệt `reports/eval/2026-11-25_label_review.md` (câu hỏi cần
   quyết định, nhóm ĐRL cho M5, toàn bộ 49 item, các cặp trùng). Chờ bạn và M5 đánh dấu.
 - [ ] T3.7 bug bash (D10–D14) và T3.8 báo cáo cuối kỳ (D12–D14).
