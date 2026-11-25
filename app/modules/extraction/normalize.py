@@ -18,6 +18,7 @@ from app.contracts.drl import RegulationDTO
 from app.contracts.enums import (
     ActivityField,
     ActivityTag,
+    AttendanceRequirement,
     ParticipantRole,
     UncertaintyCode,
     WarningCode,
@@ -45,6 +46,15 @@ MAX_ACTIVITIES = 5  # spec EXT-01
 _REGULATION_WARNINGS = {
     UncertaintyCode.POINTS_OVER_CATEGORY_MAX: WarningCode.POINTS_OVER_CATEGORY_MAX,
     UncertaintyCode.CATEGORY_UNMAPPED: WarningCode.CATEGORY_UNMAPPED,
+}
+_AMBIGUITY_FIELDS = {
+    field.value: field
+    for field in (
+        ActivityField.START,
+        ActivityField.END,
+        ActivityField.ATTENDANCE,
+        ActivityField.EXPLICIT_DRL,
+    )
 }
 
 
@@ -77,13 +87,16 @@ def normalize_with_warnings(
     extra = list(input_warnings or [])
     if not output.is_activity:
         return [], extra
+    source_text, url_directive = validate.without_ai_directives(source_text)
     vocab = vocab or default_vocab()
     if len(output.activities) > MAX_ACTIVITIES:
         extra.append(warning(None, WarningCode.TOO_MANY_ACTIVITIES))
     run_warnings = extra.copy()
     result = []
     for llm in output.activities[:MAX_ACTIVITIES]:
-        activity = normalize_activity(llm, source_text, reference_date, regulation, vocab, extra)
+        activity = normalize_activity(
+            llm, source_text, reference_date, regulation, vocab, extra, url_directive=url_directive
+        )
         if activity is None:
             run_warnings.append(warning(ActivityField.TITLE, WarningCode.TITLE_MISSING))
         else:
@@ -106,6 +119,21 @@ def _number_in(value: float, text: str) -> bool:
     written = f"{value:g}"
     numbers = {n.replace(",", ".") for n in re.findall(r"\d+(?:[.,]\d+)?", text)}
     return written in numbers
+
+
+def _ambiguity_warnings(notes: list[str], source_text: str) -> list[FieldWarning]:
+    """Accept an ambiguity only for a supported field with a literal source excerpt."""
+    if not notes:
+        return []
+    source = _comparable(source_text)
+    warnings: list[FieldWarning] = []
+    for note in notes:
+        name, _, excerpt = note.partition(":")
+        field = _AMBIGUITY_FIELDS.get(name.strip())
+        quote = _comparable(excerpt)
+        if field is not None and quote and quote in source:
+            warnings.append(warning(field, WarningCode.CONTRADICTORY_VALUES))
+    return warnings
 
 
 def _claims(
@@ -171,12 +199,18 @@ def normalize_activity(
     regulation: RegulationDTO | None,
     vocab: Vocab,
     extra_warnings: list[FieldWarning] | None = None,
+    *,
+    url_directive: bool = False,
 ) -> NormalizedActivity | None:
     """One `NormalizedActivity`, or None when the LLM gave no title."""
     title = validate.clean_text(llm.title)
     if title is None:
         return None
-    warnings: list[FieldWarning] = list(extra_warnings or [])
+    warnings = list(extra_warnings or [])
+    warnings.extend(_ambiguity_warnings(llm.ambiguities, source_text))
+    attendance = llm.attendance_requirement
+    if any(w.field == ActivityField.ATTENDANCE for w in warnings):
+        attendance = AttendanceRequirement.UNKNOWN
 
     times = normalize_times(
         llm.overall_start,
@@ -186,6 +220,14 @@ def normalize_activity(
         reference_date,
     )
     warnings.extend(times.warnings)
+    for field, clock in (
+        (ActivityField.START, llm.overall_start),
+        (ActivityField.END, llm.overall_end),
+    ):
+        if clock and "T" in clock and not validate.source_has_clock(clock, source_text):
+            warnings.append(warning(field, WarningCode.CONTRADICTORY_VALUES))
+    if times.start_at is None and times.end_at is not None:
+        warnings.append(warning(ActivityField.END, WarningCode.CONTRADICTORY_VALUES))
     sessions = [
         NormalizedSession(
             label=validate.clean_text(raw.label),
@@ -205,7 +247,9 @@ def normalize_activity(
     )
     warnings.extend(campus_warnings)
 
-    registration_url, url_warnings = validate.clean_url(llm.registration_url)
+    registration_url, url_warnings = validate.registration_link(
+        llm.registration_url, source_text, url_directive
+    )
     warnings.extend(url_warnings)
 
     faculty_codes, unmapped, faculty_warnings = validate.map_faculties(
@@ -237,6 +281,8 @@ def normalize_activity(
         source_text,
     )
     warnings.extend(evidence_warnings)
+    if ActivityField.TITLE in evidence and not validate.source_has_title(title, source_text):
+        warnings.append(warning(ActivityField.TITLE, WarningCode.CONTRADICTORY_VALUES))
 
     facts = ActivityFacts(
         has_title=True,
@@ -277,7 +323,7 @@ def normalize_activity(
         start_has_time=times.start_has_time,
         end_at=times.end_at,
         sessions=sessions,
-        attendance_requirement=llm.attendance_requirement,
+        attendance_requirement=attendance,
         registration_url=registration_url,
         registration_deadline=times.registration_deadline,
         eligibility=eligibility,

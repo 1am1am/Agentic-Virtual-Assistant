@@ -185,14 +185,18 @@ def test_date_only_overall_takes_session_clock_times() -> None:
     assert t.warnings == []
 
 
-def test_session_outside_range_expands_it_with_one_warning() -> None:
+def test_session_outside_range_expands_it_and_flags_changed_bounds() -> None:
     sessions = [
         RawSessionTimes("2026-11-20T08:00", "2026-11-20T11:00"),
         RawSessionTimes("2026-11-28T08:00", None),
     ]
     t = normalize_times("2026-11-21T08:00", "2026-11-22T17:00", sessions, None, REF)
     assert (t.start_at, t.end_at) == (utc("2026-11-20 01:00"), utc("2026-11-28 01:00"))
-    assert codes(t) == [(ActivityField.SESSIONS, WarningCode.SESSION_OUTSIDE_RANGE)]
+    assert codes(t) == [
+        (ActivityField.START, WarningCode.CONTRADICTORY_VALUES),
+        (ActivityField.END, WarningCode.CONTRADICTORY_VALUES),
+        (ActivityField.SESSIONS, WarningCode.SESSION_OUTSIDE_RANGE),
+    ]
 
 
 def test_session_end_before_start_is_fixed_per_session() -> None:

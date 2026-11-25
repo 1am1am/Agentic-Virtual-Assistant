@@ -197,7 +197,10 @@ def normalize_times(
     - Each session and the overall range: end before start -> swap (same day) or drop the end.
     - Missing overall start/end are derived from the sessions; a date-only overall start/end takes
       the clock time of a session on the same day.
-    - Sessions outside the overall range expand it, with `session_outside_range`.
+    - Sessions outside the overall range expand it, with `session_outside_range`. Each
+      explicitly supplied bound that moves needs confirmation.
+    - An overall end that coincides with the final session's start needs confirmation if there
+      is no session end supporting that time.
     - A deadline after the start is kept, with `deadline_after_start`.
     - `year_inferred` / `inferred_fields` list the fields whose year was inferred, each with a
       `year_inferred` warning.
@@ -241,6 +244,7 @@ def normalize_times(
         start = first_start
     elif first_start is not None:
         if first_start.at < start.at:
+            warnings.append(warning(ActivityField.START, WarningCode.CONTRADICTORY_VALUES))
             outside, start = True, first_start
         elif _same_day_with_clock(start, first_start):
             start = first_start
@@ -248,9 +252,18 @@ def normalize_times(
     if end is None:
         end = last_end
     elif latest is not None and latest.at > end.at:
+        warnings.append(warning(ActivityField.END, WarningCode.CONTRADICTORY_VALUES))
         outside, end = True, latest
     elif last_end is not None and _same_day_with_clock(end, last_end):
         end = last_end
+    elif (
+        len(starts) > 1
+        and end.has_time
+        and latest is not None
+        and end.at == latest.at
+        and (last_end is None or last_end.at < end.at)
+    ):
+        warnings.append(warning(ActivityField.END, WarningCode.CONTRADICTORY_VALUES))
 
     if outside:
         warnings.append(warning(ActivityField.SESSIONS, WarningCode.SESSION_OUTSIDE_RANGE))
