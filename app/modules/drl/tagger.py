@@ -23,6 +23,26 @@ logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "drl_tagger/v1"
 
+# Deterministic fallback when M4's regulation_mod.tag_feature_fallback is unavailable.
+# Filtered against regulation.features so unknown features are never emitted.
+_DEFAULT_TAG_FEATURE_FALLBACK: dict[str, tuple[str, ...]] = {
+    "volunteer": ("volunteer_activity", "volunteer"),
+    "community_service": ("volunteer_activity", "donation_and_charity"),
+    "blood_donation": ("blood_donation_activity", "blood_donation", "volunteer_activity"),
+    "environment": ("volunteer_activity",),
+    "academic_seminar": ("academic_seminar_workshop", "academic_and_scientific_research"),
+    "workshop_skills": ("academic_seminar_workshop", "academic_and_scientific_research"),
+    "competition_academic": ("competition_participation",),
+    "competition_sports": ("competition_participation",),
+    "sports": ("political_cultural_sports_activity", "sports_festival_fitness"),
+    "arts_culture": ("political_cultural_sports_activity",),
+    "political_education": ("political_cultural_sports_activity", "legal_compliance_education"),
+    "youth_union": ("student_class_union_leadership", "university_common_activities_support"),
+    "club_activity": ("university_common_activities_support", "academic_seminar_workshop"),
+    "survey_or_online_test": ("social_survey_activity",),
+    "career": ("career_and_admission_consulting",),
+}
+
 
 def build_tagger_payload(activity: ActivityDTO, regulation: RegulationDTO) -> str:
     """Build the prompt payload using ONLY public activity fields (IO-10).
@@ -75,12 +95,18 @@ def fallback_tags(
     regulation: RegulationDTO,
 ) -> tuple[list[str], OrganizerLevel]:
     """Deterministic fallback when the LLM tagger is unavailable."""
+    allowed = set(regulation.features)
     fallback_fn = getattr(regulation_mod, "tag_feature_fallback", None)
     if callable(fallback_fn):
         raw = list(fallback_fn(regulation, activity.tags))
-        allowed = set(regulation.features)
-        return [f for f in raw if f in allowed], OrganizerLevel.UNKNOWN
-    return [], OrganizerLevel.UNKNOWN
+    else:
+        raw = [
+            feat
+            for tag in activity.tags
+            for feat in _DEFAULT_TAG_FEATURE_FALLBACK.get(tag.value, ())
+        ]
+    deduped = list(dict.fromkeys(f for f in raw if f in allowed))
+    return deduped, OrganizerLevel.UNKNOWN
 
 
 def tag_activity(
