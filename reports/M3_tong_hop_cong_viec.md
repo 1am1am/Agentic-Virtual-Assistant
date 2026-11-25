@@ -28,7 +28,7 @@ Tài liệu gốc:
 | T3.4 | Hạ tầng test: conftest, fixtures, đồng hồ cố định, contract tests | Phần lớn xong; còn `fake_calendar` (chờ M7) | `134211e`, `30ee6f8` |
 | T3.5 | Integration, authz, **privacy**, E2E | Privacy xong; authz và E2E chưa có case của M3 | `16da751` |
 | T3.6 | Eval dedup + ĐRL | Dedup có embedding thật: recall 1.00, 0 gộp nhầm, PASS; ĐRL chạy thật: 0.82, PASS | `ec502b2`, `fff3aab`, `49bbd85` |
-| T3.7 | Bug bash và phân loại lỗi (2 buổi) | Chưa đến hạn (D10–D14) | — |
+| T3.7 | Bug bash và phân loại lỗi (2 buổi) | Đã chuẩn bị (25/11): bộ tài liệu `reports/bugbash/`, buổi 0 chạy thử, 17 lỗi trong `triage_log.md`. Buổi 1–2 ở D10–D14 | chưa commit |
 | T3.8 | Báo cáo eval cuối kỳ | Chưa đến hạn (D12–D14) | — |
 | T3.9 | P1: kiểm tra prompt registry (QA-03) | Xong (24/11): `reports/eval/prompt_registry.yaml` + `tests/contract/test_prompt_registry.py` | chưa commit |
 
