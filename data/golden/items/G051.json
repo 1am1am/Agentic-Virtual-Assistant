@@ -29,6 +29,9 @@
             "points_max": 10
           }
         ],
+        "expected_category_codes": [
+          "C3"
+        ],
         "null_fields": [
           "end_at"
         ],
