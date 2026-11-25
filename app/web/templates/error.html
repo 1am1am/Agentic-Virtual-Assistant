@@ -1,6 +1,13 @@
 {#- Error page and error fragment (rendered by app/core/middleware.py: message_vi, details, request_id, status, fragment).
-    Owner: M1 | Status: minimal and standalone (T1.5); T1.7 restyles it on base.html. Autoescape is on: never use |safe here. -#}
-{% if fragment %}
+    Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md §5, §8 | Status: implemented (T1.7 chunk B)
+    Full page: extends base.html (without the regulation lookup: the database may be the reason for the error).
+    Fragment (HTMX request): just the message box, with the request ID. A failed GET with status 500 or more also
+    gets a "Thử lại" button that repeats the request into the same place (§8, "Không tải được phần này").
+    Autoescape is on: never use |safe here. -#}
+{% extends "base.html" %}
+{% set show_regulation_footer = false %}
+{% block title %}Đã xảy ra lỗi - CampusQuest{% endblock %}
+{% block fragment %}
 <div class="error-message" role="alert">
   <p>{{ message_vi }}</p>
   {% if details %}
@@ -9,27 +16,25 @@
   </ul>
   {% endif %}
   <p><small>Mã yêu cầu: {{ request_id }}</small></p>
+  {% if request is defined and request.method == "GET" and status|default(0) >= 500 %}
+  <p>
+    <button type="button" class="secondary outline"
+            hx-get="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}"
+            hx-target="closest .error-message" hx-swap="outerHTML">Thử lại</button>
+  </p>
+  {% endif %}
 </div>
-{% else %}
-<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Đã xảy ra lỗi</title>
-</head>
-<body>
-  <main class="container">
-    <h1>Đã xảy ra lỗi</h1>
-    <p>{{ message_vi }}</p>
-    {% if details %}
-    <ul>
-      {% for text in details %}<li>{{ text }}</li>{% endfor %}
-    </ul>
-    {% endif %}
-    <p><small>Mã yêu cầu: {{ request_id }}</small></p>
-    <p><a href="/">Về trang chủ</a></p>
-  </main>
-</body>
-</html>
-{% endif %}
+{% endblock %}
+{% block content %}
+<main class="container error-page">
+  <h1>Đã xảy ra lỗi</h1>
+  <p role="alert">{{ message_vi }}</p>
+  {% if details %}
+  <ul>
+    {% for text in details %}<li>{{ text }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  <p><small>Mã yêu cầu: {{ request_id }}</small></p>
+  <p><a href="/">Về trang chủ</a></p>
+</main>
+{% endblock %}
