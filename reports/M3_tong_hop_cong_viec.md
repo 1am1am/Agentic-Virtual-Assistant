@@ -355,8 +355,13 @@ Mọi test bị bỏ qua đều có lý do in ra màn hình (dòng `SKIPPED …`
     nhất cách đặt mật khẩu demo mà không lưu bí mật trong code.
   - `--activities` (M3 + M4, hạn D12–D13) bị chặn cho tới khi catalog được nối vào
     `create_app()`.
-- [ ] Thu thêm thông báo thật có ghi số điểm ĐRL, và hoạt động nhóm C1, C4, C5 (hiến máu, tình
-  nguyện…).
+- [x] Thu thêm thông báo thật (25/11): 5 item mới G045–G049 và cặp G048–G049.
+  - Các item: quyên góp C4, tình nguyện viên AUN C4, sinh hoạt công dân C1 (có điểm trừ),
+    hiến máu 2018 "cộng 5 điểm rèn luyện" C4, hiến máu 2017 C4.
+  - Chạy thật: 5 lần gọi trích xuất, 5 lần gọi tagger. Fixture đã được ghi.
+  - Vẫn thiếu C5 và thêm thông báo có ghi số điểm.
+- [~] Duyệt nội dung nhãn: bảng duyệt `reports/eval/2026-11-25_label_review.md` (câu hỏi cần
+  quyết định, nhóm ĐRL cho M5, toàn bộ 49 item, các cặp trùng). Chờ bạn và M5 đánh dấu.
 - [ ] T3.7 bug bash (D10–D14) và T3.8 báo cáo cuối kỳ (D12–D14).
 - [ ] Gửi `reports/eval/2026-11-24_notes_for_owners.md` cho M2, M5, M1, M9.
 - [ ] Nhờ M1 thêm `tests/contract/signatures.txt` vào CODEOWNERS.

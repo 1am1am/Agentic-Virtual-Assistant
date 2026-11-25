@@ -52,6 +52,17 @@ request qua M1.
 
 `hallucination` = 0.06 (3/47), ngưỡng ≤ 0.05: G018 và G020 (2 lỗi) ở bảng trên.
 
+### 2b. Thêm từ 5 thông báo thật mới (25/11, [2026-11-25_extraction_v1.md](2026-11-25_extraction_v1.md))
+
+- **G048 lần đầu có ca đúng điểm ĐRL:** câu "Được cộng 5 điểm rèn luyện" được trích đúng 5–5, và
+  được gắn cờ vì không có nhóm. Vậy khi thông báo có số điểm, prompt v1 chạy đúng; lỗi ở mục 1
+  chỉ xảy ra với lời hứa không ghi số.
+- **G047:** "Thời gian tính tích luỹ: từ 24/02/2025 đến 14/12/2025" (của chuyên đề B) bị lấy
+  làm ngày diễn ra hoạt động, không gắn cờ. Ngày bắt đầu là 00:00 nhưng `start_has_time` = true
+  (G042 cũng vậy): ngày không có giờ lại bị đánh dấu là có giờ. Cần M2 kiểm tra phần chuẩn hóa.
+- **G046:** website chương trình (`aunsummercamp...`) bị lấy làm `registration_url`. Hạn đăng ký
+  được gia hạn từ 23/6 lên 26/6: Gemini lấy đúng 26/6 nhưng không gắn cờ.
+
 ### 3. Thông báo có nhiều hoạt động con (G024)
 
 Ngày truyền thống Khoa SH-CNSH có hội thao ngày 21/6 và ngày hội việc làm ngày 5/7, mỗi cái có
@@ -105,6 +116,15 @@ Cần M1 (contract), M2 (prompt và chuẩn hóa), M8 (xung đột lịch) và n
    - Lần chạy đầu có 3 lần gọi lỗi tạm thời (2 lần 503, 1 lần 429). Khi đó tagger rơi vào
      fallback, và fallback trả về rỗng (xem mục 4). Chạy lại thì cả 3 đều thành công.
    - 3 hoạt động không chấm được vì M2 không trích ra: G019 và 2 hoạt động của G024.
+
+   **Cập nhật 25/11** ([2026-11-25_drl.md](2026-11-25_drl.md), 27 hoạt động, thêm 5 thông báo thật
+   C1/C4): 0.81, vẫn PASS.
+   - Hiến máu (G048, G049) và quyên góp (G045) ra đúng C4; sinh hoạt công dân (G047) ra C1.
+   - G046 (tình nguyện viên AUN) không ra nhóm nào. Tagger gắn
+     `university_common_activities_support`, nhưng `C5.COMMON_ACTIVITY_SUPPORT` chỉ nhận vai trò
+     `participant`, còn hoạt động này có vai trò `volunteer`. Không có `volunteer_activity` nên cũng
+     không khớp C4. Cần M5 xem lại điều kiện vai trò, hoặc prompt tagger.
+   - Bảng duyệt nhãn nhóm ĐRL: [2026-11-25_label_review.md](2026-11-25_label_review.md) mục 2.
 
 2. **Duyệt nhãn nhóm ĐRL (bản nháp của M3).**
    - C2 (hội thảo, workshop, tư vấn hướng nghiệp): G005–G013, G031, G032.
