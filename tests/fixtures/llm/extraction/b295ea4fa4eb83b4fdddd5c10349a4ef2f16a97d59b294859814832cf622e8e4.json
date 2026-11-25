@@ -1,0 +1,51 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "volunteer"
+      ],
+      "ambiguities": [
+        "Hạn chót nộp hồ sơ có sự thay đổi từ 23/6/2026 gia hạn đến 17g00 ngày 26/6/2026."
+      ],
+      "attendance_requirement": "all_sessions",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": false,
+        "other_conditions": "Là sinh viên bậc đại học chính quy đang theo học tại các đơn vị thành viên và trực thuộc của ĐHQG-HCM; có trình độ tiếng Anh tốt; cam kết tham gia toàn bộ hoạt động."
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Nhà điều hành ĐHQG-HCM và cơ sở của các trường đại học thành viên (Trường Đại học (ĐH) Quốc tế, Trường ĐH Kinh tế – Luật, Trường ĐH Khoa học Xã hội và Nhân văn…)",
+        "overall_start": "19/7/2026",
+        "title": "Thông báo tuyển tình nguyện viên tham gia chương trình AUN Summer Program 2026 tại Đại học Quốc gia Thành phố Hồ Chí Minh"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Nhà điều hành ĐHQG-HCM và cơ sở của các trường đại học thành viên (Trường Đại học (ĐH) Quốc tế, Trường ĐH Kinh tế – Luật, Trường ĐH Khoa học Xã hội và Nhân văn…)",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Đại học Quốc gia Thành phố Hồ Chí Minh",
+      "overall_end": "2026-08-01",
+      "overall_start": "2026-07-19",
+      "registration_deadline": "2026-06-26T17:00",
+      "registration_url": "https://aunsummercamp.vnuhcm.edu.vn/",
+      "required_evidence": "Phiếu đăng ký bằng tiếng Anh, Minh chứng trình độ ngoại ngữ, Minh chứng kinh nghiệm lãnh đạo, hoạt động ngoại khóa, giao lưu văn hóa, Minh chứng các thành tích học tập.",
+      "roles_offered": [
+        "volunteer"
+      ],
+      "sessions": [],
+      "summary": "Đại học Quốc gia Thành phố Hồ Chí Minh tuyển sinh viên làm tình nguyện viên hỗ trợ Chương trình AUN Summer Program 2026 diễn ra từ ngày 19/7/2026 đến ngày 01/8/2026.",
+      "title": "Tuyển tình nguyện viên tham gia chương trình AUN Summer Program 2026 tại Đại học Quốc gia Thành phố Hồ Chí Minh"
+    }
+  ],
+  "detection_reason": "Thông báo tuyển tình nguyện viên tham gia chương trình AUN Summer Program 2026 tại Đại học Quốc gia Thành phố Hồ Chí Minh.",
+  "is_activity": true
+}

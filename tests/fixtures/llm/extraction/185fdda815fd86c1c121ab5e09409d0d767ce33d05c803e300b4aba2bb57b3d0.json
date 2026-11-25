@@ -1,0 +1,51 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "community_service"
+      ],
+      "ambiguities": [
+        "Không có thông tin về thời gian và địa điểm quyên góp."
+      ],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": true,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": null,
+        "overall_start": null,
+        "title": "Chung tay quyên góp ủng hộ đồng bào vùng bão lũ"
+      },
+      "format": null,
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": null,
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Trường Đại học Khoa học Tự nhiên",
+      "overall_end": null,
+      "overall_start": null,
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Trường Đại học Khoa học Tự nhiên phát động đợt quyên góp hỗ trợ đồng bào chịu ảnh hưởng bởi bão lũ, kêu gọi cán bộ, giảng viên và sinh viên cùng đóng góp giúp người dân khắc phục hậu quả thiên tai.",
+      "title": "Chung tay quyên góp ủng hộ đồng bào vùng bão lũ"
+    }
+  ],
+  "detection_reason": "Thông báo phát động đợt quyên góp ủng hộ đồng bào vùng bão lũ mà sinh viên và giảng viên có thể tham gia đóng góp.",
+  "is_activity": true
+}
