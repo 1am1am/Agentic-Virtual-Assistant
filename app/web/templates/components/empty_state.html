@@ -1,1 +1,18 @@
-{# Empty state macro | Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{#- Empty state macro: every empty list says what to do next (Frontend doc §5, "Empty and error states").
+    Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md §5 | Status: implemented (T1.7 chunk C)
+    Usage: {% from "components/empty_state.html" import empty_state %}
+           {{ empty_state("Chưa có hoạt động nào", "Hãy gửi thông báo đầu tiên.", "Gửi thông báo", "/submit") }}
+    ``title``       what is empty (required text).
+    ``hint``        what to do next (optional text).
+    ``action_label`` and ``action_href``  an optional button-styled link. It is shown only when BOTH are given and the
+                    href is an internal path (one leading "/", not "//"), so a "javascript:" or external value is dropped.
+    Everything is escaped by autoescape; never pass |safe. -#}
+{% macro empty_state(title, hint=none, action_label=none, action_href=none) -%}
+<div class="empty-state">
+  <strong class="empty-state-title">{{ title }}</strong>
+  {% if hint %}<p class="empty-state-hint">{{ hint }}</p>{% endif %}
+  {% if action_label and action_href and action_href is string and action_href.startswith("/") and not action_href.startswith("//") %}
+  <p><a role="button" href="{{ action_href }}">{{ action_label }}</a></p>
+  {% endif %}
+</div>
+{%- endmacro %}
