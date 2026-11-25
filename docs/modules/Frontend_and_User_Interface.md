@@ -3,6 +3,7 @@
 | Item | Value |
 |---|---|
 | Owner of conventions, base layout and shared components | **M1** |
+| Status | Base layout, error page, shared macros, filters and auth pages implemented in T1.7 (2026-11-25). Guide for page owners: `docs/notes/t1-7-style-guide.md` |
 | Owners of pages | The module owner listed per page (§3) |
 | Requirements | Spec §6.7 usability, security (XSS/CSRF); all page-related requirements |
 | Stack | Jinja2, HTMX (vendored, pinned), Pico.css (chosen Day 1, never mixed with another framework), no JavaScript build step |
@@ -13,7 +14,7 @@
 One consistent, responsive, Vietnamese UI built by nine people without a frontend specialist.
 
 ## 2. Scope and responsibilities
-- M1: `base.html` (navbar: Gợi ý, Hoạt động, Gửi thông báo, Theo dõi, ĐRL của tôi, Lịch; bell partial; open-tasks badge; user menu; flash; footer with regulation version and test banner), CSS, HTMX + CSRF, shared components, error pages, `/_styleguide` (development only).
+- M1: `base.html` (navbar: Gợi ý, Hoạt động, Gửi thông báo, Theo dõi, ĐRL của tôi, Lịch; bell partial; open-tasks badge; user menu; flash; footer with regulation version and test banner), CSS, HTMX + CSRF, shared components, error pages, the style guide (`docs/notes/t1-7-style-guide.md`; a `/_styleguide` route is not in doc 03 §8, so it is deferred until a contract change, see `docs/notes/decisions.md`).
 - Page owners: templates under `app/web/templates/<module>/`, their partials and routes.
 
 ## 3. Page inventory
@@ -48,14 +49,14 @@ One consistent, responsive, Vietnamese UI built by nine people without a fronten
 | `activity_form.html` | full activity edit form with highlight support (confirmation, manual form, edits) | M9 |
 | `feedback_panel.html` | `hx-get="/partials/feedback/{id}"` | M9 |
 | `open_tasks.html` | `hx-get="/partials/open-tasks"` | M9 |
-| `badge.html` | `basis_badge`, `confidence_badge`, `status_badge`, `uncertain_badge` | M1 |
+| `badge.html` | `basis_badge(basis)`, `status_badge(status)`, `confidence_badge(level)`, `uncertain_badge(reason_vi=none)` | M1 |
 | `conflict_badge.html` | `conflict_badge(conflict)` | M8 |
 | `drl_panel.html` | `hx-get="/partials/drl-panel/{id}"` | M5 + M4 |
 | `for_me_box.html` | `hx-get="/partials/for-me/{id}"` | M7 |
 | `add_to_calendar.html` | `hx-get="/partials/add-to-calendar/{pid}"` | M7 |
 | `track_button.html` | `hx-get="/partials/track-button/{id}"` | M8 |
 | `bell.html` | `hx-get="/partials/bell" hx-trigger="load, every 60s"` | M4 |
-| `empty_state`, `pagination`, `flash`, `form_errors` | macros | M1 |
+| `empty_state.html`, `pagination.html`, `flash.html`, `form_errors.html` | `empty_state(title, hint, action_label, action_href)`, `pagination(page, base_path, params)`, `flash(messages)`, `form_errors(details, message_vi, labels)` | M1 |
 
 ## 5. Conventions
 
@@ -76,7 +77,25 @@ One consistent, responsive, Vietnamese UI built by nine people without a fronten
 | Conflict | "Trùng lịch" / "Trùng một phần" / "Chưa rõ thời gian" / "Không trùng lịch" + source ("Lịch học", "Lịch bận", "Lịch Google", "Hoạt động khác"), detail after a colon ("Lịch học: CTDL") | text + icon |
 | Calendar | "Kết nối Google Calendar" / "Cập nhật lịch" / "Ngắt kết nối" / "Thêm vào Google Calendar" | buttons |
 
-Dates: `Thứ Bảy, 21/11/2026 · 07:30–11:00` via `|vn_datetime`; date-only → no time; inferred year → "(năm suy đoán)".
+Dates: `Thứ Bảy, 21/11/2026 · 07:30–11:00` via `|vn_datetime` (`vn_datetime(start, end, has_time=…, year_inferred=…)`); date-only → no time; inferred year → "(năm suy đoán)". `|vn_date` formats a date, `|points` prints ĐRL points with a decimal comma and "Chưa rõ" when unknown. Every other filter returns an empty text for `None` and the code itself for an unknown code.
+
+**Labels added by T1.7 (proposals by M1 until the team confirms them; §5 above stays the authority):**
+
+| Where | Label |
+|---|---|
+| Overall basis `mixed` | "Hỗn hợp" (tooltip "Một phần từ thông báo, một phần ước tính") |
+| Activity status | "Đã công bố", "Đã hủy", "Bản nháp", "Chờ xác nhận", "Đã từ chối" (same texts as `catalog/detail.html`) |
+| Score source `system_estimated` | "Ước tính" (same tooltip as estimated) |
+| Unknown status, basis or source | "Chưa rõ" (a raw code is never shown) |
+| User menu | "Tài khoản", "Hồ sơ", "Hoạt động cần kiểm tra", "Thông báo", "Quy định ĐRL", "Đăng xuất" |
+| Footer | "CampusQuest Assistant · HCMUS", "Quy định ĐRL đang áp dụng: <name> (<code>)", "Chưa có quy định ĐRL đang áp dụng." |
+| TEST regulation banner | "Dữ liệu quy định thử nghiệm" (wording from M04) |
+| Flash prefixes (read by screen readers) | "Thành công", "Thông tin", "Cảnh báo", "Lỗi" |
+| Pagination | "Phân trang", "‹ Trước", "Sau ›", "Trang N" |
+| Network errors | "Không kết nối được máy chủ. Hãy thử lại.", "Máy chủ phản hồi quá chậm. Hãy thử lại." |
+| Misc | "Bỏ qua điều hướng" (skip link), "Thử lại" (retry), "Vui lòng kiểm tra lại các thông tin sau:" (form error headline), "Về trang chủ" |
+
+**Layout contract (T1.7):** `base.html` has no `<main>`: the page brings its own inside `{% block content %}`. Blocks: `title`, `head`, `content`, `scripts`, and `fragment` (only `error.html`). Every template receives `csrf_token`, `csrf_field_name`, `is_authenticated` and `current_path` from `app/core/templating.py`; a route must not pass keys with those names (context processors override the route context). Optional: `flash_messages` (`[{level, text}]`, current response only), `show_regulation_footer` (a page that may render while the database is down sets it to false). The footer and the TEST banner use the Jinja global `regulation_footer()` registered in `app/main.py`; it never raises. HTMX is configured in `<meta name="htmx-config">`: 4xx/5xx responses are swapped (422 form errors, error fragments), script tags in swapped content are refused. Pico is forced to its light theme (the colours were checked for contrast on light backgrounds only).
 
 **HTMX patterns:** partials return fragments; full pages extend `base.html`; forms use `hx-post` + `hx-swap="outerHTML"` and return the form with errors (422) or a success fragment; long jobs poll every 2 s until the fragment drops the trigger; CSRF via `hx-headers` on `<body>`; no `hx-boost` on file uploads. Cross-module refreshes use the `HX-Trigger` event names in `handoff/Module_IO_Rules.md` §14.2; return paths use a `next` parameter validated by `core.urls.safe_next`. The OAuth connect button is a normal form POST (full redirect), not HTMX.
 
@@ -102,9 +121,10 @@ Spec workflows W1–W9 (doc 00 §6.4). The activity page loads its partials inde
 - Render tests per page (status 200, key labels present).
 - XSS test: title `<script>alert(1)</script>` escaped on catalog, detail, confirmation, recommendations, tracker, notifications.
 - Manual mobile check (360 px) before MS3 and MS5.
+- **T1.7 tests:** `tests/unit/core/` `test_filters`, `test_base_templates` (base, error page and fragment, flash macro, navigation, CSRF header, XSS), `test_templating` (layout context, `regulation_footer`, `create_app` wiring), `test_components` (badges, pagination, empty state, form errors), `test_auth_pages` (login, register, `/dev/llm-logs`). None needs a database; the PostgreSQL tests of the auth pages (`test_auth_routes`, `test_auth_flow`, `test_llm_logs_page`) pin the markup these pages must keep.
 
 ## 10. Files / components
-`app/web/templates/{base,error}.html`, `auth/`, `dev/`, `components/*.html`, `app/web/static/{css/app.css,vendor/htmx.min.js,vendor/pico.min.css}`, `app/web/filters.py` (`vn_datetime`, `vn_date`, `points`, `campus_label`, `tag_label`, `category_name`, `field_label`).
+`app/web/templates/{base,error}.html`, `auth/`, `dev/`, `components/*.html`, `app/web/static/{css/app.css,js/app.js,vendor/htmx.min.js,vendor/pico.min.css,vendor/README.md}`, `app/core/templating.py` (context processors, shared `templates`), `app/web/filters.py` (`vn_datetime`, `vn_date`, `points`, `campus_label`, `tag_label`, `category_name`, `field_label`).
 
 ## 11. Acceptance criteria
 All pages in §3 follow §5; XSS test passes; mobile check passes; labels exactly as in §5.
