@@ -81,3 +81,8 @@
     </table>
   {% endif %}
 </div>
+{% if include_target %}
+  <hr>
+  <h3>Mục tiêu ĐRL học kỳ</h3>
+  {% include "components/target_form.html" %}
+{% endif %}

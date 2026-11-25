@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as catalog_service
 import app.modules.drl.regulation as regulation_mod
+import app.modules.profile.service as profile_service
 from app.contracts.common import CurrentUser
 from app.contracts.drl import RegulationDTO, ScoreEntryDTO, ScoreSummary
 from app.contracts.enums import ActivityField, ScoreSource, ValueSource
@@ -38,6 +39,12 @@ def _get_active_regulation(db: Session) -> RegulationDTO | None:
     if not callable(get_active):
         return None
     return get_active(db)
+
+
+def _resolve_term_id(db: Session, term_id: UUID | None) -> UUID:
+    if term_id is not None:
+        return term_id
+    return profile_service.get_current_term(db).id
 
 
 def _score_form_context(
@@ -93,6 +100,7 @@ def drl_dashboard(
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Render the student's ĐRL score dashboard for a term (PRO-02, PRO-03, TRK-02)."""
+    resolved_term_id = _resolve_term_id(db, term_id)
     reg = _get_active_regulation(db)
     summary: ScoreSummary | None = None
     entries: list[ScoreEntryDTO] = []
@@ -100,9 +108,9 @@ def drl_dashboard(
 
     if reg is None:
         error_vi = "Chưa có quy định ĐRL được kích hoạt."
-    elif term_id is not None:
-        summary = get_score_summary(db, user.id, term_id)
-        entries = list_score_entries(db, user.id, term_id)
+    else:
+        summary = get_score_summary(db, user.id, resolved_term_id)
+        entries = list_score_entries(db, user.id, resolved_term_id)
 
     categories = reg.categories if reg else []
     return templates.TemplateResponse(
@@ -110,7 +118,7 @@ def drl_dashboard(
         "drl/dashboard.html",
         {
             "user": user,
-            "term_id": term_id,
+            "term_id": resolved_term_id,
             "regulation": reg,
             "summary": summary,
             "entries": entries,
@@ -124,12 +132,18 @@ def drl_dashboard(
 @router.get("/partials/score-form", response_class=HTMLResponse)
 def score_form_partial(
     request: Request,
-    term_id: UUID = Query(...),
+    term_id: UUID | None = Query(default=None),
+    next: str | None = Query(default=None),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Render the score-entry form partial (dashboard & onboarding step 2)."""
-    ctx = _score_form_context(db, user.id, term_id)
+    resolved_term_id = _resolve_term_id(db, term_id)
+    ctx = _score_form_context(db, user.id, resolved_term_id)
+    if next is not None:
+        summary = get_score_summary(db, user.id, resolved_term_id)
+        ctx["include_target"] = True
+        ctx["target_total"] = summary.target_total
     return templates.TemplateResponse(request, "components/score_form.html", ctx)
 
 
