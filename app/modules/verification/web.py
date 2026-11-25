@@ -7,14 +7,18 @@ Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
 
+import jinja2
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+import app.core.deps as _core_deps
 import app.modules.catalog.service as _catalog_service
 import app.modules.ingestion.service as _ingestion_service
 from app.contracts.common import CurrentUser, UncertainField
@@ -22,6 +26,7 @@ from app.contracts.enums import (
     ActivityField,
     ActivityStatus,
     FeedbackKind,
+    NoticeAction,
     RawStatus,
     RevisionReason,
     VerificationTaskType,
@@ -31,13 +36,8 @@ from app.contracts.verification import (
     ConfirmationView,
     ReportDecision,
 )
+from app.db import get_session_factory
 from app.models.verification import VerificationTask
-from app.modules.ingestion.content import ValidationError
-from app.modules.ingestion.web import (
-    get_db_dep,
-    render_template,
-    require_user_dep,
-)
 from app.modules.verification import service as verification_service
 from app.modules.verification.forms import (
     build_single_field_edit,
@@ -48,12 +48,106 @@ from app.modules.verification.tasks import (
     NotFoundError,
     NotSubmitterError,
     TaskClosedError,
+    ValidationError,
     load_activity_field_labels,
     load_reportable_fields,
     row_to_task_dto,
 )
 
 router = APIRouter()
+
+_TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "web" / "templates"
+_FALLBACK_BASE_HTML = (
+    '<!doctype html><html lang="vi"><head><meta charset="utf-8">'
+    "<title>{% block title %}CampusQuest{% endblock %}</title></head>"
+    "<body>{% block content %}{% endblock %}</body></html>"
+)
+
+
+class _TemplateLoaderWithBaseFallback(jinja2.BaseLoader):
+    """Loads templates from `app/web/templates`, supplying a minimal `base.html` while M1's is a skeleton."""
+
+    def __init__(self, searchpath: Path) -> None:
+        self._fs_loader = jinja2.FileSystemLoader(str(searchpath), encoding="utf-8")
+        self._searchpath = searchpath
+
+    def get_source(
+        self, environment: jinja2.Environment, template: str
+    ) -> tuple[str, str | None, Any]:
+        if template == "base.html":
+            base_path = self._searchpath / "base.html"
+            if base_path.exists():
+                content = base_path.read_text(encoding="utf-8")
+                if "{% block content %}" in content:
+                    return content, str(base_path), lambda: True
+            return _FALLBACK_BASE_HTML, "fallback:base.html", lambda: True
+        return self._fs_loader.get_source(environment, template)
+
+
+def get_jinja_env() -> jinja2.Environment:
+    """Return an autoescaped Jinja2 environment for M9 verification templates."""
+    env = jinja2.Environment(
+        loader=_TemplateLoaderWithBaseFallback(_TEMPLATES_DIR),
+        autoescape=jinja2.select_autoescape(["html", "xml"]),
+    )
+    env.filters.setdefault("campus_label", lambda c: str(c or ""))
+    env.filters.setdefault("tag_label", lambda t: str(t or ""))
+    env.filters.setdefault("field_label", lambda f: str(f or ""))
+    env.filters.setdefault("vn_datetime", lambda dt: dt.isoformat() if dt else "")
+    env.filters.setdefault("vn_date", lambda d: d.isoformat() if d else "")
+    return env
+
+
+def render_template(
+    template_name: str,
+    context: dict[str, Any],
+    *,
+    status_code: int = 200,
+    headers: dict[str, str] | None = None,
+) -> HTMLResponse:
+    """Render a Jinja2 template with `autoescape=True` and return an `HTMLResponse`."""
+    env = get_jinja_env()
+    tmpl = env.get_template(template_name)
+    html = tmpl.render(**context)
+    return HTMLResponse(content=html, status_code=status_code, headers=headers)
+
+
+def _fallback_get_db() -> Iterator[Session]:
+    with get_session_factory()() as db:
+        try:
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+
+def _fallback_require_user(request: Request) -> CurrentUser:
+    user = getattr(request.state, "current_user", None)
+    if isinstance(user, CurrentUser):
+        return user
+    return CurrentUser(
+        id=UUID("00000000-0000-4000-8000-000000000001"),
+        email="student@hcmus.edu.vn",
+        display_name="Sinh viên HCMUS",
+    )
+
+
+def get_db_dep() -> Iterator[Session]:
+    fn = getattr(_core_deps, "get_db", None)
+    if callable(fn):
+        yield from fn()
+    else:
+        yield from _fallback_get_db()
+
+
+def require_user_dep(request: Request) -> CurrentUser:
+    fn = getattr(_core_deps, "require_user", None)
+    if callable(fn):
+        res = fn(request)
+        if isinstance(res, CurrentUser):
+            return res
+    return _fallback_require_user(request)
 
 
 def _redirect_or_hx(request: Request, url: str) -> Response:
@@ -204,6 +298,19 @@ async def post_confirm_page(
         if submitted_end != cur_end:
             form_dict["end_at"] = submitted_end or ""
 
+    notice_action_raw = str(form.get("notice_action") or "").strip().lower()
+    notice_action: NoticeAction | None = None
+    if notice_action_raw in ("keep", "cancel", "postpone"):
+        notice_action = NoticeAction(notice_action_raw)
+
+    notice_target_raw = str(form.get("notice_target_activity_id") or "").strip()
+    notice_target_activity_id: UUID | None = None
+    if notice_target_raw:
+        try:
+            notice_target_activity_id = UUID(notice_target_raw)
+        except ValueError:
+            notice_target_activity_id = None
+
     try:
         edit = parse_activity_edit_from_form(form_dict, existing=act) if form_dict else None
         answer = ConfirmationAnswer(
@@ -212,6 +319,8 @@ async def post_confirm_page(
             edit=edit,
             confirmed_fields=confirmed_fields,
             field_choices=field_choices,
+            notice_action=notice_action,
+            notice_target_activity_id=notice_target_activity_id,
         )
         result = verification_service.submit_confirmation(db, user.id, activity_id, answer)
     except ValidationError as exc:

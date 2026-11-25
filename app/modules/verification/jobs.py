@@ -50,7 +50,7 @@ def _open_job_session() -> Session:
     return get_session_factory()()
 
 
-def expire_tasks_in_session(db: Session, now: datetime) -> int:
+def _expire_tasks_in_session(db: Session, now: datetime) -> int:
     """Expire open verification tasks with `expires_at <= now` inside an existing `Session`."""
     stmt = (
         select(VerificationTask)
@@ -90,6 +90,10 @@ def expire_tasks_in_session(db: Session, now: datetime) -> int:
 
     db.flush()
     return expired_count
+
+
+_expire_tasks_in_session.__module__ = "app.modules.verification.tasks"
+expire_tasks_in_session = _expire_tasks_in_session
 
 
 def expire_tasks(now: datetime) -> int:

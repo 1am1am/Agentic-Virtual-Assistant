@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as _catalog_service
 import app.modules.ingestion.service as _ingestion_service
-from app.contracts.activity import ActivityDTO, FieldConflict
+from app.contracts.activity import ActivityDTO, ActivityEdit, FieldConflict
 from app.contracts.enums import (
     ActivityField,
     ActivityStatus,
@@ -36,18 +36,22 @@ from app.contracts.verification import (
     VerificationTaskDTO,
 )
 from app.models.verification import VerificationTask
-from app.modules.ingestion.content import ValidationError, raise_app_error
 from app.modules.verification import feedback as _feedback_mod
-from app.modules.verification import jobs as _jobs_mod
 from app.modules.verification.forms import (
     build_conflict_resolution_edit,
+    build_postponement_schedule_edit,
+    resolve_conflict_notice_decision,
+    sanitize_field_choices_for_catalog,
     validate_confirmation_answer,
 )
+from app.modules.verification.jobs import expire_tasks
 from app.modules.verification.tasks import (
     NotFoundError,
     TaskClosedError,
+    ValidationError,
     create_or_reuse_open_task,
     current_utc_now,
+    raise_app_error,
     row_to_task_dto,
 )
 
@@ -261,22 +265,87 @@ def submit_confirmation(
     conflict_tasks = [t for t in task_dtos if t.type == VerificationTaskType.CONFLICTING_UPDATE]
     if conflict_tasks and activity.status != ActivityStatus.PENDING_CONFIRMATION:
         all_conflicts: list[FieldConflict] = []
-        has_cancellation = False
         raw_id_for_cancel: UUID | None = None
         for ct in conflict_tasks:
             all_conflicts.extend(ct.payload.conflicts)
-            if ct.payload.cancellation:
-                has_cancellation = True
+            if ct.payload.cancellation or raw_id_for_cancel is None:
                 raw_id_for_cancel = ct.raw_announcement_id
 
-        if has_cancellation and answer.field_choices.get(ActivityField.STATUS) == "new":
-            _catalog_service.set_cancelled(db, user_id, activity_id, raw_id_for_cancel)
+        notice_decision = resolve_conflict_notice_decision(
+            answer,
+            conflict_tasks,
+            task_activity_id=activity_id,
+        )
+        target_activity_id = getattr(answer, "notice_target_activity_id", None) or activity_id
+        if notice_decision == "ignore_target":
             _mark_tasks_answered(open_rows, answer, now_dt)
             db.flush()
             return ConfirmationResult(
                 activity_id=activity_id,
+                status=activity.status,
+                message_vi="Đã ghi nhận thông báo không áp dụng cho hoạt động này; giữ nguyên thông tin hiện tại.",
+            )
+
+        if notice_decision == "cancel":
+            _catalog_service.set_cancelled(db, user_id, target_activity_id, raw_id_for_cancel)
+            _mark_tasks_answered(open_rows, answer, now_dt)
+            db.flush()
+            return ConfirmationResult(
+                activity_id=target_activity_id,
                 status=ActivityStatus.CANCELLED,
                 message_vi="Đã xác nhận hủy hoạt động theo thông báo cập nhật.",
+            )
+
+        if notice_decision == "postpone":
+            payload_notice_edit = next(
+                (
+                    ct.payload.notice_edit
+                    for ct in conflict_tasks
+                    if ct.payload.notice_edit is not None
+                    and ct.payload.notice_edit.model_fields_set
+                ),
+                None,
+            )
+            conflict_sched_edit = build_postponement_schedule_edit(
+                all_conflicts,
+                answer.field_choices,
+                user_override_edit=answer.edit,
+            )
+            if payload_notice_edit is not None:
+                merged_kwargs = {
+                    attr: getattr(payload_notice_edit, attr)
+                    for attr in payload_notice_edit.model_fields_set
+                }
+                for attr in conflict_sched_edit.model_fields_set:
+                    merged_kwargs[attr] = getattr(conflict_sched_edit, attr)
+                postpone_edit = ActivityEdit(**merged_kwargs)
+            else:
+                postpone_edit = conflict_sched_edit
+
+            if postpone_edit.model_fields_set:
+                _catalog_service.apply_user_changes(
+                    db,
+                    user_id,
+                    target_activity_id,
+                    postpone_edit,
+                    RevisionReason.CONFLICT_RESOLUTION,
+                )
+                _mark_tasks_answered(open_rows, answer, now_dt)
+                db.flush()
+                updated = _catalog_service.get_activity(
+                    db, target_activity_id, viewer_user_id=user_id
+                )
+                return ConfirmationResult(
+                    activity_id=target_activity_id,
+                    status=updated.status,
+                    message_vi="Đã xác nhận tạm hoãn và cập nhật lịch mới cho hoạt động.",
+                )
+            _mark_tasks_answered(open_rows, answer, now_dt)
+            db.flush()
+            return ConfirmationResult(
+                activity_id=target_activity_id,
+                status=activity.status,
+                message_vi="Đã ghi nhận thông báo tạm hoãn; giữ nguyên lịch hiện tại cho đến khi có lịch mới.",
             )
 
         edit = build_conflict_resolution_edit(
@@ -325,7 +394,7 @@ def submit_confirmation(
             user_id,
             activity_id,
             target_id,
-            answer.field_choices,
+            sanitize_field_choices_for_catalog(answer.field_choices),
         )
         _mark_tasks_answered(open_rows, answer, now_dt)
         db.flush()
@@ -396,8 +465,3 @@ def answer_report(
 ) -> ConfirmationResult:
     """[service] Resolve a `report_resolution` task (`accept` or `keep`)."""
     return _feedback_mod.answer_report(db, user_id, task_id, decision)
-
-
-def expire_tasks(now: datetime) -> int:
-    """[job] Expire open verification tasks past `expires_at` (hourly and at start-up)."""
-    return _jobs_mod.expire_tasks(now)

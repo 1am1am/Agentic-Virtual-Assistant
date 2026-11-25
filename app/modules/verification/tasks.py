@@ -20,29 +20,56 @@ from sqlalchemy.orm import Session
 
 import app.core.errors as _core_errors
 import app.modules.notifications.service as _notifications_service
-from app.contracts.activity import UpsertOutcome
+from app.contracts.activity import ActivityEdit, SessionEdit, UpsertOutcome
 from app.contracts.common import UncertainField
 from app.contracts.enums import (
     ActivityField,
     ActivityStatus,
     DuplicateDecision,
+    NoticeKind,
     NotificationType,
     PipelineOutcomeKind,
     TaskStatus,
     VerificationTaskType,
 )
+from app.contracts.extraction import NormalizedActivity
 from app.contracts.ingestion import PipelineOutcome
 from app.contracts.notifications import NotificationPayload
 from app.contracts.verification import VerificationPayload, VerificationTaskDTO
 from app.core.timeutil import now as _timeutil_now
 from app.core.timeutil import to_local as _timeutil_to_local
 from app.models.verification import VerificationTask
-from app.modules.ingestion.content import _FallbackAppError
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _VERIFICATION_CONFIG_PATH = _REPO_ROOT / "data" / "config" / "verification.yaml"
 _REPORT_FIELDS_PATH = _REPO_ROOT / "data" / "vocab" / "report_fields.yaml"
 _ACTIVITY_FIELDS_PATH = _REPO_ROOT / "data" / "vocab" / "activity_fields.yaml"
+
+
+class _FallbackAppError(Exception):
+    """Fallback AppError when app.core.errors is not bound."""
+
+    code: str = "INTERNAL"
+    default_status: int = 500
+
+    def __init__(
+        self,
+        message_vi: str,
+        *,
+        code: str | None = None,
+        status: int | None = None,
+        details: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(message_vi)
+        self.code = code or self.__class__.code
+        self.message_vi = message_vi
+        self.status = status if status is not None else self.__class__.default_status
+        self.details = details
+
+
+class _FallbackValidationError(_FallbackAppError):
+    code = "VALIDATION_ERROR"
+    default_status = 422
 
 
 class _FallbackNotFoundError(_FallbackAppError):
@@ -70,6 +97,9 @@ class _FallbackInvalidStateError(_FallbackAppError):
     default_status = 409
 
 
+ValidationError: type[Exception] = getattr(
+    _core_errors, "ValidationError", _FallbackValidationError
+)
 NotFoundError: type[Exception] = getattr(_core_errors, "NotFoundError", _FallbackNotFoundError)
 TaskClosedError: type[Exception] = getattr(
     _core_errors, "TaskClosedError", _FallbackTaskClosedError
@@ -83,6 +113,26 @@ DuplicateFeedbackError: type[Exception] = getattr(
 InvalidStateError: type[Exception] = getattr(
     _core_errors, "InvalidStateError", _FallbackInvalidStateError
 )
+
+
+def raise_app_error(
+    err_cls: type[Exception],
+    message_vi: str,
+    *,
+    details: dict[str, str] | None = None,
+) -> Any:
+    """Instantiate and raise an AppError subclass across skeleton/real M1 implementations."""
+    try:
+        if details is not None:
+            raise err_cls(message_vi=message_vi, details=details)
+        raise err_cls(message_vi=message_vi)
+    except TypeError:
+        try:
+            if details is not None:
+                raise err_cls(message_vi, details=details)
+            raise err_cls(message_vi)
+        except TypeError:
+            raise err_cls(message_vi) from None
 
 
 def current_utc_now() -> datetime:
@@ -306,9 +356,45 @@ class PlannedTaskSpec:
     candidate_activity_id: UUID | None = None
 
 
+def build_notice_edit_from_normalized(
+    norm_activity: NormalizedActivity | None,
+    notice_kind: NoticeKind,
+) -> ActivityEdit | None:
+    """[pure] Build `VerificationPayload.notice_edit` from a postponement notice's new schedule (1.3.1)."""
+    if norm_activity is None or notice_kind not in (NoticeKind.POSTPONED, NoticeKind.UNCLEAR):
+        return None
+    kwargs: dict[str, Any] = {}
+    if norm_activity.start_at is not None:
+        kwargs["start_at"] = norm_activity.start_at
+        kwargs["start_has_time"] = norm_activity.start_has_time
+    if norm_activity.end_at is not None:
+        kwargs["end_at"] = norm_activity.end_at
+    if norm_activity.sessions:
+        kwargs["sessions"] = [
+            SessionEdit(
+                label=s.label,
+                start_at=s.start_at,
+                start_has_time=s.start_has_time,
+                end_at=s.end_at,
+                location_text=s.location_text,
+            )
+            for s in norm_activity.sessions
+        ]
+    if norm_activity.registration_deadline is not None:
+        kwargs["registration_deadline"] = norm_activity.registration_deadline
+    if norm_activity.location_text is not None:
+        kwargs["location_text"] = norm_activity.location_text
+    if norm_activity.campus_code is not None:
+        kwargs["campus_code"] = norm_activity.campus_code
+    if norm_activity.online_platform is not None:
+        kwargs["online_platform"] = norm_activity.online_platform
+    return ActivityEdit(**kwargs) if kwargs else None
+
+
 def plan_outcome_tasks_and_pipeline_outcome(
     outcome: UpsertOutcome,
     uncertain_fields: list[UncertainField],
+    norm_activity: NormalizedActivity | None = None,
 ) -> tuple[list[PlannedTaskSpec], PipelineOutcome]:
     """[pure] Map a catalog `UpsertOutcome` and extracted `uncertain_fields` to tasks and `PipelineOutcome`.
 
@@ -319,8 +405,22 @@ def plan_outcome_tasks_and_pipeline_outcome(
     - POSSIBLE (candidate present) -> `possible_duplicate` (+ `uncertain_fields` if any), `needs_confirmation`
     - SAME (`created=False`), no conflicts -> no task, `merged` ("Hoạt động này đã có")
     - SAME (`created=False`) with conflicts / cancellation_conflict -> `conflicting_update`, `merged_needs_confirmation`
+    - Targetless notice (`created=False` and `activity_id=None` / `notice_target_missing=True`) -> no task, `notice_target_not_found`
     """
     specs: list[PlannedTaskSpec] = []
+
+    if not outcome.created and (
+        getattr(outcome, "activity_id", None) is None
+        or bool(getattr(outcome, "notice_target_missing", False))
+    ):
+        return (
+            specs,
+            PipelineOutcome(
+                kind=PipelineOutcomeKind.NOTICE_TARGET_NOT_FOUND,
+                activity_id=None,
+                message_vi="Không tìm thấy hoạt động gốc trong danh mục để áp dụng thông báo hủy/hoãn.",
+            ),
+        )
 
     if outcome.created:
         if (
@@ -377,13 +477,31 @@ def plan_outcome_tasks_and_pipeline_outcome(
 
     # Not created -> merged into an existing activity (SAME)
     if outcome.conflicts or outcome.cancellation_conflict or outcome.needs_user_confirmation:
+        if outcome.cancellation_conflict:
+            extracted_kind = (
+                norm_activity.notice.kind
+                if norm_activity is not None and norm_activity.notice.kind != NoticeKind.NONE
+                else NoticeKind.UNCLEAR
+            )
+            notice_target_ids = list(getattr(outcome, "notice_target_ids", []) or [])
+            notice_edit = build_notice_edit_from_normalized(norm_activity, extracted_kind)
+            payload = VerificationPayload(
+                conflicts=list(outcome.conflicts),
+                cancellation=True,
+                notice_kind=extracted_kind,
+                notice_target_ids=notice_target_ids,
+                notice_edit=notice_edit,
+            )
+        else:
+            payload = VerificationPayload(
+                conflicts=list(outcome.conflicts),
+                cancellation=False,
+            )
         specs.append(
             PlannedTaskSpec(
                 type=VerificationTaskType.CONFLICTING_UPDATE,
-                payload=VerificationPayload(
-                    conflicts=list(outcome.conflicts),
-                    cancellation=outcome.cancellation_conflict,
-                ),
+                payload=payload,
+                candidate_activity_id=outcome.candidate_activity_id,
             )
         )
         return (

@@ -340,6 +340,7 @@ def _make_norm(
 
 def test_m9_full_integration_flows(monkeypatch: pytest.MonkeyPatch) -> None:
     now = datetime(2026, 11, 19, 8, 0, tzinfo=UTC)
+    monkeypatch.setattr("app.core.timeutil._clock", lambda: now)
     session = CombinedFakeSession()
     catalog = InMemoryCatalogAdapter(now)
     submitter = uuid4()

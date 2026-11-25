@@ -18,7 +18,7 @@ from app.modules.ingestion.content import (
     ValidationError,
     raise_app_error,
 )
-from app.modules.quality.guardrails import prepare_untrusted_text
+from app.modules.quality.guardrails import prepare_untrusted_text, wrap_untrusted
 
 POSTER_MAX_BYTES = 5 * 1024 * 1024  # 5 MiB (M09 §2)
 POSTER_PROMPT_VERSION = "poster/v1"
@@ -107,11 +107,12 @@ def transcribe_poster_image(image: bytes, mime: str) -> str:
     version, system_instruction, user_prompt = load_poster_prompt()
     gen_fn = getattr(_llm_gateway, "generate_text", None)
     if callable(gen_fn):
+        wrapped_prompt = wrap_untrusted(f"[{verified_mime}:{len(image)} bytes]\n{user_prompt}")
         result = gen_fn(
             purpose=LLMPurpose.POSTER,
             prompt_version=version,
             system_instruction=system_instruction,
-            user_content=f"[{verified_mime}:{len(image)} bytes]\n{user_prompt}",
+            user_content=wrapped_prompt,
             temperature=0.1,
             cacheable=True,
         )

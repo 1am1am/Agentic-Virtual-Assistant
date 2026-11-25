@@ -7,28 +7,44 @@ Module doc: docs/modules/M09_Ingestion_and_User_Verification.md §7
 
 from __future__ import annotations
 
+import inspect
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+import app.core.errors as _core_errors
 import app.modules.catalog.service as _catalog_service
 import app.modules.extraction.service as _extraction_service
 import app.modules.verification.service as _verification_service
+from app.contracts.activity import ActivityEdit, SessionEdit, UpsertOutcome
+from app.contracts.common import UncertainField
 from app.contracts.enums import (
+    ActivityStatus,
+    DuplicateDecision,
     ExtractionStatus,
     FetchStatus,
     InputType,
+    NoticeKind,
     PipelineOutcomeKind,
     RawStatus,
+    VerificationTaskType,
 )
-from app.contracts.extraction import ExtractionResult
+from app.contracts.extraction import ExtractionResult, NormalizedActivity
 from app.contracts.ingestion import PipelineOutcome, RawAnnouncementDTO
+from app.contracts.verification import VerificationPayload
 from app.db import get_session_factory
 from app.models.ingestion import RawAnnouncement
-from app.modules.verification.tasks import plan_outcome_tasks_and_pipeline_outcome
+
+NoticeTargetNotFoundError: type[Exception] = getattr(
+    _core_errors,
+    "NoticeTargetNotFoundError",
+    type("_FallbackNoticeTargetNotFoundError", (Exception,), {}),
+)
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +84,171 @@ def row_to_raw_dto(row: RawAnnouncement) -> RawAnnouncementDTO:
     )
 
 
+@dataclass(frozen=True)
+class PlannedTaskSpec:
+    """Pure specification of a verification task to create from an `UpsertOutcome`."""
+
+    type: VerificationTaskType
+    payload: VerificationPayload
+    candidate_activity_id: UUID | None = None
+
+
+def _build_notice_edit_from_normalized(
+    norm_activity: NormalizedActivity | None,
+    notice_kind: NoticeKind,
+) -> ActivityEdit | None:
+    """[pure] Build `VerificationPayload.notice_edit` from a postponement notice's new schedule (1.3.1)."""
+    if norm_activity is None or notice_kind not in (NoticeKind.POSTPONED, NoticeKind.UNCLEAR):
+        return None
+    kwargs: dict[str, Any] = {}
+    if norm_activity.start_at is not None:
+        kwargs["start_at"] = norm_activity.start_at
+        kwargs["start_has_time"] = norm_activity.start_has_time
+    if norm_activity.end_at is not None:
+        kwargs["end_at"] = norm_activity.end_at
+    if norm_activity.sessions:
+        kwargs["sessions"] = [
+            SessionEdit(
+                label=s.label,
+                start_at=s.start_at,
+                start_has_time=s.start_has_time,
+                end_at=s.end_at,
+                location_text=s.location_text,
+            )
+            for s in norm_activity.sessions
+        ]
+    if norm_activity.registration_deadline is not None:
+        kwargs["registration_deadline"] = norm_activity.registration_deadline
+    if norm_activity.location_text is not None:
+        kwargs["location_text"] = norm_activity.location_text
+    if norm_activity.campus_code is not None:
+        kwargs["campus_code"] = norm_activity.campus_code
+    if norm_activity.online_platform is not None:
+        kwargs["online_platform"] = norm_activity.online_platform
+    return ActivityEdit(**kwargs) if kwargs else None
+
+
+def plan_outcome_tasks_and_pipeline_outcome(
+    outcome: UpsertOutcome,
+    uncertain_fields: list[UncertainField],
+    norm_activity: NormalizedActivity | None = None,
+) -> tuple[list[PlannedTaskSpec], PipelineOutcome]:
+    """[pure] Map a catalog `UpsertOutcome` and extracted `uncertain_fields` to tasks and `PipelineOutcome`."""
+    specs: list[PlannedTaskSpec] = []
+
+    if not outcome.created and (
+        getattr(outcome, "activity_id", None) is None
+        or bool(getattr(outcome, "notice_target_missing", False))
+    ):
+        return (
+            specs,
+            PipelineOutcome(
+                kind=PipelineOutcomeKind.NOTICE_TARGET_NOT_FOUND,
+                activity_id=None,
+                message_vi="Không tìm thấy hoạt động gốc trong danh mục để áp dụng thông báo hủy/hoãn.",
+            ),
+        )
+
+    if outcome.created:
+        if (
+            outcome.decision == DuplicateDecision.POSSIBLE
+            or outcome.candidate_activity_id is not None
+        ):
+            specs.append(
+                PlannedTaskSpec(
+                    type=VerificationTaskType.POSSIBLE_DUPLICATE,
+                    payload=VerificationPayload(similarity=outcome.similarity),
+                    candidate_activity_id=outcome.candidate_activity_id,
+                )
+            )
+            if uncertain_fields:
+                specs.append(
+                    PlannedTaskSpec(
+                        type=VerificationTaskType.UNCERTAIN_FIELDS,
+                        payload=VerificationPayload(uncertain_fields=list(uncertain_fields)),
+                    )
+                )
+            return (
+                specs,
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.NEEDS_CONFIRMATION,
+                    activity_id=outcome.activity_id,
+                    message_vi="Phát hiện hoạt động có thể trùng lặp, cần bạn kiểm tra và xác nhận.",
+                ),
+            )
+
+        if outcome.status == ActivityStatus.PENDING_CONFIRMATION or outcome.needs_user_confirmation:
+            specs.append(
+                PlannedTaskSpec(
+                    type=VerificationTaskType.UNCERTAIN_FIELDS,
+                    payload=VerificationPayload(uncertain_fields=list(uncertain_fields)),
+                )
+            )
+            return (
+                specs,
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.NEEDS_CONFIRMATION,
+                    activity_id=outcome.activity_id,
+                    message_vi="Hoạt động có thông tin chưa chắc chắn cần bạn kiểm tra và xác nhận.",
+                ),
+            )
+
+        return (
+            specs,
+            PipelineOutcome(
+                kind=PipelineOutcomeKind.CREATED_PUBLISHED,
+                activity_id=outcome.activity_id,
+                message_vi="Đã tạo và công bố hoạt động thành công.",
+            ),
+        )
+
+    if outcome.conflicts or outcome.cancellation_conflict or outcome.needs_user_confirmation:
+        if outcome.cancellation_conflict:
+            extracted_kind = (
+                norm_activity.notice.kind
+                if norm_activity is not None and norm_activity.notice.kind != NoticeKind.NONE
+                else NoticeKind.UNCLEAR
+            )
+            notice_target_ids = list(getattr(outcome, "notice_target_ids", []) or [])
+            notice_edit = _build_notice_edit_from_normalized(norm_activity, extracted_kind)
+            payload = VerificationPayload(
+                conflicts=list(outcome.conflicts),
+                cancellation=True,
+                notice_kind=extracted_kind,
+                notice_target_ids=notice_target_ids,
+                notice_edit=notice_edit,
+            )
+        else:
+            payload = VerificationPayload(
+                conflicts=list(outcome.conflicts),
+                cancellation=False,
+            )
+        specs.append(
+            PlannedTaskSpec(
+                type=VerificationTaskType.CONFLICTING_UPDATE,
+                payload=payload,
+                candidate_activity_id=outcome.candidate_activity_id,
+            )
+        )
+        return (
+            specs,
+            PipelineOutcome(
+                kind=PipelineOutcomeKind.MERGED_NEEDS_CONFIRMATION,
+                activity_id=outcome.activity_id,
+                message_vi="Phát hiện thông tin cập nhật khác với hoạt động đã có, cần bạn xác nhận.",
+            ),
+        )
+
+    return (
+        specs,
+        PipelineOutcome(
+            kind=PipelineOutcomeKind.MERGED,
+            activity_id=outcome.activity_id,
+            message_vi="Hoạt động này đã có",
+        ),
+    )
+
+
 def _call_extract(db: Session, raw_dto: RawAnnouncementDTO) -> ExtractionResult:
     if _extract_fn_override is not None:
         return _extract_fn_override(db, raw_dto)
@@ -83,6 +264,47 @@ def _call_extract(db: Session, raw_dto: RawAnnouncementDTO) -> ExtractionResult:
         detection_reason=None,
         activities=[],
         error_message_vi="Dịch vụ trích xuất AI hiện chưa sẵn sàng. Vui lòng thử lại sau.",
+    )
+
+
+def _supports_batch_activity_count(fn: Callable[..., Any]) -> bool:
+    """Return True if `fn` accepts `batch_activity_count` (explicitly or via `**kwargs`)."""
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+    params = sig.parameters
+    if "batch_activity_count" in params:
+        return True
+    return any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+
+def _call_upsert_from_extraction(
+    db: Session,
+    raw_id: UUID,
+    norm_activity: NormalizedActivity,
+    submitted_by: UUID | None,
+    url: str | None,
+    *,
+    batch_activity_count: int,
+) -> UpsertOutcome:
+    """Invoke M6 `upsert_from_extraction`, forwarding `batch_activity_count` when supported (B01)."""
+    upsert_fn: Callable[..., Any] = _catalog_service.upsert_from_extraction
+    if _supports_batch_activity_count(upsert_fn):
+        return upsert_fn(
+            db,
+            raw_id,
+            norm_activity,
+            submitted_by,
+            url,
+            batch_activity_count=batch_activity_count,
+        )
+    return upsert_fn(
+        db,
+        raw_id,
+        norm_activity,
+        submitted_by,
+        url,
     )
 
 
@@ -180,35 +402,66 @@ def process_raw_announcement_in_session(
 
     outcomes: list[PipelineOutcome] = []
     handled_count = 0
+    batch_activity_count = len(extraction_res.activities)
 
     for norm_activity in extraction_res.activities:
         try:
             with db.begin_nested():
-                upsert_outcome = _catalog_service.upsert_from_extraction(
+                upsert_outcome = _call_upsert_from_extraction(
                     db,
                     row.id,
                     norm_activity,
                     row.submitted_by,
                     row.url,
+                    batch_activity_count=batch_activity_count,
                 )
                 task_specs, pipe_outcome = plan_outcome_tasks_and_pipeline_outcome(
                     upsert_outcome,
                     list(norm_activity.uncertain_fields),
+                    norm_activity=norm_activity,
                 )
-                if row.submitted_by is not None:
+                target_activity_id = getattr(upsert_outcome, "activity_id", None)
+                if row.submitted_by is not None and target_activity_id is not None:
                     for spec in task_specs:
                         _verification_service.create_task(
                             db,
                             row.submitted_by,
                             spec.type,
-                            upsert_outcome.activity_id,
+                            target_activity_id,
                             spec.payload,
                             candidate_activity_id=spec.candidate_activity_id,
                             raw_announcement_id=row.id,
                         )
             outcomes.append(pipe_outcome)
             handled_count += 1
-        except Exception:
+        except NoticeTargetNotFoundError as exc:
+            outcomes.append(
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.NOTICE_TARGET_NOT_FOUND,
+                    activity_id=None,
+                    message_vi=getattr(
+                        exc,
+                        "message_vi",
+                        "Không tìm thấy hoạt động gốc trong danh mục để áp dụng thông báo hủy/hoãn.",
+                    ),
+                )
+            )
+            handled_count += 1
+        except Exception as exc:
+            if getattr(exc, "code", None) == "NOTICE_TARGET_NOT_FOUND":
+                outcomes.append(
+                    PipelineOutcome(
+                        kind=PipelineOutcomeKind.NOTICE_TARGET_NOT_FOUND,
+                        activity_id=None,
+                        message_vi=getattr(
+                            exc,
+                            "message_vi",
+                            "Không tìm thấy hoạt động gốc trong danh mục để áp dụng thông báo hủy/hoãn.",
+                        ),
+                    )
+                )
+                handled_count += 1
+                continue
             logger.exception(
                 "Failed processing extracted activity in SAVEPOINT for raw_id=%s",
                 row.id,

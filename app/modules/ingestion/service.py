@@ -33,17 +33,16 @@ from app.modules.ingestion import fetcher as _fetcher_mod
 from app.modules.ingestion import pipeline as _pipeline_mod
 from app.modules.ingestion import poster as _poster_mod
 from app.modules.ingestion.content import (
+    NotFoundError,
     ValidationError,
     compute_content_hash,
-    normalize_and_validate_text,
-    raise_app_error,
-)
-from app.modules.ingestion.ssrf import canonicalize_input_url
-from app.modules.verification.tasks import (
-    NotFoundError,
     current_utc_now,
     local_today_date,
+    normalize_and_validate_text,
+    raise_app_error,
+    row_to_submission_dto,
 )
+from app.modules.ingestion.ssrf import canonicalize_input_url
 
 __all__ = [
     "submit_text",
@@ -68,23 +67,6 @@ def _bind_pipeline_scheduler(scheduler: Callable[[UUID], None] | None) -> None:
 def _schedule_pipeline(raw_id: UUID) -> None:
     if _pipeline_scheduler is not None:
         _pipeline_scheduler(raw_id)
-
-
-def row_to_submission_dto(row: RawAnnouncement) -> SubmissionDTO:
-    """Convert a `RawAnnouncement` ORM row to `SubmissionDTO`."""
-    outcomes: list[PipelineOutcome] = []
-    for item in row.outcome or []:
-        if isinstance(item, PipelineOutcome):
-            outcomes.append(item)
-        elif isinstance(item, dict):
-            outcomes.append(PipelineOutcome.model_validate(item))
-    return SubmissionDTO(
-        raw_announcement_id=row.id,
-        status=RawStatus(row.status),
-        fetch_status=FetchStatus(row.fetch_status),
-        fetch_error_vi=row.fetch_error,
-        outcomes=outcomes,
-    )
 
 
 def _find_reusable_done_raw(

@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
+from uuid import UUID
 
 from app.contracts.activity import (
     ActivityDTO,
@@ -23,12 +24,14 @@ from app.contracts.enums import (
     ActivityFormat,
     ActivityTag,
     AttendanceRequirement,
+    NoticeAction,
+    NoticeKind,
     ParticipantRole,
     VerificationTaskType,
 )
 from app.contracts.extraction import EligibilityConstraints, ExplicitDRLClaim
 from app.contracts.verification import ConfirmationAnswer, VerificationTaskDTO
-from app.modules.ingestion.content import ValidationError, raise_app_error
+from app.modules.verification.tasks import ValidationError, raise_app_error
 
 _FIELD_TO_EDIT_ATTRS: dict[ActivityField, tuple[str, ...]] = {
     ActivityField.TITLE: ("title",),
@@ -131,6 +134,142 @@ def validate_confirmation_answer(
     return all_confirmed
 
 
+_POSTPONEMENT_SCHEDULE_FIELDS: frozenset[ActivityField] = frozenset(
+    {
+        ActivityField.START,
+        ActivityField.END,
+        ActivityField.SESSIONS,
+        ActivityField.REGISTRATION_DEADLINE,
+        ActivityField.LOCATION,
+    }
+)
+_POSTPONEMENT_SCHEDULE_EDIT_ATTRS: frozenset[str] = frozenset(
+    {
+        "start_at",
+        "start_has_time",
+        "end_at",
+        "sessions",
+        "registration_deadline",
+        "location_text",
+        "campus_code",
+        "online_platform",
+    }
+)
+
+
+def sanitize_field_choices_for_catalog(
+    field_choices: Mapping[ActivityField, Literal["existing", "new"]],
+) -> dict[ActivityField, Literal["existing", "new"]]:
+    """[pure] Strip `ActivityField.STATUS` from `field_choices` before passing to M6 (IO-26).
+
+    >>> sanitize_field_choices_for_catalog({ActivityField.TITLE: "new", ActivityField.STATUS: "new"})
+    {<ActivityField.TITLE: 'title'>: 'new'}
+    """
+    return {
+        field: choice
+        for field, choice in field_choices.items()
+        if field != ActivityField.STATUS and choice in ("existing", "new")
+    }
+
+
+def resolve_conflict_notice_decision(
+    answer: ConfirmationAnswer,
+    conflict_tasks: Sequence[VerificationTaskDTO],
+    *,
+    task_activity_id: UUID | None = None,
+) -> Literal["ignore_target", "cancel", "postpone", "apply_conflicts"]:
+    """[pure] Validate target and action choices for notice/conflict tasks before calling M6 (1.3.1).
+
+    - Checks `answer.notice_target_activity_id` against `payload.notice_target_ids` (or the task's
+      `activity_id` / `candidate_activity_id`); requires target selection when multiple targets exist.
+    - Reads `answer.notice_action` (`NoticeAction.CANCEL`, `NoticeAction.POSTPONE`, `NoticeAction.KEEP`),
+      with legacy fallback for pre-1.3.1 callers/templates.
+    - Fails closed with `ValidationError` (422) on ambiguous/unconfirmed notice answers.
+    """
+    notice_action = getattr(answer, "notice_action", None)
+    explicit_target_confirmed = getattr(answer, "notice_target_confirmed", None)
+    if (
+        notice_action == NoticeAction.KEEP
+        or explicit_target_confirmed is False
+        or answer.duplicate_choice == "different"
+    ):
+        return "ignore_target"
+
+    all_notice_targets: list[UUID] = []
+    for ct in conflict_tasks:
+        for tid in getattr(ct.payload, "notice_target_ids", []) or []:
+            if tid not in all_notice_targets:
+                all_notice_targets.append(tid)
+
+    chosen_target = getattr(answer, "notice_target_activity_id", None)
+    if chosen_target is not None:
+        if all_notice_targets:
+            allowed_targets = set(all_notice_targets)
+        else:
+            allowed_targets = {ct.activity_id for ct in conflict_tasks} | {
+                ct.candidate_activity_id
+                for ct in conflict_tasks
+                if ct.candidate_activity_id is not None
+            }
+            if task_activity_id is not None:
+                allowed_targets.add(task_activity_id)
+        if chosen_target not in allowed_targets:
+            raise_app_error(
+                ValidationError,
+                "Hoạt động đích được chọn không nằm trong danh sách ứng viên hợp lệ của thông báo.",
+                details={"notice_target_activity_id": "Hoạt động đích không hợp lệ."},
+            )
+    else:
+        has_multiple_targets = len(all_notice_targets) >= 2
+        needs_legacy_target_confirmation = any(
+            ct.candidate_activity_id is not None for ct in conflict_tasks
+        )
+        if has_multiple_targets or (
+            needs_legacy_target_confirmation
+            and explicit_target_confirmed is not True
+            and answer.duplicate_choice != "same"
+        ):
+            raise_app_error(
+                ValidationError,
+                "Vui lòng xác nhận hoạt động đích bị ảnh hưởng trước khi áp dụng thông báo hủy hoặc hoãn.",
+                details={"notice_target_activity_id": "Vui lòng chọn hoạt động bị ảnh hưởng."},
+            )
+
+    has_notice = any(
+        ct.payload.cancellation or getattr(ct.payload, "notice_kind", None) is not None
+        for ct in conflict_tasks
+    )
+    has_postponement = any(
+        bool(getattr(ct.payload, "postponement", False))
+        or getattr(ct.payload, "notice_kind", None) in (NoticeKind.POSTPONED, "postpone")
+        for ct in conflict_tasks
+    )
+
+    if notice_action == NoticeAction.CANCEL:
+        return "cancel"
+    if notice_action == NoticeAction.POSTPONE:
+        return "postpone"
+
+    legacy_status_choice = answer.field_choices.get(ActivityField.STATUS)
+    if has_postponement and not any(ct.payload.cancellation for ct in conflict_tasks):
+        return "postpone"
+
+    if has_notice:
+        if legacy_status_choice == "new":
+            return "cancel"
+        if legacy_status_choice == "existing":
+            return "postpone"
+        raise_app_error(
+            ValidationError,
+            "Vui lòng xác nhận rõ cần Hủy hoạt động hay Tạm hoãn / Giữ trạng thái đang mở.",
+            details={
+                "notice_action": "Vui lòng chọn Hủy hoạt động, Tạm hoãn hoặc Giữ trạng thái mở."
+            },
+        )
+
+    return "apply_conflicts"
+
+
 def _parse_iso_dt(val: Any) -> datetime | None:
     if val is None or val == "":
         return None
@@ -147,30 +286,38 @@ def build_conflict_resolution_edit(
     field_choices: Mapping[ActivityField, Literal["existing", "new"]],
     *,
     user_override_edit: ActivityEdit | None = None,
+    allowed_fields: frozenset[ActivityField] | set[ActivityField] | None = None,
 ) -> ActivityEdit:
     """[pure] Convert chosen `"new"` `FieldConflict` entries into a scoped `ActivityEdit`.
 
     Preserves unmentioned `ActivityField.LOCATION` subfields (`location_text`, `campus_code`,
-    `online_platform`): when a conflict payload is a mapping where some subkeys are `None`
-    (not provided by the new source), only non-None subkeys are set in `ActivityEdit`, unless
-    the user explicitly overrode them in `user_override_edit` (M6 technical handoff §LOCATION).
+    `online_platform`) and never overwrites existing schedule fields (`start_at`, `end_at`,
+    `sessions`, `registration_deadline`) with `None` or empty values from a notice lacking
+    a new schedule (INV-11, B04/B05).
     """
     kwargs: dict[str, Any] = {}
+    clean_choices = sanitize_field_choices_for_catalog(field_choices)
 
     for conflict in conflicts:
-        if field_choices.get(conflict.field) != "new":
-            continue
         field = conflict.field
+        if allowed_fields is not None and field not in allowed_fields:
+            continue
+        if clean_choices.get(field) != "new":
+            continue
         new_val = conflict.new
 
         if field == ActivityField.TITLE:
-            kwargs["title"] = str(new_val) if new_val is not None else None
+            if new_val is not None and str(new_val).strip():
+                kwargs["title"] = str(new_val)
         elif field == ActivityField.SUMMARY:
-            kwargs["summary"] = str(new_val) if new_val is not None else None
+            if new_val is not None:
+                kwargs["summary"] = str(new_val)
         elif field == ActivityField.ORGANIZER:
-            kwargs["organizer"] = str(new_val) if new_val is not None else None
+            if new_val is not None:
+                kwargs["organizer"] = str(new_val)
         elif field == ActivityField.FORMAT:
-            kwargs["format"] = ActivityFormat(str(new_val)) if new_val is not None else None
+            if new_val is not None:
+                kwargs["format"] = ActivityFormat(str(new_val))
         elif field == ActivityField.LOCATION:
             if isinstance(new_val, Mapping):
                 for subkey in ("location_text", "campus_code", "online_platform"):
@@ -180,16 +327,21 @@ def build_conflict_resolution_edit(
                 kwargs["location_text"] = new_val
         elif field == ActivityField.START:
             if isinstance(new_val, Mapping):
-                if "start_at" in new_val:
-                    kwargs["start_at"] = _parse_iso_dt(new_val.get("start_at"))
-                if "start_has_time" in new_val and new_val.get("start_has_time") is not None:
-                    kwargs["start_has_time"] = bool(new_val.get("start_has_time"))
+                parsed_start = _parse_iso_dt(new_val.get("start_at"))
+                if parsed_start is not None:
+                    kwargs["start_at"] = parsed_start
+                    if "start_has_time" in new_val and new_val.get("start_has_time") is not None:
+                        kwargs["start_has_time"] = bool(new_val.get("start_has_time"))
             else:
-                kwargs["start_at"] = _parse_iso_dt(new_val)
+                parsed_start = _parse_iso_dt(new_val)
+                if parsed_start is not None:
+                    kwargs["start_at"] = parsed_start
         elif field == ActivityField.END:
-            kwargs["end_at"] = _parse_iso_dt(new_val)
+            parsed_end = _parse_iso_dt(new_val)
+            if parsed_end is not None:
+                kwargs["end_at"] = parsed_end
         elif field == ActivityField.SESSIONS:
-            if isinstance(new_val, list):
+            if isinstance(new_val, list) and new_val:
                 sessions: list[SessionEdit] = []
                 for item in new_val:
                     if isinstance(item, Mapping):
@@ -202,15 +354,18 @@ def build_conflict_resolution_edit(
                                 location_text=item.get("location_text"),
                             )
                         )
-                kwargs["sessions"] = sessions
+                if sessions:
+                    kwargs["sessions"] = sessions
         elif field == ActivityField.ATTENDANCE:
-            kwargs["attendance_requirement"] = (
-                AttendanceRequirement(str(new_val)) if new_val is not None else None
-            )
+            if new_val is not None:
+                kwargs["attendance_requirement"] = AttendanceRequirement(str(new_val))
         elif field == ActivityField.REGISTRATION_DEADLINE:
-            kwargs["registration_deadline"] = _parse_iso_dt(new_val)
+            parsed_deadline = _parse_iso_dt(new_val)
+            if parsed_deadline is not None:
+                kwargs["registration_deadline"] = parsed_deadline
         elif field == ActivityField.REGISTRATION_URL:
-            kwargs["registration_url"] = str(new_val) if new_val is not None else None
+            if new_val is not None:
+                kwargs["registration_url"] = str(new_val)
         elif field == ActivityField.ELIGIBILITY:
             if isinstance(new_val, Mapping):
                 kwargs["eligibility"] = EligibilityConstraints.model_validate(new_val)
@@ -218,7 +373,8 @@ def build_conflict_resolution_edit(
             if isinstance(new_val, list):
                 kwargs["roles_offered"] = [ParticipantRole(str(r)) for r in new_val]
         elif field == ActivityField.EVIDENCE:
-            kwargs["required_evidence"] = str(new_val) if new_val is not None else None
+            if new_val is not None:
+                kwargs["required_evidence"] = str(new_val)
         elif field == ActivityField.TAGS:
             if isinstance(new_val, list):
                 kwargs["tags"] = [ActivityTag(str(t)) for t in new_val]
@@ -229,9 +385,34 @@ def build_conflict_resolution_edit(
 
     if user_override_edit is not None:
         for attr in user_override_edit.model_fields_set:
-            kwargs[attr] = getattr(user_override_edit, attr)
+            if allowed_fields is not None and attr not in _POSTPONEMENT_SCHEDULE_EDIT_ATTRS:
+                continue
+            val = getattr(user_override_edit, attr)
+            if allowed_fields is not None and val is None:
+                continue
+            kwargs[attr] = val
 
     return ActivityEdit(**kwargs)
+
+
+def build_postponement_schedule_edit(
+    conflicts: Sequence[FieldConflict],
+    field_choices: Mapping[ActivityField, Literal["existing", "new"]],
+    *,
+    user_override_edit: ActivityEdit | None = None,
+) -> ActivityEdit:
+    """[pure] Build a schedule-only `ActivityEdit` for a confirmed postponement notice (B04/B05).
+
+    Applies only confirmed schedule/location updates (`start`, `end`, `sessions`,
+    `registration_deadline`, `location`) with non-null values; if the postponement notice has
+    no new schedule yet, returns an empty `ActivityEdit` so the existing schedule is preserved.
+    """
+    return build_conflict_resolution_edit(
+        conflicts,
+        field_choices,
+        user_override_edit=user_override_edit,
+        allowed_fields=_POSTPONEMENT_SCHEDULE_FIELDS,
+    )
 
 
 def build_single_field_edit(field: ActivityField, value: str) -> ActivityEdit:

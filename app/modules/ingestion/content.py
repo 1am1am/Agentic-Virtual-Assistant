@@ -10,8 +10,9 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,17 @@ import yaml
 from bs4 import BeautifulSoup
 
 import app.core.errors as _core_errors
+from app.contracts.activity import ActivityEdit
+from app.contracts.enums import (
+    ActivityField,
+    ActivityFormat,
+    FetchStatus,
+    RawStatus,
+)
+from app.contracts.ingestion import PipelineOutcome, SubmissionDTO
+from app.core.timeutil import now as _timeutil_now
+from app.core.timeutil import to_local as _timeutil_to_local
+from app.models.ingestion import RawAnnouncement
 from app.modules.quality.guardrails import prepare_untrusted_text
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -48,6 +60,11 @@ class _FallbackAppError(Exception):
         self.details = details
 
 
+class _FallbackNotFoundError(_FallbackAppError):
+    code = "NOT_FOUND"
+    default_status = 404
+
+
 class _FallbackTextTooShortError(_FallbackAppError):
     code = "TEXT_TOO_SHORT"
     default_status = 422
@@ -63,6 +80,7 @@ class _FallbackValidationError(_FallbackAppError):
     default_status = 422
 
 
+NotFoundError: type[Exception] = getattr(_core_errors, "NotFoundError", _FallbackNotFoundError)
 TextTooShortError: type[Exception] = getattr(
     _core_errors, "TextTooShortError", _FallbackTextTooShortError
 )
@@ -72,6 +90,33 @@ TextTooLongError: type[Exception] = getattr(
 ValidationError: type[Exception] = getattr(
     _core_errors, "ValidationError", _FallbackValidationError
 )
+
+
+def current_utc_now() -> datetime:
+    """Return timezone-aware UTC `now()` from `app.core.timeutil.now()`."""
+    return _timeutil_now()
+
+
+def local_today_date() -> date:
+    """Return current local date in `Asia/Ho_Chi_Minh`."""
+    return _timeutil_to_local(_timeutil_now()).date()
+
+
+def row_to_submission_dto(row: RawAnnouncement) -> SubmissionDTO:
+    """Convert a `RawAnnouncement` ORM row to `SubmissionDTO`."""
+    outcomes: list[PipelineOutcome] = []
+    for item in row.outcome or []:
+        if isinstance(item, PipelineOutcome):
+            outcomes.append(item)
+        elif isinstance(item, dict):
+            outcomes.append(PipelineOutcome.model_validate(item))
+    return SubmissionDTO(
+        raw_announcement_id=row.id,
+        status=RawStatus(row.status),
+        fetch_status=FetchStatus(row.fetch_status),
+        fetch_error_vi=row.fetch_error,
+        outcomes=outcomes,
+    )
 
 
 def raise_app_error(
@@ -363,3 +408,81 @@ def extract_main_content(
 
     pub_date = detect_published_date(html, cleaned)
     return cleaned, pub_date
+
+
+def _parse_iso_dt(val: Any) -> datetime | None:
+    if val is None or val == "":
+        return None
+    if isinstance(val, datetime):
+        return val if val.tzinfo is not None else val.replace(tzinfo=UTC)
+    if isinstance(val, str):
+        dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+    return None
+
+
+def parse_activity_edit_from_form(form: Mapping[str, Any]) -> ActivityEdit:
+    """Parse HTML manual activity form fields into an `ActivityEdit`."""
+    kwargs: dict[str, Any] = {}
+    for key in (
+        "title",
+        "summary",
+        "organizer",
+        "location_text",
+        "campus_code",
+        "online_platform",
+        "registration_url",
+        "required_evidence",
+    ):
+        if key in form:
+            val = str(form.get(key) or "").strip()
+            kwargs[key] = val or None
+
+    if "format" in form:
+        val = str(form.get("format") or "").strip()
+        if val:
+            try:
+                kwargs["format"] = ActivityFormat(val)
+            except ValueError:
+                raise_app_error(
+                    ValidationError,
+                    "Hình thức hoạt động không hợp lệ.",
+                    details={ActivityField.FORMAT.value: "Hình thức không hợp lệ."},
+                )
+    if "start_at" in form:
+        val = str(form.get("start_at") or "").strip()
+        if val:
+            try:
+                kwargs["start_at"] = _parse_iso_dt(val)
+                kwargs["start_has_time"] = "T" in val or ":" in val
+            except ValueError:
+                raise_app_error(
+                    ValidationError,
+                    "Thời gian bắt đầu không đúng định dạng.",
+                    details={ActivityField.START.value: "Thời gian bắt đầu không hợp lệ."},
+                )
+    if "end_at" in form:
+        val = str(form.get("end_at") or "").strip()
+        if val:
+            try:
+                kwargs["end_at"] = _parse_iso_dt(val)
+            except ValueError:
+                raise_app_error(
+                    ValidationError,
+                    "Thời gian kết thúc không đúng định dạng.",
+                    details={ActivityField.END.value: "Thời gian kết thúc không hợp lệ."},
+                )
+    if "registration_deadline" in form:
+        val = str(form.get("registration_deadline") or "").strip()
+        if val:
+            try:
+                kwargs["registration_deadline"] = _parse_iso_dt(val)
+            except ValueError:
+                raise_app_error(
+                    ValidationError,
+                    "Hạn đăng ký không đúng định dạng.",
+                    details={
+                        ActivityField.REGISTRATION_DEADLINE.value: "Hạn đăng ký không hợp lệ."
+                    },
+                )
+    return ActivityEdit(**kwargs)

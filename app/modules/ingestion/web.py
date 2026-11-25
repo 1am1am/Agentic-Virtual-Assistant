@@ -29,16 +29,17 @@ from app.contracts.enums import (
     VerificationTaskType,
 )
 from app.contracts.verification import VerificationPayload
+from app.db import get_session_factory
 from app.models.ingestion import RawAnnouncement
 from app.modules.ingestion import service as ingestion_service
 from app.modules.ingestion.content import (
+    NotFoundError,
     TextTooLongError,
     TextTooShortError,
     ValidationError,
+    parse_activity_edit_from_form,
 )
 from app.modules.ingestion.ssrf import BlockedUrlError, UnsupportedSourceError
-from app.modules.verification.forms import parse_activity_edit_from_form
-from app.modules.verification.tasks import NotFoundError
 
 router = APIRouter()
 
@@ -99,8 +100,6 @@ def render_template(
 
 
 def _fallback_get_db() -> Iterator[Session]:
-    from app.db import get_session_factory
-
     with get_session_factory()() as db:
         try:
             yield db

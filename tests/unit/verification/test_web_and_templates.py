@@ -88,6 +88,8 @@ def _build_test_app(
     app.include_router(verification_web.router)
     app.dependency_overrides[ingestion_web.get_db_dep] = lambda: session
     app.dependency_overrides[ingestion_web.require_user_dep] = lambda: current_user
+    app.dependency_overrides[verification_web.get_db_dep] = lambda: session
+    app.dependency_overrides[verification_web.require_user_dep] = lambda: current_user
     return app
 
 

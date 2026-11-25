@@ -40,18 +40,19 @@ from app.models.verification import (
     ActivityFeedback,
     VerificationTask,
 )
-from app.modules.ingestion.content import ValidationError, raise_app_error
 from app.modules.verification.forms import build_single_field_edit
 from app.modules.verification.tasks import (
     DuplicateFeedbackError,
     NotFoundError,
     NotSubmitterError,
     TaskClosedError,
+    ValidationError,
     _safe_notify,
     create_or_reuse_open_task,
     current_utc_now,
     load_reportable_fields,
     load_verification_config,
+    raise_app_error,
 )
 
 

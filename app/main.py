@@ -46,6 +46,7 @@ from app.modules.drl import regulation as drl_regulation
 from app.modules.profile import web as profile_web
 from app.modules.tracker import handlers as tracker_handlers
 from app.modules.tracker import web as tracker_web
+from app.modules.verification import handlers as verification_handlers
 from app.web.filters import register_filters
 
 logger = logging.getLogger(__name__)
@@ -109,6 +110,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(profile_web.router, dependencies=[Depends(require_user)])
     app.include_router(tracker_web.router, dependencies=[Depends(require_user)])
     tracker_handlers.register()
+    verification_handlers.register()
 
     @app.get("/health", response_model=HealthResponse)
     def health(response: Response) -> HealthResponse:

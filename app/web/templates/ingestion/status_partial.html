@@ -51,9 +51,14 @@
           {% elif kind == 'merged' or kind == 'reused_previous' %}
             <strong>ℹ️ {{ out.message_vi }}</strong>
             {% if out.activity_id %}
-              <a href="/activities/{{ out.activity_id }}" role="button" class="secondary">Xem hoạt động đã có</a>
+              <div class="status-actions">
+                <a href="/activities/{{ out.activity_id }}" role="button" class="secondary">Xem hoạt động đã có</a>
+                <form method="post" action="/activities/{{ out.activity_id }}/refetch" class="inline-form">
+                  <button type="submit" class="outline">Kiểm tra cập nhật</button>
+                </form>
+              </div>
             {% endif %}
-          {% elif kind == 'not_activity' %}
+          {% elif kind == 'not_activity' or kind == 'notice_target_not_found' %}
             <strong>ℹ️ Không phải thông báo hoạt động</strong>
             <p>{{ out.message_vi }}</p>
             <a href="/activities/new?from={{ submission.raw_announcement_id }}" role="button" class="outline">Đây là hoạt động</a>

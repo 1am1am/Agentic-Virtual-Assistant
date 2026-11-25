@@ -394,3 +394,402 @@ def test_poster_validation_magic_bytes_and_size_limit() -> None:
             b"\x89PNG\r\n\x1a\n" + b"\x00" * (poster_mod.POSTER_MAX_BYTES + 1),
             "image/png",
         )
+
+
+def test_b01_pipeline_passes_batch_activity_count_for_multi_activity_and_multi_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """B01: Two activities sharing URL/day pass batch_activity_count=2; one multi-session activity passes 1."""
+    from app.contracts.extraction import NormalizedSession
+
+    session = FakeSession()
+    user_id = uuid4()
+    url = "https://fit.hcmus.edu.vn/chuoi-su-kien-2026"
+
+    raw_multi = RawAnnouncement(
+        id=uuid4(),
+        input_type="url",
+        submitted_by=user_id,
+        url=url,
+        raw_text="Thông báo tổ chức Hội thảo A và Cuộc thi B trong cùng ngày 25/11/2026.",
+        content_hash="hash_multi",
+        reference_date=date(2026, 11, 20),
+        extraction_prompt_version=None,
+        fetch_status=FetchStatus.OK.value,
+        fetch_error=None,
+        status=RawStatus.RECEIVED.value,
+        outcome=[],
+    )
+    session.add(raw_multi)
+
+    act_a = _sample_normalized_activity("Hội thảo A")
+    act_b = _sample_normalized_activity("Cuộc thi B")
+
+    recorded_calls: list[tuple[str, int | None, str | None]] = []
+
+    def fake_upsert_with_batch(
+        _db: Any,
+        _raw_id: UUID,
+        norm: NormalizedActivity,
+        _submitter: UUID | None,
+        source_url: str | None,
+        *,
+        batch_activity_count: int | None = None,
+    ) -> UpsertOutcome:
+        recorded_calls.append((norm.title, batch_activity_count, source_url))
+        return UpsertOutcome(
+            decision=DuplicateDecision.DIFFERENT,
+            activity_id=uuid4(),
+            created=True,
+            status=ActivityStatus.PUBLISHED,
+            candidate_activity_id=None,
+            similarity=None,
+            changed_fields=[],
+            conflicts=[],
+            cancellation_conflict=False,
+            needs_user_confirmation=False,
+        )
+
+    monkeypatch.setattr(
+        pipeline_mod,
+        "_extract_fn_override",
+        lambda _db, raw: ExtractionResult(
+            raw_announcement_id=raw.id,
+            extraction_run_id=uuid4(),
+            prompt_version="extraction/v1",
+            status=ExtractionStatus.OK,
+            is_activity=True,
+            detection_reason="2 hoạt động",
+            activities=[act_a, act_b],
+        ),
+    )
+    monkeypatch.setattr(
+        pipeline_mod._catalog_service, "upsert_from_extraction", fake_upsert_with_batch
+    )
+
+    pipeline_mod.process_raw_announcement_in_session(session, raw_multi.id)  # type: ignore[arg-type]
+    assert raw_multi.status == RawStatus.DONE.value
+    assert recorded_calls == [
+        ("Hội thảo A", 2, url),
+        ("Cuộc thi B", 2, url),
+    ]
+
+    # Re-running already-DONE raw announcement is a strict no-op (idempotent rerun)
+    pipeline_mod.process_raw_announcement_in_session(session, raw_multi.id)  # type: ignore[arg-type]
+    assert len(recorded_calls) == 2
+
+    # Single activity with multiple sessions still counts as 1 item (batch_activity_count=1)
+    recorded_calls.clear()
+    raw_single_multisession = RawAnnouncement(
+        id=uuid4(),
+        input_type="url",
+        submitted_by=user_id,
+        url=url,
+        raw_text="Khóa tập huấn kỹ năng nghiên cứu khoa học gồm 2 buổi sáng và chiều.",
+        content_hash="hash_single_ms",
+        reference_date=date(2026, 11, 20),
+        extraction_prompt_version=None,
+        fetch_status=FetchStatus.OK.value,
+        fetch_error=None,
+        status=RawStatus.RECEIVED.value,
+        outcome=[],
+    )
+    session.add(raw_single_multisession)
+
+    act_multisession = _sample_normalized_activity("Khóa tập huấn 2 buổi").model_copy(
+        update={
+            "sessions": [
+                NormalizedSession(
+                    label="Buổi 1",
+                    start_at=datetime(2026, 11, 25, 1, 0, tzinfo=UTC),
+                    start_has_time=True,
+                    end_at=datetime(2026, 11, 25, 4, 0, tzinfo=UTC),
+                    location_text="Phòng I.23",
+                    campus_code="CS1",
+                ),
+                NormalizedSession(
+                    label="Buổi 2",
+                    start_at=datetime(2026, 11, 26, 1, 0, tzinfo=UTC),
+                    start_has_time=True,
+                    end_at=datetime(2026, 11, 26, 4, 0, tzinfo=UTC),
+                    location_text="Phòng I.23",
+                    campus_code="CS1",
+                ),
+            ]
+        }
+    )
+    monkeypatch.setattr(
+        pipeline_mod,
+        "_extract_fn_override",
+        lambda _db, raw: ExtractionResult(
+            raw_announcement_id=raw.id,
+            extraction_run_id=uuid4(),
+            prompt_version="extraction/v1",
+            status=ExtractionStatus.OK,
+            is_activity=True,
+            detection_reason="1 hoạt động 2 buổi",
+            activities=[act_multisession],
+        ),
+    )
+
+    pipeline_mod.process_raw_announcement_in_session(session, raw_single_multisession.id)  # type: ignore[arg-type]
+    assert recorded_calls == [("Khóa tập huấn 2 buổi", 1, url)]
+
+
+def test_old_url_with_one_activity_shortcut_then_refetch_adds_second_activity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When a URL had 1 activity A and the author edits the article to add B, refetch processes both."""
+    from app.contracts.ingestion import FetchResult
+    from tests.unit.verification.test_tasks_forms_feedback_jobs import _make_activity_dto
+
+    session = FakeSession()
+    user_id = uuid4()
+    url = "https://fit.hcmus.edu.vn/thong-bao-cap-nhat"
+    aid_a = uuid4()
+    aid_b = uuid4()
+
+    # 1. While catalog has only Activity A, submit_url takes early shortcut (find_by_canonical_url -> aid_a)
+    monkeypatch.setattr(
+        ingestion_service._catalog_service,
+        "find_by_canonical_url",
+        lambda _db, _url, *, viewer_user_id=None: aid_a,
+    )
+    sub_shortcut = ingestion_service.submit_url(session, user_id, url)  # type: ignore[arg-type]
+    assert sub_shortcut.status == RawStatus.DONE
+    assert len(sub_shortcut.outcomes) == 1
+    assert sub_shortcut.outcomes[0].kind == PipelineOutcomeKind.MERGED
+    assert sub_shortcut.outcomes[0].activity_id == aid_a
+
+    # 2. Student clicks "Kiểm tra cập nhật" (refetch_activity_source) after article was edited to add B
+    act_a_dto = _make_activity_dto(aid_a, created_by=user_id).model_copy(
+        update={"canonical_url": url, "source_urls": [url]}
+    )
+    monkeypatch.setattr(
+        ingestion_service._catalog_service,
+        "get_activity",
+        lambda _db, _aid, *, viewer_user_id=None: act_a_dto,
+    )
+    monkeypatch.setattr(
+        ingestion_service,
+        "fetch_url",
+        lambda _u: FetchResult(
+            status=FetchStatus.OK,
+            text="Nội dung bài viết đã cập nhật thêm Cuộc thi B bên cạnh Hội thảo A tại Khoa CNTT.",
+            final_url=url,
+            published_date=date(2026, 11, 21),
+            error_code=None,
+            error_vi=None,
+        ),
+    )
+
+    refetch_sub = ingestion_service.refetch_activity_source(session, user_id, aid_a)  # type: ignore[arg-type]
+    assert refetch_sub.status == RawStatus.RECEIVED
+
+    norm_a = _sample_normalized_activity("Hội thảo A")
+    norm_b = _sample_normalized_activity("Cuộc thi B")
+    batch_counts_seen: list[int | None] = []
+
+    def fake_upsert_refetch(
+        _db: Any,
+        _raw_id: UUID,
+        norm: NormalizedActivity,
+        _submitter: UUID | None,
+        _source_url: str | None,
+        *,
+        batch_activity_count: int | None = None,
+    ) -> UpsertOutcome:
+        batch_counts_seen.append(batch_activity_count)
+        if norm.title == "Hội thảo A":
+            return UpsertOutcome(
+                decision=DuplicateDecision.SAME,
+                activity_id=aid_a,
+                created=False,
+                status=ActivityStatus.PUBLISHED,
+                candidate_activity_id=None,
+                similarity=None,
+                changed_fields=[],
+                conflicts=[],
+                cancellation_conflict=False,
+                needs_user_confirmation=False,
+            )
+        return UpsertOutcome(
+            decision=DuplicateDecision.DIFFERENT,
+            activity_id=aid_b,
+            created=True,
+            status=ActivityStatus.PUBLISHED,
+            candidate_activity_id=None,
+            similarity=None,
+            changed_fields=[],
+            conflicts=[],
+            cancellation_conflict=False,
+            needs_user_confirmation=False,
+        )
+
+    monkeypatch.setattr(
+        pipeline_mod,
+        "_extract_fn_override",
+        lambda _db, raw: ExtractionResult(
+            raw_announcement_id=raw.id,
+            extraction_run_id=uuid4(),
+            prompt_version="extraction/v1",
+            status=ExtractionStatus.OK,
+            is_activity=True,
+            detection_reason="Bài cập nhật có 2 hoạt động",
+            activities=[norm_a, norm_b],
+        ),
+    )
+    monkeypatch.setattr(
+        pipeline_mod._catalog_service, "upsert_from_extraction", fake_upsert_refetch
+    )
+
+    pipeline_mod.process_raw_announcement_in_session(
+        session,
+        refetch_sub.raw_announcement_id,  # type: ignore[arg-type]
+    )
+    after_refetch = ingestion_service.get_submission(
+        session,
+        user_id,
+        refetch_sub.raw_announcement_id,  # type: ignore[arg-type]
+    )
+    assert after_refetch.status == RawStatus.DONE
+    assert batch_counts_seen == [2, 2]
+    assert [o.kind for o in after_refetch.outcomes] == [
+        PipelineOutcomeKind.MERGED,
+        PipelineOutcomeKind.CREATED_PUBLISHED,
+    ]
+    assert [o.activity_id for o in after_refetch.outcomes] == [aid_a, aid_b]
+
+
+def test_b02_missing_embedding_possible_and_targetless_notice_outcome(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """B02 keeps POSSIBLE with new pending ID + old candidate ID; targetless notice returns submission-level outcome."""
+    from types import SimpleNamespace
+
+    session = FakeSession()
+    user_id = uuid4()
+    new_pending_id = uuid4()
+    old_candidate_id = uuid4()
+
+    # 1. B02: missing embedding downgraded to POSSIBLE
+    sim_b02 = SimilarityBreakdown(
+        semantic=0.0,
+        fuzzy_title=0.92,
+        date=1.0,
+        organizer=1.0,
+        location=1.0,
+        url=0.0,
+        total=0.95,
+    )
+    out_b02 = UpsertOutcome(
+        decision=DuplicateDecision.POSSIBLE,
+        activity_id=new_pending_id,
+        created=True,
+        status=ActivityStatus.PENDING_CONFIRMATION,
+        candidate_activity_id=old_candidate_id,
+        similarity=sim_b02,
+        changed_fields=[],
+        conflicts=[],
+        cancellation_conflict=False,
+        needs_user_confirmation=True,
+    )
+    specs_b02, pipe_b02 = plan_outcome_tasks_and_pipeline_outcome(out_b02, [])
+    assert len(specs_b02) == 1
+    assert specs_b02[0].type == VerificationTaskType.POSSIBLE_DUPLICATE
+    assert specs_b02[0].candidate_activity_id == old_candidate_id
+    assert specs_b02[0].payload.similarity == sim_b02
+    assert pipe_b02.kind == PipelineOutcomeKind.NEEDS_CONFIRMATION
+    assert pipe_b02.activity_id == new_pending_id
+
+    # 2. Targetless notice (no matching activity in catalog -> no task created, submission outcome explains reason)
+    targetless_outcome = SimpleNamespace(
+        decision=DuplicateDecision.DIFFERENT,
+        activity_id=None,
+        created=False,
+        status=None,
+        candidate_activity_id=None,
+        similarity=None,
+        changed_fields=[],
+        conflicts=[],
+        cancellation_conflict=False,
+        needs_user_confirmation=False,
+        notice_target_missing=True,
+    )
+    raw_notice = RawAnnouncement(
+        id=uuid4(),
+        input_type="text",
+        submitted_by=user_id,
+        url=None,
+        raw_text="Thông báo hoãn hội thảo chưa từng có trong danh mục cho đến khi có thông báo mới.",
+        content_hash="hash_targetless",
+        reference_date=date(2026, 11, 21),
+        extraction_prompt_version=None,
+        fetch_status=FetchStatus.NOT_APPLICABLE.value,
+        fetch_error=None,
+        status=RawStatus.RECEIVED.value,
+        outcome=[],
+    )
+    session.add(raw_notice)
+
+    monkeypatch.setattr(
+        pipeline_mod,
+        "_extract_fn_override",
+        lambda _db, raw: ExtractionResult(
+            raw_announcement_id=raw.id,
+            extraction_run_id=uuid4(),
+            prompt_version="extraction/v1",
+            status=ExtractionStatus.OK,
+            is_activity=True,
+            detection_reason="Notice hủy/hoãn",
+            activities=[_sample_normalized_activity("Thông báo hoãn hội thảo X")],
+        ),
+    )
+    monkeypatch.setattr(
+        pipeline_mod._catalog_service,
+        "upsert_from_extraction",
+        lambda *_args, **_kwargs: targetless_outcome,
+    )
+
+    pipeline_mod.process_raw_announcement_in_session(session, raw_notice.id)  # type: ignore[arg-type]
+    assert raw_notice.status == RawStatus.DONE.value
+    assert len(session.tasks) == 0
+    assert len(raw_notice.outcome) == 1
+    assert raw_notice.outcome[0]["kind"] == PipelineOutcomeKind.NOTICE_TARGET_NOT_FOUND.value
+    assert raw_notice.outcome[0]["activity_id"] is None
+    assert "Không tìm thấy hoạt động gốc" in raw_notice.outcome[0]["message_vi"]
+
+    # 3. Contracts 1.3.1: M6 raises NoticeTargetNotFoundError -> caught outside SAVEPOINT -> NOTICE_TARGET_NOT_FOUND
+    from app.core.errors import NoticeTargetNotFoundError
+
+    raw_notice_err = RawAnnouncement(
+        id=uuid4(),
+        input_type="text",
+        submitted_by=user_id,
+        url=None,
+        raw_text="Thông báo hủy hội thảo không có trong danh mục.",
+        content_hash="hash_targetless_err",
+        reference_date=date(2026, 11, 21),
+        extraction_prompt_version=None,
+        fetch_status=FetchStatus.NOT_APPLICABLE.value,
+        fetch_error=None,
+        status=RawStatus.RECEIVED.value,
+        outcome=[],
+    )
+    session.add(raw_notice_err)
+
+    def _raise_notice_target_not_found(*_a: Any, **_kw: Any) -> UpsertOutcome:
+        raise NoticeTargetNotFoundError(
+            message_vi="Không tìm thấy hoạt động gốc để áp dụng thông báo hủy."
+        )
+
+    monkeypatch.setattr(
+        pipeline_mod._catalog_service,
+        "upsert_from_extraction",
+        _raise_notice_target_not_found,
+    )
+    pipeline_mod.process_raw_announcement_in_session(session, raw_notice_err.id)  # type: ignore[arg-type]
+    assert raw_notice_err.status == RawStatus.DONE.value
+    assert len(raw_notice_err.outcome) == 1
+    assert raw_notice_err.outcome[0]["kind"] == PipelineOutcomeKind.NOTICE_TARGET_NOT_FOUND.value
+    assert raw_notice_err.outcome[0]["activity_id"] is None
