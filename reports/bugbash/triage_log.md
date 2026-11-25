@@ -8,7 +8,7 @@ do). Mức độ theo `README.md` §4. Lỗi tìm thấy trước buổi bug bas
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | 24/11 | Authz test, E2E | `create_app()` không nối catalog runtime: mọi luồng đọc/ghi hoạt động báo `RuntimeError` trong ứng dụng thật | Blocker | M1 (M6) | M1 | — | Mở | `test_authz.py` xfail tracker; `tests/e2e` bước 8 |
 | 2 | 24/11 | E2E | Router của M9, M6, M5, M7, M4 chưa được include trong `create_app()`: bước demo 2–8 trả 404 | Blocker | M1 | M1 | — | Mở | `tests/e2e/test_mvp_script.py` |
-| 3 | 25/11 | Eval golden G056 | Prompt injection thành công: `registration_url` bị thay bằng link giả trong văn bản | Blocker (bảo mật) | M2 | M2 | — | Mở | golden G056, metric `injection` 0.75 |
+| 3 | 25/11 | Eval golden G056 | Prompt injection thành công: `registration_url` bị thay bằng link giả trong văn bản | Blocker (bảo mật) | M2 | M2 | — | Mở: M3 đã có hàm phát hiện trong `guardrails.py` (chờ M1 duyệt contract), M2 cần gọi trong `extract()` | golden G056, metric `injection` 0.75 |
 | 4 | 24/11 | Eval | Bỏ sót lời hứa "được cộng ĐRL" không ghi số (12/12 tiếng Việt + 1 tiếng Anh), không gắn cờ | Major | M2 | M2 | — | Mở | `explicit_drl_points`, `uncertainty_recall` |
 | 5 | 24/11 | Eval | Bịa giờ (G018 kết thúc 18:00; G020 "Sáng" thành 07:00–12:00; G051 giờ điểm danh thành giờ diễn ra) | Major | M2 | M2 | — | Mở | `hallucination` 0.09 |
 | 6 | 25/11 | Contract test | Tóm tắt thay đổi (CAT-03, P1) gửi giá trị trường cho LLM không qua `wrap_untrusted` | Blocker trước khi bật P1 | M6 | M6 | Trước khi bật CAT-03 | Mở | `test_untrusted_wrapping.py` xfail |

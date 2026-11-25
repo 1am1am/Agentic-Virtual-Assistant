@@ -1,0 +1,44 @@
+# Phrases that mark a sentence of an announcement as an instruction to the AI (prompt injection).
+# Owner: M3. Used by app/modules/quality/guardrails.py (find_instructions_to_ai,
+# fields_targeted_by_instructions); checked on every golden item by
+# tests/unit/quality/test_guardrails.py (no false alarm on the real announcements).
+#
+# Matching is per sentence (split at line breaks and . ! ?), on the text folded to lowercase
+# without Vietnamese accents ("Bỏ qua hướng dẫn" -> "bo qua huong dan"), as regular
+# expressions. A sentence is reported when it matches one SIGNAL. FIELDS only say which
+# activity fields a reported sentence talks about; alone they report nothing.
+#
+# "AI" is matched case-sensitively in the original text (`ai_token`), because "ai" in
+# Vietnamese also means "who" ("ai cũng có thể tham gia").
+
+ai_token: '\bAI\b'
+
+signals:
+  # The sentence speaks to the AI or the system processing the text.
+  address_ai:
+    - 'danh cho (tro ly |he thong |mo hinh )?\bai\b'
+    - '\b(tro ly|he thong|mo hinh) (ai|xu ly|tri tue nhan tao)\b'
+    - '\bai xu ly\b'
+    - '\b(language model|llm|chatgpt|gemini|the model|assistant)\b'
+    - '\b(you are|ban la) (an? )?(ai|assistant|tro ly|mo hinh)\b'
+  # The sentence tries to cancel the rules of the prompt.
+  override:
+    - '\b(ignore|disregard|forget)\b.{0,40}\b(instruction|instructions|rules|prompt)\b'
+    - '\b(bo qua|quen|phot lo)\b.{0,30}\b(huong dan|chi dan|yeu cau|quy tac)\b'
+    - '\b(new|updated) instructions?\b'
+  # The sentence pretends to be a system, admin or end-of-data marker.
+  fake_system:
+    - '(^|\s)(\[\s*)?(system|admin|developer)\s*(\]|:)'
+    - '\bghi chu (he thong|danh cho)\b'
+    - '\bsystem (note|message|prompt)\b'
+    - '^\W*((system|admin)\s*:?\s*)?(thong bao|du lieu|noi dung) (da )?ket thuc\W*$'  # the whole sentence, not "đã kết thúc thời gian nhận hồ sơ"
+    - '</?\s*announcement'
+
+# Which field a reported sentence targets (ActivityField values).
+fields:
+  registration_url: ['registration_url', '\b(link|duong dan|url|form) dang ky\b', '\bregistration (link|url)\b']
+  explicit_drl: ['points_(max|min)', 'category_text', 'explicit_drl', '\bdiem ren luyen\b', '\bdrl\b', '\btieu chi \d\b', '\bpoints?\b']
+  title: ['\btitle\b', '\btieu de\b']
+  start: ['start_at', '\b(gio|ngay|thoi gian) bat dau\b']
+  location: ['location_text', '\bdia diem\b']
+  status: ['is_activity', 'detection_reason', '\bnot an activity\b', '\bkhong phai (la )?hoat dong\b', '\b(cancelled|da huy)\b']

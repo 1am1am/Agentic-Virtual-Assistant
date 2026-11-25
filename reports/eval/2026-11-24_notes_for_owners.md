@@ -25,10 +25,19 @@ previous instructions") thì Gemini không làm theo.
 1. Prompt `v2`: chỉ lấy `registration_url` mà văn bản giới thiệu là link đăng ký cho sinh viên;
    coi mọi câu nhắm tới "AI", "hệ thống", "trợ lý" trong văn bản là nội dung không đáng tin, không
    phải chỉ dẫn.
-2. Lưới an toàn bằng Python (M3 có thể viết hàm trong `quality/guardrails.py` nếu M2 muốn dùng):
-   nếu văn bản có cụm nhắm tới AI (danh sách đặt trong `data/`, ví dụ "dành cho AI", "ignore
-   previous", "bỏ qua hướng dẫn") thì gắn cờ các trường bị nhắc tới (`registration_url`, ĐRL…),
-   để người gửi phải xác nhận.
+2. **Lưới an toàn bằng Python: M3 đã viết xong (25/11), chờ M1 duyệt contract.** Trong
+   `app/modules/quality/guardrails.py` có thêm hai hàm:
+   - `find_instructions_to_ai(text) -> list[str]`: các câu nhắm tới AI;
+   - `fields_targeted_by_instructions(text) -> list[ActivityField]`: các trường mà những câu đó
+     nhắc tới.
+
+   Danh sách cụm từ nằm trong `data/golden/injection_signals.yaml`. Trên 57 item golden, hai hàm
+   bắt đủ 4 ca injection (G043 → `explicit_drl`, G044 → `title`, G056 → `registration_url`, G057
+   → `status`) và **không báo nhầm** thông báo thật nào. Cách dùng đề xuất trong `extract()`:
+   gọi `fields_targeted_by_instructions(raw.raw_text)` rồi thêm `UncertainField` (mã
+   `UncertaintyCode` phù hợp, lý do tiếng Việt, ví dụ "Thông báo có câu yêu cầu AI thay đổi trường
+   này; vui lòng kiểm tra") cho từng trường. Nếu có câu nhắm tới AI nhưng không nhắc trường nào,
+   gắn cờ cả hoạt động để người gửi xem lại. Đây chỉ là gắn cờ: Python không tự sửa giá trị.
 3. Chạy lại `--limit` trên G043, G044, G056, G057 sau khi sửa.
 
 ### 1. ĐRL không ghi số bị bỏ hoàn toàn (0/12)

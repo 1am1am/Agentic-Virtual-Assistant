@@ -44,6 +44,8 @@ app.modules.profile.service.resolve_term(db: 'Session', user_id: 'UUID') -> 'Ter
 app.modules.profile.service.update_profile(db: 'Session', user_id: 'UUID', update: 'ProfileUpdate') -> 'ProfileDTO'
 app.modules.quality.guardrails.contains_injected_value(output: dict, injected_markers: list[str]) -> bool
 app.modules.quality.guardrails.excerpt_in_source(excerpt: str, source_text: str, threshold: int = 90) -> bool
+app.modules.quality.guardrails.fields_targeted_by_instructions(text: str) -> list[app.contracts.enums.ActivityField]
+app.modules.quality.guardrails.find_instructions_to_ai(text: str) -> list[str]
 app.modules.quality.guardrails.prepare_untrusted_text(text: str, max_chars: int = 20000) -> str
 app.modules.quality.guardrails.wrap_untrusted(text: str) -> str
 app.modules.tracker.service.add_evidence_note(db: 'Session', user_id: 'UUID', participation_id: 'UUID', kind: 'EvidenceKind', text: 'str') -> 'None'
