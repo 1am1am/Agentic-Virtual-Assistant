@@ -5,6 +5,7 @@ Owner: M5 | Status: implemented
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -257,3 +258,17 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
     ok_target = client.post("/target", data={"term_id": str(tid), "target_total": "90"})
     assert ok_target.status_code == 200
     assert ok_target.headers.get("HX-Trigger") == "targetSaved"
+
+    monkeypatch.setattr(
+        web.profile_service,
+        "get_current_term",
+        lambda _db: SimpleNamespace(id=tid),
+    )
+    onboarding_partial = client.get("/partials/score-form?next=/onboarding?step=3")
+    assert onboarding_partial.status_code == 200
+    assert "Lưu điểm" in onboarding_partial.text
+    assert "Cập nhật mục tiêu" in onboarding_partial.text
+
+    dash_default = client.get("/dashboard")
+    assert dash_default.status_code == 200
+    assert "Tiềm năng" in dash_default.text
