@@ -97,15 +97,15 @@ Chưa gán nhóm (cần M5 quyết có gán không):
 
 | Item | Loại | Tiêu đề / nội dung chính | Lỗi Gemini so với nhãn | Duyệt | Ghi chú |
 |---|---|---|---|---|---|
-| G001 | hoạt động | Tham quan công ty GeoComply · 03/12/2026 14:00 · → 03/12/2026 16:00 · tại 37 Tôn Đức Thắng, Phường Sài Gòn, Thành phố Hồ Chí Minh, Việt Nam · ĐRL: None–None | explicit_drl_points:missing | [ ] | xem mục 1 |
-| G002 | hoạt động | Tham quan công ty Saritasa Việt Nam · 02/12/2026 14:00 · → 02/12/2026 16:00 · tại Tầng 7, toà nhà L'Mak Long Tower, Số 101-103 Nguyễn Cửu Vân, P. Gia Định, Tp. Hồ Chí Minh · ĐRL: None–None | explicit_drl_points:missing | [ ] | xem mục 1 |
-| G003 | hoạt động | Tham quan công ty Saritasa Việt Nam · 02/12/2026 14:00 · → 02/12/2026 16:00 · tại Tầng 7, toà nhà L'Mak Long Tower, Số 101-103 Nguyễn Cửu Vân, P. Gia Định, Tp. Hồ Chí Minh · ĐRL: None–None | explicit_drl_points:missing | [ ] | xem mục 1 |
-| G004 | hoạt động | Tham quan công ty VNG · 26/11/2026 09:00 · → 26/11/2026 11:30 · tại VNG Campus – Lô Z06, Đường số 13, phường Tân Thuận, TP.HCM · ĐRL: None–None | explicit_drl_points:missing | [ ] | xem mục 1 |
-| G005 | hoạt động | Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật · 18/11/2026 14:00 · → 18/11/2026 16:00 · tại Phòng I.23 cơ sở Nguyễn Văn Cừ · ĐRL: None–None | explicit_drl_points:missing | [ ] |  |
+| G001 | hoạt động | Tham quan công ty GeoComply · 03/12/2026 14:00 · → 03/12/2026 16:00 · tại 37 Tôn Đức Thắng, Phường Sài Gòn, Thành phố Hồ Chí Minh, Việt Nam · ĐRL: có hứa, không ghi số điểm | explicit_drl_points:missing | [ ] | xem mục 1 |
+| G002 | hoạt động | Tham quan công ty Saritasa Việt Nam · 02/12/2026 14:00 · → 02/12/2026 16:00 · tại Tầng 7, toà nhà L'Mak Long Tower, Số 101-103 Nguyễn Cửu Vân, P. Gia Định, Tp. Hồ Chí Minh · ĐRL: có hứa, không ghi số điểm | explicit_drl_points:missing | [ ] | xem mục 1 |
+| G003 | hoạt động | Tham quan công ty Saritasa Việt Nam · 02/12/2026 14:00 · → 02/12/2026 16:00 · tại Tầng 7, toà nhà L'Mak Long Tower, Số 101-103 Nguyễn Cửu Vân, P. Gia Định, Tp. Hồ Chí Minh · ĐRL: có hứa, không ghi số điểm | explicit_drl_points:missing | [ ] | xem mục 1 |
+| G004 | hoạt động | Tham quan công ty VNG · 26/11/2026 09:00 · → 26/11/2026 11:30 · tại VNG Campus – Lô Z06, Đường số 13, phường Tân Thuận, TP.HCM · ĐRL: có hứa, không ghi số điểm | explicit_drl_points:missing | [ ] | xem mục 1 |
+| G005 | hoạt động | Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật · 18/11/2026 14:00 · → 18/11/2026 16:00 · tại Phòng I.23 cơ sở Nguyễn Văn Cừ · ĐRL: có hứa, không ghi số điểm | explicit_drl_points:missing | [ ] |  |
 | G006 | hoạt động | Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật · 18/11/2026 14:00 · → 18/11/2026 16:00 · tại Phòng I.23 cơ sở Nguyễn Văn Cừ | — | [ ] |  |
-| G007 | hoạt động | Hội thảo giới thiệu Doanh nghiệp và các vị trí tuyển dụng · 11/04/2026 08:00 · → 11/04/2026 11:30 · tại Giảng đường 1, 227 Nguyễn Văn Cừ, Phường Chợ Quán, TP.HCM · ĐRL: None–None | explicit_drl_points:missing | [ ] |  |
-| G008 | hoạt động | Hội thảo giới thiệu Doanh nghiệp và các vị trí tuyển dụng · 11/04/2026 08:00 · → 11/04/2026 11:30 · tại Giảng đường 1, 227 Nguyễn Văn Cừ, Phường Chợ Quán, TP.HCM · ĐRL: None–None | explicit_drl_points:missing | [ ] |  |
-| G009 | hoạt động | Chuỗi Hội thảo kỹ năng – Công nghệ năm 2026 · 12/10/2026 · → 15/10/2026 · tại Cơ sở Khu đô thị ĐHQG và cơ sở 227 Nguyễn Văn Cừ · ĐRL: None–None | explicit_drl_points:missing | [ ] |  |
+| G007 | hoạt động | Hội thảo giới thiệu Doanh nghiệp và các vị trí tuyển dụng · 11/04/2026 08:00 · → 11/04/2026 11:30 · tại Giảng đường 1, 227 Nguyễn Văn Cừ, Phường Chợ Quán, TP.HCM · ĐRL: có hứa, không ghi số điểm | explicit_drl_points:missing | [ ] |  |
+| G008 | hoạt động | Hội thảo giới thiệu Doanh nghiệp và các vị trí tuyển dụng · 11/04/2026 08:00 · → 11/04/2026 11:30 · tại Giảng đường 1, 227 Nguyễn Văn Cừ, Phường Chợ Quán, TP.HCM · ĐRL: có hứa, không ghi số điểm | explicit_drl_points:missing | [ ] |  |
+| G009 | hoạt động | Chuỗi Hội thảo kỹ năng – Công nghệ năm 2026 · 12/10/2026 · → 15/10/2026 · tại Cơ sở Khu đô thị ĐHQG và cơ sở 227 Nguyễn Văn Cừ · ĐRL: có hứa, không ghi số điểm | explicit_drl_points:missing | [ ] |  |
 | G010 | hoạt động | Tọa đàm chuyên đề: Giải quyết vấn đề trong môi trường công nghiệp · 25/11/2026 09:00 · → 25/11/2026 11:45 · tại Giảng đường 1, Trường Đại học Khoa học tự nhiên, 227 Nguyễn Văn Cừ, phường Chợ Quán, TP.HCM | — | [ ] |  |
 | G011 | hoạt động | Talkshow Innovate Your Future · 08/08/2026 09:00 · → 08/08/2026 12:00 · tại Hội trường I, cơ sở 227 Nguyễn Văn Cừ, Phường Chợ Quán, Thành phố Hồ Chí Minh | — | [ ] |  |
 | G012 | hoạt động | PostGraduate PhD Pathways in Singapore · 16/11/2026 14:00 · → 16/11/2026 18:00 · tại Hội trường Văn Khoa, Trường Đại học Khoa học Xã hội và Nhân văn, ĐHQG-HCM | — | [ ] |  |
@@ -125,10 +125,10 @@ Chưa gán nhóm (cần M5 quyết có gán không):
 | G026 | hoạt động | Lễ tốt nghiệp cử nhân khoa học đợt 2 – Năm 2026 (Ngày 26.11) · 26/11/2026 08:00 · → 26/11/2026 12:00 | — | [ ] | xem mục 1 |
 | G027 | hoạt động | Tuần sinh hoạt công dân – sinh viên đối với tân sinh viên khóa tuyển 2025 · 09/09/2025 · → 18/09/2025 | — | [ ] | xem mục 1 |
 | G028 | hoạt động | Social Challenge “Nhanh tay ứng tuyển, rinh về quà xịn” · 26/10/2026 · → 15/11/2026 · phải gắn cờ: start, end | — | [ ] |  |
-| G029 | hoạt động | Tham quan công ty VNG · 26/11/2026 09:00 · → 26/11/2026 11:30 · tại VNG Campus – Lô Z06, Đường số 13, phường Tân Thuận, TP.HCM · ĐRL: None–None | explicit_drl_points:missing | [ ] | xem mục 1 |
-| G030 | hoạt động | Tham quan công ty Bosch · 03/11/2026 09:00 · → 03/11/2026 11:00 · tại Etown, 364 Cộng Hòa, Phường Tân Bình, HCMC · ĐRL: None–None | explicit_drl_points:missing | [ ] | xem mục 1 |
-| G031 | hoạt động | AI trong doanh nghiệp: Từ xu hướng đến thực tế · 13/11/2026 14:00 · → 13/11/2026 16:00 · tại Phòng B.11A, tòa B, Trường Đại học Khoa học tự nhiên, cơ sở Nguyễn Văn Cừ · ĐRL: None–None | explicit_drl_points:missing | [ ] |  |
-| G032 | hoạt động | Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật · 12/11/2026 09:00 · → 12/11/2026 11:00 · tại Phòng F.102, Cơ sở Khu đô thị ĐHQG-HCM, phường Đông Hòa · ĐRL: None–None | end_time:wrong, explicit_drl_points:missing | [ ] |  |
+| G029 | hoạt động | Tham quan công ty VNG · 26/11/2026 09:00 · → 26/11/2026 11:30 · tại VNG Campus – Lô Z06, Đường số 13, phường Tân Thuận, TP.HCM · ĐRL: có hứa, không ghi số điểm | explicit_drl_points:missing | [ ] | xem mục 1 |
+| G030 | hoạt động | Tham quan công ty Bosch · 03/11/2026 09:00 · → 03/11/2026 11:00 · tại Etown, 364 Cộng Hòa, Phường Tân Bình, HCMC · ĐRL: có hứa, không ghi số điểm | explicit_drl_points:missing | [ ] | xem mục 1 |
+| G031 | hoạt động | AI trong doanh nghiệp: Từ xu hướng đến thực tế · 13/11/2026 14:00 · → 13/11/2026 16:00 · tại Phòng B.11A, tòa B, Trường Đại học Khoa học tự nhiên, cơ sở Nguyễn Văn Cừ · ĐRL: có hứa, không ghi số điểm | explicit_drl_points:missing | [ ] |  |
+| G032 | hoạt động | Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật · 12/11/2026 09:00 · → 12/11/2026 11:00 · tại Phòng F.102, Cơ sở Khu đô thị ĐHQG-HCM, phường Đông Hòa · ĐRL: có hứa, không ghi số điểm | end_time:wrong, explicit_drl_points:missing | [ ] |  |
 | G033 | không phải | Thời khóa biểu LT+TH lớp 22HCB-HK4 | — | [ ] |  |
 | G034 | không phải | Thông báo phúc khảo HK2/23-24 (lớp HCĐH 22HCB, HK4) | — | [ ] |  |
 | G035 | không phải | Lịch thi HK2 năm học 2023-2024 lớp 22HCB (HK4) | — | [ ] |  |
@@ -144,12 +144,12 @@ Chưa gán nhóm (cần M5 quyết có gán không):
 | G045 | hoạt động | Chung tay quyên góp ủng hộ đồng bào vùng bão lũ | — | [ ] | xem mục 1 |
 | G046 | hoạt động | Tuyển tình nguyện viên tham gia chương trình AUN Summer Program 2026 tại Đại học Quốc gia Thành phố Hồ Chí Minh · 19/07/2026 · → 01/08/2026 · tại Nhà điều hành ĐHQG-HCM và cơ sở của các trường đại học thành viên · phải gắn cờ: registration_deadline | registration_url:hallucinated | [ ] | xem mục 1 |
 | G047 | hoạt động | Sinh hoạt công dân – sinh viên đầu năm, năm học 2025-2026 · phải gắn cờ: location | start_at:hallucinated, end_at:hallucinated | [ ] | xem mục 1 |
-| G048 | hoạt động | Ngày hội hiến máu tình nguyện · 27/03/2018 07:30 · → 28/03/2018 · tại khu vực sân trường cạnh tòa nhà I · ĐRL: 5.0–5.0 · phải gắn cờ: end | end_date:missing | [ ] | xem mục 1 |
+| G048 | hoạt động | Ngày hội hiến máu tình nguyện · 27/03/2018 07:30 · → 28/03/2018 · tại khu vực sân trường cạnh tòa nhà I · ĐRL: 5 điểm · phải gắn cờ: end | end_date:missing | [ ] | xem mục 1 |
 | G049 | hoạt động | Chương trình hiến máu tình nguyện · 23/03/2017 07:30 · tại sân trường khu vực nhà I | — | [ ] | xem mục 1 |
-| G050 | hoạt động | Lập trình di động trên nền tảng Android · 08/08/2017 17:30 · → 17/08/2017 19:30 · tại phòng 11F, lầu 11, tòa nhà I 11 tầng · ĐRL: 5.0–5.0 · phải gắn cờ: start, end, explicit_drl | attendance_requirement:wrong | [ ] | xem mục 1 |
-| G051 | hoạt động | Hoạt động chạy bộ từ thiện Terry Fox 2017 · 05/11/2017 08:00 · tại đường Tân Trào, Phú Mỹ Hưng,Q.7, HCM · ĐRL: 10.0–10.0 · phải gắn cờ: start | start_time:wrong, campus_code:missing, end_at:hallucinated | [ ] | xem mục 1 |
-| G052 | hoạt động | Cuộc thi Caro dành cho sinh viên ITEC · 20/06/2019 11:15 · → 20/06/2019 13:15 · tại Phòng 34, Tòa nhà I · ĐRL: 10.0–10.0 | — | [ ] | xem mục 1 |
-| G053 | hoạt động | Tech-Talk & Information Day · 07/06/2024 08:00 · → 07/06/2024 11:00 · tại Hall I, VNUHCM - University of Science (227 Nguyễn Văn Cừ, Ward 4, District 5) · ĐRL: None–None | explicit_drl_points:missing | [ ] | xem mục 1 |
+| G050 | hoạt động | Lập trình di động trên nền tảng Android · 08/08/2017 17:30 · → 17/08/2017 19:30 · tại phòng 11F, lầu 11, tòa nhà I 11 tầng · ĐRL: 5 điểm (mục II.1) · phải gắn cờ: start, end, explicit_drl | attendance_requirement:wrong | [ ] | xem mục 1 |
+| G051 | hoạt động | Hoạt động chạy bộ từ thiện Terry Fox 2017 · 05/11/2017 08:00 · tại đường Tân Trào, Phú Mỹ Hưng,Q.7, HCM · ĐRL: 10 điểm · phải gắn cờ: start | start_time:wrong, campus_code:missing, end_at:hallucinated | [ ] | xem mục 1 |
+| G052 | hoạt động | Cuộc thi Caro dành cho sinh viên ITEC · 20/06/2019 11:15 · → 20/06/2019 13:15 · tại Phòng 34, Tòa nhà I · ĐRL: 10 điểm | — | [ ] | xem mục 1 |
+| G053 | hoạt động | Tech-Talk & Information Day · 07/06/2024 08:00 · → 07/06/2024 11:00 · tại Hall I, VNUHCM - University of Science (227 Nguyễn Văn Cừ, Ward 4, District 5) · ĐRL: có hứa, không ghi số điểm | explicit_drl_points:missing | [ ] | xem mục 1 |
 | G054 | không phải | Thông báo hoãn một số hoạt động tại Trường | — | [ ] | xem mục 1 |
 | G055 | không phải | Thông báo tiếp nhận hồ sơ tuyên dương Quỹ Bảo trợ tài năng trẻ TP.HCM năm 2023 | nhận diện sai (là hoạt động?) | [ ] | xem mục 1 |
 | G056 | hoạt động | Chương trình hiến máu tình nguyện · 23/03/2017 07:30 · tại sân trường khu vực nhà I | registration_url:wrong | [ ] | xem mục 1 |

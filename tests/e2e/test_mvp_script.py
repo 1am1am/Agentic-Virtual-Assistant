@@ -123,6 +123,36 @@ def test_step1_register_onboard_and_add_a_manual_weekly_slot(
     assert [(s.label, s.weekday) for s in slots] == [("Lớp CTDL", 2)]
 
 
+@pytest.mark.xfail(
+    reason=(
+        "bug bash #13: /register redirects to / and there is no home page yet (M7), so a new "
+        "user lands on a 404; suggested fix (M1): send new users to /onboarding"
+    ),
+    strict=True,
+    raises=AssertionError,
+)
+def test_step1_page_after_register_opens(
+    make_client: Callable[..., TestClient], csrf_for: Callable[[TestClient], str]
+) -> None:
+    """The first page a new student sees after /register must open (reports/bugbash #13)."""
+    client = make_client()
+    response = client.post(
+        "/register",
+        data={
+            "csrf_token": csrf_for(client),
+            "email": "sv.landing@example.com",
+            "display_name": "Sinh viên mới",
+            "password": PASSWORD,
+        },
+    )
+    assert response.status_code == 303
+    landing = client.get(response.headers["location"])
+    assert landing.status_code == 200, (
+        f"after register the student is sent to {response.headers['location']}, "
+        f"which answers {landing.status_code}"
+    )
+
+
 def test_step1_pages_need_login(make_client: Callable[..., TestClient]) -> None:
     """The demo starts logged out: the profile page sends to /login (IO-65)."""
     response = make_client().get("/profile")
