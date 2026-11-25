@@ -258,6 +258,22 @@ def load_dup_pairs(path: Path = DUP_PAIRS_PATH) -> list[DupPair]:
     return TypeAdapter(list[DupPair]).validate_json(path.read_bytes())
 
 
+_ENGLISH_MONTHS = [
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+]
+
+
 def _plain(value: str) -> str:
     return " ".join(default_process(value).split())
 
@@ -266,7 +282,8 @@ def _date_forms(day: date) -> set[str]:
     d, m = day.day, day.month
     forms = {f"{d}{sep}{m}" for sep in "/.-"} | {f"{d:02d}{sep}{m:02d}" for sep in "/.-"}
     forms |= {f"{d}/{m:02d}", f"{d:02d}/{m}", f"ngày {d} tháng {m}", f"{d:02d} tháng {m:02d}"}
-    return forms | {f"{d} tháng {m:02d}"}
+    month = _ENGLISH_MONTHS[m - 1]  # English announcements: "June 7", "7 June"
+    return forms | {f"{d} tháng {m:02d}", f"{month} {d}", f"{d} {month}"}
 
 
 def _time_forms(clock: time) -> set[str]:

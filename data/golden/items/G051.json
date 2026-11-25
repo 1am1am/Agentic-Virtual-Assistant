@@ -1,0 +1,42 @@
+{
+  "id": "G051",
+  "source": {
+    "type": "url",
+    "url": "https://www.itec.hcmus.edu.vn/edu/index.php/thong-bao/thongbaochung/2556-hot-ng-chy-b-t-thin-terry-fox-2017.html",
+    "collected_on": "2026-11-25"
+  },
+  "reference_date": "2026-11-25",
+  "text": "HOẠT ĐỘNG CHẠY BỘ TỪ THIỆN TERRY FOX 2017\n\n \n\nĐến hẹn lại lên, Phòng CTSV gửi đến các bạn sinh viên ITEC thông tin về Sự kiện Terry Fox 2017 (Chạy bộ từ thiện) như sau:\n\n- Thời gian điểm danh: 07g30 - 07g55 (VĐV đến gặp anh Nhân ở ngay tai điểm xuất phát để được cộng 10 điểm rèn luyện). Phòng CTSV không giải quyết cộng điểm rèn luyện cho các trường hợp ko đến điểm danh đúng thời gian và địa điểm.\n\n- Thời gian xuất phát: 08g00 ngày 05/11/2017 (Chủ nhật)\n\n- Điểm xuất phát thi: đường Tân Trào, Phú Mỹ Hưng,Q.7, HCM (xem bản đồ chỉ đường+ bản đồ đường chạy ở file đính kèm)\n\n- Hình thức thi đấu: chạy, đi bộ, xe đạp, lăn xe\n- Cự ly: 05km\n\n- Đăng ký: Tại ứng dụng quản lý sinh viên\n\n- Hạn chót đăng ký: 12g ngày 03/11/2017\n\n\nLưu ý:\n- Tất cả sv nên mặc trang phục thể thao. Khuyến khích mặc áo thun ITEC. Nên ăn nhẹ trước khi chạy.\n\n- Sinh viên có thể tự túc (không bắt buộc) mua nón, áo, quà lưu niệm... của sự kiện này ngay tại nơi chạy bộ. Số tiền này sẽ được dùng cho quỹ Bệnh nhân mắc bệnh ung thư trên toàn Thế giới.\n\n- Tất cả sinh viên đăng ký qua link + điểm danh theo quy định như trên trước khi chạy + tham gia chạy bộ đều được cộng10 điểm rèn luyện cho NH 2017-2018\n\n- Mọi thắc mắc về hoạt động này vui lòng liên hệ anh Nhân.\n\n- Hướng dẫn đường đi: từ trường DH KHTN chay qua cầu Nguyễn Văn Cừ, đi hết đường Dương Bá Trạc đến Nguyễn Văn Linh quẹo trái, đi gặp ngã 4 Nguyễn Lương Bằng quẹo phải, đi thêm tầm 500m gặp đường Tân Trào rẽ trái là đến nơi.\n\n- Nếu sinh viên di xe buýt có thể di tuyến 139 (tham khảo link tại đây)\n\n- Bãi gửi xe gắn máy (tòa nhà Petroland)",
+  "tags": [
+    "explicit_drl"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Hoạt động chạy bộ từ thiện Terry Fox 2017",
+        "start_date": "2017-11-05",
+        "start_time": "08:00",
+        "format": "offline",
+        "campus_code": "other",
+        "location_text": "đường Tân Trào, Phú Mỹ Hưng,Q.7, HCM",
+        "organizer": "Phòng CTSV",
+        "registration_deadline": "2017-11-03",
+        "explicit_drl": [
+          {
+            "category_text": null,
+            "points_min": 10,
+            "points_max": 10
+          }
+        ],
+        "null_fields": [
+          "end_at"
+        ],
+        "should_flag_uncertain": [
+          "start"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

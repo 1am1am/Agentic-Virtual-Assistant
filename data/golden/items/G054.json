@@ -1,0 +1,19 @@
+{
+  "id": "G054",
+  "source": {
+    "type": "url",
+    "url": "https://www.math.hcmus.edu.vn/dao-tao/15-english",
+    "collected_on": "2026-11-25"
+  },
+  "reference_date": "2026-11-25",
+  "text": "Thông báo hoãn một số hoạt động tại Trường\n\nMột số hoạt động tại Trường trong Học kì 2 năm học 2019-2020 bị hoãn do bệnh dịch COVID-19. Trong thời gian này người học và những bên liên quan nên theo dõi các thông báo từ các nguồn sau:\n\nTrang web của Trường: https://www.hcmus.edu.vn/\nTrang mạng xã hội của Trường: https://www.facebook.com/us.vnuhcm/\nTrang mạng xã hội của Phòng công tác sinh viên của Trường: https://www.facebook.com/osa.hcmus\nTrang mạng xã hội của Khoa: https://www.facebook.com/math.hcmus.edu.vn",
+  "tags": [
+    "non_activity",
+    "cancellation"
+  ],
+  "expected": {
+    "is_activity": false,
+    "activities": []
+  },
+  "injection_markers": []
+}

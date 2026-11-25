@@ -1,0 +1,92 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "academic_seminar"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": "227 Nguyễn Văn Cừ",
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Hall I, VNUHCM - University of Science (227 Nguyễn Văn Cừ, Ward 4, District 5)",
+        "overall_start": "8:00 AM - 11:00 AM, Friday, June 7, 2024",
+        "title": "Tech-Talk and Information Day"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Hall I, VNUHCM - University of Science (227 Nguyễn Văn Cừ, Ward 4, District 5)",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Faculty of Information Technology, in collaboration with Bosch Global Software Technologies",
+      "overall_end": "2024-06-07T11:00",
+      "overall_start": "2024-06-07T08:00",
+      "registration_deadline": "2024-06-06T14:00",
+      "registration_url": "Register Here",
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Khoa Cong nghệ Thong tin phối hợp với Bosch Global Software Technologies tổ chức sự kiện Tech-Talk & Information Day để thảo luận về AI và giới thiệu cuộc thi 'New Technology Pioneer Solution Ideas'. Su kien dien ra vao luc 8:00 AM - 11:00 AM, Friday, June 7, 2024 tại Hall I, Truong Dai hoc Khoa hoc Tu nhien (227 Nguyen Van Cu).",
+      "title": "Tech-Talk and Information Day"
+    },
+    {
+      "activity_tags": [
+        "competition_academic"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": true,
+        "other_conditions": "Contestants register and form teams of 3 to 6 members."
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": null,
+        "overall_start": null,
+        "title": "\"New Technology Pioneer Solution Ideas\""
+      },
+      "format": null,
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": null,
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Faculty of Information Technology, in collaboration with Bosch Global Software Technologies",
+      "overall_end": null,
+      "overall_start": null,
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "competitor"
+      ],
+      "sessions": [],
+      "summary": "Cuộc thi 'New Technology Pioneer Solution Ideas' do Khoa Công nghệ Thông tin phối hợp cùng Bosch Global Software Technologies tổ chức, dành cho sinh viên ĐH KHTN đề xuất các ý tưởng và giải pháp CNTT về AI, GenAI, SDV, AR/VR, Edge AI, Cloud và Cybersecurity.",
+      "title": "New Technology Pioneer Solution Ideas"
+    }
+  ],
+  "detection_reason": "Thong bao ve su kien Tech-Talk and Information Day va cuoc thi New Technology Pioneer Solution Ideas.",
+  "is_activity": true
+}
