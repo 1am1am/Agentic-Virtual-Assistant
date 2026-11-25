@@ -9,7 +9,8 @@
   "text": "Thư ngỏ mời Doanh nghiệp tham gia Ngày hội việc làm 2026\nTrong bối cảnh thị trường lao động Công nghệ thông tin không ngừng phát triển và đòi hỏi ngày càng cao về chất lượng nguồn nhân lực, việc kết nối hiệu quả giữa Doanh nghiệp và sinh viên đóng vai trò hết sức quan trọng.\nVới mong muốn tạo điều kiện để Quý Doanh nghiệp tiếp cận nguồn nhân lực trẻ, năng động, chất lượng cao; đồng thời giúp sinh viên chủ động tìm hiểu thị trường lao động, định hướng và phát triển nghề nghiệp trong tương lai, Khoa Công nghệ thông tin, Trường Đại học Khoa học tự nhiên phối hợp cùng Công ty TNHH MTV POSEIDON ENTERTAINMENT tổ chức Ngày hội việc làm Công nghệ thông tin năm 2026.\nChương trình là không gian kết nối trực tiếp giữa Doanh nghiệp và sinh viên, nơi Quý Doanh nghiệp có thể:\n- Giới thiệu hình ảnh, văn hóa doanh nghiệp và nhu cầu tuyển dụng;\n- Tiếp cận, tuyển chọn sinh viên và nguồn nhân lực tiềm năng;\nThông tin chương trình\n- Thời gian: Chủ nhật | 19 tháng 04 năm 2026\n- Địa điểm: 227 Nguyễn Văn Cừ, phường Chợ Quán, Thành phố Hồ Chí Minh\nKhoa Công nghệ thông tin trân trọng kính mời Quý Doanh nghiệp quan tâm đăng ký tham gia chương trình. Mọi thông tin chi tiết, vui lòng liên hệ Bộ phận Hợp tác Doanh nghiệp qua email: partners@fit.hcmus.edu.vn\n để được gửi hồ sơ và hướng dẫn cụ thể.\nThời hạn nhận đăng ký: đến hết ngày 30/01/2026.",
   "tags": [
     "missing_time",
-    "duplicate"
+    "duplicate",
+    "ambiguous"
   ],
   "expected": {
     "is_activity": true,
@@ -20,6 +21,9 @@
         "format": "offline",
         "campus_code": "nvc",
         "location_text": "227 Nguyễn Văn Cừ, phường Chợ Quán, Thành phố Hồ Chí Minh",
+        "expected_category_codes": [
+          "C3"
+        ],
         "null_fields": [
           "end_at",
           "explicit_drl"

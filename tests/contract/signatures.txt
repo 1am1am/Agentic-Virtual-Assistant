@@ -1,0 +1,56 @@
+# Public entry-file signatures (tests/contract/test_signatures.py). Approval: M1.
+app.llm.gateway.embed_texts(texts: list[str], *, task: Literal['similarity', 'retrieval_document', 'retrieval_query']) -> list[list[float]]
+app.llm.gateway.generate_structured(*, purpose: app.contracts.enums.LLMPurpose, prompt_version: str, system_instruction: str, user_content: str | list[app.llm.schema.Part], schema: type[T], temperature: float = 0.1, cacheable: bool = True, user_id: uuid.UUID | None = None) -> app.llm.schema.LLMResult[TypeVar]
+app.llm.gateway.generate_text(*, purpose: app.contracts.enums.LLMPurpose, prompt_version: str, system_instruction: str, user_content: str, temperature: float = 0.3, cacheable: bool = True) -> app.llm.schema.LLMResult[str]
+app.llm.gateway.get_gateway() -> app.llm.gateway.Gateway
+app.llm.gateway.install_memory_stores() -> app.llm.gateway.MemoryStores
+app.llm.gateway.llm_status(settings: app.config.Settings | None = None) -> Literal['ok', 'misconfigured', 'fake', 'replay']
+app.llm.gateway.reset_gateway() -> None
+app.llm.gateway.set_gateway(gateway: app.llm.gateway.Gateway | None) -> None
+app.modules.catalog.service.apply_user_changes(db: 'Session', actor_user_id: 'UUID | None', activity_id: 'UUID', edit: 'ActivityEdit', reason: 'RevisionReason') -> 'RevisionDTO | None'
+app.modules.catalog.service.create_manual_activity(db: 'Session', submitter_user_id: 'UUID', raw_announcement_id: 'UUID | None', edit: 'ActivityEdit') -> 'UpsertOutcome'
+app.modules.catalog.service.find_by_canonical_url(db: 'Session', url: 'str', *, viewer_user_id: 'UUID | None') -> 'UUID | None'
+app.modules.catalog.service.get_activities(db: 'Session', ids: 'list[UUID]') -> 'list[ActivityDTO]'
+app.modules.catalog.service.get_activity(db: 'Session', activity_id: 'UUID', *, viewer_user_id: 'UUID | None') -> 'ActivityDTO'
+app.modules.catalog.service.link_source(db: 'Session', activity_id: 'UUID', raw_announcement_id: 'UUID', url: 'str | None') -> 'None'
+app.modules.catalog.service.list_recommendable_activities(db: 'Session', now: 'datetime') -> 'list[ActivityDTO]'
+app.modules.catalog.service.list_revisions(db: 'Session', activity_id: 'UUID') -> 'list[RevisionDTO]'
+app.modules.catalog.service.merge_into(db: 'Session', actor_user_id: 'UUID', from_activity_id: 'UUID', into_activity_id: 'UUID', field_choices: "dict[ActivityField, Literal['existing', 'new']]") -> 'RevisionDTO | None'
+app.modules.catalog.service.publish_activity(db: 'Session', actor_user_id: 'UUID', activity_id: 'UUID', edit: 'ActivityEdit | None', confirmed_fields: 'list[ActivityField]') -> 'ActivityDTO'
+app.modules.catalog.service.reject_activity(db: 'Session', actor_user_id: 'UUID | None', activity_id: 'UUID', reason: 'RejectReason') -> 'None'
+app.modules.catalog.service.search_activities(db: 'Session', query: 'ActivitySearchQuery') -> 'Page[ActivitySummaryDTO]'
+app.modules.catalog.service.set_cancelled(db: 'Session', actor_user_id: 'UUID | None', activity_id: 'UUID', source_raw_announcement_id: 'UUID | None') -> 'RevisionDTO'
+app.modules.catalog.service.upsert_from_extraction(db: 'Session', raw_announcement_id: 'UUID', activity: 'NormalizedActivity', submitter_user_id: 'UUID | None', source_url: 'str | None') -> 'UpsertOutcome'
+app.modules.drl.jobs.sweep_unevaluated(now: 'datetime') -> 'int'
+app.modules.drl.regulation.check_explicit_claims(regulation: 'RegulationDTO', claims: 'list[ExplicitDRLClaim]') -> 'list[UncertainField]'
+app.modules.drl.regulation.map_category_alias(regulation: 'RegulationDTO', text: 'str | None') -> 'str | None'
+app.modules.extraction.service.compute_confidence(a: app.contracts.extraction.NormalizedActivity) -> app.contracts.enums.ConfidenceLevel
+app.modules.extraction.service.current_prompt_version() -> str
+app.modules.extraction.service.extract(db: sqlalchemy.orm.session.Session, raw: app.contracts.ingestion.RawAnnouncementDTO) -> app.contracts.extraction.ExtractionResult
+app.modules.extraction.service.normalize(output: app.contracts.extraction.ExtractionOutputLLM, source_text: str, reference_date: datetime.date, regulation: app.contracts.drl.RegulationDTO | None) -> list[app.contracts.extraction.NormalizedActivity]
+app.modules.extraction.service.parse_local_datetime(value: str, reference_date: datetime.date) -> tuple[datetime.datetime | None, bool, bool]
+app.modules.extraction.service.uncertainty(a: app.contracts.extraction.NormalizedActivity) -> tuple[list[app.contracts.common.UncertainField], bool]
+app.modules.profile.service.add_busy_slot(db: 'Session', user_id: 'UUID', term_id: 'UUID', slot: 'BusySlotCreate') -> 'BusySlotDTO'
+app.modules.profile.service.check_conflict(db: 'Session', user_id: 'UUID', activity: 'ActivityDTO', selected_session_ids: 'list[UUID] | None' = None) -> 'ConflictResult'
+app.modules.profile.service.delete_busy_slot(db: 'Session', user_id: 'UUID', slot_id: 'UUID') -> 'None'
+app.modules.profile.service.detect_conflict(busy: 'list[Interval]', activity: 'ActivityDTO', selected_session_ids: 'list[UUID] | None' = None) -> 'ConflictResult'
+app.modules.profile.service.get_busy_intervals(db: 'Session', user_id: 'UUID', start: 'datetime', end: 'datetime', exclude_activity: 'ActivityDTO | None' = None) -> 'list[Interval]'
+app.modules.profile.service.get_current_term(db: 'Session') -> 'TermDTO'
+app.modules.profile.service.get_profile(db: 'Session', user_id: 'UUID') -> 'ProfileDTO'
+app.modules.profile.service.get_term_for(db: 'Session', when: 'datetime | None') -> 'TermDTO'
+app.modules.profile.service.list_busy_slots(db: 'Session', user_id: 'UUID', term_id: 'UUID') -> 'list[BusySlotDTO]'
+app.modules.profile.service.parse_timetable_text(db: 'Session', user_id: 'UUID', text: 'str') -> 'list[BusySlotCreate]'
+app.modules.profile.service.resolve_term(db: 'Session', user_id: 'UUID') -> 'TermDTO'
+app.modules.profile.service.update_profile(db: 'Session', user_id: 'UUID', update: 'ProfileUpdate') -> 'ProfileDTO'
+app.modules.quality.guardrails.contains_injected_value(output: dict, injected_markers: list[str]) -> bool
+app.modules.quality.guardrails.excerpt_in_source(excerpt: str, source_text: str, threshold: int = 90) -> bool
+app.modules.quality.guardrails.prepare_untrusted_text(text: str, max_chars: int = 20000) -> str
+app.modules.quality.guardrails.wrap_untrusted(text: str) -> str
+app.modules.tracker.service.add_evidence_note(db: 'Session', user_id: 'UUID', participation_id: 'UUID', kind: 'EvidenceKind', text: 'str') -> 'None'
+app.modules.tracker.service.get_participation(db: 'Session', user_id: 'UUID', participation_id: 'UUID') -> 'ParticipationDTO'
+app.modules.tracker.service.get_participation_for_activity(db: 'Session', user_id: 'UUID', activity_id: 'UUID') -> 'ParticipationDTO | None'
+app.modules.tracker.service.list_participations(db: 'Session', user_id: 'UUID', statuses: 'list[ParticipationStatus] | None' = None) -> 'list[ParticipationDTO]'
+app.modules.tracker.service.list_tracker_user_ids(db: 'Session', activity_id: 'UUID', statuses: 'list[ParticipationStatus]') -> 'list[UUID]'
+app.modules.tracker.service.schedule_reminders_for(db: 'Session', participation_id: 'UUID') -> 'None'
+app.modules.tracker.service.track(db: 'Session', user_id: 'UUID', activity_id: 'UUID') -> 'ParticipationDTO'
+app.modules.tracker.service.transition(db: 'Session', user_id: 'UUID', participation_id: 'UUID', req: 'TransitionRequest') -> 'ParticipationDTO'

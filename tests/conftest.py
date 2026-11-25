@@ -1,6 +1,118 @@
-"""Shared fixtures: test DB, TestClient, login_as, freeze_now, fake LLM, fake Google client, capture_gateway_payloads.
+"""Shared test fixtures for every test (T3.4).
 
-Owner: M3 | Layer: edge | Status: skeleton (not implemented)
-Composition root / edge code.
-Module doc: docs/modules/M03_AI_Quality_and_Safety.md
+Owner: M3 | Layer: edge | Status: partial (clock, JSON fixtures, fake LLM and payload capture;
+fake_calendar waits for the fake Google client, M7)
+Module doc: docs/modules/M03_AI_Quality_and_Safety.md §5; docs/planning/03 §3-§4.
+
+Fixtures
+- ``freeze_now(iso=DEFAULT_NOW) -> datetime``: makes ``app.core.timeutil.now()`` return that aware
+  moment until the test ends (planning 03 §3: "2026-11-12T09:00:00+07:00").
+- ``fixture_users``: ``{"sv1": FixtureUser, ...}`` from tests/fixtures/users.json (6 synthetic
+  students: CurrentUser + ProfileDTO + persona).
+- ``fixture_activities``: ``{case: ActivityDTO}`` from tests/fixtures/activities.json (25 cases,
+  dates set around DEFAULT_NOW).
+- ``fake_llm``: the gateway in ``LLM_MODE=fake`` with in-memory cache and call-log stores (no
+  database); register answers with ``app.llm.fake.FakeLLM.register``. Cleared after the test.
+- ``capture_gateway_payloads``: list of every ``GatewayPayload`` (purpose, system instruction,
+  user content) sent through the gateway during the test (M1's payload observer).
+
+Database, app and login helpers (``integration_engine``, ``app``, ``make_client``, ``make_user``,
+``login_as``) live in tests/integration/conftest.py (M1, T1.5) and are used from there.
 """
+
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from pydantic import TypeAdapter
+
+from app.config import get_settings
+from app.contracts.activity import ActivityDTO
+from app.contracts.common import CurrentUser, FrozenModel
+from app.contracts.profile import ProfileDTO
+from app.core import timeutil
+from app.llm import gateway
+from app.llm.fake import FakeLLM
+from app.llm.logging import GatewayPayload, capture_payloads
+
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+DEFAULT_NOW = "2026-11-12T09:00:00+07:00"
+
+
+class FixtureUser(FrozenModel):
+    """One synthetic student of tests/fixtures/users.json."""
+
+    key: str  # sv1 ... sv6 (demo accounts use the same keys)
+    persona: str  # what the account is for in tests
+    user: CurrentUser
+    profile: ProfileDTO
+    calendar_connected: bool
+
+
+class FixtureActivity(FrozenModel):
+    """One case of tests/fixtures/activities.json."""
+
+    case: str
+    note: str
+    activity: ActivityDTO
+
+
+def load_fixture_users() -> dict[str, FixtureUser]:
+    raw = (FIXTURES_DIR / "users.json").read_bytes()
+    return {u.key: u for u in TypeAdapter(list[FixtureUser]).validate_json(raw)}
+
+
+def load_fixture_activities() -> dict[str, ActivityDTO]:
+    raw = (FIXTURES_DIR / "activities.json").read_bytes()
+    return {a.case: a.activity for a in TypeAdapter(list[FixtureActivity]).validate_json(raw)}
+
+
+@pytest.fixture
+def freeze_now() -> Iterator[Callable[..., datetime]]:
+    """Factory that freezes ``timeutil.now()``; the real clock is restored after the test."""
+
+    def freeze(iso: str = DEFAULT_NOW) -> datetime:
+        moment = datetime.fromisoformat(iso)
+        if moment.tzinfo is None:
+            raise ValueError(f"freeze_now needs a timezone-aware moment, got {iso!r}")
+        moment = moment.astimezone(UTC)
+        timeutil.set_clock(lambda: moment)
+        return moment
+
+    try:
+        yield freeze
+    finally:
+        timeutil.set_clock(None)
+
+
+@pytest.fixture(scope="session")
+def fixture_users() -> dict[str, FixtureUser]:
+    return load_fixture_users()
+
+
+@pytest.fixture(scope="session")
+def fixture_activities() -> dict[str, ActivityDTO]:
+    return load_fixture_activities()
+
+
+@pytest.fixture
+def fake_llm(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Gateway in fake mode with in-memory stores; no Gemini key, network or database."""
+    monkeypatch.setenv("LLM_MODE", "fake")
+    get_settings.cache_clear()
+    FakeLLM.clear()
+    gateway.install_memory_stores()
+    try:
+        yield
+    finally:
+        FakeLLM.clear()
+        gateway.reset_gateway()
+        get_settings.cache_clear()
+
+
+@pytest.fixture
+def capture_gateway_payloads() -> Iterator[list[GatewayPayload]]:
+    """Every prompt sent through the gateway during the test, in order (IO §10.3)."""
+    with capture_payloads() as payloads:
+        yield payloads

@@ -1,1 +1,83 @@
-{# Score entry form (also onboarding step 2) | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Score entry form partial (hx-get /partials/score-form, POST /scores) | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+<div id="score-form-box">
+  {% if error_vi %}
+    <p role="alert"><small>{{ error_vi }}</small></p>
+  {% endif %}
+
+  <form hx-post="/scores" hx-target="#score-form-box" hx-swap="outerHTML">
+    <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+    <input type="hidden" name="term_id" value="{{ term_id }}">
+
+    <div class="grid">
+      <label>
+        Tiêu chí
+        <select name="category_code" required>
+          {% for cat in categories %}
+            <option value="{{ cat.code }}">{{ cat.name }} (tối đa {{ "%g"|format(cat.max_points) }})</option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <label>
+        Số điểm
+        <input type="number" name="points" step="0.25" min="0" max="100" required>
+      </label>
+
+      <label>
+        Loại điểm
+        <select name="source_type">
+          <option value="self_reported">Tự nhập</option>
+          <option value="official">Đã xác nhận</option>
+        </select>
+      </label>
+    </div>
+
+    <label>
+      Ghi chú
+      <input type="text" name="note" maxlength="300" placeholder="Ví dụ: Điểm cộng học kỳ trước hoặc minh chứng">
+    </label>
+
+    <button type="submit">Lưu điểm</button>
+  </form>
+
+  {% if entries %}
+    <table>
+      <thead>
+        <tr>
+          <th>Tiêu chí</th>
+          <th>Nguồn</th>
+          <th>Điểm</th>
+          <th>Ghi chú</th>
+          <th>Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in entries %}
+          <tr>
+            <td>{{ category_names.get(entry.category_code, entry.category_code) if category_names is defined else entry.category_code }}</td>
+            <td>
+              {% if entry.source_type == "official" %}
+                Đã xác nhận
+              {% elif entry.source_type == "self_reported" %}
+                Tự nhập
+              {% else %}
+                Ước tính
+              {% endif %}
+            </td>
+            <td>{{ "%g"|format(entry.points) }}</td>
+            <td>{{ entry.note or "—" }}</td>
+            <td>
+              {% if entry.source_type != "system_estimated" %}
+                <form hx-post="/scores/{{ entry.id }}/delete" hx-target="#score-form-box" hx-swap="outerHTML" style="display:inline;">
+                  <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+                  <input type="hidden" name="term_id" value="{{ term_id }}">
+                  <button type="submit" class="secondary outline">Xóa</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</div>

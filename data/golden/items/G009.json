@@ -30,6 +30,9 @@
             "points_max": null
           }
         ],
+        "expected_category_codes": [
+          "C2"
+        ],
         "null_fields": [
           "online_platform"
         ]

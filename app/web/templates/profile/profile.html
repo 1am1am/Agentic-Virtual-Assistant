@@ -1,1 +1,26 @@
-{# /profile form | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# /profile form | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
+   Context: layout, profile, faculties, campuses, formats, tags, terms, term, errors, saved, slots, weekdays,
+   intervals, google_connected, privacy_warning, developing. Private page (PRO-01). #}
+{% extends layout %}
+{% block title %}Hồ sơ{% endblock %}
+{% block content %}
+<h1>Hồ sơ của bạn</h1>
+<p class="cq-muted">Thông tin này chỉ bạn thấy và không bao giờ được gửi cho AI.</p>
+
+<section id="profile-form">
+  {% if saved %}<p role="status">✓ Đã lưu hồ sơ.</p>{% endif %}
+  {% if errors %}<p class="cq-error" role="alert">Hồ sơ chưa hợp lệ. Vui lòng kiểm tra các ô được đánh dấu.</p>{% endif %}
+  <form method="post" action="/profile">
+    {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+    {% include "profile/_profile_fields.html" %}
+    <button type="submit">Lưu hồ sơ</button>
+  </form>
+</section>
+
+<h2>Lịch bận — {{ term.name }}</h2>
+{% set next_path = "/profile" %}
+{% include "profile/busy_slots.html" %}
+{% include "profile/busy_preview.html" %}
+{% set slots = None %}{% set message = None %}
+{% include "profile/timetable.html" %}
+{% endblock %}

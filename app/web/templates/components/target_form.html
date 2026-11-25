@@ -1,1 +1,18 @@
-{# Target form | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Target form partial (POST /target) | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+<div id="target-form-box">
+  {% if error_vi %}
+    <p role="alert"><small>{{ error_vi }}</small></p>
+  {% elif saved %}
+    <p><small>✓ Đã lưu mục tiêu ĐRL.</small></p>
+  {% endif %}
+
+  <form hx-post="/target" hx-target="#target-form-box" hx-swap="outerHTML">
+    <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+    <input type="hidden" name="term_id" value="{{ term_id }}">
+    <label>
+      Mục tiêu ĐRL học kỳ (0–100)
+      <input type="number" name="target_total" step="0.5" min="0" max="100" value="{{ "%g"|format(target_total or 80) }}" required>
+    </label>
+    <button type="submit">Cập nhật mục tiêu</button>
+  </form>
+</div>

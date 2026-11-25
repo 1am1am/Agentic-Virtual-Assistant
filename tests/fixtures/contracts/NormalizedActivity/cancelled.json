@@ -1,0 +1,43 @@
+{
+  "title": "Hội thảo AI",
+  "summary": null,
+  "organizer": null,
+  "format": null,
+  "location_text": null,
+  "campus_code": null,
+  "online_platform": null,
+  "start_at": "2026-11-28T01:00:00Z",
+  "start_has_time": true,
+  "end_at": null,
+  "sessions": [],
+  "attendance_requirement": "unknown",
+  "registration_url": null,
+  "registration_deadline": null,
+  "eligibility": {
+    "open_to_all_students": null,
+    "faculty_codes": [],
+    "unmapped_faculties": [],
+    "cohorts": [],
+    "other_conditions": null
+  },
+  "roles_offered": [],
+  "required_evidence": null,
+  "tags": [],
+  "explicit_drl": [],
+  "is_past_event": false,
+  "is_cancellation_notice": true,
+  "notice": {
+    "kind": "cancelled",
+    "original_start_at": "2026-11-21T01:00:00Z",
+    "original_start_has_time": true,
+    "original_end_at": null,
+    "evidence": "hội thảo ngày 21/11 bị hủy"
+  },
+  "year_inferred": false,
+  "confidence_level": "high",
+  "missing_fields": [],
+  "warnings": [],
+  "uncertain_fields": [],
+  "needs_user_confirmation": false,
+  "field_evidence": {}
+}

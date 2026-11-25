@@ -1,6 +1,6 @@
 """All StrEnum types shared across modules.
 
-Owner: M1 | Layer: L0 | Status: implemented (T1.2)
+Owner: M1 | Layer: L0 | Status: implemented (T1.2; contracts 1.3.1 adds NoticeKind, NoticeAction)
 Frozen shared types (docs/03 §2-§3). Change only through the contract change process (docs/03 §10).
 Contract: docs/03 §2
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
@@ -203,6 +203,7 @@ class PipelineOutcomeKind(StrEnum):
     NOT_ACTIVITY = "not_activity"
     REUSED_PREVIOUS = "reused_previous"
     FAILED = "failed"
+    NOTICE_TARGET_NOT_FOUND = "notice_target_not_found"  # 1.3.1: cancel/postpone notice, no target
 
 
 class CalendarStatus(StrEnum):
@@ -337,3 +338,23 @@ class WarningCode(StrEnum):
     CAMPUS_UNMAPPED = "campus_unmapped"
     FACULTY_UNMAPPED = "faculty_unmapped"
     URL_INVALID = "url_invalid"
+
+
+# --- New in v1.3.1 (cancel / postpone notices; docs/03 §2, §3.2, §3.5) ---------------------------
+
+
+class NoticeKind(StrEnum):
+    """What an announcement says about an activity that already exists (M2 fills, M6 acts)."""
+
+    NONE = "none"  # ordinary announcement
+    CANCELLED = "cancelled"
+    POSTPONED = "postponed"
+    UNCLEAR = "unclear"  # a cancel-or-postpone notice that M2 cannot classify; also a legacy flag
+
+
+class NoticeAction(StrEnum):
+    """The submitter's answer to a notice task on the confirmation screen (M9 -> M6)."""
+
+    KEEP = "keep"
+    CANCEL = "cancel"
+    POSTPONE = "postpone"

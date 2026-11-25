@@ -1,0 +1,139 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "workshop_skills"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "all_sessions",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": "Biết qua căn bản ngôn ngữ lập trình C hoặc ngôn ngữ tương đương"
+      },
+      "explicit_drl": [
+        {
+          "applies_to_role": "participant",
+          "category_text": "mục II.1",
+          "combination_hint": null,
+          "excerpt": "Mỗi sinh viên tham gia các chương trình training sẽ được cộng 5 điểm rèn luyện vào mục II.1, sinh viên lưu ý điểm danh khi tham dự cho từng buổi học.",
+          "points_max": 5.0,
+          "points_min": 5.0,
+          "points_text": "5 điểm rèn luyện"
+        }
+      ],
+      "field_evidence": {
+        "location_text": "phòng 11F, lầu 11, tòa nhà I 11 tầng",
+        "overall_start": "08/08",
+        "title": "Lập trình di động trên nền tảng Android"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "phòng 11F, lầu 11, tòa nhà I 11 tầng",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "trung tâm ITEC",
+      "overall_end": "2017-08-17T19:30",
+      "overall_start": "2017-08-08T17:30",
+      "registration_deadline": "2017-08-04T17:00",
+      "registration_url": null,
+      "required_evidence": "điểm danh khi tham dự cho từng buổi học",
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [
+        {
+          "end": "2017-08-08T19:30",
+          "label": "Buổi 1",
+          "location_text": "phòng 11F, lầu 11, tòa nhà I 11 tầng",
+          "start": "2017-08-08T17:30"
+        },
+        {
+          "end": "2017-08-10T19:30",
+          "label": "Buổi 2",
+          "location_text": "phòng 11F, lầu 11, tòa nhà I 11 tầng",
+          "start": "2017-08-10T17:30"
+        },
+        {
+          "end": "2017-08-15T19:30",
+          "label": "Buổi 3",
+          "location_text": "phòng 11F, lầu 11, tòa nhà I 11 tầng",
+          "start": "2017-08-15T17:30"
+        },
+        {
+          "end": "2017-08-17T19:30",
+          "label": "Buổi 4",
+          "location_text": "phòng 11F, lầu 11, tòa nhà I 11 tầng",
+          "start": "2017-08-17T17:30"
+        }
+      ],
+      "summary": "Chương trình training Lập trình di động trên nền tảng Android do trung tâm ITEC tổ chức nhằm trang bị cho sinh viên kiến thức cơ bản về lập trình sáng tạo ứng dụng di động trên nền tảng Android và kỹ năng giải quyết vấn đề bằng Design Thinking.",
+      "title": "Lập trình di động trên nền tảng Android"
+    },
+    {
+      "activity_tags": [
+        "workshop_skills"
+      ],
+      "ambiguities": [
+        "Khóa học IoT đã kết thúc và không có thông tin lịch học chi tiết."
+      ],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": null
+      },
+      "explicit_drl": [
+        {
+          "applies_to_role": "participant",
+          "category_text": "mục II.1",
+          "combination_hint": null,
+          "excerpt": "Mỗi sinh viên tham gia các chương trình training sẽ được cộng 5 điểm rèn luyện vào mục II.1, sinh viên lưu ý điểm danh khi tham dự cho từng buổi học.",
+          "points_max": 5.0,
+          "points_min": 5.0,
+          "points_text": "5 điểm rèn luyện"
+        }
+      ],
+      "field_evidence": {
+        "location_text": null,
+        "overall_start": null,
+        "title": " Thiết kế - lập trình Mạng lưới vạn vật kết nối Internet (IoT)"
+      },
+      "format": null,
+      "is_cancellation_notice": false,
+      "is_past_event": true,
+      "location_text": null,
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "trung tâm ITEC",
+      "overall_end": null,
+      "overall_start": null,
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": "điểm danh khi tham dự cho từng buổi học",
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Chương trình Training Thiết kế - lập trình Mạng lưới vạn vật kết nối Internet (IoT) do trung tâm ITEC tổ chức.",
+      "title": "Thiết kế - lập trình Mạng lưới vạn vật kết nối Internet (IoT)"
+    }
+  ],
+  "detection_reason": "Thông báo tổ chức các chương trình training lập trình Android và IoT cho sinh viên.",
+  "is_activity": true
+}

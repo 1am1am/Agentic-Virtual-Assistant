@@ -1,0 +1,64 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "arts_culture"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "specific_sessions",
+      "campus_hint": "cơ sở 227 Nguyễn Văn Cừ",
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [
+          "Khoa Công nghệ thông tin"
+        ],
+        "open_to_all_students": false,
+        "other_conditions": "Sinh viên tốt nghiệp các đợt tháng 3, 4, 6 và tháng 9 năm 2026"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Giảng đường 1, cơ sở 227 Nguyễn Văn Cừ, Trường Đại học Khoa học tự nhiên.",
+        "overall_start": "08g00",
+        "title": "Lễ tốt nghiệp khoa Công nghệ thông tin"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Giảng đường 1, cơ sở 227 Nguyễn Văn Cừ, Trường Đại học Khoa học tự nhiên",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Khoa Công nghệ thông tin, Trường Đại học Khoa học tự nhiên, ĐHQG-HCM",
+      "overall_end": "2026-12-06T18:00",
+      "overall_start": "2026-12-06T08:00",
+      "registration_deadline": "2026-11-20T12:00",
+      "registration_url": "https://link.hcmus.edu.vn/dk-letotnghiep2026",
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [
+        {
+          "end": null,
+          "label": "Buổi sáng",
+          "location_text": "Giảng đường 1, cơ sở 227 Nguyễn Văn Cừ, Trường Đại học Khoa học tự nhiên",
+          "start": "2026-12-06T08:00"
+        },
+        {
+          "end": null,
+          "label": "Buổi chiều",
+          "location_text": "Giảng đường 1, cơ sở 227 Nguyễn Văn Cừ, Trường Đại học Khoa học tự nhiên",
+          "start": "2026-12-06T14:00"
+        }
+      ],
+      "summary": "Khoa Công nghệ thông tin tổ chức Lễ tốt nghiệp năm 2026 vào ngày 06/12/2026 tại Giảng đường 1, cơ sở 227 Nguyễn Văn Cừ dành cho sinh viên tốt nghiệp các đợt trong năm 2026. Hạn chót đăng ký là ngày 20/11/2026.",
+      "title": "Lễ tốt nghiệp khoa Công nghệ thông tin"
+    }
+  ],
+  "detection_reason": "Thông báo về việc tổ chức và đăng ký tham dự Lễ tốt nghiệp năm 2026 của Khoa Công nghệ thông tin.",
+  "is_activity": true
+}

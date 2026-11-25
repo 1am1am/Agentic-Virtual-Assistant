@@ -8,12 +8,18 @@ Module doc: docs/modules/M08_Profile_Schedule_and_Tracker.md
 import uuid
 from datetime import date, datetime, time
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, SmallInteger, Text, func, text
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, SmallInteger, Text, func, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.types import TypeEngine
 
 from app.contracts.enums import BusySlotKind, BusySlotSource
 from app.models.base import EMPTY_TEXT_ARRAY, Base, UUIDPrimaryKeyMixin, enum_check
+
+
+def _text_array() -> TypeEngine[list[str]]:
+    """`text[]` on PostgreSQL (unchanged schema); JSON on SQLite for the M8 unit tests only."""
+    return ARRAY(Text).with_variant(JSON(), "sqlite")
 
 
 class Term(UUIDPrimaryKeyMixin, Base):
@@ -54,13 +60,13 @@ class StudentProfile(Base):
     faculty_code: Mapped[str | None]
     cohort: Mapped[str | None]
     preferred_campus_codes: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default=text(EMPTY_TEXT_ARRAY)
+        _text_array(), nullable=False, server_default=text(EMPTY_TEXT_ARRAY)
     )
     preferred_formats: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default=text(EMPTY_TEXT_ARRAY)
+        _text_array(), nullable=False, server_default=text(EMPTY_TEXT_ARRAY)
     )
     interest_tags: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default=text(EMPTY_TEXT_ARRAY)
+        _text_array(), nullable=False, server_default=text(EMPTY_TEXT_ARRAY)
     )
     current_term_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("terms.id", ondelete="SET NULL")

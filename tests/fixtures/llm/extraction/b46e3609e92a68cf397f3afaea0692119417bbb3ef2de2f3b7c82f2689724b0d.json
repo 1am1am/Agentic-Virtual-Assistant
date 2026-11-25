@@ -1,0 +1,49 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "career"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": "Sinh viên tham gia phỏng vấn tại chương trình 'Phỏng vấn thử - việc thật' trong khuôn khổ sự kiện Ngày hội việc làm khoa Công nghệ thông tin"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": null,
+        "overall_start": "21/04",
+        "title": "[Phỏng vấn thử - việc thật] Nộp giấy xác nhận phỏng vấn tại sự kiện Ngày hội việc làm 2026"
+      },
+      "format": null,
+      "is_cancellation_notice": false,
+      "is_past_event": true,
+      "location_text": null,
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Bp.TLSV",
+      "overall_end": "2026-04-26T23:59",
+      "overall_start": "2026-04-21T00:00",
+      "registration_deadline": "2026-04-26",
+      "registration_url": null,
+      "required_evidence": "nộp giấy xác nhận tại form",
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Bp.TLSV thông báo sinh viên tham gia phỏng vấn tại chương trình 'Phỏng vấn thử - việc thật' trong khuôn khổ Ngày hội việc làm khoa Công nghệ thông tin ngày 19/04/2026 nộp giấy xác nhận qua form để tích lũy hoạt động môn Kiến tập Nghề nghiệp và điểm rèn luyện.",
+      "title": "[Phỏng vấn thử - việc thật] Nộp giấy xác nhận phỏng vấn tại sự kiện Ngày hội việc làm 2026"
+    }
+  ],
+  "detection_reason": "Thông báo về việc nộp giấy xác nhận tham gia sự kiện Phỏng vấn thử - việc thật để tích lũy hoạt động và điểm rèn luyện.",
+  "is_activity": true
+}

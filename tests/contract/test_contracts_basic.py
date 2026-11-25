@@ -1,4 +1,4 @@
-"""Contracts 1.3.0 (T1.2): imports, enum values, frozen/forbid policy, field maps, JSON round trips.
+"""Contracts 1.3.1 (T1.2 + notice change): imports, enum values, frozen/forbid policy, field maps, JSON round trips.
 
 Enum values come from docs/03 §2 and IO rules §12.1 (a snapshot: change it only together with
 the docs). The tests need no database, network or secrets.
@@ -169,6 +169,7 @@ EXPECTED_ENUMS: dict[str, dict[str, str]] = {
         "NOT_ACTIVITY": "not_activity",
         "REUSED_PREVIOUS": "reused_previous",
         "FAILED": "failed",
+        "NOTICE_TARGET_NOT_FOUND": "notice_target_not_found",
     },
     "CalendarStatus": {"ACTIVE": "active", "EXPIRED": "expired", "REVOKED": "revoked"},
     "ActivityTag": {
@@ -250,6 +251,13 @@ EXPECTED_ENUMS: dict[str, dict[str, str]] = {
         "FACULTY_UNMAPPED": "faculty_unmapped",
         "URL_INVALID": "url_invalid",
     },
+    "NoticeKind": {
+        "NONE": "none",
+        "CANCELLED": "cancelled",
+        "POSTPONED": "postponed",
+        "UNCLEAR": "unclear",
+    },
+    "NoticeAction": {"KEEP": "keep", "CANCEL": "cancel", "POSTPONE": "postpone"},
 }
 
 
@@ -277,8 +285,8 @@ def _contract_models() -> list[type[BaseModel]]:
 # --- Imports and version -----------------------------------------------------------------------
 
 
-def test_version_is_1_3_0() -> None:
-    assert contracts.CONTRACTS_VERSION == "1.3.0"
+def test_version_is_1_3_1() -> None:
+    assert contracts.CONTRACTS_VERSION == "1.3.1"
 
 
 def test_every_contract_module_imports() -> None:
@@ -417,7 +425,7 @@ def test_field_maps_have_the_documented_content() -> None:
     assert act.FIELD_COLUMNS[ActivityField.START] == ("start_at", "start_has_time")
     assert act.FIELD_COLUMNS[ActivityField.SESSIONS] == ("activity_sessions",)  # a table
     assert act.LLM_FIELD_KEYS[ActivityField.TAGS] == ("activity_tags",)
-    assert act.LLM_FIELD_KEYS[ActivityField.STATUS] == ("is_cancellation_notice",)
+    assert act.LLM_FIELD_KEYS[ActivityField.STATUS] == ("is_cancellation_notice", "notice")
     assert {f.value for f in act.SIGNIFICANT_FIELDS} == {
         "start", "end", "sessions", "location", "format", "registration_deadline",
         "registration_url", "status", "explicit_drl",

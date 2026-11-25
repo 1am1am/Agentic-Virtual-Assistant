@@ -23,6 +23,9 @@
         "campus_code": "nvc",
         "location_text": "Phòng I.23 cơ sở Nguyễn Văn Cừ",
         "registration_url": "https://link.hcmus.edu.vn/HTCV-18-11",
+        "expected_category_codes": [
+          "C2"
+        ],
         "null_fields": [
           "explicit_drl",
           "online_platform"

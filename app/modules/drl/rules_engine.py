@@ -178,9 +178,7 @@ def evaluate_with_rules(
             else (", ".join(features) if features else "thông tin hoạt động")
         )
         explanation = (
-            f"Ước tính theo {rule.citation}: {rule.description}. "
-            f"Dựa trên đặc điểm: {features_vi}. "
-            "Đây là ước tính, chưa được xác nhận chính thức."
+            f"Ước tính theo {rule.citation}: {rule.description}. Dựa trên đặc điểm: {features_vi}."
         )
         options.append(
             AwardOptionDTO(

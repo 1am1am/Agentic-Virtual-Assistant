@@ -22,6 +22,9 @@
         "format": "offline",
         "campus_code": "nvc",
         "location_text": "Giảng đường 1, Trường Đại học Khoa học tự nhiên, 227 Nguyễn Văn Cừ, phường Chợ Quán, TP.HCM",
+        "expected_category_codes": [
+          "C2"
+        ],
         "null_fields": [
           "registration_url",
           "explicit_drl",

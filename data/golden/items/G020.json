@@ -21,6 +21,9 @@
         "start_date": "2026-04-19",
         "format": "offline",
         "location_text": "Trường Đại học Khoa học tự nhiên, ĐHQG-HCM",
+        "expected_category_codes": [
+          "C3"
+        ],
         "null_fields": [
           "end_at",
           "explicit_drl"

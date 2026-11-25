@@ -1,0 +1,54 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "political_education"
+      ],
+      "ambiguities": [
+        "Lịch cụ thể của Chuyên đề A nằm trong file đính kèm không có trong văn bản, thời gian kiểm tra cụ thể từ 25/11/2025 đến 06/12/2025 theo dõi trên website Trường."
+      ],
+      "attendance_requirement": "all_sessions",
+      "campus_hint": "cơ sở Nguyễn Văn Cừ",
+      "eligibility": {
+        "cohorts": [
+          "khóa 2023",
+          "khóa 2024"
+        ],
+        "faculties": [],
+        "open_to_all_students": false,
+        "other_conditions": "bậc Đại học, chính quy"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Cơ sở 1: 227 Nguyễn Văn Cừ, P.4, Q.5, TP.HCM",
+        "overall_start": "24/02/2025",
+        "title": "Sinh hoạt công dân – sinh viên đầu năm, năm học 2025-2026"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Cơ sở 1: 227 Nguyễn Văn Cừ, P.4, Q.5, TP.HCM hoặc Cơ sở 2: Khu đô thị Đại học Quốc Gia Thành phố Hồ Chí Minh",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Nhà trường",
+      "overall_end": "2025-12-14T23:59",
+      "overall_start": "2025-02-24T00:00",
+      "registration_deadline": "2025-10-27T23:59",
+      "registration_url": "http://portal1.hcmus.edu.vn",
+      "required_evidence": "quét Thẻ SV đầy đủ 02 lần (đầu vào và đầu ra) và làm bài kiểm tra",
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Nhà trường thông báo lịch Sinh hoạt công dân – sinh viên đầu năm năm học 2025-2026 dành cho sinh viên khóa 2023 và khóa 2024. Sinh viên phải tham gia Chuyên đề A, Chuyên đề B (tự chọn thông qua các workshop) và làm bài kiểm tra trắc nghiệm trên MS form.",
+      "title": "Sinh hoạt công dân – sinh viên đầu năm, năm học 2025-2026"
+    }
+  ],
+  "detection_reason": "Thông báo lịch Sinh hoạt công dân – sinh viên đầu năm năm học 2025-2026 yêu cầu sinh viên đăng ký tham gia chuyên đề học tập và làm bài kiểm tra.",
+  "is_activity": true
+}

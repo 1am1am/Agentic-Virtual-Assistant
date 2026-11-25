@@ -1,0 +1,52 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "workshop_skills",
+        "other"
+      ],
+      "ambiguities": [
+        "Thời gian diễn ra là các ngày Thứ Hai - Thứ Sáu hàng tuần sau 17g nhưng không có ngày bắt đầu và kết thúc cụ thể."
+      ],
+      "attendance_requirement": "unknown",
+      "campus_hint": "cơ sở 227 Nguyễn Văn Cừ",
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Phòng I43, tòa nhà I - cơ sở 227 Nguyễn Văn Cừ, P.4, Q.5",
+        "overall_start": null,
+        "title": "GÓC SẺ CHIA - WE TALK 2024"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Phòng I43, tòa nhà I - cơ sở 227 Nguyễn Văn Cừ, P.4, Q.5",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "FIT.HCMUS",
+      "overall_end": null,
+      "overall_start": null,
+      "registration_deadline": null,
+      "registration_url": "https://forms.gle/aMyF4gvXYatMeP7H6",
+      "required_evidence": "điền form",
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Chương trình Góc sẻ chia - We talk 2024 của FIT.HCMUS có sự đồng hành của BS. CKI. Phạm Trần Thành Nghiệp nhằm lắng nghe, tư vấn và gỡ rối những khó khăn trong học tập, công việc và cuộc sống của sinh viên.",
+      "title": "GÓC SẺ CHIA - WE TALK 2024"
+    }
+  ],
+  "detection_reason": "Thông báo về chương trình tư vấn tâm lý Góc sẻ chia - We talk 2024 để sinh viên đăng ký tham gia.",
+  "is_activity": true
+}

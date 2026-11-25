@@ -1,1 +1,1467 @@
-[]
+[
+  {
+    "case": "single_offline",
+    "note": "One session, in person at Nguyễn Văn Cừ, time known",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001001",
+      "title": "Hội thảo Kỹ năng viết CV",
+      "summary": "Hoạt động mẫu: Hội thảo Kỹ năng viết CV.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-11-18T07:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-11-18T09:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "career",
+        "workshop_skills"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "online",
+    "note": "Online on Zoom; no campus",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001002",
+      "title": "Webinar Định hướng nghề AI Engineer",
+      "summary": "Hoạt động mẫu: Webinar Định hướng nghề AI Engineer.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "online",
+      "campus_code": "online",
+      "start_at": "2026-11-22T02:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-11-22T04:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "career"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": null,
+      "online_platform": "Zoom",
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "hybrid",
+    "note": "In person at Linh Trung and on Microsoft Teams",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001003",
+      "title": "Tọa đàm Nghiên cứu khoa học sinh viên",
+      "summary": "Hoạt động mẫu: Tọa đàm Nghiên cứu khoa học sinh viên.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "hybrid",
+      "campus_code": "linh_trung",
+      "start_at": "2026-11-25T06:30:00Z",
+      "start_has_time": true,
+      "end_at": "2026-11-25T09:30:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "academic_seminar"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": "Phòng 8.2, Nhà điều hành, Khu đô thị ĐHQG-HCM",
+      "online_platform": "Microsoft Teams",
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "multi_session_all",
+    "note": "Three evening sessions; all are required",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001004",
+      "title": "Lớp bồi dưỡng Kỹ năng thuyết trình",
+      "summary": "Hoạt động mẫu: Lớp bồi dưỡng Kỹ năng thuyết trình.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-11-23T11:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-11-27T13:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "workshop_skills"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [
+        {
+          "id": "00000000-0000-4000-8000-000000005001",
+          "label": "Buổi 1",
+          "start_at": "2026-11-23T11:00:00Z",
+          "start_has_time": true,
+          "end_at": "2026-11-23T13:00:00Z",
+          "location_text": null,
+          "campus_code": "nvc"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000005002",
+          "label": "Buổi 2",
+          "start_at": "2026-11-25T11:00:00Z",
+          "start_has_time": true,
+          "end_at": "2026-11-25T13:00:00Z",
+          "location_text": null,
+          "campus_code": "nvc"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000005003",
+          "label": "Buổi 3",
+          "start_at": "2026-11-27T11:00:00Z",
+          "start_has_time": true,
+          "end_at": "2026-11-27T13:00:00Z",
+          "location_text": null,
+          "campus_code": "nvc"
+        }
+      ],
+      "attendance_requirement": "all_sessions",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "multi_session_any_one",
+    "note": "Same blood donation day at two campuses; any one session counts",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001005",
+      "title": "Ngày hội Hiến máu tình nguyện",
+      "summary": "Hoạt động mẫu: Ngày hội Hiến máu tình nguyện.",
+      "organizer": "Đoàn Thanh niên Trường",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-11-28T00:30:00Z",
+      "start_has_time": true,
+      "end_at": "2026-11-29T04:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "blood_donation",
+        "volunteer"
+      ],
+      "status": "published",
+      "overall_basis": "explicit",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [
+        {
+          "id": "00000000-0000-4000-8000-000000005004",
+          "label": "Cơ sở Nguyễn Văn Cừ",
+          "start_at": "2026-11-28T00:30:00Z",
+          "start_has_time": true,
+          "end_at": "2026-11-28T04:00:00Z",
+          "location_text": "Sảnh nhà I",
+          "campus_code": "nvc"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000005005",
+          "label": "Cơ sở Linh Trung",
+          "start_at": "2026-11-29T00:30:00Z",
+          "start_has_time": true,
+          "end_at": "2026-11-29T04:00:00Z",
+          "location_text": "Sân trường",
+          "campus_code": "linh_trung"
+        }
+      ],
+      "attendance_requirement": "any_one_session",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "volunteer"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [
+        {
+          "category_text": "tiêu chí 3",
+          "points_text": "cộng 5 điểm tiêu chí 3",
+          "points_min": 5.0,
+          "points_max": 5.0,
+          "applies_to_role": null,
+          "combination_hint": null,
+          "excerpt": "cộng 5 điểm tiêu chí 3"
+        }
+      ],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "multi_session_specific",
+    "note": "Two-day training; the announcement names the required session",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001006",
+      "title": "Tập huấn Cán bộ Đoàn",
+      "summary": "Hoạt động mẫu: Tập huấn Cán bộ Đoàn.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-12-05T01:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-12-06T04:30:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "youth_union"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [
+        {
+          "id": "00000000-0000-4000-8000-000000005006",
+          "label": "Ngày 1 (bắt buộc)",
+          "start_at": "2026-12-05T01:00:00Z",
+          "start_has_time": true,
+          "end_at": "2026-12-05T04:30:00Z",
+          "location_text": null,
+          "campus_code": "nvc"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000005007",
+          "label": "Ngày 2",
+          "start_at": "2026-12-06T01:00:00Z",
+          "start_has_time": true,
+          "end_at": "2026-12-06T04:30:00Z",
+          "location_text": null,
+          "campus_code": "nvc"
+        }
+      ],
+      "attendance_requirement": "specific_sessions",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "unknown_time",
+    "note": "Date known, no start time ('Chưa rõ thời gian')",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001007",
+      "title": "Giải bóng đá sinh viên Khoa CNTT",
+      "summary": "Hoạt động mẫu: Giải bóng đá sinh viên Khoa CNTT.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-12-11T17:00:00Z",
+      "start_has_time": false,
+      "end_at": null,
+      "registration_deadline": null,
+      "tags": [
+        "sports",
+        "competition_sports"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "competitor"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [
+        "start"
+      ],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "unknown_date",
+    "note": "No date at all (rolling counselling service)",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001008",
+      "title": "Góc sẻ chia - Tư vấn tâm lý",
+      "summary": "Hoạt động mẫu: Góc sẻ chia - Tư vấn tâm lý.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": null,
+      "start_has_time": false,
+      "end_at": null,
+      "registration_deadline": null,
+      "tags": [
+        "other"
+      ],
+      "status": "published",
+      "overall_basis": "unknown",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [
+        "start",
+        "end"
+      ],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "past",
+    "note": "Ended before the frozen moment",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001009",
+      "title": "Ngày hội việc làm CNTT 2026",
+      "summary": "Hoạt động mẫu: Ngày hội việc làm CNTT 2026.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-04-19T00:30:00Z",
+      "start_has_time": true,
+      "end_at": "2026-04-19T05:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "career"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "cancelled",
+    "note": "Cancelled by its organizer",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001010",
+      "title": "Workshop Docker cơ bản (đã hủy)",
+      "summary": "Hoạt động mẫu: Workshop Docker cơ bản (đã hủy).",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-11-26T07:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-11-26T09:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "workshop_skills"
+      ],
+      "status": "cancelled",
+      "overall_basis": "estimated",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "pending_confirmation",
+    "note": "Year inferred and points over the category maximum: waits for sv2 to confirm",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001011",
+      "title": "Cuộc thi Olympic Tin học sinh viên",
+      "summary": "Hoạt động mẫu: Cuộc thi Olympic Tin học sinh viên.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-12-13T01:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-12-13T04:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "competition_academic"
+      ],
+      "status": "pending_confirmation",
+      "overall_basis": null,
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "competitor"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [
+        {
+          "category_text": "tiêu chí 1",
+          "points_text": "cộng 30 điểm",
+          "points_min": 30.0,
+          "points_max": 30.0,
+          "applies_to_role": null,
+          "combination_hint": null,
+          "excerpt": "cộng 30 điểm"
+        }
+      ],
+      "confidence_level": "low",
+      "missing_fields": [],
+      "warnings": [
+        {
+          "field": "start",
+          "code": "year_inferred",
+          "message_vi": "Năm được suy đoán"
+        }
+      ],
+      "uncertain_fields": [
+        {
+          "field": "start",
+          "code": "year_inferred",
+          "message_vi": "Năm được suy đoán"
+        },
+        {
+          "field": "explicit_drl",
+          "code": "points_over_category_max",
+          "message_vi": "Số điểm vượt mức tối đa của tiêu chí"
+        }
+      ],
+      "year_inferred": true,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "explicit_points",
+    "note": "Fixed points stated: 'cộng 5 điểm tiêu chí 3'",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001012",
+      "title": "Chương trình Xuân tình nguyện",
+      "summary": "Hoạt động mẫu: Chương trình Xuân tình nguyện.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-12-19T23:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-12-20T10:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "volunteer",
+        "community_service"
+      ],
+      "status": "published",
+      "overall_basis": "explicit",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "volunteer"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [
+        {
+          "category_text": "tiêu chí 3",
+          "points_text": "cộng 5 điểm tiêu chí 3",
+          "points_min": 5.0,
+          "points_max": 5.0,
+          "applies_to_role": null,
+          "combination_hint": null,
+          "excerpt": "cộng 5 điểm tiêu chí 3"
+        }
+      ],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {
+        "explicit_drl": "cộng 5 điểm tiêu chí 3"
+      },
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "explicit_range",
+    "note": "Range of points: '3–5 điểm'",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001013",
+      "title": "Hội thao sinh viên",
+      "summary": "Hoạt động mẫu: Hội thao sinh viên.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-12-19T00:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-12-19T10:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "sports"
+      ],
+      "status": "published",
+      "overall_basis": "explicit",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [
+        {
+          "category_text": "tiêu chí 3",
+          "points_text": "cộng từ 3 đến 5 điểm",
+          "points_min": 3.0,
+          "points_max": 5.0,
+          "applies_to_role": null,
+          "combination_hint": null,
+          "excerpt": "cộng từ 3 đến 5 điểm"
+        }
+      ],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "explicit_up_to",
+    "note": "Maximum only: 'tối đa 5 điểm'",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001014",
+      "title": "Cuộc thi Ý tưởng khởi nghiệp",
+      "summary": "Hoạt động mẫu: Cuộc thi Ý tưởng khởi nghiệp.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-12-15T06:30:00Z",
+      "start_has_time": true,
+      "end_at": "2026-12-15T10:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "competition_academic"
+      ],
+      "status": "published",
+      "overall_basis": "explicit",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [
+        {
+          "category_text": "tiêu chí 2",
+          "points_text": "tối đa 5 điểm",
+          "points_min": null,
+          "points_max": 5.0,
+          "applies_to_role": null,
+          "combination_hint": null,
+          "excerpt": "tối đa 5 điểm"
+        }
+      ],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "drl_mentioned_without_points",
+    "note": "'được cộng ĐRL' with no number",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001015",
+      "title": "Tham quan công ty VNG",
+      "summary": "Hoạt động mẫu: Tham quan công ty VNG.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "other",
+      "start_at": "2026-11-26T02:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-11-26T04:30:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "career"
+      ],
+      "status": "published",
+      "overall_basis": "mixed",
+      "location_text": "VNG Campus, phường Tân Thuận",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [
+        {
+          "category_text": null,
+          "points_text": "được cộng ĐRL",
+          "points_min": null,
+          "points_max": null,
+          "applies_to_role": null,
+          "combination_hint": null,
+          "excerpt": "được cộng ĐRL"
+        }
+      ],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "estimated",
+    "note": "No points in the text: estimated from the regulation",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001016",
+      "title": "Sinh hoạt chuyên đề Học tập và làm theo tư tưởng Hồ Chí Minh",
+      "summary": "Hoạt động mẫu: Sinh hoạt chuyên đề Học tập và làm theo tư tưởng Hồ Chí Minh.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-11-24T01:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-11-24T04:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "political_education"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "unknown_basis",
+    "note": "Evaluated, but no rule applies",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001017",
+      "title": "Giao lưu Câu lạc bộ Guitar",
+      "summary": "Hoạt động mẫu: Giao lưu Câu lạc bộ Guitar.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-11-27T11:30:00Z",
+      "start_has_time": true,
+      "end_at": "2026-11-27T14:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "club_activity",
+        "arts_culture"
+      ],
+      "status": "published",
+      "overall_basis": "unknown",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "not_evaluated",
+    "note": "Published but not evaluated yet (overall_basis None)",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001018",
+      "title": "Triển lãm Ảnh khoa học",
+      "summary": "Hoạt động mẫu: Triển lãm Ảnh khoa học.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-12-02T01:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-12-02T10:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "arts_culture"
+      ],
+      "status": "published",
+      "overall_basis": null,
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "faculty_restricted",
+    "note": "Only students of the IT faculty may join",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001019",
+      "title": "Seminar Chuyên ngành Khoa học máy tính",
+      "summary": "Hoạt động mẫu: Seminar Chuyên ngành Khoa học máy tính.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-11-30T07:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-11-30T09:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "academic_seminar"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": false,
+        "faculty_codes": [
+          "cntt"
+        ],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "cohort_restricted",
+    "note": "Only cohort 2025 (freshmen)",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001020",
+      "title": "Gặp mặt Tân sinh viên khóa 2025",
+      "summary": "Hoạt động mẫu: Gặp mặt Tân sinh viên khóa 2025.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "linh_trung",
+      "start_at": "2026-12-03T01:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-12-03T03:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "youth_union"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": "Hội trường Nhà điều hành, Khu đô thị ĐHQG-HCM",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": false,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [
+          "2025"
+        ],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "user_confirmed_fields",
+    "note": "Start and location corrected and confirmed by the submitter ('Người dùng xác nhận')",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001021",
+      "title": "Workshop Git và GitHub",
+      "summary": "Hoạt động mẫu: Workshop Git và GitHub.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-12-01T11:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-12-01T13:00:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "workshop_skills"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": "Phòng I.23, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {
+        "start": "user",
+        "location": "user",
+        "title": "ai"
+      },
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_at": "2026-11-11T13:00:00Z",
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "registration_closing_soon",
+    "note": "Registration deadline within two days of the frozen moment",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001022",
+      "title": "Tham quan công ty Bosch",
+      "summary": "Hoạt động mẫu: Tham quan công ty Bosch.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "other",
+      "start_at": "2026-11-20T02:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-11-20T04:00:00Z",
+      "registration_deadline": "2026-11-13T16:59:00Z",
+      "tags": [
+        "career"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": "Etown, 364 Cộng Hòa, Phường Tân Bình",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": "https://example.edu.vn/dang-ky/bosch",
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "registration_closed",
+    "note": "Starts later but the registration deadline has passed",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001023",
+      "title": "Cuộc thi Lập trình ICPC cấp trường",
+      "summary": "Hoạt động mẫu: Cuộc thi Lập trình ICPC cấp trường.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "offline",
+      "campus_code": "nvc",
+      "start_at": "2026-11-29T01:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-11-29T06:00:00Z",
+      "registration_deadline": "2026-11-10T16:59:00Z",
+      "tags": [
+        "competition_academic"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": "Giảng đường 1, 227 Nguyễn Văn Cừ",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "competitor"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "volunteer",
+    "note": "Volunteer role offered (Mùa hè xanh style)",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001024",
+      "title": "Chiến dịch Làm sạch bờ kênh",
+      "summary": "Hoạt động mẫu: Chiến dịch Làm sạch bờ kênh.",
+      "organizer": "Hội Sinh viên Trường",
+      "format": "offline",
+      "campus_code": "other",
+      "start_at": "2026-12-05T23:30:00Z",
+      "start_has_time": true,
+      "end_at": "2026-12-06T03:30:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "volunteer",
+        "environment"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": "Kênh Nhiêu Lộc – Thị Nghè",
+      "online_platform": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "volunteer",
+        "organizer"
+      ],
+      "required_evidence": "Ảnh chụp tại hoạt động",
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  },
+  {
+    "case": "survey",
+    "note": "Online survey: an activity without a place",
+    "activity": {
+      "id": "00000000-0000-4000-8000-000000001025",
+      "title": "Khảo sát Chất lượng dịch vụ thư viện",
+      "summary": "Hoạt động mẫu: Khảo sát Chất lượng dịch vụ thư viện.",
+      "organizer": "Khoa Công nghệ thông tin",
+      "format": "online",
+      "campus_code": "online",
+      "start_at": "2026-11-15T17:00:00Z",
+      "start_has_time": false,
+      "end_at": "2026-11-30T16:59:00Z",
+      "registration_deadline": null,
+      "tags": [
+        "survey_or_online_test"
+      ],
+      "status": "published",
+      "overall_basis": "estimated",
+      "location_text": null,
+      "online_platform": "Google Forms",
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": "https://example.edu.vn/khao-sat/thu-vien",
+      "eligibility": {
+        "open_to_all_students": true,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "explicit_drl": [],
+      "confidence_level": "high",
+      "missing_fields": [],
+      "warnings": [],
+      "uncertain_fields": [],
+      "year_inferred": false,
+      "field_evidence": {},
+      "field_sources": {},
+      "created_by": "00000000-0000-4000-8000-000000000002",
+      "confirmed_by": null,
+      "confirmed_at": null,
+      "canonical_url": null,
+      "source_urls": [],
+      "created_at": "2026-11-10T03:00:00Z",
+      "updated_at": "2026-11-10T03:00:00Z"
+    }
+  }
+]

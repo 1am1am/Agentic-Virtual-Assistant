@@ -22,6 +22,9 @@
         "location_text": "Hội trường I, cơ sở 227 Nguyễn Văn Cừ, Phường Chợ Quán, Thành phố Hồ Chí Minh",
         "registration_url": "https://ems-fit.hcmus.edu.vn/events/8",
         "registration_deadline": "2026-08-03",
+        "expected_category_codes": [
+          "C2"
+        ],
         "null_fields": [
           "explicit_drl",
           "online_platform"

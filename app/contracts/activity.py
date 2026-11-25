@@ -1,6 +1,6 @@
 """Catalog DTOs: activities, sessions, edits, search, upsert outcome, revisions; FIELD_COLUMNS.
 
-Owner: M1 | Layer: L0 | Status: implemented (T1.2)
+Owner: M1 | Layer: L0 | Status: implemented (T1.2; 1.3.1: LLM_FIELD_KEYS[STATUS] adds "notice", UpsertOutcome.notice_target_ids)
 Frozen shared types (docs/03 §2-§3). Change only through the contract change process (docs/03 §10).
 Contract: docs/03 §3.4
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
@@ -9,9 +9,10 @@ Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 from collections.abc import Mapping
 from datetime import date, datetime
 from types import MappingProxyType
+from typing import Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
 from app.contracts.common import FieldWarning, FrozenModel, UncertainField
 from app.contracts.enums import (
@@ -77,7 +78,7 @@ LLM_FIELD_KEYS: Mapping[ActivityField, tuple[str, ...]] = MappingProxyType(
         ActivityField.EVIDENCE: ("required_evidence",),
         ActivityField.TAGS: ("activity_tags",),
         ActivityField.EXPLICIT_DRL: ("explicit_drl",),
-        ActivityField.STATUS: ("is_cancellation_notice",),
+        ActivityField.STATUS: ("is_cancellation_notice", "notice"),
     }
 )
 
@@ -277,8 +278,25 @@ class UpsertOutcome(FrozenModel):
     similarity: SimilarityBreakdown | None
     changed_fields: list[ActivityField]  # SAME: fields applied
     conflicts: list[FieldConflict]  # SAME from a different source: NOT applied, ask submitter
-    cancellation_conflict: bool  # different-source cancellation notice: NOT applied, ask submitter
+    cancellation_conflict: bool  # notice NOT applied (other source, several targets): ask
     needs_user_confirmation: bool  # created pending, or conflicts/cancellation_conflict present
+    # 1.3.1: several possible targets of a notice, best first (activity_id is the first). Empty otherwise.
+    notice_target_ids: list[UUID] = []
+
+    @model_validator(mode="after")
+    def _check_notice_targets(self) -> Self:
+        ids = self.notice_target_ids
+        if not ids:
+            return self
+        if len(ids) < 2 or len(set(ids)) != len(ids):
+            raise ValueError(
+                "notice_target_ids is empty or lists at least two different activities"
+            )
+        if ids[0] != self.activity_id:
+            raise ValueError("activity_id must be the first of notice_target_ids")
+        if self.created or not self.cancellation_conflict:
+            raise ValueError("notice_target_ids needs created=False and cancellation_conflict=True")
+        return self
 
 
 class RevisionDTO(FrozenModel):

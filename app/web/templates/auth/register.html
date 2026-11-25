@@ -1,1 +1,35 @@
-{# Register page | Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{#- Registration page. Context: email, display_name, next, errors (field name -> Vietnamese message), csrf_token, csrf_field_name.
+    Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented on base.html (T1.7 chunk D)
+    Autoescape is on: never use |safe here. Labels are proposals until the team confirms Frontend doc §5. The password is never sent back to the page.
+    Errors: one summary box on top (form_errors, role="alert", announced once) and each message again under its own field,
+    linked to the input with aria-describedby (the inline messages have no role of their own, so nothing is read twice). -#}
+{% extends "base.html" %}
+{% block title %}Đăng ký - CampusQuest{% endblock %}
+{% block content %}
+{% from "components/form_errors.html" import form_errors %}
+<main class="container auth-page">
+  <h1>Đăng ký</h1>
+  {{ form_errors(errors, none, {"email": "Email", "display_name": "Tên hiển thị", "password": "Mật khẩu"}) }}
+  <form method="post" action="/register">
+    <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <label>Email
+      <input type="email" name="email" value="{{ email }}" required autocomplete="username" autofocus
+             {% if errors.email %}aria-invalid="true" aria-describedby="email-error"{% endif %}>
+    </label>
+    {% if errors.email %}<small id="email-error">{{ errors.email }}</small>{% endif %}
+    <label>Tên hiển thị (không bắt buộc)
+      <input type="text" name="display_name" value="{{ display_name }}" maxlength="100" autocomplete="name"
+             {% if errors.display_name %}aria-invalid="true" aria-describedby="display-name-error"{% endif %}>
+    </label>
+    {% if errors.display_name %}<small id="display-name-error">{{ errors.display_name }}</small>{% endif %}
+    <label>Mật khẩu (ít nhất 8 ký tự)
+      <input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password"
+             {% if errors.password %}aria-invalid="true" aria-describedby="password-error"{% endif %}>
+    </label>
+    {% if errors.password %}<small id="password-error">{{ errors.password }}</small>{% endif %}
+    <button type="submit">Đăng ký</button>
+  </form>
+  <p>Đã có tài khoản? <a href="/login{% if next %}?next={{ next|urlencode }}{% endif %}">Đăng nhập</a></p>
+</main>
+{% endblock %}

@@ -1,1 +1,28 @@
-{# Login page | Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{#- Login page. Context: email, next, error_vi, csrf_token, csrf_field_name (the last two from app/core/templating.py).
+    Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented on base.html (T1.7 chunk D)
+    Autoescape is on: never use |safe here. Labels are proposals until the team confirms Frontend doc §5.
+    The error stays a plain <p role="alert"> (the auth tests read it); the box around it only adds the style. -#}
+{% extends "base.html" %}
+{% block title %}Đăng nhập - CampusQuest{% endblock %}
+{% block content %}
+<main class="container auth-page">
+  <h1>Đăng nhập</h1>
+  {% if error_vi %}
+  <div class="form-errors">
+    <p role="alert">{{ error_vi }}</p>
+  </div>
+  {% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <label>Email
+      <input type="email" name="email" value="{{ email }}" required autocomplete="username" autofocus>
+    </label>
+    <label>Mật khẩu
+      <input type="password" name="password" required autocomplete="current-password">
+    </label>
+    <button type="submit">Đăng nhập</button>
+  </form>
+  <p>Chưa có tài khoản? <a href="/register{% if next %}?next={{ next|urlencode }}{% endif %}">Đăng ký</a></p>
+</main>
+{% endblock %}

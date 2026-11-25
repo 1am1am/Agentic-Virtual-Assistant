@@ -446,7 +446,13 @@ def _new_manual_row(
     linkage carries its actual FK with url=None. It never changes AI provenance
     after staging and never creates an initial content revision.
     """
-    excluded = {"sessions", "needs_user_confirmation", "is_past_event", "is_cancellation_notice"}
+    excluded = {
+        "sessions",
+        "needs_user_confirmation",
+        "is_past_event",
+        "is_cancellation_notice",
+        "notice",  # contracts 1.3.1: not stored; M6 uses it to find the target activity
+    }
     payload = {}
     for name in NormalizedActivity.model_fields.keys() - excluded:
         value = getattr(activity, name)
@@ -532,7 +538,13 @@ def _new_extraction_row(
 
     No database operations. Every JSON/list payload is independently owned.
     """
-    excluded = {"sessions", "needs_user_confirmation", "is_past_event", "is_cancellation_notice"}
+    excluded = {
+        "sessions",
+        "needs_user_confirmation",
+        "is_past_event",
+        "is_cancellation_notice",
+        "notice",  # contracts 1.3.1: not stored; M6 uses it to find the target activity
+    }
     payload = {}
     for name in NormalizedActivity.model_fields.keys() - excluded:
         value = getattr(activity, name)

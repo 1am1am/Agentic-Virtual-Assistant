@@ -22,6 +22,9 @@
         "format": "offline",
         "campus_code": "nvc",
         "location_text": "Trường Đại học Khoa học tự nhiên, ĐHQG-HCM, cơ sở 227 Nguyễn Văn Cừ, phường 4, Quận 5, TP. HCM",
+        "expected_category_codes": [
+          "C3"
+        ],
         "null_fields": [
           "explicit_drl"
         ]

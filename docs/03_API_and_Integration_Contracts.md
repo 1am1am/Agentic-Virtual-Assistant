@@ -4,7 +4,7 @@
 |---|---|
 | Project | CampusQuest Assistant (ĐRL activity assistant for HCMUS students, localhost) |
 | Document owner | M1 (contract custodian); each module owner co-owns their section |
-| Status | **v1.3 (2026-11-14) — implemented in `app/contracts/` by T1.2; frozen when that PR is merged with all owners' approval (milestone MS1).** v1.3 adopts the module I/O rules in `handoff/Module_IO_Rules.md` (change list there in §16) |
+| Status | **v1.3.1 (2026-11-22)** — v1.3 (2026-11-14) implemented in `app/contracts/` by T1.2 and frozen at MS1; 1.3.1 adds the cancel/postpone notice and `batch_activity_count` (additive, change list in `CHANGELOG.md`). v1.3 adopts the module I/O rules in `handoff/Module_IO_Rules.md` (change list there in §16) |
 | Code location | `app/contracts/*.py` (enums, DTOs, events), `app/modules/<module>/service.py` (public functions) |
 
 > **Summary.** The single source of truth for how modules talk. §2 enums, §3 DTOs, §4 public service functions, §5 events, §6 LLM gateway, §7 Google Calendar client, §8 HTML routes, §9 errors, §10 change process. **If your code needs something not listed here, do not invent it — open a contract change request (§10).** There is no JSON API in P0 (ADR-02).
@@ -113,6 +113,16 @@ The `Literal` types of v1.2 (`ExtractionResult.status`, `BusySlotDTO.kind/source
 
 `ActivityField` → DB columns (`app/contracts/activity.py: FIELD_COLUMNS`): `location` = `location_text`, `campus_code`, `online_platform`; `start` = `start_at`, `start_has_time`; `sessions` = the table `activity_sessions` (not a column of `activities`); every other field = the column of the same name (`status` is used only in revisions and feedback). `app/contracts/activity.py` also defines `LLM_FIELD_KEYS` (ActivityField → keys of the LLM output schema, M2 only), `SIGNIFICANT_FIELDS` and `DRL_RELEVANT_FIELDS` (§3.4). All four are read-only constants built from the IO rules §4 table; `status` is in `SIGNIFICANT_FIELDS` but counts only when the new value is `cancelled`, so M6 checks the value as well. Cancellation conflicts use the boolean flags `UpsertOutcome.cancellation_conflict` / `VerificationPayload.cancellation`, never `FieldConflict(field=status)`. ĐRL **features** are strings declared in the active regulation YAML, not an enum (ADR-09).
 
+New in v1.3.1 (cancel / postpone notices):
+
+```python
+class NoticeKind(StrEnum):    NONE="none"; CANCELLED="cancelled"; POSTPONED="postponed"; UNCLEAR="unclear"
+class NoticeAction(StrEnum):  KEEP="keep"; CANCEL="cancel"; POSTPONE="postpone"
+# PipelineOutcomeKind gains: NOTICE_TARGET_NOT_FOUND="notice_target_not_found"
+```
+
+`ActivityField.STATUS` stays out of `FieldConflict` and out of `ConfirmationAnswer.field_choices`: a notice is answered with `ConfirmationAnswer.notice_action` (§3.5). `LLM_FIELD_KEYS[STATUS]` is `("is_cancellation_notice", "notice")`.
+
 `ActivityStatus.DRAFT` is not used by P0 flows; it stays for spec §6.6.9 compatibility.
 
 ---
@@ -148,6 +158,8 @@ class LLMEligibility(BaseModel):  open_to_all_students: bool | None; faculties: 
 class LLMExplicitDRL(BaseModel):  category_text: str | None; points_text: str; points_min: float | None; points_max: float | None
                                   applies_to_role: str | None; combination_hint: Literal["and", "or"] | None; excerpt: str
 class LLMFieldEvidence(BaseModel): title: str | None; overall_start: str | None; location_text: str | None
+class LLMNotice(BaseModel):       # 1.3.1: what the text says about an EXISTING activity
+    kind: NoticeKind; original_start: LocalDT | None; original_end: LocalDT | None; evidence: str | None   # original_* = the OLD schedule
 
 class LLMActivity(BaseModel):
     title: str | None; summary: str | None; organizer: str | None; format: ActivityFormat | None
@@ -157,7 +169,8 @@ class LLMActivity(BaseModel):
     registration_url: str | None; registration_deadline: LocalDT | None
     eligibility: LLMEligibility; roles_offered: list[ParticipantRole]; required_evidence: str | None
     explicit_drl: list[LLMExplicitDRL]; activity_tags: list[ActivityTag]
-    is_past_event: bool; is_cancellation_notice: bool
+    is_past_event: bool; is_cancellation_notice: bool          # the flag is kept to cross-check `notice`
+    notice: LLMNotice = LLMNotice(kind="none", original_start=None, original_end=None, evidence=None)   # 1.3.1; extraction/v4 asks for it
     ambiguities: list[str]; field_evidence: LLMFieldEvidence
 
 class ExtractionOutputLLM(BaseModel):
@@ -179,6 +192,11 @@ class NormalizedSession(BaseModel):
     label: str | None; start_at: datetime | None; start_has_time: bool; end_at: datetime | None
     location_text: str | None; campus_code: str | None
 
+class ActivityNotice(BaseModel):                # 1.3.1
+    kind: NoticeKind = NoticeKind.NONE
+    original_start_at: datetime | None = None; original_start_has_time: bool = False; original_end_at: datetime | None = None
+    evidence: str | None = None                 # kind=none carries no original_* and no evidence
+
 class NormalizedActivity(BaseModel):
     title: str; summary: str | None; organizer: str | None; format: ActivityFormat | None
     location_text: str | None; campus_code: str | None; online_platform: str | None
@@ -188,6 +206,7 @@ class NormalizedActivity(BaseModel):
     eligibility: EligibilityConstraints; roles_offered: list[ParticipantRole]; required_evidence: str | None
     tags: list[ActivityTag]; explicit_drl: list[ExplicitDRLClaim]
     is_past_event: bool; is_cancellation_notice: bool; year_inferred: bool
+    notice: ActivityNotice = ActivityNotice()   # 1.3.1; is_cancellation_notice is True exactly when notice.kind != none
     confidence_level: ConfidenceLevel; missing_fields: list[ActivityField]; warnings: list[FieldWarning]
     uncertain_fields: list[UncertainField]
     needs_user_confirmation: bool          # spec §6.6.3 (duplicate part added later by catalog)
@@ -199,6 +218,8 @@ class ExtractionResult(BaseModel):
     is_activity: bool; detection_reason: str | None
     activities: list[NormalizedActivity]; error_message_vi: str | None = None
 ```
+
+**Notices (1.3.1).** The `kind` of `NormalizedActivity.notice` is the source of truth. `original_*` is the schedule the notice refers to (M6 uses it to find the stored activity); the new schedule is in `start_at` / `end_at` / `sessions`. A postponement with no new date has `start_at = None` and M6 keeps the current schedule. Reading data written before 1.3.1 (no `notice` key): flag `false` → `none`, flag `true` → `unclear`. For new data the flag and the kind must agree (the DTO rejects a mismatch). M2 reconciles the two LLM signals before building the DTO: if they disagree it uses `unclear` and adds `WarningCode.CONTRADICTORY_VALUES`, so a contradictory signal never cancels anything. `to_gemini_schema()` lists every property as required, so `LLMActivity.notice` is required for Gemini although the Python default keeps older outputs valid.
 
 ### 3.3 Ingestion (`ingestion.py`)
 
@@ -288,8 +309,9 @@ class UpsertOutcome(BaseModel):
     similarity: SimilarityBreakdown | None
     changed_fields: list[ActivityField]  # SAME: fields applied
     conflicts: list[FieldConflict]       # SAME from a different source: NOT applied, ask submitter
-    cancellation_conflict: bool          # different-source cancellation notice: NOT applied, ask submitter
+    cancellation_conflict: bool          # a cancel/postpone notice was NOT applied (other source, several targets): ask submitter
     needs_user_confirmation: bool        # created pending, or conflicts/cancellation_conflict present
+    notice_target_ids: list[UUID] = []   # 1.3.1: several possible targets of a notice, best first (activity_id is the first); else []
 
 class FieldChange(BaseModel): field: ActivityField; old: JsonValue; new: JsonValue
 class RevisionDTO(BaseModel):
@@ -306,9 +328,12 @@ class VerificationPayload(BaseModel):
     uncertain_fields: list[UncertainField] = []        # UNCERTAIN_FIELDS
     similarity: SimilarityBreakdown | None = None      # POSSIBLE_DUPLICATE
     conflicts: list[FieldConflict] = []                # CONFLICTING_UPDATE
-    cancellation: bool = False                         # CONFLICTING_UPDATE (cancellation notice)
+    cancellation: bool = False                         # CONFLICTING_UPDATE; True exactly when notice_kind is set (kept for old rows)
     report_field: ActivityField | None = None          # REPORT_RESOLUTION
     suggestions: list[Suggestion] = []                 # REPORT_RESOLUTION: suggested values with user counts
+    notice_kind: NoticeKind | None = None              # 1.3.1: cancelled | postponed | unclear (never none); None = not a notice task
+    notice_target_ids: list[UUID] = []                 # activities the submitter may pick; [] = the task's activity_id is the only one
+    notice_edit: ActivityEdit | None = None            # the new schedule M9 applies on "postpone"; JSON keeps only the fields that were set
 
 class VerificationTaskDTO(BaseModel):
     id: UUID; type: VerificationTaskType; user_id: UUID; activity_id: UUID; candidate_activity_id: UUID | None
@@ -325,7 +350,9 @@ class ConfirmationAnswer(BaseModel):                   # not frozen
     duplicate_choice: Literal["same", "different"] | None = None    # required if POSSIBLE_DUPLICATE open
     edit: ActivityEdit | None = None                   # corrected values
     confirmed_fields: list[ActivityField] = []         # highlighted fields the user accepted as-is
-    field_choices: dict[ActivityField, Literal["existing", "new"]] = {}   # merge / conflicting update
+    field_choices: dict[ActivityField, Literal["existing", "new"]] = {}   # merge / conflicting update; never STATUS (IO-26)
+    notice_action: NoticeAction | None = None          # 1.3.1: answer to a notice task
+    notice_target_activity_id: UUID | None = None      # only with cancel / postpone
 
 class ConfirmationResult(BaseModel):
     activity_id: UUID | None; status: ActivityStatus | None; message_vi: str
@@ -341,6 +368,8 @@ class FeedbackSummary(BaseModel):
     show_banner: bool                                  # any field with ≥ 2 distinct users and not applied
     viewer_reported_fields: list[ActivityField]; viewer_said_correct: bool; viewer_is_submitter: bool
 ```
+
+**Notice tasks (1.3.1).** A row with `cancellation = true` and no `notice_kind` (written before 1.3.1) reads as `notice_kind = unclear` with the task's own `activity_id` as the only target. The payload rejects `notice_kind = none`, a `cancellation` flag that disagrees with `notice_kind`, repeated targets, and targets or an edit without a `notice_kind`. `ConfirmationAnswer` accepts `notice_target_activity_id` only with `cancel` or `postpone`. M9 copies `UpsertOutcome.notice_target_ids` into the payload, and checks that the task belongs to the user, that the target is one of `notice_target_ids` (or the task's `activity_id` when the list is empty), then calls M6: `set_cancelled` for `cancel`; `apply_user_changes(reason=conflict_resolution)` with `notice_edit` for `postpone`; nothing for `keep`. Persist the payload with `model_dump(mode="json")`: `notice_edit` is written without its unset fields, so reading it back never clears a field by accident (IO-29).
 
 ### 3.6 ĐRL (`drl.py`)
 
@@ -521,7 +550,13 @@ def uncertainty(a: NormalizedActivity) -> tuple[list[UncertainField], bool]     
 
 ```python
 def upsert_from_extraction(db, raw_announcement_id: UUID, activity: NormalizedActivity,
-                           submitter_user_id: UUID | None, source_url: str | None) -> UpsertOutcome
+                           submitter_user_id: UUID | None, source_url: str | None,
+                           *, batch_activity_count: int | None = None) -> UpsertOutcome
+    # 1.3.1: batch_activity_count = len(ExtractionResult.activities), the same value on every call for one raw
+    # announcement (M9 reads it once before the loop). None = unknown (no URL shortcut); bool, 0 and negatives are
+    # programmer errors (TypeError / ValueError). The same-URL shortcut applies only when the count is 1, exactly one
+    # visible candidate has the URL and the dates are compatible; otherwise each activity is compared by content.
+    # A notice (notice.kind != none) finds its target by original_* and raises NoticeTargetNotFoundError when there is none.
 def create_manual_activity(db, submitter_user_id: UUID, raw_announcement_id: UUID | None,
                            edit: ActivityEdit) -> UpsertOutcome
     # "Đây là hoạt động" manual form: all fields source user; runs duplicate detection;
@@ -733,7 +768,17 @@ def embed_texts(texts: list[str], *, task: Literal["similarity", "retrieval_docu
 def load_prompt(purpose: LLMPurpose, version: str) -> PromptTemplate   # version "<purpose>/vN"
 ```
 
-Behavior: `google-genai` `client.models.generate_content(model=GEMINI_MODEL, contents=..., config=GenerateContentConfig(system_instruction=..., response_mime_type="application/json", response_schema=..., temperature=...))` → Pydantic validation → on failure one retry with the error text → `LLMOutputInvalidError`. Retries ×2 on 429/5xx/timeout (30 s) → `LLMUnavailableError`. Cache for `cacheable=True` (never `timetable`). One `llm_call_logs` row per call, written with cache rows in the gateway's own session and committed independently of the caller. `LLM_MODE=real|fake|replay`. Embeddings 768 dims, batch ≤ 100, L2-normalized. No tool calling (no chatbot). **Verify SDK names against the installed version on Day 2 (DEV-07).**
+Types (implemented in `app/llm/schema.py`; `gateway.py` re-exports `LLMResult` and `PromptTemplate`): `LLMResult[T]` and `PromptTemplate(purpose, version, system, user_template, model_notes)` are frozen models; `Part(mime_type: str, data: bytes)` is the binary input of the P1 poster (P0 passes `str`). `to_gemini_schema(model)` (same file) converts a Pydantic model to the JSON-Schema subset Gemini accepts: it inlines `$defs`, turns `anyOf [X, null]` into `nullable`, drops `title` and `additionalProperties`, and raises `ValueError` for recursive models, other unions or unknown keywords. Prompt files must carry `version: <purpose>/vN` in their front matter; `load_prompt` raises when it differs from the requested version.
+
+Behavior: `google-genai` `client.models.generate_content(model=GEMINI_MODEL, contents=..., config=GenerateContentConfig(system_instruction=..., response_mime_type="application/json", response_schema=<to_gemini_schema output>, temperature=...))` → Pydantic validation → on failure ONE retry with the error locations and messages appended (never the rejected values) → `LLMOutputInvalidError`. Retries ×2 on 429, 5xx, 408, timeouts and connection errors (1 s, then 4 s; request timeout 30 s) → `LLMUnavailableError`; other 4xx, a missing key or model in `real` mode, a quota refusal, a `replay` miss and a `fake` call without an answer also raise `LLMUnavailableError`. Network errors are recognised by class name (the SDK may raise `httpx2` errors). Cache for `cacheable=True` (never `timetable`). One `llm_call_logs` row per call (per API request for embeddings; one `cache_hit` row for a call served from the cache), written in the gateway's own session and committed independently of the caller; the log holds no prompt text and `error` holds only the exception class and HTTP code. Embeddings 768 dims, batch ≤ 100, L2-normalized, cached per text. `LLM_MAX_CALLS_PER_MINUTE` is a token bucket with one token per API request (waits up to 10 s, then `LLMUnavailableError`). No tool calling (no chatbot).
+
+| `LLM_MODE` | Source of the answer | `llm_cache` | Key needed |
+|---|---|---|---|
+| `real` | cache, else Gemini | read and write | yes (a cache hit needs none) |
+| `fake` | `FakeLLM` rules, else `tests/fixtures/llm/<purpose>/<sha>.json` (`<sha>` = SHA-256 of the normalized input without the model); validated like a real answer | not used | no |
+| `replay` | cache only; a miss raises `LLMUnavailableError` | read | no |
+
+SDK names were verified against `google-genai` 3.3.0 on 2026-11-21 (DEV-07): `response_schema` accepts the converted dict (the raw Pydantic schema is rejected for `additionalProperties`; `response_json_schema` also works but is not used); `HttpOptions(timeout=...)` in milliseconds; `EmbedContentConfig(task_type, output_dimensionality)`; errors are `errors.ClientError` / `errors.ServerError` with an integer `code`.
 
 ---
 
@@ -761,8 +806,8 @@ All routes require login except `/login`, `/register`, `/health`. POST routes ch
 | Method | Path | Owner | Purpose |
 |---|---|---|---|
 | GET/POST | `/login`, `/register`; POST `/logout` | M1 | Auth |
-| GET | `/health` | M1 | `{status, db, llm_mode, calendar_mode}` |
-| GET | `/dev/llm-logs` | M1 | LLM call log without content (flag `SHOW_LLM_LOG_PAGE`) |
+| GET | `/health` | M1 | `{status, db, llm_mode, llm, calendar_mode}`; `llm` is `ok`, `misconfigured` (`LLM_MODE=real` without key or model; never makes the status 503), `fake` or `replay` |
+| GET | `/dev/llm-logs` | M1 | LLM call log without content (flag `SHOW_LLM_LOG_PAGE`; login required; 404 when the flag is off) |
 | GET | `/` | M7 | Home: open tasks banner (M9 partial), top 5 recommendations, upcoming tracked activities |
 | GET | `/recommendations`; POST `/recommendations/hide`, `/recommendations/not-interested` | M7 | Ranked list, corrections |
 | GET | `/partials/for-me/{activity_id}` | M7 | "Dành cho bạn" box |
@@ -804,6 +849,7 @@ All routes require login except `/login`, `/register`, `/health`. POST routes ch
 | `UNAUTHENTICATED` | 401 | Login required |
 | `INVALID_TRANSITION` | 409 | Participation state machine violation |
 | `INVALID_STATE` | 409 | Catalog action on an activity in the wrong state (e.g. publishing a non-pending activity) |
+| `NOTICE_TARGET_NOT_FOUND` | 422 | 1.3.1: a cancel/postpone notice names no activity in the catalog (M6 raises, M9 catches and records `PipelineOutcome(kind=notice_target_not_found)`) |
 | `TASK_CLOSED` | 409 | Verification task already answered or expired |
 | `NOT_SUBMITTER` | 403 | Action reserved to the activity's submitter |
 | `DUPLICATE_FEEDBACK` | 409 | Same report twice |
@@ -826,4 +872,4 @@ Exception class for each code: `handoff/Module_IO_Rules.md` §8.1. 404 vs 403 ru
 2. PR touches `app/contracts/` (+ this document) only, with a migration if needed.
 3. Approval: M1 + owners of every module importing the changed type. Additive changes after Day 3: M1 alone.
 4. Breaking changes after Day 7: team decision in stand-up.
-5. Bump `CONTRACTS_VERSION` (semver) and note it in `CHANGELOG.md`. Current version: `1.3.0`.
+5. Bump `CONTRACTS_VERSION` (semver) and note it in `CHANGELOG.md`. Current version: `1.3.1`.

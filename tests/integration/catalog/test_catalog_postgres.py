@@ -170,7 +170,9 @@ def catalog(postgres: Engine, monkeypatch: pytest.MonkeyPatch) -> EventBuffer:
         now_fn=clock,
         publish=outbox.enqueue,
         validation_error_factory=validation_error,
-        field_labels=yaml.safe_load((ROOT / "data/vocab/activity_fields.yaml").read_text()),
+        field_labels=yaml.safe_load(
+            (ROOT / "data/vocab/activity_fields.yaml").read_text(encoding="utf-8")
+        ),
     )
     service._bind_catalog_upsert(
         embed_texts=embed, unavailable_errors=(GatewayUnavailable,), config=load_dedup_config()

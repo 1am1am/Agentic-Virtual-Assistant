@@ -29,6 +29,9 @@
             "points_max": null
           }
         ],
+        "expected_category_codes": [
+          "C2"
+        ],
         "null_fields": [
           "registration_url",
           "online_platform"

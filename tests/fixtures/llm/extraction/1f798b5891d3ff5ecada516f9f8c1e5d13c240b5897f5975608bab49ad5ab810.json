@@ -1,0 +1,52 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "career",
+        "competition_academic"
+      ],
+      "ambiguities": [
+        "Năm của thời gian bắt đầu 26/10 không được ghi rõ trong văn bản."
+      ],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": null,
+        "overall_start": "26/10",
+        "title": "SOCIAL CHALLENGE: NHANH TAY ỨNG TUYỂN, RINH VỀ QUÀ XỊN CÙNG AI BUILDER RESIDENCY"
+      },
+      "format": null,
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": null,
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "VNG",
+      "overall_end": "XXXX-11-15T23:59",
+      "overall_start": "XXXX-10-26",
+      "registration_deadline": "2026-11-15T23:59",
+      "registration_url": "https://bit.ly/4siRduU",
+      "required_evidence": "Hoàn tất đăng ký ứng tuyển chương trình AI Builder Residency, chia sẻ bài đăng ở chế độ công khai kèm cảm nhận và hashtag, điền form xác nhận",
+      "roles_offered": [
+        "competitor"
+      ],
+      "sessions": [],
+      "summary": "Life at VNG tổ chức Social Challenge “Nhanh tay ứng tuyển, rinh về quà xịn” đi kèm chương trình AI Builder Residency kéo dài 12 tuần học AI chuyên sâu và làm dự án thực tế. Thời gian tham gia từ 26/10 đến 15/11/2026. Sinh viên cần hoàn tất ứng tuyển, chia sẻ bài viết kèm hashtag và điền form xác nhận để có cơ hội nhận các phần quà hấp dẫn.",
+      "title": "SOCIAL CHALLENGE: NHANH TAY ỨNG TUYỂN, RINH VỀ QUÀ XỊN CÙNG AI BUILDER RESIDENCY"
+    }
+  ],
+  "detection_reason": "Thông báo kêu gọi sinh viên tham gia ứng tuyển chương trình AI Builder Residency và thử thách Social Challenge.",
+  "is_activity": true
+}

@@ -1,0 +1,52 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "career"
+      ],
+      "ambiguities": [
+        "Năm của sự kiện không được ghi rõ trong văn bản.",
+        "Thời gian kết thúc cụ thể không được nêu trong văn bản."
+      ],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Trường Đại học Khoa học tự nhiên, ĐHQG-HCM",
+        "overall_start": "19/04",
+        "title": "Ngày hội việc làm Khoa Công nghệ thông tin: Kết nối và định hướng nghề nghiệp"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": true,
+      "location_text": "Trường Đại học Khoa học tự nhiên, ĐHQG-HCM",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Khoa Công nghệ thông tin",
+      "overall_end": "XXXX-04-19T12:00",
+      "overall_start": "XXXX-04-19T07:00",
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Ngày hội việc làm Khoa Công nghệ thông tin diễn ra vào sáng ngày 19/04 tại Trường Đại học Khoa học tự nhiên, ĐHQG-HCM, bao gồm các hoạt động phỏng vấn thử, tham quan gian hàng doanh nghiệp, không gian FIT Showcase 2026 và trao học bổng Hành trang hướng nghiệp.",
+      "title": "Ngày hội việc làm Khoa Công nghệ thông tin: Kết nối và định hướng nghề nghiệp"
+    }
+  ],
+  "detection_reason": "Văn bản tường thuật lại một ngày hội việc làm đã diễn ra tại Khoa Công nghệ thông tin.",
+  "is_activity": true
+}

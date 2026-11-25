@@ -1,1 +1,114 @@
-{# Base layout: navbar, bell slot, open-tasks slot, flash, footer with regulation version | Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{#- Base layout: skip link, header (brand, open-tasks slot, bell slot, user menu, main navigation), TEST-regulation
+    banner, flash region, page content, footer with the regulation. Pico.css + app.css; HTMX with the CSRF header.
+    Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md §2, §5 | Status: implemented (T1.7 chunk B)
+
+    BLOCKS  title    text of <title> (pages write their own, e.g. "Hoạt động - CampusQuest")
+            head     extra <link> / <meta> (for example a page-specific stylesheet)
+            content  page body. The PAGE brings its own <main>; this layout wraps it in <div id="content">.
+            scripts  extra <script> tags at the end of <body>
+            fragment only used by error.html: when ``fragment`` is true (HTMX request) nothing but this block is rendered.
+    CONTEXT (all optional; a missing value means "off")
+            is_authenticated, current_path  from app/core/templating.py (the navigation shows only when logged in)
+            csrf_token, csrf_field_name     from app/core/templating.py
+            flash_messages                  list of {level, text}, see components/flash.html
+            regulation_footer()             Jinja global (app/main.py): the active regulation or None; never raises
+            show_regulation_footer          a page sets it to false to skip that lookup (error.html does: the database may be down)
+    Autoescape is on: never use |safe on user or announcement content. -#}
+{%- if fragment|default(false) -%}
+{%- block fragment %}{% endblock -%}
+{%- else -%}
+{%- from "components/flash.html" import flash -%}
+{%- set authed = is_authenticated|default(false) -%}
+{%- set path = current_path|default("") -%}
+{%- set regulation = regulation_footer() if (regulation_footer is defined and show_regulation_footer|default(true)) else none -%}
+{%- set nav_items = [
+  ("Gợi ý", ["/recommendations"]),
+  ("Hoạt động", ["/activities"]),
+  ("Gửi thông báo", ["/submit", "/submissions"]),
+  ("Theo dõi", ["/tracker"]),
+  ("ĐRL của tôi", ["/dashboard"]),
+  ("Lịch", ["/calendar"]),
+] -%}
+{%- set htmx_config = {
+  "allowScriptTags": false,
+  "responseHandling": [
+    {"code": "204", "swap": false},
+    {"code": "304", "swap": false},
+    {"code": "[23]..", "swap": true},
+    {"code": "[45]..", "swap": true, "error": true},
+    {"code": "...", "swap": false},
+  ],
+} -%}
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{{ htmx_config|tojson }}'>
+  <title>{% block title %}CampusQuest{% endblock %}</title>
+  <link rel="stylesheet" href="/static/vendor/pico.min.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+  {% block head %}{% endblock %}
+  <script src="/static/vendor/htmx.min.js" defer></script>
+  <script src="/static/js/app.js" defer></script>
+</head>
+<body hx-headers='{{ {"X-CSRF-Token": csrf_token|default("")}|tojson }}'>
+  <a class="skip-link" href="#content">Bỏ qua điều hướng</a>
+  <header class="site-header">
+    <div class="site-bar container">
+      <a class="site-brand" href="/">CampusQuest</a>
+      {% if authed %}
+      <div class="site-tools">
+        {% include "components/open_tasks.html" %}
+        {% include "components/bell.html" %}
+        <details class="dropdown site-user">
+          <summary>Tài khoản</summary>
+          <ul>
+            <li><a href="/profile">Hồ sơ</a></li>
+            <li><a href="/tasks">Hoạt động cần kiểm tra</a></li>
+            <li><a href="/notifications">Thông báo</a></li>
+            <li><a href="/regulation">Quy định ĐRL</a></li>
+            <li>
+              <form method="post" action="/logout">
+                <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+                <button type="submit" class="secondary outline">Đăng xuất</button>
+              </form>
+            </li>
+          </ul>
+        </details>
+      </div>
+      {% endif %}
+    </div>
+    {% if authed %}
+    <nav class="site-nav container" aria-label="Điều hướng chính">
+      <ul>
+        {% for label, prefixes in nav_items %}
+        {% set ns = namespace(on=false) %}
+        {% for prefix in prefixes %}{% if path == prefix or path.startswith(prefix ~ "/") %}{% set ns.on = true %}{% endif %}{% endfor %}
+        <li><a href="{{ prefixes[0] }}"{% if ns.on %} aria-current="page"{% endif %}>{{ label }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    {% endif %}
+  </header>
+  {% if regulation and regulation.is_test_fixture %}
+  <div class="banner banner-danger" role="status">
+    <span class="banner-icon" aria-hidden="true">⚠</span> Dữ liệu quy định thử nghiệm
+  </div>
+  {% endif %}
+  <div id="flash-region" class="container" aria-live="polite"
+       data-network-error="Không kết nối được máy chủ. Hãy thử lại."
+       data-timeout="Máy chủ phản hồi quá chậm. Hãy thử lại.">{{ flash(flash_messages|default([])) }}</div>
+  <div id="content" tabindex="-1">{% block content %}{% endblock %}</div>
+  <footer class="site-footer container">
+    <p>CampusQuest Assistant · HCMUS</p>
+    {% if authed and regulation is not none %}
+    <p>Quy định ĐRL đang áp dụng: {{ regulation.name }} <small>({{ regulation.code }})</small></p>
+    {% elif authed and show_regulation_footer|default(true) %}
+    <p>Chưa có quy định ĐRL đang áp dụng.</p>
+    {% endif %}
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
+{%- endif -%}

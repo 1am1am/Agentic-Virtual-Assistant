@@ -19,9 +19,10 @@ MAX_INPUT_CHARS = 20000  # spec ING-01
 
 @dataclass(frozen=True)
 class PromptContent:
-    """The `{content}` value of the prompt and whether the text was cut."""
+    """Wrapped prompt content and the cleaned source text available as evidence."""
 
     content: str
+    source_text: str
     truncated: bool
 
 
@@ -36,4 +37,7 @@ def prepare_content(raw_text: str) -> PromptContent:
     """
     cleaned = prepare_untrusted_text(raw_text, max_chars=MAX_INPUT_CHARS + 1)
     truncated = len(cleaned) > MAX_INPUT_CHARS
-    return PromptContent(content=wrap_untrusted(cleaned[:MAX_INPUT_CHARS]), truncated=truncated)
+    source_text = cleaned[:MAX_INPUT_CHARS]
+    return PromptContent(
+        content=wrap_untrusted(source_text), source_text=source_text, truncated=truncated
+    )

@@ -1,6 +1,6 @@
 """extract, normalize, parse_local_datetime, compute_confidence, uncertainty.
 
-Owner: M2 | Layer: L2 | Status: partial (pure functions implemented; extract needs the gateway, T1.6)
+Owner: M2 | Layer: L2 | Status: implemented (T2.5)
 Public entry file: other modules may import ONLY this file of the package.
 Contract: docs/03 §4.3
 Module doc: docs/modules/M02_AI_Extraction.md
@@ -8,18 +8,117 @@ Module doc: docs/modules/M02_AI_Extraction.md
 
 from datetime import date, datetime
 
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
 from app.contracts.common import UncertainField
 from app.contracts.drl import RegulationDTO
-from app.contracts.enums import ConfidenceLevel, UncertaintyCode
-from app.contracts.extraction import ExtractionOutputLLM, NormalizedActivity
-from app.modules.extraction import dates, prompt
+from app.contracts.enums import (
+    ConfidenceLevel,
+    ExtractionStatus,
+    LLMPurpose,
+    UncertaintyCode,
+    WarningCode,
+)
+from app.contracts.extraction import ExtractionOutputLLM, ExtractionResult, NormalizedActivity
+from app.contracts.ingestion import RawAnnouncementDTO
+from app.core.errors import LLMOutputInvalidError, LLMUnavailableError
+from app.llm import gateway
+from app.llm.prompts import load_prompt, render_user
+from app.models.extraction import ExtractionRun
+from app.modules.drl import regulation as drl_regulation
+from app.modules.extraction import dates, prompt, validate
 from app.modules.extraction import normalize as normalize_module
 from app.modules.extraction.confidence import ActivityFacts, confidence_level
+from app.modules.extraction.messages import warning
 from app.modules.extraction.uncertainty import needs_user_confirmation, uncertain_fields
 
+_AI_ERROR_VI = "Hệ thống AI đang bận, vui lòng thử lại sau."
 _REGULATION_CODES = frozenset(
     {UncertaintyCode.POINTS_OVER_CATEGORY_MAX, UncertaintyCode.CATEGORY_UNMAPPED}
 )
+
+
+def extract(db: Session, raw: RawAnnouncementDTO) -> ExtractionResult:
+    """[service] Extract one announcement and append its run in the caller's transaction."""
+    version = current_prompt_version()
+    content = prompt.prepare_content(raw.raw_text or "")
+    warnings = [warning(None, WarningCode.TEXT_TRUNCATED)] if content.truncated else []
+    status = ExtractionStatus.INVALID
+    output: ExtractionOutputLLM | None = None
+    activities: list[NormalizedActivity] = []
+    latency_ms: int | None = None
+    error_message_vi: str | None = _AI_ERROR_VI
+
+    if content.source_text:
+        template = load_prompt(LLMPurpose.EXTRACTION, version)
+        user_content = render_user(
+            template, reference_date=raw.reference_date.isoformat(), content=content.content
+        )
+        try:
+            answer = gateway.generate_structured(
+                purpose=LLMPurpose.EXTRACTION,
+                prompt_version=version,
+                system_instruction=template.system,
+                user_content=user_content,
+                schema=ExtractionOutputLLM,
+            )
+        except LLMUnavailableError:
+            status = ExtractionStatus.FAILED
+        except LLMOutputInvalidError:
+            pass  # The default outcome is invalid with no validated payload.
+        else:
+            output = answer.value
+            model_id = answer.model_id
+            latency_ms = answer.latency_ms
+            if output.is_activity:
+                regulation = drl_regulation.get_active_regulation(db)
+                activities, warnings = normalize_module.normalize_with_warnings(
+                    output,
+                    content.source_text,
+                    raw.reference_date,
+                    regulation,
+                    input_warnings=warnings,
+                )
+                if activities:
+                    status = ExtractionStatus.OK
+                    error_message_vi = None
+            else:
+                status = ExtractionStatus.NOT_ACTIVITY
+                error_message_vi = None
+    else:
+        error_message_vi = "Thông báo không có nội dung để trích xuất."
+
+    if output is None:
+        # Gateway exceptions carry no result metadata. Record the configured model for this attempt.
+        settings = get_settings()
+        model_id = (
+            "fake" if settings.llm_mode == "fake" else settings.gemini_model or "unconfigured"
+        )
+    run = ExtractionRun(
+        raw_announcement_id=raw.id,
+        model_id=model_id,
+        prompt_version=version,
+        status=status.value,
+        output_json=output.model_dump(mode="json") if output is not None else None,
+        normalized_json=[activity.model_dump(mode="json") for activity in activities],
+        warnings=[item.model_dump(mode="json") for item in warnings],
+        latency_ms=latency_ms,
+    )
+    db.add(run)
+    db.flush()
+    return ExtractionResult(
+        raw_announcement_id=raw.id,
+        extraction_run_id=run.id,
+        prompt_version=version,
+        status=status,
+        is_activity=output.is_activity if output is not None else False,
+        detection_reason=validate.clean_text(output.detection_reason)
+        if output is not None
+        else None,
+        activities=activities,
+        error_message_vi=error_message_vi,
+    )
 
 
 def parse_local_datetime(value: str, reference_date: date) -> tuple[datetime | None, bool, bool]:

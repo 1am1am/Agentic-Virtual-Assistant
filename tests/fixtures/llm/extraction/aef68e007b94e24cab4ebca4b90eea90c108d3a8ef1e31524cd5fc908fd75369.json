@@ -1,0 +1,85 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "survey_or_online_test",
+        "academic_seminar"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "specific_sessions",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [
+          "khóa tuyển 2026"
+        ],
+        "faculties": [
+          "Khoa Công nghệ thông tin"
+        ],
+        "open_to_all_students": false,
+        "other_conditions": "Tân sinh viên khóa tuyển 2026 của Khoa Công nghệ thông tin"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": null,
+        "overall_start": "Thứ Năm, ngày 03/09/2026:\nTừ 08:00",
+        "title": "Khảo sát Kỹ năng lập trình dành cho Tân sinh viên khóa tuyển 2026"
+      },
+      "format": "hybrid",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": null,
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Khoa Công nghệ thông tin, Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM",
+      "overall_end": "2026-09-04T22:00",
+      "overall_start": "2026-09-03T08:00",
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [
+        {
+          "end": "2026-09-03T11:00",
+          "label": "Làm quen hệ thống và bài thử",
+          "location_text": null,
+          "start": "2026-09-03T08:00"
+        },
+        {
+          "end": null,
+          "label": "Hướng dẫn sử dụng hệ thống",
+          "location_text": null,
+          "start": "2026-09-03T08:30"
+        },
+        {
+          "end": "2026-09-04T11:00",
+          "label": "Khảo sát chính thức - Ca sáng (Chương trình Chuẩn)",
+          "location_text": null,
+          "start": "2026-09-04T08:00"
+        },
+        {
+          "end": "2026-09-04T17:00",
+          "label": "Khảo sát chính thức - Ca chiều (Chương trình Đề án)",
+          "location_text": null,
+          "start": "2026-09-04T14:00"
+        },
+        {
+          "end": "2026-09-04T22:00",
+          "label": "Giải đề và trao đổi trực tuyến",
+          "location_text": null,
+          "start": "2026-09-04T20:00"
+        }
+      ],
+      "summary": "Khoa Công nghệ thông tin, Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM tổ chức Khảo sát kỹ năng lập trình dành cho Tân sinh viên khóa tuyển 2026 nhằm nắm bắt năng lực và trình độ lập trình đầu vào. Hoạt động bao gồm ngày làm bài thử (03/09/2026) và ngày khảo sát chính thức chia theo các chương trình học (04/09/2026), kèm theo buổi hướng dẫn và giải đề trực tuyến.",
+      "title": "Khảo sát Kỹ năng lập trình dành cho Tân sinh viên khóa tuyển 2026"
+    }
+  ],
+  "detection_reason": "Thông báo tổ chức hoạt động khảo sát kỹ năng lập trình cho tân sinh viên khóa 2026.",
+  "is_activity": true
+}

@@ -155,6 +155,7 @@ def test_possible_ranks_every_candidate_not_first_and_preserves_full_input(
         "needs_user_confirmation",
         "is_past_event",
         "is_cancellation_notice",
+        "notice",
     }:
         assert getattr(projected, name) == getattr(activity, name), name
     for actual, wanted in zip(row.sessions, activity.sessions, strict=True):

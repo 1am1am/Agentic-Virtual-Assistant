@@ -60,20 +60,36 @@ def normalize(
     At most 5 activities are kept (each kept one gets `too_many_activities`). An activity without
     a title is skipped; when none is left the caller reports the run as `invalid`.
     """
+    activities, _ = normalize_with_warnings(output, source_text, reference_date, regulation, vocab)
+    return activities
+
+
+def normalize_with_warnings(
+    output: ExtractionOutputLLM,
+    source_text: str,
+    reference_date: date,
+    regulation: RegulationDTO | None,
+    vocab: Vocab | None = None,
+    *,
+    input_warnings: list[FieldWarning] | None = None,
+) -> tuple[list[NormalizedActivity], list[FieldWarning]]:
+    """Normalize activities and collect run warnings, including warnings for skipped items."""
+    extra = list(input_warnings or [])
     if not output.is_activity:
-        return []
+        return [], extra
     vocab = vocab or default_vocab()
-    extra = (
-        [warning(None, WarningCode.TOO_MANY_ACTIVITIES)]
-        if len(output.activities) > MAX_ACTIVITIES
-        else []
-    )
+    if len(output.activities) > MAX_ACTIVITIES:
+        extra.append(warning(None, WarningCode.TOO_MANY_ACTIVITIES))
+    run_warnings = extra.copy()
     result = []
     for llm in output.activities[:MAX_ACTIVITIES]:
         activity = normalize_activity(llm, source_text, reference_date, regulation, vocab, extra)
-        if activity is not None:
+        if activity is None:
+            run_warnings.append(warning(ActivityField.TITLE, WarningCode.TITLE_MISSING))
+        else:
             result.append(activity)
-    return result
+            run_warnings.extend(activity.warnings)
+    return result, list(dict.fromkeys(run_warnings))
 
 
 def _comparable(text: str) -> str:

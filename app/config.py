@@ -1,6 +1,6 @@
 """Settings loaded from .env with pydantic-settings (docs/01 §8 Configuration).
 
-Owner: M1 | Layer: L0 | Status: minimal (T1.1: fields used by /health and the database; T1.4: calendar_token_key; T1.5/T1.6 add the rest)
+Owner: M1 | Layer: L0 | Status: minimal (T1.1: fields used by /health and the database; T1.4: calendar_token_key; T1.6: Gemini and LLM quota settings, show_llm_log_page)
 Shared platform code (owner M1). Any module may import it.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 """
@@ -8,7 +8,7 @@ Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 AppEnv = Literal["development", "demo"]
@@ -38,6 +38,15 @@ class Settings(BaseSettings):
     # Fernet key for Google refresh tokens (core.crypto). SecretStr: never shown by repr()/logs.
     # Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     calendar_token_key: SecretStr = SecretStr("")
+    # Gemini (T1.6). Only app/llm/gateway.py reads these. No model-ID default: the ID is decided by
+    # the team (D-01); in `real` mode an empty key or model makes /health report `misconfigured`.
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = ""
+    gemini_embed_model: str = ""
+    # Token bucket of the gateway (M01 §8): at most this many Gemini requests per minute.
+    llm_max_calls_per_minute: int = Field(default=10, ge=1)
+    # Flag of GET /dev/llm-logs (docs/03 §8). Off unless .env turns it on.
+    show_llm_log_page: bool = False
 
     @field_validator("database_url")
     @classmethod

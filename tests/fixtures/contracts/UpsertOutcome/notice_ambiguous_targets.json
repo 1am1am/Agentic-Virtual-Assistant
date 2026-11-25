@@ -1,0 +1,16 @@
+{
+  "decision": "same",
+  "activity_id": "00000000-0000-4000-8000-000000000001",
+  "created": false,
+  "status": "published",
+  "candidate_activity_id": null,
+  "similarity": null,
+  "changed_fields": [],
+  "conflicts": [],
+  "cancellation_conflict": true,
+  "needs_user_confirmation": true,
+  "notice_target_ids": [
+    "00000000-0000-4000-8000-000000000001",
+    "00000000-0000-4000-8000-000000000002"
+  ]
+}

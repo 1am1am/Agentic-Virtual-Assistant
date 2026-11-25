@@ -1,1 +1,159 @@
-[]
+[
+  {
+    "key": "sv1",
+    "persona": "Planner: plans and tracks activities, Google Calendar connected (E2E-1, E2E-9, E2E-11)",
+    "user": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "email": "sv1@example.com",
+      "display_name": "Sinh viên 1"
+    },
+    "profile": {
+      "user_id": "00000000-0000-4000-8000-000000000001",
+      "faculty_code": "cntt",
+      "cohort": "2023",
+      "preferred_campus_codes": [
+        "nvc"
+      ],
+      "preferred_formats": [
+        "offline"
+      ],
+      "interest_tags": [
+        "career",
+        "workshop_skills",
+        "academic_seminar"
+      ],
+      "current_term_id": null,
+      "onboarding_completed": true
+    },
+    "calendar_connected": true
+  },
+  {
+    "key": "sv2",
+    "persona": "Submitter: submits announcements and confirms uncertain fields (E2E-5, E2E-11)",
+    "user": {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "email": "sv2@example.com",
+      "display_name": "Sinh viên 2"
+    },
+    "profile": {
+      "user_id": "00000000-0000-4000-8000-000000000002",
+      "faculty_code": "sinh_hoc",
+      "cohort": "2024",
+      "preferred_campus_codes": [
+        "linh_trung"
+      ],
+      "preferred_formats": [
+        "offline",
+        "hybrid"
+      ],
+      "interest_tags": [
+        "volunteer",
+        "blood_donation",
+        "environment"
+      ],
+      "current_term_id": null,
+      "onboarding_completed": true
+    },
+    "calendar_connected": false
+  },
+  {
+    "key": "sv3",
+    "persona": "Reporter 1: reports a wrong location (E2E-11); prefers online activities",
+    "user": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "email": "sv3@example.com",
+      "display_name": "Sinh viên 3"
+    },
+    "profile": {
+      "user_id": "00000000-0000-4000-8000-000000000003",
+      "faculty_code": "toan_tin",
+      "cohort": "2022",
+      "preferred_campus_codes": [
+        "online"
+      ],
+      "preferred_formats": [
+        "online"
+      ],
+      "interest_tags": [
+        "competition_academic",
+        "academic_seminar"
+      ],
+      "current_term_id": null,
+      "onboarding_completed": true
+    },
+    "calendar_connected": false
+  },
+  {
+    "key": "sv4",
+    "persona": "Reporter 2: the second report raises the banner (E2E-11); other faculty",
+    "user": {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "email": "sv4@example.com",
+      "display_name": "Sinh viên 4"
+    },
+    "profile": {
+      "user_id": "00000000-0000-4000-8000-000000000004",
+      "faculty_code": "hoa_hoc",
+      "cohort": "2025",
+      "preferred_campus_codes": [
+        "linh_trung"
+      ],
+      "preferred_formats": [],
+      "interest_tags": [
+        "sports",
+        "arts_culture"
+      ],
+      "current_term_id": null,
+      "onboarding_completed": true
+    },
+    "calendar_connected": false
+  },
+  {
+    "key": "sv5",
+    "persona": "Category already at its maximum: recommendations should rank that category low",
+    "user": {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "email": "sv5@example.com",
+      "display_name": "Sinh viên 5"
+    },
+    "profile": {
+      "user_id": "00000000-0000-4000-8000-000000000005",
+      "faculty_code": "vat_ly",
+      "cohort": "2023",
+      "preferred_campus_codes": [
+        "nvc",
+        "linh_trung"
+      ],
+      "preferred_formats": [
+        "offline"
+      ],
+      "interest_tags": [
+        "youth_union",
+        "political_education"
+      ],
+      "current_term_id": null,
+      "onboarding_completed": true
+    },
+    "calendar_connected": false
+  },
+  {
+    "key": "sv6",
+    "persona": "New user: onboarding not done, no faculty, no schedule, no preferences",
+    "user": {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "email": "sv6@example.com",
+      "display_name": "Sinh viên 6"
+    },
+    "profile": {
+      "user_id": "00000000-0000-4000-8000-000000000006",
+      "faculty_code": null,
+      "cohort": null,
+      "preferred_campus_codes": [],
+      "preferred_formats": [],
+      "interest_tags": [],
+      "current_term_id": null,
+      "onboarding_completed": false
+    },
+    "calendar_connected": false
+  }
+]

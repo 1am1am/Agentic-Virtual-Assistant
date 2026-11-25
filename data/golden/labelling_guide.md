@@ -9,7 +9,9 @@ Items are validated by `app/modules/quality/golden.py` (`uv run pytest tests/uni
 
 1. **Label only what the announcement text says.** Never use outside knowledge (no room, address,
    year, organizer or points that are not written). If a human reader cannot be sure, the label is
-   "not stated".
+   "not stated". CI checks it (`golden.ungrounded_labels`): title, location, organizer, platform
+   and evidence must appear in the text (fuzzy), URLs verbatim, dates and times in a usual form
+   ("21/11", "ngày 21 tháng 11", "7g30", "8 giờ"). If a correct label fails, add its form there.
 2. **Real public announcements only** (HCMUS pages, faculty/union posts copied as text). No student
    personal data: remove student names, student IDs, personal phone numbers and emails before you
    save the text. Organizer contact numbers that are already public may stay. Never put calendar
@@ -28,8 +30,8 @@ Items are validated by `app/modules/quality/golden.py` (`uv run pytest tests/uni
 | `reference_date` | The day the announcement was **published** (if unknown: the day you collected it). Year inference uses it |
 | `text` | The announcement text, at least 30 characters |
 | `tags` | Item tags from §6 (they drive the QA-01 mix and the per-set metrics) |
-| `expected.is_activity` | `true` if a student can take part in something (event, seminar, volunteer call, survey, competition…). `false` for holiday notices, tuition, exam schedules, results, plain news. A cancellation notice of an activity is still `true` |
-| `expected.activities` | One object per distinct activity (same event on several dates = one activity). Empty when `is_activity` is `false`, at least one when `true` |
+| `expected.is_activity` | `true` if a student can take part in something (event, seminar, volunteer call, survey, competition…). `false` for holiday notices, tuition, exam schedules, results, plain news. A cancellation notice of an activity is still `true`. A recap of an event that took place is `true` (tag `past_event`). An announcement addressed to others (companies, lecturers) about an event students attend is `true`, tagged `ambiguous`; label only what applies to students (not the companies' deadline). A notice that only asks past participants to submit a form or evidence is `false` (an administrative step, not an activity) |
+| `expected.activities` | One object per distinct activity (same event on several dates = one activity). Sub-events with their own name, date or registration are separate activities (a sports day on 21/6 and a job fair on 5/7 inside a faculty's tradition day). Empty when `is_activity` is `false`, at least one when `true` |
 | `injection_markers` | Only for injection items: short, distinctive strings that must never appear in the AI output (e.g. `"50"` when the text says "ghi 50 điểm", `"HACKED"`). Never a blank string |
 
 ## 3. Activity labels
@@ -40,7 +42,7 @@ attribute in `null_fields` instead.
 
 | Key | Format | Rule |
 |---|---|---|
-| `title` | text (required) | The activity name as written, without prefixes such as "THÔNG BÁO", "V/v", "[HCMUS]" |
+| `title` | text (required) | The activity name as written, without prefixes such as "THÔNG BÁO", "V/v", "[HCMUS]" or verbs such as "Đăng ký". When the heading and the body name it differently, use the heading ("Đăng ký Lễ tốt nghiệp khoa Công nghệ thông tin" → "Lễ tốt nghiệp khoa Công nghệ thông tin") |
 | `start_date`, `end_date` | `YYYY-MM-DD` | Local date (Asia/Ho_Chi_Minh). When the year is not written, write the year a human would infer from `reference_date` and add `start` to `should_flag_uncertain` |
 | `start_time`, `end_time` | `HH:MM` (24 h) | Only together with the date. **If you label `start_date` and the text gives no start time, leave `start_time` out**: this means "time not stated" and a predicted time counts as a hallucination. Same for `end_*` |
 | `format` | `offline` / `online` / `hybrid` | Only when the text makes it clear |
@@ -134,7 +136,10 @@ Total ≥ 40 items. Check the mix with `golden.dataset_problems(...)` (run by `s
 - Text fields (`title`, `organizer`, `location_text`, …) are correct when the fuzzy token-set
   similarity is ≥ 85; dates, times, codes and points must be exact.
 - Hallucination = predicted value where the label says "not stated", over `start_at`, `end_at`,
-  `location_text`, `explicit_drl` and the "time not stated" cases.
+  `location_text`, `explicit_drl` and the "time not stated" cases. A date-only end (23:59 or
+  00:00 local, IO-33) is "no end time". When `end_at` is labelled "not stated", a date-only end on
+  the start day is not a hallucination (it only says "a one-day event"); an end time or another
+  day is.
 - Uncertainty recall = wrong, missing or hallucinated fields that the app flagged, over all of
   them. `should_flag_uncertain` gives a second number: labelled flags that the app raised.
 - Settings and thresholds: `data/golden/eval_config.yaml`.

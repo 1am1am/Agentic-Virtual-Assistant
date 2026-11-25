@@ -12,6 +12,7 @@ EXPECTED = [
     ("UnauthenticatedError", "UNAUTHENTICATED", 401),
     ("InvalidTransitionError", "INVALID_TRANSITION", 409),
     ("InvalidStateError", "INVALID_STATE", 409),
+    ("NoticeTargetNotFoundError", "NOTICE_TARGET_NOT_FOUND", 422),
     ("TaskClosedError", "TASK_CLOSED", 409),
     ("NotSubmitterError", "NOT_SUBMITTER", 403),
     ("DuplicateFeedbackError", "DUPLICATE_FEEDBACK", 409),

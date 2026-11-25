@@ -2,6 +2,49 @@
 
 Contract and documentation versions (`docs/03_API_and_Integration_Contracts.md` §10). Newest first.
 
+## Unreleased — 2026-11-21 (T1.6 LLM gateway; contracts stay `1.3.0`)
+
+LLM gateway (`app/llm/`; no contract, dependency, migration or other-module change)
+- The only door to Gemini: `generate_structured`, `generate_text` (P1) and `embed_texts` in `gateway.py`, with `schema.py` (`to_gemini_schema`, `LLMResult`, `PromptTemplate`, `Part`), `prompts.py` (`load_prompt`, `render_user`, `PromptError`), `cache.py`, `logging.py`, `quota.py`, `embeddings.py`, `fake.py` and `_sdk.py` (imports `google-genai` without its `SyntaxWarning`).
+- `to_gemini_schema()` inlines `$ref`, turns `X | None` into `nullable`, drops `title`, `additionalProperties` and `default`, and raises `ValueError` for what Gemini cannot express (found with the real smoke call: the raw Pydantic schema is rejected).
+- Modes: `real` (cache, then Gemini), `fake` (rules or recorded fixtures, no cache, same Pydantic validation) and `replay` (cache only; a miss raises `LLMUnavailableError`). A cache hit is served without a key; a miss without key or model raises `LLMUnavailableError`.
+- Cache key = SHA-256 of purpose, model, prompt version and the normalized request (system, user, converted schema, temperature); `timetable` is never cached. Embeddings are cached per text.
+- Retries: two transport retries on 429, 5xx, 408, timeouts and network errors (1 s, 4 s; classified by exception class name, no `httpx` import); one corrective retry with the validation error locations (never the rejected values); other errors fail at once. Every "no answer" is `LLMUnavailableError`, an invalid answer after the retry is `LLMOutputInvalidError`.
+- Token bucket (`LLM_MAX_CALLS_PER_MINUTE`): one token per API request; waits up to 10 s, then `LLMUnavailableError` and a `rate_limited` log row.
+- One content-free `llm_call_logs` row per call, written with the cache rows in the gateway's own session and committed independently of the caller (IO-47); `error` holds the exception class and HTTP code only. Payload observers (`capture_payloads`) see every prompt before the cache lookup, for M3's privacy test.
+- Embeddings: batches of at most 100, vectors L2-normalized (the API returns vectors of length about 0.59), shape checked.
+
+Platform
+- `app/config.py`: `gemini_api_key` (`SecretStr`), `gemini_model`, `gemini_embed_model`, `llm_max_calls_per_minute`, `show_llm_log_page`; model IDs have no default and live in `.env`.
+- `GET /dev/llm-logs` (`app/core/dev_routes.py`, `dev/llm_logs.html`): registered behind `require_user`, 404 unless `SHOW_LLM_LOG_PAGE=true`, never selects the hash or user id. `GET /health` gains `llm: ok | misconfigured | fake | replay` (a missing key never gives 503).
+- `scripts/llm_smoke.py`: real-API end-to-end check, not run in CI.
+- `tests/contract/signatures.txt` lists the public gateway functions; helpers stay private.
+
+Tests
+- `tests/unit/llm/` (schema, prompts, cache, logging, fake, quota, embeddings, gateway with a scripted client, smoke script), `tests/unit/core/test_llm_stores_pg.py` and `test_health.py`, `tests/integration/test_llm_logs_page.py`; PostgreSQL tests use a throwaway database as in T1.3.
+
+Documentation
+- New `docs/notes/t1-6-gateway-notes.md` (including the fixtures M3 adds); docs 02, 03, IO rules, `M01` and `decisions.md` updated; doc 03 §8 `/health` shows `llm`.
+
+## Unreleased — 2026-11-19 (T1.5 authentication and security; contracts stay `1.3.0`)
+
+Platform (`app/core/`, `app/main.py`, `app/web/templates/`; no contract, dependency, migration or other-module change)
+- Auth: register, login, logout (`auth_routes.py`). Argon2id hashes, re-hashed after a login when the parameters change. One signed cookie (itsdangerous, 7 days, HttpOnly, SameSite=Lax, `Secure` = `COOKIE_SECURE`) holds the CSRF token and the user id; login and logout start a new session. `SECRET_KEY` must have at least 16 characters (checked on first use).
+- Lockout: 5 consecutive wrong passwords lock the account 15 minutes (`failed_login_count`, `locked_until`), `RateLimitedError` (429); the counter is committed before the error is raised; unknown email, wrong password and deactivated account give the same message.
+- After login and register the user goes to `safe_next(next, "/")` (option B of IO §14.3); HTMX gets `HX-Redirect`.
+- CSRF: an app-level dependency checks every POST, PUT, PATCH and DELETE (header `X-CSRF-Token` or field `csrf_token`); no valid session → login redirect, wrong or missing token → `ValidationError` 422.
+- `require_user` (own short read session) rejects missing, expired, forged, deleted and deactivated users; `get_db` commits on success and rolls back on error.
+- Middleware and errors: `X-Request-ID` on every response (always generated), `127.0.0.1` → `localhost` (307, `/health` exempt), one place for error pages and HTMX fragments (`error.html`), validation errors never echo input, `/docs`, `/redoc` and `/openapi.json` are off.
+- Logging: stdout, request ID on every line, redaction of passwords, cookies, tokens, OAuth query parameters, hashes and keys in messages and tracebacks.
+- New `app/core/templating.py` (shared Jinja2 environment with `csrf_token` in every context). The auth and error templates are minimal and standalone until T1.7.
+
+Tests
+- `tests/unit/core/`: `test_security`, `test_logging`, `test_middleware`, `test_deps`, `test_auth_routes` (real PostgreSQL).
+- `tests/integration/`: `conftest.py` (throwaway database `cq_t15_<hex>`, `login_as`), `test_auth_flow`, `test_authz` (framework with a self-test, plus a sweep that fails when a route is neither public nor behind `require_user`).
+
+Documentation
+- `Module_IO_Rules.md` (§10.1, IO-16 table, CR-22, IO-65, §17) and `M01` (§7, §9, §10): login redirect is option B, IO-65 enforcement and tests, new file. `docs/notes/decisions.md`: T1.5 decisions and open items. M7 is informed: the home route is unchanged.
+
 ## Unreleased — 2026-11-17 (T1.3 ORM models and initial migration; contracts stay `1.3.0`)
 
 Database (`app/models/`, `alembic/versions/0001_initial.py`; no contract, dependency or other-module change)

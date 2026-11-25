@@ -150,7 +150,7 @@ def test_rules_engine_picks_highest_specificity() -> None:
     assert opt.points_min == 4.0
     assert opt.points_max == 5.0
     assert opt.confidence == ConfidenceLevel.MEDIUM
-    assert "chưa được xác nhận chính thức" in opt.explanation
+    assert "Ước tính theo Điều R3.2" in opt.explanation
 
 
 def test_rules_engine_tie_breaks_by_lower_points_min() -> None:
