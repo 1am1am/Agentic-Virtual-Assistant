@@ -157,11 +157,17 @@ Exit code 1 là bình thường khi còn ngưỡng FAIL; báo cáo vẫn đượ
 uv run pytest tests/unit/quality/test_guardrails.py -q
 ```
 
-Xem module nào gọi `wrap_untrusted` (tiêu chí M03 §11):
+Mọi prompt có nội dung không đáng tin phải đi qua `wrap_untrusted` (tiêu chí M03 §11). Từ 25/11,
+CI kiểm tra tự động bằng contract test quét code:
 
 ```bash
-grep -rln "wrap_untrusted" app
+uv run pytest tests/contract/test_untrusted_wrapping.py -q -rx
 ```
+
+Kết quả ngày 25/11:
+
+- Trích xuất (M2) và tagger (M5): đạt.
+- Tóm tắt thay đổi (M6, `catalog/summary.py`) không bọc: đang `xfail(strict)`, đã báo M6.
 
 ### T3.4 — Hạ tầng test cho cả nhóm
 

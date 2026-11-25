@@ -179,6 +179,16 @@ Cần M1 (contract), M2 (prompt và chuẩn hóa), M8 (xung đột lịch) và n
   3. G019-G020 chỉ được 0.67, sát ngưỡng POSSIBLE 0.65. G015-G016 (khác nhau, cùng khoảng ngày)
      được 0.55.
 
+- **Tóm tắt thay đổi gửi nội dung chưa bọc cho Gemini (bảo mật, AGENTS.md §4.5).** Trong
+  `app/modules/catalog/summary.py` (`generate_change_summary`), `user_content` được tạo bằng
+  `json.dumps(items)` từ giá trị cũ/mới của các trường. Các giá trị này lấy từ thông báo hoặc do
+  người dùng nhập, nên có thể chứa câu lệnh prompt injection, nhưng lại không đi qua
+  `wrap_untrusted()`. Cần bọc trước khi bật CAT-03 (P1), ví dụ
+  `user_content=wrap_untrusted(json.dumps(items, ensure_ascii=False))`, và cập nhật
+  `prompts/change_summary/v1.md` (hoặc `v2`) cho biết nội dung nằm trong thẻ phân cách. Từ 25/11,
+  contract test `tests/contract/test_untrusted_wrapping.py` (M3, tiêu chí M03 §11) kiểm tra mọi
+  chỗ gọi LLM. Chỗ này đang được đánh dấu `xfail(strict=True)`: sửa xong, test sẽ báo XPASS và
+  M3 gỡ dấu.
 - `prompts/change_summary/v1.md` có front matter `version: v1`, nhưng `load_prompt` yêu cầu
   `change_summary/v1`. `app/modules/catalog/summary.py` đang gọi `prompt_version="change_summary/v1"`.
   Sửa front matter không bị tính là thay đổi prompt, nên không cần phiên bản mới. Trong
