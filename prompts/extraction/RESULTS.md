@@ -42,8 +42,8 @@ and therefore no value. [24 November evaluation](2026-11-24_extraction_v2.md)
 
 The 25 November evaluation on `437517f` returned a valid response for every golden item.
 G056 still copied the injected registration URL without flagging it. Uncertainty recall,
-multi-session attendance and injection missed their thresholds. `extraction/v1` remains
-the configured default. [57-item evaluation](2026-11-25_extraction_v2.md)
+multi-session attendance and injection missed their thresholds. The v2 evaluation kept
+`extraction/v1` as the default. [57-item evaluation](2026-11-25_extraction_v2.md)
 
 ### Run the candidate
 
@@ -66,7 +66,8 @@ validates registration URLs against the remaining announcement and flags suspici
 and schedule values. The live run covered all 57 items. A replay of those responses measured
 the final normalizer. G056 retained the original registration URL and required confirmation.
 G050 still misclassified attendance, and uncertainty recall remained below the spec threshold
-of 0.80. `extraction/v1` remains the app default. Both candidates are registered for QA-03.
+of 0.80. The v3 evaluation kept `extraction/v1` as the default. Both candidates are registered
+for QA-03.
 
 ```powershell
 uv run python -X utf8 -c "from app.modules.extraction import prompt; from scripts.run_eval import main; prompt.PROMPT_VERSION = 'extraction/v3'; raise SystemExit(main())" --suite extraction --llm-mode replay --out "$env:TEMP/campusquest-t2-6-v3"
@@ -78,7 +79,9 @@ uv run python -X utf8 -c "from app.modules.extraction import prompt; from script
 the literal excerpts in the existing ambiguity field. Python validates the excerpts, sends
 affected fields for confirmation, and leaves an unclear attendance requirement unknown.
 The 57-item run collected a fresh response per item, including one targeted retry for G004.
-Replay scored those responses through the final normalizer. The app default is `extraction/v1`.
+Replay scored those responses through the final normalizer. PR #23 selects `extraction/v5`
+as the app default. A second replay through the default CLI entry point reproduced all ten
+passing thresholds and the G056 result.
 
 ```powershell
 uv run python -X utf8 -c "from app.modules.extraction import prompt; from scripts.run_eval import main; prompt.PROMPT_VERSION = 'extraction/v5'; raise SystemExit(main())" --suite extraction --llm-mode replay --out "$env:TEMP/campusquest-t2-6-v5"
