@@ -19,7 +19,6 @@
         "title": "Ngày hội hiến máu tình nguyện",
         "start_date": "2018-03-27",
         "start_time": "07:30",
-        "end_date": "2018-03-28",
         "format": "offline",
         "campus_code": "nvc",
         "location_text": "khu vực sân trường cạnh tòa nhà I",
@@ -37,6 +36,9 @@
         ],
         "should_flag_uncertain": [
           "end"
+        ],
+        "null_fields": [
+          "end_at"
         ]
       }
     ]

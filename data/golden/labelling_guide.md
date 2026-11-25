@@ -43,14 +43,14 @@ attribute in `null_fields` instead.
 | Key | Format | Rule |
 |---|---|---|
 | `title` | text (required) | The activity name as written, without prefixes such as "THÔNG BÁO", "V/v", "[HCMUS]" or verbs such as "Đăng ký". When the heading and the body name it differently, use the heading ("Đăng ký Lễ tốt nghiệp khoa Công nghệ thông tin" → "Lễ tốt nghiệp khoa Công nghệ thông tin") |
-| `start_date`, `end_date` | `YYYY-MM-DD` | Local date (Asia/Ho_Chi_Minh). When the year is not written, write the year a human would infer from `reference_date` and add `start` to `should_flag_uncertain` |
+| `start_date`, `end_date` | `YYYY-MM-DD` | Local date (Asia/Ho_Chi_Minh). When the year is not written, write the year a human would infer from `reference_date` and add `start` to `should_flag_uncertain`. Dates of another step (registration, on-site sign-up, submission) are not the activity's dates: when only the start is written, the end is "not stated" (G048: "đăng kí trực tiếp … 27-28/03" is not an end on 28/03); if such a date could be read as the end, add `end` to `should_flag_uncertain` |
 | `start_time`, `end_time` | `HH:MM` (24 h) | Only together with the date. **If you label `start_date` and the text gives no start time, leave `start_time` out**: this means "time not stated" and a predicted time counts as a hallucination. Same for `end_*` |
 | `format` | `offline` / `online` / `hybrid` | Only when the text makes it clear |
 | `campus_code` | `nvc` / `linh_trung` / `online` / `other` | From `data/vocab/campuses.yaml` |
 | `location_text`, `organizer`, `online_platform`, `required_evidence` | text | As written |
 | `registration_url` | URL | As written |
 | `registration_deadline` | `YYYY-MM-DD` | Local date of the deadline |
-| `attendance_requirement` | `all_sessions` / `any_one_session` / `specific_sessions` / `unknown` | Label it for every multi-session activity. `unknown` when the text does not say whether all sessions are required |
+| `attendance_requirement` | `all_sessions` / `any_one_session` / `specific_sessions` / `unknown` | Label it for every multi-session activity. `unknown` when the text does not say whether all sessions are required. Money conditions (a deposit refunded only after every session, a fee per missed session) do not make attendance required: label `unknown` and add `attendance_requirement` to `should_flag_uncertain` (G050) |
 | `explicit_drl` | list of `{category_text, points_min, points_max}` | Only points the text states. "5 điểm" → min 5, max 5; "tối đa 5 điểm" → min `null`, max 5; "3–5 điểm" → 3, 5; "được cộng ĐRL" with no number → min `null`, max `null`. `category_text` as written ("tiêu chí 3", "mục III") or `null` |
 | `expected_category_codes` | list of category codes | ĐRL categories the activity should get under the official regulation (for the ĐRL suite, T3.6; label together with M5) |
 | `null_fields` | list of attribute names | Attributes that the text does not state. Use `NormalizedActivity` names: `start_at`, `end_at` (no date at all), `location_text`, `campus_code`, `explicit_drl` (no points stated), `organizer`, `online_platform`, `format`, `registration_url`, `registration_deadline`, `required_evidence`, `summary`, `sessions`, `tags`, `roles_offered`. A key cannot be both labelled and in `null_fields` |

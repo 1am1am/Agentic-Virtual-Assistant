@@ -20,6 +20,7 @@ from app.contracts.enums import LLMPurpose, OrganizerLevel, TermScope
 from app.contracts.extraction import ExtractionOutputLLM
 from app.llm.fake import FakeLLM
 from app.modules.drl import regulation
+from app.modules.extraction.service import current_prompt_version
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -110,6 +111,11 @@ def stub_session(monkeypatch: pytest.MonkeyPatch) -> Mock:
     return session
 
 
+def report_stem(day: str, prompt_version: str) -> str:
+    """File stem the extraction suite writes: <date>_extraction_<vN of the prompt version>."""
+    return f"{day}_extraction_{prompt_version.split('/')[-1]}"
+
+
 def run_extraction(tmp_path: Path, run_eval: ModuleType, session: Mock, *extra: str) -> int:
     run_eval.open_session = lambda: session
     args = [
@@ -132,10 +138,13 @@ def test_extraction_suite_writes_markdown_and_json(
     run_eval = load_script()
     code = run_extraction(tmp_path, run_eval, stub_session, "--limit", "3")
     assert code in (0, 1)
-    report = (tmp_path / "2026-11-23_extraction_v1.md").read_text(encoding="utf-8")
-    data = json.loads((tmp_path / "2026-11-23_extraction_v1.json").read_text(encoding="utf-8"))
+    version = current_prompt_version()  # the app's default prompt names the report files
+    stem = report_stem("2026-11-23", version)
+    report = (tmp_path / f"{stem}.md").read_text(encoding="utf-8")
+    data = json.loads((tmp_path / f"{stem}.json").read_text(encoding="utf-8"))
     assert [run["item_id"] for run in data["runs"]] == ["G001", "G002", "G003"]
-    assert data["prompt_version"] == "extraction/v1" and data["llm_mode"] == "fake"
+    assert data["prompt_version"] == version and data["llm_mode"] == "fake"
+    assert f"`{version}`" in report
     assert "detection_recall" in report
     stub_session.rollback.assert_called_once()  # nothing is kept in the database
     stub_session.commit.assert_not_called()
@@ -148,10 +157,10 @@ def test_extraction_can_be_rescored_without_llm_or_database(
     FakeLLM.register(LLMPurpose.EXTRACTION, None, NOT_ACTIVITY)
     run_eval = load_script()
     run_extraction(tmp_path, run_eval, stub_session, "--limit", "3")
-    first = json.loads((tmp_path / "2026-11-23_extraction_v1.json").read_text(encoding="utf-8"))
+    source = tmp_path / f"{report_stem('2026-11-23', current_prompt_version())}.json"
+    first = json.loads(source.read_text(encoding="utf-8"))
     run_eval.open_session = Mock(side_effect=AssertionError("no database for re-scoring"))
     rescored_dir = tmp_path / "rescored"
-    source = tmp_path / "2026-11-23_extraction_v1.json"
     run_eval.main(
         [
             "--suite",
@@ -164,9 +173,32 @@ def test_extraction_can_be_rescored_without_llm_or_database(
             "2026-11-24",
         ]
     )
-    again = json.loads((rescored_dir / "2026-11-24_extraction_v1.json").read_text(encoding="utf-8"))
+    stem = report_stem("2026-11-24", first["prompt_version"])  # the source report's version
+    again = json.loads((rescored_dir / f"{stem}.json").read_text(encoding="utf-8"))
     assert again["table"] == first["table"]
+    assert again["prompt_version"] == first["prompt_version"]
     assert again["llm_mode"].startswith("rescored")
+
+
+def test_rescoring_keeps_the_version_of_the_source_report(
+    tmp_path: Path, fake_llm, stub_session: Mock
+) -> None:
+    """Re-scoring an older report keeps its prompt version, whatever the app's default is."""
+    FakeLLM.register(LLMPurpose.EXTRACTION, None, NOT_ACTIVITY)
+    run_eval = load_script()
+    run_extraction(tmp_path, run_eval, stub_session, "--limit", "1")
+    produced = tmp_path / f"{report_stem('2026-11-23', current_prompt_version())}.json"
+    older = json.loads(produced.read_text(encoding="utf-8"))
+    older["prompt_version"] = "extraction/v99"  # not the default, so the name must come from it
+    source = tmp_path / "older_report.json"
+    source.write_text(json.dumps(older, ensure_ascii=False), encoding="utf-8")
+    run_eval.open_session = Mock(side_effect=AssertionError("no database for re-scoring"))
+    args = ["--suite", "extraction", "--from-json", str(source), "--date", "2026-11-24"]
+    run_eval.main([*args, "--out", str(tmp_path / "rescored")])
+    again = json.loads(
+        (tmp_path / "rescored" / "2026-11-24_extraction_v99.json").read_text(encoding="utf-8")
+    )
+    assert again["prompt_version"] == "extraction/v99"
 
 
 def test_extraction_without_database_exits_2(

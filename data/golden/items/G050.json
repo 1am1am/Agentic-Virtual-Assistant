@@ -39,7 +39,8 @@
         "should_flag_uncertain": [
           "start",
           "end",
-          "explicit_drl"
+          "explicit_drl",
+          "attendance_requirement"
         ]
       }
     ]
