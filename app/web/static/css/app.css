@@ -1,1 +1,138 @@
-/* Global styles on top of Pico.css. Owner: M1. Page owners do not add global CSS (docs/modules/Frontend_and_User_Interface.md §12). */
+/* Global styles on top of Pico.css. Owner: M1. Page owners do not add global CSS (docs/modules/Frontend_and_User_Interface.md §12).
+   Status: implemented (T1.7 chunk B). Pico is forced to its light theme (data-theme="light" in base.html), so the
+   colours below are checked for contrast (WCAG AA) on light backgrounds only.
+   Rules: 360 px wide works; touch targets >= 2.5rem; status never by colour alone (icon, border or text too).
+   Component classes (macros in templates/components/): .flash, .banner, .badge*, .uncertain-box, .empty-state,
+   .pagination, .form-errors, .error-message. Pico variables are used with fallbacks, so a renamed variable
+   in another Pico version cannot make the page unreadable. */
+
+:root {
+  --app-danger: #b3261e;
+  --app-danger-bg: #fdeceb;
+  --app-warning: #8a5a00;
+  --app-warning-bg: #fff4d6;
+  --app-success: #1b5e20;
+  --app-success-bg: #e8f5e9;
+  --app-info: #1f4e8c;
+  --app-info-bg: #e8f0fb;
+  --app-muted: #5b6472;
+  --app-border: var(--pico-muted-border-color, #d5dae3);
+  --app-tap: 2.5rem; /* minimum touch target (40 px) */
+}
+
+img, svg, video { max-width: 100%; height: auto; }
+h1, h2, h3, h4 { overflow-wrap: anywhere; }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.table-scroll { overflow-x: auto; }
+.clamp-2, .clamp-3 {
+  display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.clamp-2 { -webkit-line-clamp: 2; line-clamp: 2; }
+.clamp-3 { -webkit-line-clamp: 3; line-clamp: 3; }
+#content:focus { outline: none; }
+
+/* --- skip link ------------------------------------------------------------------------------ */
+.skip-link {
+  position: absolute; left: .5rem; top: -4rem; z-index: 100; padding: .5rem .75rem;
+  background: var(--pico-background-color, #fff); border: 2px solid currentColor; border-radius: .375rem;
+}
+.skip-link:focus { top: .5rem; }
+
+/* --- header and navigation ------------------------------------------------------------------ */
+.site-header { border-bottom: 1px solid var(--app-border); background: var(--pico-card-background-color, #fff); }
+.site-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; min-height: 3.5rem; }
+.site-brand { font-weight: 700; font-size: 1.125rem; text-decoration: none; min-height: var(--app-tap); display: inline-flex; align-items: center; }
+.site-tools { margin-left: auto; display: flex; align-items: center; gap: .5rem; }
+.site-user { margin: 0; position: relative; }
+.site-user summary { margin: 0; width: auto; min-height: var(--app-tap); display: inline-flex; align-items: center; }
+.site-user > ul { right: 0; left: auto; min-width: 14rem; z-index: 50; }
+.site-user form { margin: 0; }
+.site-user button { width: 100%; margin: 0; min-height: var(--app-tap); }
+.site-nav { padding-block: 0; }
+.site-nav ul {
+  display: flex; flex-wrap: nowrap; gap: .25rem; margin: 0; padding: 0; list-style: none;
+  overflow-x: auto; scrollbar-width: thin;
+}
+.site-nav li { margin: 0; padding: 0; list-style: none; flex: 0 0 auto; }
+.site-nav a {
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: .25rem .75rem;
+  white-space: nowrap; text-decoration: none; border-bottom: 3px solid transparent;
+}
+.site-nav a[aria-current="page"] { font-weight: 700; border-bottom-color: currentColor; }
+.site-footer { padding-block: 1.5rem; color: var(--app-muted); font-size: .875rem; }
+.site-footer p { margin: 0 0 .25rem; }
+
+/* --- banner and flash messages -------------------------------------------------------------- */
+.banner { padding: .5rem 1rem; text-align: center; font-weight: 600; }
+.banner-danger { background: var(--app-danger); color: #fff; }
+#flash-region:empty { display: none; }
+#flash-region { padding-block: .5rem; }
+.flash {
+  display: flex; gap: .5rem; align-items: flex-start; margin: 0 0 .5rem; padding: .625rem .875rem;
+  border: 1px solid; border-left-width: 6px; border-radius: .375rem;
+}
+.flash-icon { font-weight: 700; }
+.flash-text { overflow-wrap: anywhere; }
+.flash-success { background: var(--app-success-bg); border-color: var(--app-success); color: #12401a; }
+.flash-info { background: var(--app-info-bg); border-color: var(--app-info); color: #12335c; }
+.flash-warning { background: var(--app-warning-bg); border-color: var(--app-warning); color: #4d3200; }
+.flash-error { background: var(--app-danger-bg); border-color: var(--app-danger); color: #7a1a15; }
+
+/* --- badges (macros in components/badge.html) ----------------------------------------------- */
+.badge {
+  display: inline-flex; align-items: center; gap: .25rem; padding: .125rem .5rem;
+  border: 1px solid currentColor; border-radius: 999px; font-size: .8125rem; line-height: 1.4;
+  font-weight: 600; white-space: nowrap; background: transparent; color: var(--pico-color, #1b2331);
+}
+.badge-outline, .badge-tag, .badge-campus, .badge-drl, .badge-significant { background: transparent; }
+.badge-basis-explicit, .badge-source-official { background: var(--app-success); border-color: var(--app-success); color: #fff; }
+.badge-basis-estimated, .badge-source-system_estimated { background: transparent; color: var(--app-warning); border-color: var(--app-warning); }
+.badge-basis-mixed { background: transparent; color: var(--app-info); border-style: dashed; }
+.badge-basis-unknown, .badge-status-unknown { background: #e9ecf1; border-color: #aab2c0; color: #3b4351; }
+.badge-source-self_reported { background: transparent; color: #3b4351; border-color: #8791a3; }
+.badge-status-published { background: var(--app-success-bg); color: var(--app-success); border-color: var(--app-success); }
+.badge-status-pending { background: var(--app-warning-bg); color: var(--app-warning); border-color: var(--app-warning); border-style: dashed; }
+.badge-status-draft { background: #e9ecf1; color: #3b4351; border-color: #aab2c0; border-style: dashed; }
+.badge-status-rejected, .badge-status-cancelled { background: var(--app-danger-bg); color: var(--app-danger); border-color: var(--app-danger); }
+.badge-confidence-high, .badge-confidence-medium, .badge-confidence-low {
+  background: transparent; border-color: transparent; padding-inline: 0; font-weight: 500;
+}
+
+/* --- uncertain field, empty state, pagination, form errors, error fragment ------------------ */
+.uncertain-box {
+  display: flex; gap: .5rem; align-items: flex-start; margin: .25rem 0; padding: .5rem .75rem;
+  border: 2px solid var(--app-warning); border-radius: .375rem; background: var(--app-warning-bg); color: #4d3200;
+}
+.uncertain-box .uncertain-reason { overflow-wrap: anywhere; }
+.empty-state { text-align: center; padding: 2rem 1rem; color: var(--app-muted); }
+.empty-state-title { display: block; margin-bottom: .25rem; font-size: 1.125rem; color: var(--pico-color, #1b2331); }
+.empty-state-hint { margin: 0 0 .75rem; }
+.pagination { margin: 1rem 0; }
+.pagination ul { display: flex; flex-wrap: wrap; gap: .25rem; justify-content: center; margin: 0; padding: 0; list-style: none; }
+.pagination li { margin: 0; padding: 0; list-style: none; }
+.pagination a, .pagination span {
+  display: inline-flex; align-items: center; justify-content: center; min-width: var(--app-tap);
+  min-height: var(--app-tap); padding: 0 .5rem; border: 1px solid var(--app-border); border-radius: .375rem; text-decoration: none;
+}
+.pagination [aria-current="page"] { font-weight: 700; border: 2px solid currentColor; }
+.pagination [aria-disabled="true"] { color: var(--app-muted); }
+.form-errors, .error-message {
+  margin: 0 0 1rem; padding: .625rem .875rem; border: 1px solid var(--app-danger);
+  border-left-width: 6px; border-radius: .375rem; background: var(--app-danger-bg); color: #7a1a15;
+}
+.form-errors ul, .error-message ul { margin: .25rem 0 0; padding-left: 1.25rem; }
+.form-errors p, .error-message p { margin: 0 0 .25rem; }
+.error-page { padding-block: 2rem; }
+.auth-page { max-width: 32rem; margin-inline: auto; padding-block: 1.5rem; }
+
+/* --- small screens and motion --------------------------------------------------------------- */
+@media (max-width: 575px) {
+  .site-tools { gap: .25rem; }
+  .site-user > ul { position: fixed; right: .5rem; left: .5rem; min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
