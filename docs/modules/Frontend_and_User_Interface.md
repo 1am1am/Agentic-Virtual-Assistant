@@ -77,7 +77,7 @@ One consistent, responsive, Vietnamese UI built by nine people without a fronten
 | Conflict | "Trùng lịch" / "Trùng một phần" / "Chưa rõ thời gian" / "Không trùng lịch" + source ("Lịch học", "Lịch bận", "Lịch Google", "Hoạt động khác"), detail after a colon ("Lịch học: CTDL") | text + icon |
 | Calendar | "Kết nối Google Calendar" / "Cập nhật lịch" / "Ngắt kết nối" / "Thêm vào Google Calendar" | buttons |
 
-Dates: `Thứ Bảy, 21/11/2026 · 07:30–11:00` via `|vn_datetime` (`vn_datetime(start, end, has_time=…, year_inferred=…)`); date-only → no time; inferred year → "(năm suy đoán)". `|vn_date` formats a date, `|points` prints ĐRL points with a decimal comma and "Chưa rõ" when unknown. Every other filter returns an empty text for `None` and the code itself for an unknown code.
+Dates: `Thứ Bảy, 21/11/2026 · 07:30–11:00` via `|vn_datetime` (`vn_datetime(start, end, has_time=…, year_inferred=…)`); date-only → no time; inferred year → "(năm suy đoán)". `|vn_date` formats a date, `|vn_time` prints only the local clock time `HH:MM` (to finish a range a page writes itself), `|weekday_label` names a weekday number (0 = Monday … 6 = Sunday), `|points` prints ĐRL points with a decimal comma and "Chưa rõ" when unknown. Every other filter returns an empty text for `None` and the code itself for an unknown code.
 
 **Labels added by T1.7 (proposals by M1 until the team confirms them; §5 above stays the authority):**
 
@@ -124,7 +124,7 @@ Spec workflows W1–W9 (doc 00 §6.4). The activity page loads its partials inde
 - **T1.7 tests:** `tests/unit/core/` `test_filters`, `test_base_templates` (base, error page and fragment, flash macro, navigation, CSRF header, XSS), `test_templating` (layout context, `regulation_footer`, `create_app` wiring), `test_components` (badges, pagination, empty state, form errors), `test_auth_pages` (login, register, `/dev/llm-logs`). None needs a database; the PostgreSQL tests of the auth pages (`test_auth_routes`, `test_auth_flow`, `test_llm_logs_page`) pin the markup these pages must keep.
 
 ## 10. Files / components
-`app/web/templates/{base,error}.html`, `auth/`, `dev/`, `components/*.html`, `app/web/static/{css/app.css,js/app.js,vendor/htmx.min.js,vendor/pico.min.css,vendor/README.md}`, `app/core/templating.py` (context processors, shared `templates`), `app/web/filters.py` (`vn_datetime`, `vn_date`, `points`, `campus_label`, `tag_label`, `category_name`, `field_label`).
+`app/web/templates/{base,error}.html`, `auth/`, `dev/`, `components/*.html`, `app/web/static/{css/app.css,js/app.js,vendor/htmx.min.js,vendor/pico.min.css,vendor/README.md}`, `app/core/templating.py` (context processors, shared `templates`), `app/web/filters.py` (`vn_datetime`, `vn_date`, `points`, `campus_label`, `tag_label`, `category_name`, `field_label`, `weekday_label`, `vn_time`).
 
 ## 11. Acceptance criteria
 All pages in §3 follow §5; XSS test passes; mobile check passes; labels exactly as in §5.

@@ -6,7 +6,7 @@
 <article id="p-{{ p.id }}" class="cq-participation">
   <header>
     <a href="/activities/{{ p.activity.id }}"><strong>{{ p.activity.title }}</strong></a>
-    <br><small>{{ p.activity.start_at | vn_datetime(p.activity.start_has_time) }}{% if p.activity.status == "cancelled" %} · <strong>⚠ Hoạt động đã bị hủy</strong>{% endif %}</small>
+    <br><small>{{ p.activity.start_at | vn_datetime(has_time=p.activity.start_has_time) }}{% if p.activity.status == "cancelled" %} · <strong>⚠ Hoạt động đã bị hủy</strong>{% endif %}</small>
     <br>Trạng thái: <strong>{{ status_labels[p.status] }}</strong>{% if p.role != "participant" %} · Vai trò: {{ role_labels[p.role] }}{% endif %}
     {% if p.has_evidence %} · <span>📎 Có minh chứng</span>{% endif %}
   </header>
@@ -24,7 +24,7 @@
         <legend>Buổi bạn sẽ tham gia{% if activity.attendance_requirement == "specific_sessions" %} (bắt buộc chọn){% endif %}</legend>
         {% for s in activity.sessions %}
           <label><input type="checkbox" name="session_ids" value="{{ s.id }}" {% if s.id in p.selected_session_ids %}checked{% endif %}>
-            {{ s.label or "Buổi " ~ loop.index }} — {{ s.start_at | vn_datetime(s.start_has_time) }}</label>
+            {{ s.label or "Buổi " ~ loop.index }} — {{ s.start_at | vn_datetime(has_time=s.start_has_time) }}</label>
         {% endfor %}
       </fieldset>
     {% endif %}

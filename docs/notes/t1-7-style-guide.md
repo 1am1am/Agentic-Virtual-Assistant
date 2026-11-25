@@ -57,7 +57,10 @@ The footer and the TEST banner call the Jinja global `regulation_footer()`; it n
 
 ## 4. Filters (`app/web/filters.py`)
 
-`vn_datetime(start, end, has_time=…, year_inferred=…)`, `vn_date`, `points`, `campus_label`, `tag_label`, `field_label`, `category_name(code, names)`.
+`vn_datetime(start, end, has_time=…, year_inferred=…)`, `vn_date`, `vn_time`, `weekday_label`, `points`, `campus_label`, `tag_label`, `field_label`, `category_name(code, names)`.
+
+- **Call `vn_datetime` with keywords.** The second positional argument is `end`, so write `{{ s.start_at | vn_datetime(has_time=s.start_has_time) }}`, never `vn_datetime(s.start_has_time)`.
+- A template that needs a filter that does not exist asks M1 to add it to `app/web/filters.py`; `tests/unit/core/test_template_filters_registered.py` fails for every template that uses an unregistered filter.
 
 - `None` gives `""` (`points` gives "Chưa rõ"); an unknown code is shown as it is.
 - Pass **aware UTC** datetimes; the filters convert to `Asia/Ho_Chi_Minh` (a naive datetime raises `ValueError`).

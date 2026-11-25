@@ -27,6 +27,8 @@ from app.web.filters import (
     tag_label,
     vn_date,
     vn_datetime,
+    vn_time,
+    weekday_label,
 )
 
 
@@ -121,6 +123,54 @@ def test_naive_datetime_is_rejected() -> None:
 )
 def test_all_seven_weekday_names(day: int, weekday: str) -> None:
     assert vn_date(utc(2026, 11, day, 5, 0)) == f"{weekday}, {day:02d}/11/2026"
+
+
+@pytest.mark.parametrize(
+    ("number", "name"),
+    [
+        (0, "Thứ Hai"),
+        (1, "Thứ Ba"),
+        (2, "Thứ Tư"),
+        (3, "Thứ Năm"),
+        (4, "Thứ Sáu"),
+        (5, "Thứ Bảy"),
+        (6, "Chủ Nhật"),
+    ],
+)
+def test_weekday_label_names_all_seven_days(number: int, name: str) -> None:
+    assert weekday_label(number) == name
+
+
+def test_weekday_label_matches_the_date_names() -> None:
+    """Monday is 0 here and in ``date.weekday()``, so both filters give the same name (IO-35)."""
+    saturday = date(2026, 11, 21)
+    assert vn_date(saturday).startswith(weekday_label(saturday.weekday()))
+
+
+def test_weekday_label_is_none_safe_and_never_crashes() -> None:
+    assert weekday_label(None) == ""
+    assert weekday_label(7) == "7"
+    assert weekday_label(-1) == "-1"
+    assert weekday_label(True) == "True"  # a bool is not a weekday number
+    assert weekday_label("x") == "x"
+
+
+def test_vn_time_converts_utc_to_local_clock_time() -> None:
+    assert vn_time(utc(2026, 11, 21, 0, 30)) == "07:30"
+    assert vn_time(utc(2026, 11, 21, 4, 0)) == "11:00"
+    assert vn_time(utc(2026, 11, 21, 17, 5)) == "00:05"  # past local midnight
+
+
+def test_vn_time_continues_a_vn_datetime_range() -> None:
+    """The M8 busy preview prints ``vn_datetime(start)`` then ``vn_time(end)``."""
+    start, end = utc(2026, 11, 21, 0, 30), utc(2026, 11, 21, 4, 0)
+    assert f"{vn_datetime(start)}–{vn_time(end)}" == "Thứ Bảy, 21/11/2026 · 07:30–11:00"
+
+
+def test_vn_time_none_and_naive() -> None:
+    assert vn_time(None) == ""
+    with pytest.raises(ValueError, match="timezone-aware"):
+        vn_time(datetime(2026, 11, 21, 7, 30))
 
 
 def test_filters_do_not_read_the_clock() -> None:
@@ -252,7 +302,7 @@ def test_filter_output_is_plain_text_that_autoescape_still_escapes() -> None:
     assert "&lt;script&gt;" in html
 
 
-def test_register_filters_adds_all_seven_names() -> None:
+def test_register_filters_adds_all_nine_names() -> None:
     env = Environment(autoescape=True)
     register_filters(env)
     expected = {
@@ -263,6 +313,8 @@ def test_register_filters_adds_all_seven_names() -> None:
         "tag_label",
         "category_name",
         "field_label",
+        "weekday_label",
+        "vn_time",
     }
     assert set(FILTERS) == expected
     assert expected <= set(env.filters)
@@ -274,6 +326,7 @@ def test_filters_work_inside_a_template_with_none_values() -> None:
     template = env.from_string(
         "[{{ a | vn_datetime }}][{{ a | vn_date }}][{{ p | points }}]"
         "[{{ c | campus_label }}][{{ t | tag_label }}][{{ f | field_label }}][{{ k | category_name }}]"
+        "[{{ w | weekday_label }}][{{ a | vn_time }}]"
     )
-    html = template.render(a=None, p=None, c=None, t=None, f=None, k=None)
-    assert html == "[][][Chưa rõ][][][][]"
+    html = template.render(a=None, p=None, c=None, t=None, f=None, k=None, w=None)
+    assert html == "[][][Chưa rõ][][][][][][]"

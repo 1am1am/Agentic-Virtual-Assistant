@@ -1,6 +1,6 @@
-"""Jinja filters: vn_datetime, vn_date, points, campus_label, tag_label, category_name, field_label.
+"""Jinja filters: vn_datetime, vn_date, points, campus_label, tag_label, category_name, field_label, weekday_label, vn_time.
 
-Owner: M1 | Layer: edge | Status: implemented (T1.7 chunk A)
+Owner: M1 | Layer: edge | Status: implemented (T1.7 chunk A; weekday_label and vn_time added in the CI fix: M8 pages need them)
 Shared platform code (owner M1). Any module may import it.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 Contract: docs/modules/Frontend_and_User_Interface.md §5 (date format, labels), IO rules IO-08, IO-27, IO-31
@@ -150,6 +150,29 @@ def category_name(code: object, names: Mapping[str, str] | None = None) -> str:
 # --------------------------------------------------------------------------- dates and numbers
 
 
+def weekday_label(weekday: object) -> str:
+    """Return the Vietnamese name of a weekday number, 0 = Monday ... 6 = Sunday (IO-35).
+
+    Used by the M8 busy-slot and timetable pages (``{{ slot.weekday | weekday_label }}``) and by
+    their weekday ``<select>``. ``None`` gives ``""``; anything that is not a number from 0 to 6
+    returns its text unchanged, so a page never crashes on a bad value (same rule as the labels).
+
+    >>> weekday_label(0), weekday_label(5), weekday_label(6)
+    ('Thứ Hai', 'Thứ Bảy', 'Chủ Nhật')
+    >>> weekday_label(None), weekday_label(9)
+    ('', '9')
+    """
+    if weekday is None:
+        return ""
+    if (
+        isinstance(weekday, int)
+        and not isinstance(weekday, bool)
+        and 0 <= weekday < len(WEEKDAYS_VI)
+    ):
+        return WEEKDAYS_VI[weekday]
+    return _key(weekday)
+
+
 def _format_date(local: date) -> str:
     """Return ``Thứ Bảy, 21/11/2026`` for a local date or datetime.
 
@@ -221,6 +244,24 @@ def vn_date(value: datetime | date | None, *, year_inferred: bool = False) -> st
     return text
 
 
+def vn_time(value: datetime | None) -> str:
+    """Format the clock time of an aware UTC datetime in ``Asia/Ho_Chi_Minh`` as ``HH:MM``.
+
+    Used after ``vn_datetime`` when a page prints a range itself (M8 busy-time preview:
+    ``{{ i.start | vn_datetime }}–{{ i.end | vn_time }}``). ``None`` gives ``""``; a naive datetime
+    raises ``ValueError`` (a bug, IO-31).
+
+    >>> from datetime import UTC
+    >>> vn_time(datetime(2026, 11, 21, 4, 0, tzinfo=UTC))
+    '11:00'
+    >>> vn_time(None)
+    ''
+    """
+    if value is None:
+        return ""
+    return f"{to_local(value):%H:%M}"
+
+
 def points(value: float | Decimal | None) -> str:
     """Format ĐRL points: at most 2 decimals, no trailing zeros, decimal comma (Vietnamese).
 
@@ -256,6 +297,8 @@ FILTERS: Mapping[str, Callable[..., str]] = MappingProxyType(
         "tag_label": tag_label,
         "category_name": category_name,
         "field_label": field_label,
+        "weekday_label": weekday_label,
+        "vn_time": vn_time,
     }
 )
 
