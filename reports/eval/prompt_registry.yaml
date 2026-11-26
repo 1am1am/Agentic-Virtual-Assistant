@@ -27,7 +27,7 @@ prompts:
     evaluation: prompts/extraction/2026-11-25_extraction_v4.md
   extraction/v5:
     sha256: 1c7f2d5ee7839b582f86cb2608f0a6b09f84374edbf1225384e13e18c2fa746b
-    evaluation: prompts/extraction/2026-11-25_extraction_v5.md
+    evaluation: prompts/extraction/2026-11-26_extraction_v5.md
   drl_tagger/v1:
     sha256: 8628d6e4ae6fea32f8151866507f98a1707f9fd11c59615699aa8c56b303c582
     evaluation: reports/eval/2026-11-24_drl.md

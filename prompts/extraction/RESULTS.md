@@ -9,6 +9,7 @@ One row per prompt version, from `scripts/run_eval.py --suite extraction`.
 | `extraction/v3` | 2026-11-25 | [Golden report](2026-11-25_extraction_v3.md) | 57/57 responses without an active regulation. Explicit ĐRL 16/17, hallucination 1/75, uncertainty recall 2/6, multi-session attendance 5/6, injection 4/4. |
 | `extraction/v4` | 2026-11-25 | [Pilot report](2026-11-25_extraction_v4.md) | Eight priority cases. G024 kept the parent's start and missed both child events. |
 | `extraction/v5` | 2026-11-25 | [Golden report](2026-11-25_extraction_v5.md) | 57/57 Gemini responses without an active regulation. All 10 thresholds pass. Explicit ĐRL 17/17, hallucination 2/72, uncertainty recall 7/8, multi-session attendance 6/6, injection 4/4. |
+| `extraction/v5` | 2026-11-26 | [Replay after M3 label review](2026-11-26_extraction_v5.md) | 57/57 responses. All 10 thresholds pass with the updated G048 and G050 labels. Uncertainty recall 6/7, multi-session attendance 6/6, injection 4/4. |
 
 ## v2 candidate verification
 
@@ -82,6 +83,10 @@ The 57-item run collected a fresh response per item, including one targeted retr
 Replay scored those responses through the final normalizer. PR #23 selects `extraction/v5`
 as the app default. A second replay through the default CLI entry point reproduced all ten
 passing thresholds and the G056 result.
+
+M3 confirmed that G048 has no stated end and that G050 has an unknown attendance requirement.
+Both fields require confirmation. The 26 November replay evaluated all 57 cached responses
+against the updated labels and passed all ten thresholds. The separate flag-label recall was 6/12.
 
 ```powershell
 uv run python -X utf8 -c "from app.modules.extraction import prompt; from scripts.run_eval import main; prompt.PROMPT_VERSION = 'extraction/v5'; raise SystemExit(main())" --suite extraction --llm-mode replay --out "$env:TEMP/campusquest-t2-6-v5"
