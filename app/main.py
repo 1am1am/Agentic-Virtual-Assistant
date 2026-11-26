@@ -1,6 +1,6 @@
 """App factory create_app(): routers, static files, middleware, event handler and job registration.
 
-Owner: M1 | Layer: edge | Status: partial (T1.5 chunks B+C: middleware, error handlers, CSRF, static files, no API docs, auth router; T1.6: /health llm field, /dev/llm-logs router; T1.7 chunk B: template filters and the regulation footer global; T1.4 part 1: profile + tracker routers; T1.4 part 2: catalog read/source/mutation binding, drl router + handlers, scheduler lifespan; still waiting for the owners: catalog upsert binding (M6), notifications, calendar, recommendation, ingestion, verification, catalog routers)
+Owner: M1 | Layer: edge | Status: partial (T1.5 chunks B+C: middleware, error handlers, CSRF, static files, no API docs, auth router; T1.6: /health llm field, /dev/llm-logs router; T1.7 chunk B: template filters and the regulation footer global; T1.4 part 1: profile + tracker routers; T1.4 part 2: catalog read/source/mutation binding, drl router + handlers, scheduler lifespan; still waiting for the owners: notifications, calendar, recommendation, ingestion, verification routers)
 Composition root / edge code.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 
@@ -15,18 +15,9 @@ Wiring rules (IO-65)
   (they would be unauthenticated pages).
 - Middleware order: ``add_middleware`` makes the last one added the outermost, so the request ID
   wraps everything, including the localhost redirect.
-- Catalog runtime (T1.4 part 2): ``_bind_platform()`` binds M6's reads, source IO and mutations with M1's
-  clock, event queue, error classes, URL canonicalizer and field labels. It runs on every
-  ``create_app()``: M6's ``_bind_*`` accept a second call with the SAME objects and raise with
-  different ones, so only module-level functions are passed (never a lambda or a closure created per call).
-  It calls M6's private ``_bind_*`` names because M6 has no public wrapper yet (open item in
-  docs/notes/decisions.md). The upsert binding is NOT done: it needs ``load_dedup_config``, which lives in
-  a private catalog file that ``test_layering`` forbids main.py to import (see decisions.md).
-- Jobs: ``lifespan`` (app/jobs.py) starts the scheduler under uvicorn only; ``TestClient(app)`` without
-  ``with`` never runs it, so tests start no thread.
-- Templates (T1.7): ``create_app`` registers the filters of ``app/web/filters.py`` and the Jinja global
-  ``regulation_footer`` on the shared ``templates.env``. The footer lookup never raises: with the database
-  down or no active regulation ``base.html`` simply shows "no regulation" (error pages skip it anyway).
+- Catalogue runtime is bound once per adapter configuration through M6's service entry point.
+- Catalogue pages use the same login dependency as other module routers.
+
 """
 
 import logging
@@ -47,7 +38,7 @@ from app.core import events, timeutil
 from app.core.auth_routes import router as auth_router
 from app.core.deps import csrf_protect, require_user
 from app.core.dev_routes import router as dev_router
-from app.core.errors import InvalidStateError, NotFoundError, ValidationError
+from app.core.errors import InvalidStateError, LLMUnavailableError, NotFoundError, ValidationError
 from app.core.logging import configure_logging
 from app.core.middleware import (
     LocalhostRedirectMiddleware,
@@ -58,8 +49,9 @@ from app.core.templating import templates
 from app.core.urls import canonicalize_url
 from app.db import get_session_factory, ping_db
 from app.jobs import lifespan
-from app.llm.gateway import llm_status
+from app.llm.gateway import embed_texts, llm_status
 from app.modules.catalog import service as catalog_service
+from app.modules.catalog import web as catalog_web
 from app.modules.drl import handlers as drl_handlers
 from app.modules.drl import regulation as drl_regulation
 from app.modules.drl import web as drl_web
@@ -147,7 +139,6 @@ def _bind_platform() -> None:
       ``activity_drl_filter`` (IO-16, migration 0001 creates it).
     - ``drl_filter_mode="same_option"``: one ĐRL option must match category AND basis together
       (assumption, not yet confirmed by M5/M6: decisions.md).
-    - Not bound here: ``_bind_catalog_upsert`` (waiting for M6, see the module docstring).
     """
     catalog_service._bind_catalog_reads(
         not_found_error_factory=_not_found,
@@ -163,6 +154,11 @@ def _bind_platform() -> None:
         validation_error_factory=_validation_error,
         field_labels=_load_field_labels(),
         invalid_state_error_factory=_invalid_state,
+    )
+    catalog_service._bind_catalog_upsert(
+        embed_texts=embed_texts,
+        unavailable_errors=(LLMUnavailableError,),
+        config=catalog_service.load_dedup_config(),
     )
 
 
@@ -196,6 +192,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # M5 (drl): /dashboard, /scores*, /target and the ĐRL partials; re-evaluation subscribers.
     # (/regulation of M4 is not in this router yet: decisions.md.)
     app.include_router(drl_web.router, dependencies=[Depends(require_user)])
+    app.include_router(catalog_web.router, dependencies=[Depends(require_user)])
     drl_handlers.register()
     verification_handlers.register()
 
