@@ -53,6 +53,10 @@ def _score_form_context(
     term_id: UUID,
     *,
     error_vi: str | None = None,
+    selected_category_code: str | None = None,
+    entered_points: float | None = None,
+    selected_source_type: ScoreSource | None = None,
+    entered_note: str | None = None,
 ) -> dict[str, object]:
     reg = _get_active_regulation(db)
     entries: list[ScoreEntryDTO] = list_score_entries(db, user_id, term_id) if reg else []
@@ -63,6 +67,10 @@ def _score_form_context(
         "category_names": {c.code: c.name for c in categories},
         "entries": entries,
         "error_vi": error_vi,
+        "selected_category_code": selected_category_code,
+        "entered_points": entered_points,
+        "selected_source_type": selected_source_type.value if selected_source_type else None,
+        "entered_note": entered_note,
     }
 
 
@@ -162,7 +170,16 @@ def create_score_entry(
     try:
         add_score_entry(db, user.id, term_id, category_code, points, source_type, note)
     except AppError as exc:
-        ctx = _score_form_context(db, user.id, term_id, error_vi=exc.message_vi)
+        ctx = _score_form_context(
+            db,
+            user.id,
+            term_id,
+            error_vi=exc.message_vi,
+            selected_category_code=category_code,
+            entered_points=points,
+            selected_source_type=source_type,
+            entered_note=note,
+        )
         return templates.TemplateResponse(
             request, "components/score_form.html", ctx, status_code=exc.status
         )
