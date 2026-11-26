@@ -154,6 +154,7 @@ def _bind_platform() -> None:
         validation_error_factory=_validation_error,
         field_labels=_load_field_labels(),
         invalid_state_error_factory=_invalid_state,
+        change_summary_fn=catalog_web._configured_change_summary,
     )
     catalog_service._bind_catalog_upsert(
         embed_texts=embed_texts,

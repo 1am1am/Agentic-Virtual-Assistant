@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     # true. Default false = safe. M4's regulation_loader enforces it (it still reads its own copy
     # of this variable from .env until M4 switches to this field).
     allow_test_regulation: bool = False
+    feature_llm_change_summary: bool = False
 
     @field_validator("database_url")
     @classmethod
