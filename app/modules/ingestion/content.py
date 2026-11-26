@@ -1,6 +1,488 @@
-"""Main-content extraction and publish-date detection.
+"""Main-content extraction, text validation/hashing and publish-date detection.
 
-Owner: M9 | Layer: L5 | Status: skeleton (not implemented)
+Owner: M9 | Layer: L5 | Status: implemented (T9.1, T9.2)
 Private to this module: other modules must not import it.
 Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 """
+
+from __future__ import annotations
+
+import hashlib
+import re
+import unicodedata
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import trafilatura
+import yaml
+from bs4 import BeautifulSoup
+
+import app.core.errors as _core_errors
+from app.contracts.activity import ActivityEdit
+from app.contracts.enums import (
+    ActivityField,
+    ActivityFormat,
+    FetchStatus,
+    RawStatus,
+)
+from app.contracts.ingestion import PipelineOutcome, SubmissionDTO
+from app.core.timeutil import now as _timeutil_now
+from app.core.timeutil import to_local as _timeutil_to_local
+from app.models.ingestion import RawAnnouncement
+from app.modules.quality.guardrails import prepare_untrusted_text
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_INGESTION_CONFIG_PATH = _REPO_ROOT / "data" / "config" / "ingestion.yaml"
+
+
+class _FallbackAppError(Exception):
+    """Fallback AppError when app.core.errors is still a skeleton (T1.4 pending)."""
+
+    code: str = "INTERNAL"
+    default_status: int = 500
+
+    def __init__(
+        self,
+        message_vi: str,
+        *,
+        code: str | None = None,
+        status: int | None = None,
+        details: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(message_vi)
+        self.code = code or self.__class__.code
+        self.message_vi = message_vi
+        self.status = status if status is not None else self.__class__.default_status
+        self.details = details
+
+
+class _FallbackNotFoundError(_FallbackAppError):
+    code = "NOT_FOUND"
+    default_status = 404
+
+
+class _FallbackTextTooShortError(_FallbackAppError):
+    code = "TEXT_TOO_SHORT"
+    default_status = 422
+
+
+class _FallbackTextTooLongError(_FallbackAppError):
+    code = "TEXT_TOO_LONG"
+    default_status = 422
+
+
+class _FallbackValidationError(_FallbackAppError):
+    code = "VALIDATION_ERROR"
+    default_status = 422
+
+
+NotFoundError: type[Exception] = getattr(_core_errors, "NotFoundError", _FallbackNotFoundError)
+TextTooShortError: type[Exception] = getattr(
+    _core_errors, "TextTooShortError", _FallbackTextTooShortError
+)
+TextTooLongError: type[Exception] = getattr(
+    _core_errors, "TextTooLongError", _FallbackTextTooLongError
+)
+ValidationError: type[Exception] = getattr(
+    _core_errors, "ValidationError", _FallbackValidationError
+)
+
+
+def current_utc_now() -> datetime:
+    """Return timezone-aware UTC `now()` from `app.core.timeutil.now()`."""
+    return _timeutil_now()
+
+
+def local_today_date() -> date:
+    """Return current local date in `Asia/Ho_Chi_Minh`."""
+    return _timeutil_to_local(_timeutil_now()).date()
+
+
+def row_to_submission_dto(row: RawAnnouncement) -> SubmissionDTO:
+    """Convert a `RawAnnouncement` ORM row to `SubmissionDTO`."""
+    outcomes: list[PipelineOutcome] = []
+    for item in row.outcome or []:
+        if isinstance(item, PipelineOutcome):
+            outcomes.append(item)
+        elif isinstance(item, dict):
+            outcomes.append(PipelineOutcome.model_validate(item))
+    return SubmissionDTO(
+        raw_announcement_id=row.id,
+        status=RawStatus(row.status),
+        fetch_status=FetchStatus(row.fetch_status),
+        fetch_error_vi=row.fetch_error,
+        outcomes=outcomes,
+    )
+
+
+def raise_app_error(
+    err_cls: type[Exception],
+    message_vi: str,
+    *,
+    details: dict[str, str] | None = None,
+) -> Any:
+    """Instantiate and raise an AppError subclass across skeleton/real M1 implementations."""
+    try:
+        if details is not None:
+            raise err_cls(message_vi=message_vi, details=details)
+        raise err_cls(message_vi=message_vi)
+    except TypeError:
+        try:
+            if details is not None:
+                raise err_cls(message_vi, details=details)
+            raise err_cls(message_vi)
+        except TypeError:
+            raise err_cls(message_vi) from None
+
+
+@dataclass(frozen=True)
+class IngestionLimits:
+    """Limits configured in data/config/ingestion.yaml."""
+
+    text_min_chars: int = 30
+    text_max_chars: int = 20000
+    fetched_min_chars: int = 100
+    timeout_seconds: int = 10
+    max_bytes: int = 2097152
+    max_redirects: int = 3
+
+
+@dataclass(frozen=True)
+class IngestionConfig:
+    """Parsed configuration from data/config/ingestion.yaml."""
+
+    unsupported_domains: tuple[str, ...]
+    limits: IngestionLimits
+    user_agent: str
+
+
+@lru_cache(maxsize=1)
+def load_ingestion_config(path: Path | None = None) -> IngestionConfig:
+    """Load ingestion configuration from YAML (`data/config/ingestion.yaml`)."""
+    target = path or _INGESTION_CONFIG_PATH
+    with target.open("r", encoding="utf-8") as f:
+        raw: dict[str, Any] = yaml.safe_load(f) or {}
+    raw_limits = raw.get("limits") or {}
+    limits = IngestionLimits(
+        text_min_chars=int(raw_limits.get("text_min_chars", 30)),
+        text_max_chars=int(raw_limits.get("text_max_chars", 20000)),
+        fetched_min_chars=int(raw_limits.get("fetched_min_chars", 100)),
+        timeout_seconds=int(raw_limits.get("timeout_seconds", 10)),
+        max_bytes=int(raw_limits.get("max_bytes", 2097152)),
+        max_redirects=int(raw_limits.get("max_redirects", 3)),
+    )
+    domains = tuple(
+        str(d).strip().lower() for d in (raw.get("unsupported_domains") or []) if str(d).strip()
+    )
+    user_agent = str(
+        raw.get("user_agent") or "CampusQuestBot/1.0 (university course project)"
+    ).strip()
+    return IngestionConfig(
+        unsupported_domains=domains,
+        limits=limits,
+        user_agent=user_agent,
+    )
+
+
+def compute_content_hash(normalized_text: str) -> str:
+    """[pure] Compute lower-case hex SHA-256 hash of normalized announcement text.
+
+    >>> len(compute_content_hash("Hội thảo AI Khoa CNTT năm 2026"))
+    64
+    """
+    return hashlib.sha256(normalized_text.encode("utf-8")).hexdigest()
+
+
+def normalize_and_validate_text(
+    text: str,
+    *,
+    min_chars: int | None = None,
+    max_chars: int | None = None,
+) -> tuple[str, str]:
+    """[pure] Normalize untrusted announcement text, validate length, and return (text, sha256).
+
+    Raises `TextTooShortError` if cleaned text is shorter than `min_chars` (default 30) and
+    `TextTooLongError` if cleaned text exceeds `max_chars` (default 20,000).
+
+    >>> norm, digest = normalize_and_validate_text("Thông báo tổ chức Hội thảo Trí tuệ nhân tạo tại Hội trường I")
+    >>> norm.startswith("Thông báo") and len(digest) == 64
+    True
+    """
+    cfg = load_ingestion_config()
+    effective_min = min_chars if min_chars is not None else cfg.limits.text_min_chars
+    effective_max = max_chars if max_chars is not None else cfg.limits.text_max_chars
+
+    if not isinstance(text, str):
+        raise_app_error(
+            TextTooShortError,
+            f"Nội dung thông báo quá ngắn (tối thiểu {effective_min} ký tự).",
+        )
+
+    # Clean without truncating at effective_max first so we can detect over-limit inputs honestly.
+    cleaned = prepare_untrusted_text(text, max_chars=effective_max + 1000)
+    if len(cleaned) < effective_min:
+        raise_app_error(
+            TextTooShortError,
+            f"Nội dung thông báo quá ngắn (tối thiểu {effective_min} ký tự).",
+        )
+    if len(cleaned) > effective_max:
+        raise_app_error(
+            TextTooLongError,
+            f"Nội dung thông báo vượt quá giới hạn cho phép (tối đa {effective_max} ký tự).",
+        )
+    normalized = unicodedata.normalize("NFC", cleaned).strip()
+    return normalized, compute_content_hash(normalized)
+
+
+_LOGIN_WALL_PATTERNS = re.compile(
+    r"(đăng\s+nhập\s+để\s+tiếp\s+tục|vui\s+lòng\s+đăng\s+nhập|log\s*in\s+to\s+continue|"
+    r"sign\s+in\s+to\s+continue|yêu\s+cầu\s+đăng\s+nhập|bạn\s+cần\s+đăng\s+nhập)",
+    re.IGNORECASE,
+)
+
+_VN_DATE_PATTERNS = (
+    # e.g. "Ngày đăng: 15/11/2026", "Cập nhật: 15-11-2026"
+    re.compile(
+        r"(?:ngày\s+đăng|đăng\s+ngày|cập\s+nhật|ngày\s+ban\s+hành|published)"
+        r"[^\d]{0,20}(?P<day>\d{1,2})[/-](?P<month>\d{1,2})[/-](?P<year>20\d{2})",
+        re.IGNORECASE,
+    ),
+    # ISO date in text/meta: "2026-11-15"
+    re.compile(r"\b(?P<year>20\d{2})-(?P<month>0[1-9]|1[0-2])-(?P<day>0[1-9]|[12]\d|3[01])\b"),
+    # Standalone Vietnamese date: "ngày 15 tháng 11 năm 2026"
+    re.compile(
+        r"ngày\s+(?P<day>\d{1,2})\s+tháng\s+(?P<month>\d{1,2})\s+năm\s+(?P<year>20\d{2})",
+        re.IGNORECASE,
+    ),
+)
+
+
+def _try_parse_iso_or_dmy(raw: str | None) -> date | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    raw = raw.strip()
+    if not raw:
+        return None
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).date()
+    except ValueError:
+        pass
+    for pattern in _VN_DATE_PATTERNS:
+        m = pattern.search(raw)
+        if m:
+            try:
+                return date(int(m.group("year")), int(m.group("month")), int(m.group("day")))
+            except ValueError:
+                continue
+    return None
+
+
+def detect_published_date(html: str, extracted_text: str | None = None) -> date | None:
+    """[pure] Detect publication date from HTML metadata, time tags, or Vietnamese date labels.
+
+    >>> detect_published_date('<html><head><meta property="article:published_time" content="2026-11-15T08:00:00Z"></head></html>')
+    datetime.date(2026, 11, 15)
+    """
+    if not html:
+        return None
+
+    try:
+        meta = trafilatura.extract_metadata(html)
+        if meta and getattr(meta, "date", None):
+            parsed = _try_parse_iso_or_dmy(str(meta.date))
+            if parsed is not None:
+                return parsed
+    except Exception:
+        pass
+
+    soup = BeautifulSoup(html, "html.parser")
+    meta_Names = (
+        {"property": "article:published_time"},
+        {"name": "pubdate"},
+        {"name": "publishdate"},
+        {"name": "date"},
+        {"itemprop": "datePublished"},
+    )
+    for attrs in meta_Names:
+        tag = soup.find("meta", attrs=attrs)
+        if tag and tag.get("content"):
+            parsed = _try_parse_iso_or_dmy(str(tag.get("content")))
+            if parsed is not None:
+                return parsed
+
+    for time_tag in soup.find_all("time"):
+        dt_attr = time_tag.get("datetime")
+        if dt_attr:
+            parsed = _try_parse_iso_or_dmy(str(dt_attr))
+            if parsed is not None:
+                return parsed
+        parsed = _try_parse_iso_or_dmy(time_tag.get_text(" ", strip=True))
+        if parsed is not None:
+            return parsed
+
+    search_space = (extracted_text or "") + "\n" + soup.get_text(" ", strip=True)[:3000]
+    for pattern in _VN_DATE_PATTERNS[:1]:
+        m = pattern.search(search_space)
+        if m:
+            try:
+                return date(int(m.group("year")), int(m.group("month")), int(m.group("day")))
+            except ValueError:
+                continue
+    return None
+
+
+def is_login_wall(html: str, extracted_text: str | None = None) -> bool:
+    """[pure] Return True if the HTML page appears to be a login wall rather than an article.
+
+    >>> is_login_wall('<html><body><form><input type="password" name="pw"></form><p>Vui lòng đăng nhập</p></body></html>')
+    True
+    """
+    if not html:
+        return False
+    soup = BeautifulSoup(html, "html.parser")
+    has_password_input = (
+        soup.find("input", attrs={"type": re.compile(r"^password$", re.I)}) is not None
+    )
+    body_text = (extracted_text or soup.get_text(" ", strip=True)).strip()
+    if has_password_input and len(body_text) < 600:
+        return True
+    return bool(len(body_text) < 250 and _LOGIN_WALL_PATTERNS.search(body_text))
+
+
+def extract_main_content(
+    html: str,
+    *,
+    url: str | None = None,
+    max_chars: int | None = None,
+) -> tuple[str | None, date | None]:
+    """[pure] Extract main article text and optional publish date from HTML.
+
+    Uses `trafilatura.extract` first and falls back to `BeautifulSoup` main/article/body text
+    after stripping boilerplate tags (`script`, `style`, `noscript`, `nav`, `footer`, `header`).
+
+    >>> text, pub = extract_main_content('<html><body><article><h1>Hội thảo Khoa học 2026</h1><p>Đăng ngày 15/11/2026 tại Hội trường I cơ sở Nguyễn Văn Cừ.</p></article></body></html>')
+    >>> "Hội thảo Khoa học 2026" in (text or "") and pub == date(2026, 11, 15)
+    True
+    """
+    if not html or not html.strip():
+        return None, None
+
+    cfg = load_ingestion_config()
+    limit = max_chars if max_chars is not None else cfg.limits.text_max_chars
+
+    extracted: str | None = None
+    try:
+        extracted = trafilatura.extract(
+            html,
+            url=url,
+            include_comments=False,
+            include_tables=True,
+            no_fallback=False,
+        )
+    except Exception:
+        extracted = None
+
+    if not extracted or len(extracted.strip()) < cfg.limits.fetched_min_chars:
+        soup = BeautifulSoup(html, "html.parser")
+        for tag_name in ("script", "style", "noscript", "nav", "footer", "header", "aside"):
+            for elem in soup.find_all(tag_name):
+                elem.decompose()
+        main_node = soup.find("article") or soup.find("main") or soup.find("body") or soup
+        fallback_text = main_node.get_text("\n", strip=True)
+        if fallback_text and len(fallback_text) > len((extracted or "").strip()):
+            extracted = fallback_text
+
+    if is_login_wall(html, extracted):
+        return None, None
+
+    if not extracted:
+        return None, None
+
+    cleaned = prepare_untrusted_text(extracted, max_chars=limit)
+    if not cleaned:
+        return None, None
+
+    pub_date = detect_published_date(html, cleaned)
+    return cleaned, pub_date
+
+
+def _parse_iso_dt(val: Any) -> datetime | None:
+    if val is None or val == "":
+        return None
+    if isinstance(val, datetime):
+        return val if val.tzinfo is not None else val.replace(tzinfo=UTC)
+    if isinstance(val, str):
+        dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+    return None
+
+
+def parse_activity_edit_from_form(form: Mapping[str, Any]) -> ActivityEdit:
+    """Parse HTML manual activity form fields into an `ActivityEdit`."""
+    kwargs: dict[str, Any] = {}
+    for key in (
+        "title",
+        "summary",
+        "organizer",
+        "location_text",
+        "campus_code",
+        "online_platform",
+        "registration_url",
+        "required_evidence",
+    ):
+        if key in form:
+            val = str(form.get(key) or "").strip()
+            kwargs[key] = val or None
+
+    if "format" in form:
+        val = str(form.get("format") or "").strip()
+        if val:
+            try:
+                kwargs["format"] = ActivityFormat(val)
+            except ValueError:
+                raise_app_error(
+                    ValidationError,
+                    "Hình thức hoạt động không hợp lệ.",
+                    details={ActivityField.FORMAT.value: "Hình thức không hợp lệ."},
+                )
+    if "start_at" in form:
+        val = str(form.get("start_at") or "").strip()
+        if val:
+            try:
+                kwargs["start_at"] = _parse_iso_dt(val)
+                kwargs["start_has_time"] = "T" in val or ":" in val
+            except ValueError:
+                raise_app_error(
+                    ValidationError,
+                    "Thời gian bắt đầu không đúng định dạng.",
+                    details={ActivityField.START.value: "Thời gian bắt đầu không hợp lệ."},
+                )
+    if "end_at" in form:
+        val = str(form.get("end_at") or "").strip()
+        if val:
+            try:
+                kwargs["end_at"] = _parse_iso_dt(val)
+            except ValueError:
+                raise_app_error(
+                    ValidationError,
+                    "Thời gian kết thúc không đúng định dạng.",
+                    details={ActivityField.END.value: "Thời gian kết thúc không hợp lệ."},
+                )
+    if "registration_deadline" in form:
+        val = str(form.get("registration_deadline") or "").strip()
+        if val:
+            try:
+                kwargs["registration_deadline"] = _parse_iso_dt(val)
+            except ValueError:
+                raise_app_error(
+                    ValidationError,
+                    "Hạn đăng ký không đúng định dạng.",
+                    details={
+                        ActivityField.REGISTRATION_DEADLINE.value: "Hạn đăng ký không hợp lệ."
+                    },
+                )
+    return ActivityEdit(**kwargs)

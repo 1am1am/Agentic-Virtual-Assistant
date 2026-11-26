@@ -8,11 +8,13 @@ milestones"), §11 (green on main from Day 7).
 Runs on a throwaway PostgreSQL database with the real create_app(), real /register and the real
 CSRF check (fixtures from tests/integration/conftest.py). Nothing calls Gemini or Google.
 
-State on 24/11/2026: create_app() wires only auth, /dev, profile and tracker (app/main.py, M1
-T1.4 "module routers ... still to add"), and the catalog runtime is not bound. So:
+State on 25/11/2026 (M1 T1.4 part 2): create_app() wires auth, /dev, profile, tracker and the
+drl router (M5), and binds the catalog reads, source IO and mutations. So:
 - step 1 (register, onboarding, manual weekly slot) runs for real;
-- every other part has a "route is wired" check marked strict xfail with the missing route and
-  owner. When a route lands, its check XPASSes and fails the run: replace it with the real step
+- /dashboard (M5) is wired: its check passes (the real scores/target step is still to be written);
+- every other part has a "route is wired" check marked strict xfail that names the OWNER who has
+  not delivered the router yet (app/main.py includes a router as soon as its owner delivers one).
+  When a route lands, its check XPASSes and fails the run: replace it with the real step
   (the docstring of each check says what the step must do).
 """
 
@@ -29,7 +31,11 @@ from app.models.platform import User
 from app.modules.profile import service as profile_service
 
 PASSWORD = "e2e-correct-horse-battery"
-WIRING = "create_app() does not include this router yet (app/main.py, M1 T1.4)"
+
+
+def waiting(owner: str, what: str) -> str:
+    """Reason of a pending check: the owner has not delivered the router, main.py is ready."""
+    return f"waiting for {owner} to deliver the router: {what}"
 
 
 def register(client: TestClient, csrf_for: Callable[[TestClient], str], email: str) -> None:
@@ -172,20 +178,19 @@ def pending(path: str, step: str, reason: str) -> object:
 
 
 PENDING = [
-    pending("/calendar", "step1-google-calendar-connect", f"M7 /calendar: {WIRING}"),
-    pending(
-        "/dashboard", "step1-drl-scores-and-target", f"M5 /dashboard, /scores, /target: {WIRING}"
-    ),
-    pending("/submit", "step2-submit-text-and-url", f"M9 /submit: {WIRING}"),
-    pending("/tasks", "step3-confirmation-screen", f"M9 /tasks, /confirm/{{id}}: {WIRING}"),
-    pending("/activities", "step4-duplicate-from-second-source", f"M6 /activities: {WIRING}"),
+    pending("/calendar", "step1-google-calendar-connect", waiting("M7", "/calendar")),
+    # /dashboard is wired (M5, T1.4 part 2): no xfail. The real step 1 part is still to be written.
+    pytest.param("/dashboard", id="step1-drl-scores-and-target"),
+    pending("/submit", "step2-submit-text-and-url", waiting("M9", "/submit")),
+    pending("/tasks", "step3-confirmation-screen", waiting("M9", "/tasks, /confirm/{id}")),
+    pending("/activities", "step4-duplicate-from-second-source", waiting("M6", "/activities")),
     pending(
         "/recommendations",
         "step6-recommendations-with-calendar-conflict",
-        f"M7 /recommendations: {WIRING}",
+        waiting("M7", "/recommendations"),
     ),
     pending(
-        "/notifications", "step7-report-and-change-notification", f"M4 /notifications: {WIRING}"
+        "/notifications", "step7-report-and-change-notification", waiting("M4", "/notifications")
     ),
 ]
 
@@ -216,9 +221,9 @@ def test_route_of_the_step_is_wired(student: TestClient, path: str) -> None:
 
 @pytest.mark.xfail(
     reason=(
-        "step 8 needs a published activity read through the catalog: create_app() never binds "
-        "the catalog runtime (catalog.get_activity raises RuntimeError), and /dashboard is not "
-        "wired (M1 T1.4)"
+        "step 8 is not written yet and needs a published activity readable through the catalog "
+        "pages: waiting for M6 to deliver the /activities router (the catalog runtime itself is "
+        "bound since T1.4 part 2)"
     ),
     strict=True,
     raises=AssertionError,
@@ -227,5 +232,6 @@ def test_step8_attended_then_official_result(
     student: TestClient, session_factory: sessionmaker[Session]
 ) -> None:
     """Spec step 8: mark attended -> the dashboard shows the estimate apart -> enter the official
-    result -> it moves to confirmed. Write it when this XPASSes."""
-    assert student.get("/dashboard").status_code == 200
+    result -> it moves to confirmed. Write the real step when this XPASSes."""
+    assert student.get("/dashboard").status_code == 200  # wired since T1.4 part 2
+    assert student.get("/activities").status_code != 404, "/activities is not wired (M6)"

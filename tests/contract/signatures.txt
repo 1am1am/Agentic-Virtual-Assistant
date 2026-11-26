@@ -30,6 +30,14 @@ app.modules.extraction.service.extract(db: sqlalchemy.orm.session.Session, raw: 
 app.modules.extraction.service.normalize(output: app.contracts.extraction.ExtractionOutputLLM, source_text: str, reference_date: datetime.date, regulation: app.contracts.drl.RegulationDTO | None) -> list[app.contracts.extraction.NormalizedActivity]
 app.modules.extraction.service.parse_local_datetime(value: str, reference_date: datetime.date) -> tuple[datetime.datetime | None, bool, bool]
 app.modules.extraction.service.uncertainty(a: app.contracts.extraction.NormalizedActivity) -> tuple[list[app.contracts.common.UncertainField], bool]
+app.modules.ingestion.service.fetch_url(url: 'str') -> 'FetchResult'
+app.modules.ingestion.service.get_raw_text(db: 'Session', raw_announcement_id: 'UUID') -> 'str | None'
+app.modules.ingestion.service.get_submission(db: 'Session', user_id: 'UUID', raw_announcement_id: 'UUID') -> 'SubmissionDTO'
+app.modules.ingestion.service.process_raw_announcement(raw_announcement_id: 'UUID') -> 'None'
+app.modules.ingestion.service.refetch_activity_source(db: 'Session', user_id: 'UUID', activity_id: 'UUID') -> 'SubmissionDTO'
+app.modules.ingestion.service.submit_poster(db: 'Session', user_id: 'UUID', image: 'bytes', mime: 'str') -> 'SubmissionDTO'
+app.modules.ingestion.service.submit_text(db: 'Session', user_id: 'UUID', text: 'str', source_url: 'str | None' = None) -> 'SubmissionDTO'
+app.modules.ingestion.service.submit_url(db: 'Session', user_id: 'UUID', url: 'str') -> 'SubmissionDTO'
 app.modules.profile.service.add_busy_slot(db: 'Session', user_id: 'UUID', term_id: 'UUID', slot: 'BusySlotCreate') -> 'BusySlotDTO'
 app.modules.profile.service.check_conflict(db: 'Session', user_id: 'UUID', activity: 'ActivityDTO', selected_session_ids: 'list[UUID] | None' = None) -> 'ConflictResult'
 app.modules.profile.service.delete_busy_slot(db: 'Session', user_id: 'UUID', slot_id: 'UUID') -> 'None'
@@ -54,3 +62,12 @@ app.modules.tracker.service.list_tracker_user_ids(db: 'Session', activity_id: 'U
 app.modules.tracker.service.schedule_reminders_for(db: 'Session', participation_id: 'UUID') -> 'None'
 app.modules.tracker.service.track(db: 'Session', user_id: 'UUID', activity_id: 'UUID') -> 'ParticipationDTO'
 app.modules.tracker.service.transition(db: 'Session', user_id: 'UUID', participation_id: 'UUID', req: 'TransitionRequest') -> 'ParticipationDTO'
+app.modules.verification.jobs.expire_tasks(now: 'datetime') -> 'int'
+app.modules.verification.service.answer_report(db: 'Session', user_id: 'UUID', task_id: 'UUID', decision: 'ReportDecision') -> 'ConfirmationResult'
+app.modules.verification.service.create_task(db: 'Session', user_id: 'UUID', type: 'VerificationTaskType', activity_id: 'UUID', payload: 'VerificationPayload', candidate_activity_id: 'UUID | None' = None, raw_announcement_id: 'UUID | None' = None) -> 'VerificationTaskDTO'
+app.modules.verification.service.get_confirmation_view(db: 'Session', user_id: 'UUID', activity_id: 'UUID') -> 'ConfirmationView'
+app.modules.verification.service.get_feedback_summary(db: 'Session', activity_id: 'UUID', viewer_user_id: 'UUID | None') -> 'FeedbackSummary'
+app.modules.verification.service.list_open_tasks(db: 'Session', user_id: 'UUID') -> 'list[VerificationTaskDTO]'
+app.modules.verification.service.list_reported_activity_ids(db: 'Session', activity_ids: 'list[UUID]') -> 'list[UUID]'
+app.modules.verification.service.submit_confirmation(db: 'Session', user_id: 'UUID', activity_id: 'UUID', answer: 'ConfirmationAnswer') -> 'ConfirmationResult'
+app.modules.verification.service.submit_feedback(db: 'Session', user_id: 'UUID', activity_id: 'UUID', kind: 'FeedbackKind', field: 'ActivityField | None' = None, suggested_value: 'str | None' = None) -> 'FeedbackSummary'

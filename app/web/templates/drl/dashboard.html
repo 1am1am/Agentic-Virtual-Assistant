@@ -1,13 +1,8 @@
-{# ĐRL Dashboard (/dashboard) | Owner: M5 | Standalone until M1 T1.7 base.html lands #}
-<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bảng điểm ĐRL — CampusQuest</title>
-</head>
-<body class="container">
-  <main>
+{# ĐRL Dashboard (/dashboard) | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% extends "base.html" %}
+{% block title %}Bảng điểm ĐRL — CampusQuest{% endblock %}
+{% block content %}
+  <main class="container">
     <h1>Bảng điểm Rèn luyện</h1>
 
     {% if error_vi %}
@@ -71,5 +66,4 @@
       <p>Chọn học kỳ để xem và cập nhật sổ điểm ĐRL.</p>
     {% endif %}
   </main>
-</body>
-</html>
+{% endblock %}

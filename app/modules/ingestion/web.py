@@ -1,6 +1,399 @@
-"""/submit, /submissions/{raw_id}, status partial, retry, manual form.
+"""/submit, /submissions/{raw_id}, status partial, retry, manual form (T9.1, T9.2, T9.3, T9.5).
 
-Owner: M9 | Layer: L5 | Status: skeleton (not implemented)
+Owner: M9 | Layer: L5 (edge) | Status: implemented (T9.1, T9.2, T9.3, T9.5)
 Routes and partials of this module. Edge layer: may call any module's service.py.
 Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 """
+
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from starlette.requests import Request as StarletteRequest
+
+import app.modules.catalog.service as _catalog_service
+import app.modules.verification.service as _verification_service
+from app.contracts.common import CurrentUser
+from app.contracts.enums import (
+    DuplicateDecision,
+    FetchStatus,
+    RawStatus,
+    VerificationTaskType,
+)
+from app.contracts.verification import VerificationPayload
+from app.core.deps import get_db, require_user
+from app.core.templating import templates
+from app.models.ingestion import RawAnnouncement
+from app.modules.ingestion import service as ingestion_service
+from app.modules.ingestion.content import (
+    NotFoundError,
+    TextTooLongError,
+    TextTooShortError,
+    ValidationError,
+    parse_activity_edit_from_form,
+)
+from app.modules.ingestion.ssrf import BlockedUrlError, UnsupportedSourceError
+from app.web.filters import register_filters
+
+router = APIRouter()
+
+register_filters(templates.env)
+
+get_db_dep = get_db
+require_user_dep = require_user
+
+_RESERVED_CONTEXT_KEYS = frozenset(
+    {"request", "csrf_token", "csrf_field_name", "is_authenticated", "current_path"}
+)
+
+
+def _ensure_request(request_obj: Any) -> Request:
+    if isinstance(request_obj, StarletteRequest) and "app" in request_obj.scope:
+        return request_obj
+    from types import SimpleNamespace
+
+    path = request_obj.url.path if isinstance(request_obj, StarletteRequest) else "/"
+    return StarletteRequest(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": path,
+            "headers": [],
+            "query_string": b"",
+            "app": SimpleNamespace(state=SimpleNamespace(settings=None)),
+        }
+    )
+
+
+def render_template(
+    template_name: str,
+    context: dict[str, Any],
+    *,
+    status_code: int = 200,
+    headers: dict[str, str] | None = None,
+) -> HTMLResponse:
+    """Render a template through the shared `app.core.templating.templates` environment."""
+    register_filters(templates.env)
+    request = _ensure_request(context.get("request"))
+    clean_context = {k: v for k, v in context.items() if k not in _RESERVED_CONTEXT_KEYS}
+    return templates.TemplateResponse(
+        request,
+        template_name,
+        clean_context,
+        status_code=status_code,
+        headers=headers,
+    )
+
+
+def _redirect_or_hx(request: Request, url: str) -> Response:
+    if request.headers.get("HX-Request") == "true":
+        return Response(status_code=200, headers={"HX-Redirect": url})
+    return RedirectResponse(url=url, status_code=303)
+
+
+@router.get("/submit", response_class=HTMLResponse)
+def get_submit_page(
+    request: Request,
+    tab: str = Query(default="text"),
+    user: CurrentUser = Depends(require_user_dep),
+) -> HTMLResponse:
+    active_tab = tab if tab in ("text", "url", "poster") else "text"
+    return render_template(
+        "ingestion/submit.html",
+        {
+            "request": request,
+            "current_user": user,
+            "active_tab": active_tab,
+            "prefill_text": "",
+            "prefill_url": "",
+            "error_message_vi": None,
+        },
+    )
+
+
+@router.post("/submit/text")
+def post_submit_text(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    text: str = Form(default=""),
+    source_url: str | None = Form(default=None),
+    db: Session = Depends(get_db_dep),
+    user: CurrentUser = Depends(require_user_dep),
+) -> Response:
+    try:
+        submission = ingestion_service.submit_text(db, user.id, text, source_url=source_url)
+    except (TextTooShortError, TextTooLongError, BlockedUrlError, ValidationError) as exc:
+        msg = getattr(exc, "message_vi", str(exc))
+        return render_template(
+            "ingestion/submit.html",
+            {
+                "request": request,
+                "current_user": user,
+                "active_tab": "text",
+                "prefill_text": text,
+                "prefill_url": source_url or "",
+                "error_message_vi": msg,
+            },
+            status_code=422,
+        )
+
+    if submission.status == RawStatus.RECEIVED:
+        background_tasks.add_task(
+            ingestion_service.process_raw_announcement,
+            submission.raw_announcement_id,
+        )
+    return _redirect_or_hx(request, f"/submissions/{submission.raw_announcement_id}")
+
+
+@router.post("/submit/url")
+def post_submit_url(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    url: str = Form(default=""),
+    db: Session = Depends(get_db_dep),
+    user: CurrentUser = Depends(require_user_dep),
+) -> Response:
+    try:
+        submission = ingestion_service.submit_url(db, user.id, url)
+    except (UnsupportedSourceError, BlockedUrlError, ValidationError) as exc:
+        msg = getattr(exc, "message_vi", str(exc))
+        return render_template(
+            "ingestion/submit.html",
+            {
+                "request": request,
+                "current_user": user,
+                "active_tab": "text",
+                "prefill_text": "",
+                "prefill_url": url,
+                "error_message_vi": msg,
+            },
+            status_code=422,
+        )
+
+    if submission.fetch_status in (
+        FetchStatus.UNSUPPORTED,
+        FetchStatus.BLOCKED,
+        FetchStatus.FAILED,
+    ):
+        return render_template(
+            "ingestion/submit.html",
+            {
+                "request": request,
+                "current_user": user,
+                "active_tab": "text",
+                "prefill_text": "",
+                "prefill_url": url,
+                "error_message_vi": submission.fetch_error_vi
+                or "Không thể đọc tự động từ đường dẫn này. Hãy dán nội dung thông báo.",
+            },
+            status_code=422,
+        )
+
+    if submission.status == RawStatus.RECEIVED:
+        background_tasks.add_task(
+            ingestion_service.process_raw_announcement,
+            submission.raw_announcement_id,
+        )
+    return _redirect_or_hx(request, f"/submissions/{submission.raw_announcement_id}")
+
+
+@router.post("/submit/poster")
+def post_submit_poster(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    poster: UploadFile = File(...),
+    db: Session = Depends(get_db_dep),
+    user: CurrentUser = Depends(require_user_dep),
+) -> Response:
+    image_bytes = poster.file.read()
+    mime = poster.content_type or "application/octet-stream"
+    try:
+        submission = ingestion_service.submit_poster(db, user.id, image_bytes, mime)
+    except (ValidationError, TextTooShortError, TextTooLongError) as exc:
+        msg = getattr(exc, "message_vi", str(exc))
+        return render_template(
+            "ingestion/submit.html",
+            {
+                "request": request,
+                "current_user": user,
+                "active_tab": "poster",
+                "feature_poster": True,
+                "error_message_vi": msg,
+            },
+            status_code=422,
+        )
+
+    if submission.status == RawStatus.RECEIVED:
+        background_tasks.add_task(
+            ingestion_service.process_raw_announcement,
+            submission.raw_announcement_id,
+        )
+    return _redirect_or_hx(request, f"/submissions/{submission.raw_announcement_id}")
+
+
+@router.get("/submissions/{raw_id}", response_class=HTMLResponse)
+def get_submission_page(
+    request: Request,
+    raw_id: UUID,
+    db: Session = Depends(get_db_dep),
+    user: CurrentUser = Depends(require_user_dep),
+) -> HTMLResponse:
+    try:
+        submission = ingestion_service.get_submission(db, user.id, raw_id)
+    except NotFoundError as exc:
+        return HTMLResponse(
+            content=getattr(exc, "message_vi", "Không tìm thấy thông báo."),
+            status_code=404,
+        )
+    return render_template(
+        "ingestion/submission.html",
+        {
+            "request": request,
+            "current_user": user,
+            "submission": submission,
+        },
+    )
+
+
+@router.get("/partials/submission-status/{raw_id}", response_class=HTMLResponse)
+def get_submission_status_partial(
+    request: Request,
+    raw_id: UUID,
+    db: Session = Depends(get_db_dep),
+    user: CurrentUser = Depends(require_user_dep),
+) -> HTMLResponse:
+    try:
+        submission = ingestion_service.get_submission(db, user.id, raw_id)
+    except NotFoundError as exc:
+        return HTMLResponse(
+            content=getattr(exc, "message_vi", "Không tải được phần này"),
+            status_code=404,
+        )
+    return render_template(
+        "ingestion/status_partial.html",
+        {
+            "request": request,
+            "current_user": user,
+            "submission": submission,
+        },
+    )
+
+
+@router.post("/submissions/{raw_id}/retry")
+def post_retry_submission(
+    request: Request,
+    raw_id: UUID,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db_dep),
+    user: CurrentUser = Depends(require_user_dep),
+) -> Response:
+    try:
+        _ = ingestion_service.get_submission(db, user.id, raw_id)
+    except NotFoundError as exc:
+        return HTMLResponse(
+            content=getattr(exc, "message_vi", "Không tìm thấy thông báo."),
+            status_code=404,
+        )
+    row = db.scalars(select(RawAnnouncement).where(RawAnnouncement.id == raw_id)).first()
+    if row is not None:
+        row.status = RawStatus.RECEIVED.value
+        db.commit()
+        background_tasks.add_task(
+            ingestion_service.process_raw_announcement,
+            raw_id,
+        )
+    return _redirect_or_hx(request, f"/submissions/{raw_id}")
+
+
+@router.get("/activities/new", response_class=HTMLResponse)
+def get_manual_activity_form(
+    request: Request,
+    from_raw_id: UUID | None = Query(default=None, alias="from"),
+    db: Session = Depends(get_db_dep),
+    user: CurrentUser = Depends(require_user_dep),
+) -> HTMLResponse:
+    source_text: str | None = None
+    if from_raw_id is not None:
+        source_text = ingestion_service.get_raw_text(db, from_raw_id)
+    return render_template(
+        "ingestion/manual_form.html",
+        {
+            "request": request,
+            "current_user": user,
+            "raw_id": from_raw_id,
+            "source_text": source_text,
+            "activity": None,
+            "field_errors": {},
+            "error_message_vi": None,
+        },
+    )
+
+
+@router.post("/activities/new")
+async def post_manual_activity_form(
+    request: Request,
+    from_raw_id: UUID | None = Query(default=None, alias="from"),
+    db: Session = Depends(get_db_dep),
+    user: CurrentUser = Depends(require_user_dep),
+) -> Response:
+    form = await request.form()
+    form_dict = {k: form.get(k) for k in form}
+    source_text = (
+        ingestion_service.get_raw_text(db, from_raw_id) if from_raw_id is not None else None
+    )
+
+    try:
+        edit = parse_activity_edit_from_form(form_dict)
+        if not edit.title or edit.start_at is None:
+            details: dict[str, str] = {}
+            if not edit.title:
+                details["title"] = "Tên hoạt động là bắt buộc."
+            if edit.start_at is None:
+                details["start"] = "Thời gian bắt đầu là bắt buộc."
+            return render_template(
+                "ingestion/manual_form.html",
+                {
+                    "request": request,
+                    "current_user": user,
+                    "raw_id": from_raw_id,
+                    "source_text": source_text,
+                    "activity": edit,
+                    "field_errors": details,
+                    "error_message_vi": "Vui lòng nhập đầy đủ Tên hoạt động và Thời gian bắt đầu.",
+                },
+                status_code=422,
+            )
+        outcome = _catalog_service.create_manual_activity(db, user.id, from_raw_id, edit)
+    except ValidationError as exc:
+        return render_template(
+            "ingestion/manual_form.html",
+            {
+                "request": request,
+                "current_user": user,
+                "raw_id": from_raw_id,
+                "source_text": source_text,
+                "activity": None,
+                "field_errors": getattr(exc, "details", None) or {},
+                "error_message_vi": getattr(exc, "message_vi", str(exc)),
+            },
+            status_code=422,
+        )
+
+    if outcome.decision == DuplicateDecision.POSSIBLE or outcome.candidate_activity_id is not None:
+        _verification_service.create_task(
+            db,
+            user.id,
+            VerificationTaskType.POSSIBLE_DUPLICATE,
+            outcome.activity_id,
+            VerificationPayload(similarity=outcome.similarity),
+            candidate_activity_id=outcome.candidate_activity_id,
+            raw_announcement_id=from_raw_id,
+        )
+        return _redirect_or_hx(request, f"/confirm/{outcome.activity_id}")
+
+    return _redirect_or_hx(request, f"/activities/{outcome.activity_id}")
