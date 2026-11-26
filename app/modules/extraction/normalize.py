@@ -221,7 +221,7 @@ def _normalize_notice(
         kind = NoticeKind.UNCLEAR
         warnings.append(contradiction)
     if raw.kind == NoticeKind.NONE:
-        if raw.original_start or raw.original_end or raw.evidence:
+        if kind == NoticeKind.NONE and (raw.original_start or raw.original_end or raw.evidence):
             warnings.append(contradiction)
         return ActivityNotice(kind=kind)
 
@@ -275,13 +275,18 @@ def _current_schedule(
     def old_end(value: str | None) -> bool:
         return _repeats_original_date(value, llm.notice.original_end, reference_date, end=True)
 
+    repeats_start, repeats_end = old_start(start), old_end(end)
     new_sessions = [session for session in sessions if not old_start(session.start)]
-    if old_start(start) or old_end(end) or len(new_sessions) != len(sessions):
+    if repeats_start or repeats_end or len(new_sessions) != len(sessions):
         warnings.append(warning(ActivityField.STATUS, WarningCode.CONTRADICTORY_VALUES))
-        start = None if old_start(start) else start
-        end = None if old_end(end) else end
-        if start is None and not any(session.start for session in new_sessions):
-            return None, None, []
+        start = None if repeats_start else start
+        end = None if repeats_end else end
+    if (start or end or new_sessions) and not (
+        parse_value(start, reference_date)
+        or any(parse_value(session.start, reference_date) for session in new_sessions)
+    ):
+        warnings.append(warning(ActivityField.STATUS, WarningCode.CONTRADICTORY_VALUES))
+        return None, None, []
     return start, end, new_sessions
 
 
@@ -370,7 +375,9 @@ def normalize_activity(
     evidence, evidence_warnings = validate.verify_field_evidence(
         {
             ActivityField.TITLE: llm.field_evidence.title,
-            ActivityField.START: llm.field_evidence.overall_start,
+            ActivityField.START: llm.field_evidence.overall_start
+            if notice.kind == NoticeKind.NONE or times.start_at is not None
+            else None,
             ActivityField.LOCATION: llm.field_evidence.location_text,
         },
         source_text,

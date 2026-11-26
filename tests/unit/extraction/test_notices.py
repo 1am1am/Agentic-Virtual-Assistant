@@ -127,6 +127,27 @@ def test_postponement_does_not_reuse_an_original_slot_as_the_new_schedule() -> N
     assert (ActivityField.STATUS, UncertaintyCode.CONTRADICTORY_VALUES) in uncertain_pairs(result)
 
 
+def test_postponement_without_a_new_start_does_not_propose_an_end_or_partial_session() -> None:
+    text = "Hội thảo AI ngày 21/11/2026 tạm hoãn, lịch mới sẽ thông báo sau."
+    raw = activity(
+        "Hội thảo AI",
+        is_cancellation_notice=True,
+        notice=notice("postponed", text, "2026-11-21"),
+        overall_end="2026-11-28",
+        sessions=[{"label": "Buổi mới", "start": None, "end": "2026-11-29", "location_text": None}],
+        field_evidence={
+            "title": "Hội thảo AI",
+            "overall_start": "ngày 21/11/2026",
+            "location_text": None,
+        },
+    )
+    [result] = run(raw, source=text)
+    assert result.notice.kind == NoticeKind.POSTPONED
+    assert result.start_at is None and result.end_at is None and result.sessions == []
+    assert ActivityField.START not in result.field_evidence
+    assert (ActivityField.STATUS, UncertaintyCode.CONTRADICTORY_VALUES) in uncertain_pairs(result)
+
+
 def test_postponement_can_move_to_a_different_time_on_the_same_date() -> None:
     text = "Hội thảo AI ngày 21/11/2026 được hoãn từ 08:00 sang 14:00 cùng ngày."
     raw = activity(
