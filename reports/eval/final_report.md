@@ -156,12 +156,14 @@ Báo cáo: `2026-11-26_dedup.md`, đủ **14 cặp**, embedding thật `gemini-e
 
 ## 8. Kiểm thử phần mềm và bug bash
 
-- **Toàn bộ test:** 4251 đạt, 8 bỏ qua, 10 xfail (26/11) **[cập nhật D13]**. Mỗi test `xfail` ghi rõ
+- **Toàn bộ test:** 4252 đạt, 8 bỏ qua, 10 xfail (26/11) **[cập nhật D13]**. Mỗi test `xfail` ghi rõ
   lỗi đang chờ ai sửa, và sẽ báo khi lỗi được sửa (strict).
 - **Contract tests:** phân tầng import, chữ ký hàm công khai, fixture, vocab, sự kiện, file tĩnh,
   bọc `wrap_untrusted`, prompt registry.
-- **E2E** (`tests/e2e/test_mvp_script.py`): bước 1 của kịch bản demo chạy thật; `/dashboard` đã nối.
-  Bước 2–8 chờ router của M9, M6, M7, M4 **[cập nhật D13]**.
+- **E2E** (`tests/e2e/test_mvp_script.py`): bước 1 của kịch bản demo chạy thật, gồm cả phần ĐRL:
+  nhập điểm 2 tiêu chí, đặt mục tiêu 80, dashboard hiện đúng tổng và phần còn thiếu; điểm vượt mức
+  tối đa bị từ chối. Phần Google Calendar của bước 1 và bước 2–8 chờ router của M9, M6, M7, M4
+  **[cập nhật D13]**.
 - **Bug bash** (`reports/bugbash/`): buổi 0 (25/11) **[thêm buổi 1 D10, buổi 2 D12–D13]**.
   - Nhật ký có 17 lỗi, trong đó 6 Blocker.
   - **Đã sửa:** thiếu file HTMX/Pico (#11, M1); prompt injection G056 (#3, M2 v5); bỏ sót lời hứa

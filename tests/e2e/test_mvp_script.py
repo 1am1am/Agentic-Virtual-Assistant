@@ -11,14 +11,17 @@ CSRF check (fixtures from tests/integration/conftest.py). Nothing calls Gemini o
 State on 25/11/2026 (M1 T1.4 part 2): create_app() wires auth, /dev, profile, tracker and the
 drl router (M5), and binds the catalog reads, source IO and mutations. So:
 - step 1 (register, onboarding, manual weekly slot) runs for real;
-- /dashboard (M5) is wired: its check passes (the real scores/target step is still to be written);
+- step 1, ĐRL part (26/11, M3): two category scores and the target 80 through /scores, /target and
+  /dashboard (M5), on M4's synthetic TEST regulation;
 - every other part has a "route is wired" check marked strict xfail that names the OWNER who has
   not delivered the router yet (app/main.py includes a router as soon as its owner delivers one).
   When a route lands, its check XPASSes and fails the run: replace it with the real step
   (the docstring of each check says what the step must do).
 """
 
+import re
 from collections.abc import Callable
+from pathlib import Path
 from uuid import UUID
 
 import pytest
@@ -28,9 +31,13 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.contracts.enums import ActivityTag
 from app.models.platform import User
+from app.modules.drl import regulation as regulation_service
+from app.modules.drl import service as drl_service
 from app.modules.profile import service as profile_service
 
 PASSWORD = "e2e-correct-horse-battery"
+TEST_REGULATION = Path(__file__).resolve().parents[2] / "data/regulation/TEST_fixture.yaml"
+TERM_INPUT_RE = re.compile(r'name="term_id" value="([0-9a-f-]{36})"')
 
 
 def waiting(owner: str, what: str) -> str:
@@ -159,6 +166,100 @@ def test_step1_page_after_register_opens(
     )
 
 
+@pytest.fixture
+def active_test_regulation(session_factory: sessionmaker[Session]) -> None:
+    """Activate M4's synthetic regulation (5 categories of max 20); the real one waits for review.
+
+    `load_regulation_file` commits itself. The TEST file may be activated outside APP_ENV=demo.
+    """
+    with session_factory() as db:
+        regulation_service.load_regulation_file(db, TEST_REGULATION, activate=True, approved_by="")
+
+
+def dashboard_term_id(client: TestClient) -> str:
+    """Open /dashboard and return the term id its score and target forms post (hidden input)."""
+    page = client.get("/dashboard")
+    assert page.status_code == 200
+    assert "Bảng điểm Rèn luyện" in page.text
+    found = set(TERM_INPUT_RE.findall(page.text))
+    assert len(found) == 1, f"expected one term in the dashboard forms, got {found}"
+    return found.pop()
+
+
+def test_step1_drl_scores_and_target(
+    student: TestClient,
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+    active_test_regulation: None,
+) -> None:
+    """Spec step 1, ĐRL part: enter scores for two categories, set the target 80, see the dashboard."""
+    token = csrf_for(student)
+    uid = user_id(session_factory, "sv.e2e@example.com")
+    term_id = dashboard_term_id(student)  # what the student's browser would post
+
+    for category, points in (("C1", "15"), ("C2", "12.5")):
+        response = student.post(
+            "/scores",
+            data={
+                "csrf_token": token,
+                "term_id": term_id,
+                "category_code": category,
+                "points": points,
+                "source_type": "self_reported",
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert response.headers.get("HX-Trigger") == "scoresSaved"
+
+    # The default target is already 80, so first save another value to see the form really saves.
+    for target in ("85", "80"):
+        response = student.post(
+            "/target", data={"csrf_token": token, "term_id": term_id, "target_total": target}
+        )
+        assert response.status_code == 200, response.text
+        assert response.headers.get("HX-Trigger") == "targetSaved"
+        with session_factory() as db:
+            saved = drl_service.get_score_summary(db, uid, UUID(term_id)).target_total
+        assert saved == float(target)
+
+    with session_factory() as db:
+        summary = drl_service.get_score_summary(db, uid, UUID(term_id))
+    current = {c.code: c.current for c in summary.categories}
+    assert (current["C1"], current["C2"]) == (15, 12.5)
+    assert summary.total_current == 27.5
+    assert summary.total_confirmed == 0  # self-reported scores are never "confirmed"
+    assert (summary.target_total, summary.gap) == (80, 52.5)
+
+    page = student.get("/dashboard").text
+    assert "27.5 / 100" in page  # "Hiện tại (gồm điểm tự nhập)"
+    assert "Mục tiêu học kỳ: <strong>80</strong>" in page
+    assert "Còn thiếu: <strong>52.5 điểm</strong>" in page
+
+
+def test_step1_scores_above_the_category_max_are_refused(
+    student: TestClient,
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+    active_test_regulation: None,
+) -> None:
+    """A score above the category maximum (20 in the TEST regulation) is refused in Vietnamese."""
+    uid = user_id(session_factory, "sv.e2e@example.com")
+    term_id = dashboard_term_id(student)
+    response = student.post(
+        "/scores",
+        data={
+            "csrf_token": csrf_for(student),
+            "term_id": term_id,
+            "category_code": "C1",
+            "points": "25",
+        },
+    )
+    assert response.status_code == 422
+    assert "HX-Trigger" not in response.headers
+    with session_factory() as db:
+        assert drl_service.get_score_summary(db, uid, UUID(term_id)).total_current == 0
+
+
 def test_step1_pages_need_login(make_client: Callable[..., TestClient]) -> None:
     """The demo starts logged out: the profile page sends to /login (IO-65)."""
     response = make_client().get("/profile")
@@ -179,8 +280,6 @@ def pending(path: str, step: str, reason: str) -> object:
 
 PENDING = [
     pending("/calendar", "step1-google-calendar-connect", waiting("M7", "/calendar")),
-    # /dashboard is wired (M5, T1.4 part 2): no xfail. The real step 1 part is still to be written.
-    pytest.param("/dashboard", id="step1-drl-scores-and-target"),
     pending("/submit", "step2-submit-text-and-url", waiting("M9", "/submit")),
     pending("/tasks", "step3-confirmation-screen", waiting("M9", "/tasks, /confirm/{id}")),
     pending("/activities", "step4-duplicate-from-second-source", waiting("M6", "/activities")),
@@ -201,8 +300,6 @@ def test_route_of_the_step_is_wired(student: TestClient, path: str) -> None:
 
     - step1-google-calendar-connect: POST /calendar/connect (fake Google), preview shows imported
       busy blocks (busy intervals only, never titles).
-    - step1-drl-scores-and-target: POST /scores twice (two categories), POST /target 80; the
-      dashboard shows them.
     - step2-submit-text-and-url: POST /submit/text and /submit/url (fake LLM answers); both
       become published activities with a ĐRL panel (/partials/drl-panel/{id}).
     - step3-confirmation-screen: an announcement without year/time opens /confirm/{id} with the
