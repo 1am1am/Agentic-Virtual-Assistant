@@ -604,6 +604,8 @@ def test_generated_markup_is_excluded_from_real_jinja(sample_changes, authoritat
         "Hội thảo mới chuyển sang Cơ sở 2. Hẹn gặp lại.",
         "Hội thảo mới\nchuyển sang Cơ sở 2.",
         "Hội thảo mới chuyển sang Cơ sở 99.",
+        "Hội thảo mới không chuyển sang Cơ sở 2.",
+        "Hội thảo mới vẫn ở Cơ sở 2.",
         "Địa điểm vẫn là Cơ sở 1.",
         "Tóm tắt: Hội thảo mới chuyển sang Cơ sở 2.",
         "Hội thảo mới chuyển sang Cơ sở 2 " + "dài " * 80 + ".",

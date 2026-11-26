@@ -18,8 +18,13 @@ SUMMARY = "Hội thảo chuyển sang Phòng A."
 
 @pytest.mark.parametrize(
     ("enabled", "reply"),
-    [(False, SUMMARY), (True, SUMMARY), (True, "Dời sang Phòng Z.")],
-    ids=["disabled", "valid-answer", "fallback"],
+    [
+        (False, SUMMARY),
+        (True, SUMMARY),
+        (True, "Dời sang Phòng Z."),
+        (True, "Hội thảo không chuyển sang Phòng A."),
+    ],
+    ids=["disabled", "valid-answer", "fallback", "contradiction"],
 )
 def test_catalogue_summary_flag_through_app(
     enabled, reply, login_as, make_user, session_factory, monkeypatch

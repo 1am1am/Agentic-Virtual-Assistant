@@ -45,6 +45,7 @@ _PRIVATE_PATTERN = re.compile(
     r"[\w.+-]+@[\w.-]+\.\w+|https?://|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b",
     re.IGNORECASE,
 )
+_NEGATION_OR_UNCHANGED = re.compile(r"\b(?:không|chưa|chẳng|chả|vẫn)\b", re.IGNORECASE)
 _NUMBER = re.compile(r"\d+")
 _WORD = re.compile(r"\w+(?:[./:-]\w+)*")
 _SENTENCE_BREAK = re.compile(r"[.!?](?:[\"”’)]*)\s")
@@ -345,6 +346,7 @@ def _valid_generated_summary(text: str, items: Sequence[Mapping[str, str]]) -> b
         and "\t" not in text
         and prepare_untrusted_text(text) == text
         and not _SENTENCE_BREAK.search(text)
+        and not _NEGATION_OR_UNCHANGED.search(text)
         and not _MARKUP.search(text)
         and not _PRIVATE_PATTERN.search(text)
     ):
