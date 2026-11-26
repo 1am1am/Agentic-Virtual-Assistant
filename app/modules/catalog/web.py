@@ -9,6 +9,7 @@ Routes use shared platform dependencies; context builders can also be used by lo
 
 from __future__ import annotations
 
+import logging
 import urllib.parse
 from collections.abc import Mapping, Sequence
 from datetime import date
@@ -22,19 +23,26 @@ from fastapi.responses import HTMLResponse
 from pydantic import BeforeValidator
 from sqlalchemy.orm import Session
 
-from app.contracts.activity import ActivityDTO, ActivitySearchQuery, ActivitySummaryDTO
+from app.config import get_settings
+from app.contracts.activity import ActivityDTO, ActivitySearchQuery, ActivitySummaryDTO, FieldChange
 from app.contracts.common import CurrentUser, Page
 from app.contracts.enums import (
     ActivityField,
     ActivityFormat,
     ActivityTag,
     DRLBasis,
+    LLMPurpose,
     ParticipantRole,
     ValueSource,
 )
 from app.core.deps import get_db, require_user
+from app.core.errors import LLMOutputInvalidError, LLMUnavailableError
 from app.core.templating import templates
+from app.llm import gateway
+from app.llm.prompts import PromptError, load_prompt
+from app.llm.schema import LLMResult
 from app.modules.catalog import service
+from app.modules.catalog.summary import CHANGE_SUMMARY_PROMPT_VERSION, generate_change_summary
 from app.modules.drl.regulation import get_active_regulation
 
 router = APIRouter()
@@ -45,6 +53,38 @@ _CAMPUSES = {
 }
 _TAGS = yaml.safe_load((_VOCAB / "activity_tags.yaml").read_text(encoding="utf-8"))
 _FIELD_LABELS = yaml.safe_load((_VOCAB / "activity_fields.yaml").read_text(encoding="utf-8"))
+_LOGGER = logging.getLogger(__name__)
+
+
+def _generate_summary_text(**kwargs: Any) -> LLMResult[str]:
+    try:
+        return gateway.generate_text(**kwargs)
+    except (LLMUnavailableError, LLMOutputInvalidError):
+        raise
+    except Exception as exc:
+        # Failures initializing the provider or writing its cache/logs must not abort the edit.
+        _LOGGER.warning("Optional change summary gateway failed (%s)", type(exc).__name__)
+        raise LLMUnavailableError() from exc
+
+
+def _configured_change_summary(changes: Sequence[FieldChange]) -> str | None:
+    if not get_settings().feature_llm_change_summary:
+        return None
+    try:
+        prompt = load_prompt(LLMPurpose.CHANGE_SUMMARY, CHANGE_SUMMARY_PROMPT_VERSION)
+        return generate_change_summary(
+            changes,
+            field_labels=_FIELD_LABELS,
+            enabled=True,
+            generate_text=_generate_summary_text,
+            prompt=prompt,
+            llm_errors=(LLMUnavailableError, LLMOutputInvalidError),
+        )
+    except PromptError:
+        _LOGGER.warning("Change summary prompt could not be loaded or rendered")
+        return None
+
+
 PARTICIPANT_ROLE_LABELS: dict[str, str] = {
     ParticipantRole.PARTICIPANT.value: "Người tham gia",
     ParticipantRole.VOLUNTEER.value: "Tình nguyện viên",

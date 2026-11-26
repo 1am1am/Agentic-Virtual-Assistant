@@ -23,12 +23,7 @@ WRAP = "wrap_untrusted"
 MAX_DEPTH = 4
 
 # Known violations, each with its owner and why. Strict xfail: fixing one makes CI say so.
-KNOWN_UNWRAPPED = {
-    "app/modules/catalog/summary.py": (
-        "M6 change summary (P1, CAT-03): user_content = json.dumps(field changes); the old/new "
-        "values come from announcements and user edits and are not wrapped"
-    ),
-}
+KNOWN_UNWRAPPED = {}
 
 
 @dataclass(frozen=True)
