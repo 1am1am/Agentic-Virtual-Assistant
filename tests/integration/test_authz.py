@@ -113,13 +113,6 @@ def _published_activity(db: Session) -> UUID:
     return activity.id
 
 
-CATALOG_NOT_BOUND = (
-    "create_app() never binds the catalog runtime (catalog.service._bind_catalog_reads / "
-    "_bind_catalog_mutations are called only by M6 unit tests), so catalog.get_activity raises "
-    "RuntimeError in the real app ('M1 platform binding is pending'); tracker routes need it"
-)
-
-
 def _participation(db: Session, owner_id: UUID) -> UUID:
     """M8 tracker: the owner tracks a published activity (status "interested")."""
     return tracker_service.track(db, owner_id, _published_activity(db)).id
@@ -139,7 +132,6 @@ AUTHZ_CASES: list[AuthzCase] = [
         method="POST",
         form={"to_status": "planned"},
         missing_path=f"/tracker/{uuid.uuid4()}/transition",
-        waiting_for=CATALOG_NOT_BOUND,
     ),
     AuthzCase(
         name="tracker-evidence",
@@ -147,7 +139,6 @@ AUTHZ_CASES: list[AuthzCase] = [
         method="POST",
         form={"kind": "note", "text": "Ghi chú minh chứng"},
         missing_path=f"/tracker/{uuid.uuid4()}/evidence",
-        waiting_for=CATALOG_NOT_BOUND,
     ),
 ]
 

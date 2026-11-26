@@ -46,3 +46,8 @@ prompts:
       runtime is not bound in create_app yet, so the template summary is used. Its front matter
       says "version: v1"; load_prompt needs "change_summary/v1" (M6 to fix). M6 evaluates it
       before it is enabled.
+  poster/v1:
+    sha256: e3b9d2bb76cad75bfc3444d50dba9cfab1dc66413c5734a9de7af6a8bf8c702c
+    waiver: >-
+      P1 draft (ING-04 poster transcription, FEATURE_POSTER=false by default). M9 evaluates it
+      on 5 real posters end-to-end (M09 §11) before switching FEATURE_POSTER on.

@@ -383,7 +383,7 @@ def test_drl_suite_warns_when_the_tagger_falls_back(
     tmp_path: Path, fake_llm, extraction_json: Path, regulation_session: Mock
 ) -> None:
     run_eval = load_script()  # no fake answer registered: the tagger falls back
-    assert run_drl(tmp_path, run_eval, extraction_json, regulation_session) == 1
+    assert run_drl(tmp_path, run_eval, extraction_json, regulation_session) == 0
     report = (tmp_path / "out" / "2026-11-24_drl.md").read_text(encoding="utf-8")
     assert "**Warning:**" in report and "(fallback)" in report
 

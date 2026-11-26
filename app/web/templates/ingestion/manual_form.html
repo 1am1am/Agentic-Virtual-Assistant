@@ -1,1 +1,24 @@
-{# Manual form 'Đây là hoạt động' | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Manual form 'Đây là hoạt động' | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% extends "base.html" %}
+{% from "components/activity_form.html" import render_activity_form %}
+
+{% block title %}Nhập hoạt động thủ công - CampusQuest{% endblock %}
+
+{% block content %}
+<main class="container manual-activity-page">
+  <header>
+    <h1>Đây là hoạt động — Nhập thông tin thủ công</h1>
+    <p>Điền tên hoạt động và thời gian bắt đầu. Mọi thông tin bạn nhập sẽ được gắn nhãn <strong>Người dùng xác nhận ✓</strong>.</p>
+  </header>
+
+  {% if source_text is defined and source_text %}
+    <details open class="source-reference-box">
+      <summary><strong>Nội dung thông báo gốc</strong></summary>
+      <pre class="raw-source-text">{{ source_text }}</pre>
+    </details>
+  {% endif %}
+
+  {% set action_url = '/activities/new?from=' ~ raw_id if raw_id is defined and raw_id else '/activities/new' %}
+  {{ render_activity_form(activity if activity is defined else none, {}, field_errors if field_errors is defined else {}, action_url, submit_label="Tạo hoạt động", show_confirm_checkboxes=False) }}
+</main>
+{% endblock %}

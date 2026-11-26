@@ -1,1 +1,14 @@
-{# Open tasks banner (hx-get /partials/open-tasks) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Open tasks banner (hx-get /partials/open-tasks) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+<section class="open-tasks-banner-partial" aria-label="Hoạt động cần kiểm tra">
+  {% if tasks is defined and tasks %}
+    <article class="banner-warning open-tasks-banner" role="region">
+      <div class="banner-content">
+        <strong>📋 Bạn có {{ tasks | length }} hoạt động cần kiểm tra</strong>
+        <p>Một số thông tin do AI trích xuất hoặc báo cáo từ sinh viên khác cần bạn xác nhận.</p>
+      </div>
+      <div class="banner-actions">
+        <a href="/tasks" role="button" class="secondary">Kiểm tra thông tin</a>
+      </div>
+    </article>
+  {% endif %}
+</section>

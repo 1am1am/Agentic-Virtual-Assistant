@@ -1,6 +1,537 @@
-"""Form parsing into ActivityEdit / ConfirmationAnswer.
+"""Form parsing, confirmation validation and conflict -> ActivityEdit conversion (T9.5, T9.6).
 
-Owner: M9 | Layer: L5 | Status: skeleton (not implemented)
+Owner: M9 | Layer: L5 | Status: implemented (T9.5, T9.6)
 Private to this module: other modules must not import it.
 Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 """
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from app.contracts.activity import (
+    ActivityDTO,
+    ActivityEdit,
+    FieldConflict,
+    SessionEdit,
+)
+from app.contracts.common import UncertainField
+from app.contracts.enums import (
+    ActivityField,
+    ActivityFormat,
+    ActivityTag,
+    AttendanceRequirement,
+    NoticeAction,
+    NoticeKind,
+    ParticipantRole,
+    VerificationTaskType,
+)
+from app.contracts.extraction import EligibilityConstraints, ExplicitDRLClaim
+from app.contracts.verification import ConfirmationAnswer, VerificationTaskDTO
+from app.modules.verification.tasks import ValidationError, raise_app_error
+
+_FIELD_TO_EDIT_ATTRS: dict[ActivityField, tuple[str, ...]] = {
+    ActivityField.TITLE: ("title",),
+    ActivityField.SUMMARY: ("summary",),
+    ActivityField.ORGANIZER: ("organizer",),
+    ActivityField.FORMAT: ("format",),
+    ActivityField.LOCATION: ("location_text", "campus_code", "online_platform"),
+    ActivityField.START: ("start_at", "start_has_time"),
+    ActivityField.END: ("end_at",),
+    ActivityField.SESSIONS: ("sessions",),
+    ActivityField.ATTENDANCE: ("attendance_requirement",),
+    ActivityField.REGISTRATION_DEADLINE: ("registration_deadline",),
+    ActivityField.REGISTRATION_URL: ("registration_url",),
+    ActivityField.ELIGIBILITY: ("eligibility",),
+    ActivityField.ROLES: ("roles_offered",),
+    ActivityField.EVIDENCE: ("required_evidence",),
+    ActivityField.TAGS: ("tags",),
+    ActivityField.EXPLICIT_DRL: ("explicit_drl",),
+}
+
+
+def field_is_edited_in_activity_edit(edit: ActivityEdit | None, field: ActivityField) -> bool:
+    """[pure] Return True if `edit` explicitly sets at least one attribute belonging to `field`.
+
+    >>> field_is_edited_in_activity_edit(ActivityEdit(title="Hội thảo mới"), ActivityField.TITLE)
+    True
+    >>> field_is_edited_in_activity_edit(ActivityEdit(title="Hội thảo mới"), ActivityField.START)
+    False
+    """
+    if edit is None:
+        return False
+    attrs = _FIELD_TO_EDIT_ATTRS.get(field, ())
+    return any(attr in edit.model_fields_set for attr in attrs)
+
+
+def collect_highlighted_fields(
+    tasks: Sequence[VerificationTaskDTO],
+    activity_uncertain_fields: Sequence[UncertainField] = (),
+) -> list[ActivityField]:
+    """[pure] Collect unique highlighted uncertain `ActivityField`s in order of appearance."""
+    seen: set[ActivityField] = set()
+    ordered: list[ActivityField] = []
+    for task in tasks:
+        if task.type == VerificationTaskType.UNCERTAIN_FIELDS:
+            for uf in task.payload.uncertain_fields:
+                if uf.field not in seen:
+                    seen.add(uf.field)
+                    ordered.append(uf.field)
+    for uf in activity_uncertain_fields:
+        if uf.field not in seen:
+            seen.add(uf.field)
+            ordered.append(uf.field)
+    return ordered
+
+
+def validate_confirmation_answer(
+    answer: ConfirmationAnswer,
+    tasks: Sequence[VerificationTaskDTO],
+    activity_uncertain_fields: Sequence[UncertainField] = (),
+) -> list[ActivityField]:
+    """[pure] Validate a submitter's `ConfirmationAnswer` against open verification tasks.
+
+    - If `answer.is_activity` is False ("Không phải hoạt động"), returns `[]`.
+    - If an open `POSSIBLE_DUPLICATE` task exists, `answer.duplicate_choice` must be `"same"` or `"different"`.
+    - Otherwise every highlighted uncertain field must be in `answer.confirmed_fields` or edited in `answer.edit`
+      (else raises `ValidationError` 422 "Vui lòng kiểm tra các mục được tô sáng").
+    """
+    if not answer.is_activity:
+        return []
+
+    has_duplicate_task = any(t.type == VerificationTaskType.POSSIBLE_DUPLICATE for t in tasks)
+    if has_duplicate_task and answer.duplicate_choice not in ("same", "different"):
+        raise_app_error(
+            ValidationError,
+            "Vui lòng chọn 'Cùng hoạt động' hoặc 'Khác hoạt động'.",
+            details={"duplicate_choice": "Vui lòng chọn một phương án."},
+        )
+
+    if answer.duplicate_choice == "same":
+        return list(answer.confirmed_fields)
+
+    highlighted = collect_highlighted_fields(tasks, activity_uncertain_fields)
+    confirmed_set = set(answer.confirmed_fields)
+    missing: list[ActivityField] = []
+    for field in highlighted:
+        if field not in confirmed_set and not field_is_edited_in_activity_edit(answer.edit, field):
+            missing.append(field)
+
+    if missing:
+        raise_app_error(
+            ValidationError,
+            "Vui lòng kiểm tra các mục được tô sáng",
+            details={f.value: "Vui lòng kiểm tra các mục được tô sáng" for f in missing},
+        )
+
+    all_confirmed: list[ActivityField] = list(answer.confirmed_fields)
+    for field in highlighted:
+        if field not in all_confirmed:
+            all_confirmed.append(field)
+    return all_confirmed
+
+
+_POSTPONEMENT_SCHEDULE_FIELDS: frozenset[ActivityField] = frozenset(
+    {
+        ActivityField.START,
+        ActivityField.END,
+        ActivityField.SESSIONS,
+        ActivityField.REGISTRATION_DEADLINE,
+        ActivityField.LOCATION,
+    }
+)
+_POSTPONEMENT_SCHEDULE_EDIT_ATTRS: frozenset[str] = frozenset(
+    {
+        "start_at",
+        "start_has_time",
+        "end_at",
+        "sessions",
+        "registration_deadline",
+        "location_text",
+        "campus_code",
+        "online_platform",
+    }
+)
+
+
+def sanitize_field_choices_for_catalog(
+    field_choices: Mapping[ActivityField, Literal["existing", "new"]],
+) -> dict[ActivityField, Literal["existing", "new"]]:
+    """[pure] Strip `ActivityField.STATUS` from `field_choices` before passing to M6 (IO-26).
+
+    >>> sanitize_field_choices_for_catalog({ActivityField.TITLE: "new", ActivityField.STATUS: "new"})
+    {<ActivityField.TITLE: 'title'>: 'new'}
+    """
+    return {
+        field: choice
+        for field, choice in field_choices.items()
+        if field != ActivityField.STATUS and choice in ("existing", "new")
+    }
+
+
+def resolve_conflict_notice_decision(
+    answer: ConfirmationAnswer,
+    conflict_tasks: Sequence[VerificationTaskDTO],
+    *,
+    task_activity_id: UUID | None = None,
+) -> Literal["ignore_target", "cancel", "postpone", "apply_conflicts"]:
+    """[pure] Validate target and action choices for notice/conflict tasks before calling M6 (1.3.1).
+
+    - Checks `answer.notice_target_activity_id` against `payload.notice_target_ids` (or the task's
+      `activity_id` / `candidate_activity_id`); requires target selection when multiple targets exist.
+    - Reads `answer.notice_action` (`NoticeAction.CANCEL`, `NoticeAction.POSTPONE`, `NoticeAction.KEEP`),
+      with legacy fallback for pre-1.3.1 callers/templates.
+    - Fails closed with `ValidationError` (422) on ambiguous/unconfirmed notice answers.
+    """
+    notice_action = getattr(answer, "notice_action", None)
+    explicit_target_confirmed = getattr(answer, "notice_target_confirmed", None)
+    if (
+        notice_action == NoticeAction.KEEP
+        or explicit_target_confirmed is False
+        or answer.duplicate_choice == "different"
+    ):
+        return "ignore_target"
+
+    all_notice_targets: list[UUID] = []
+    for ct in conflict_tasks:
+        for tid in getattr(ct.payload, "notice_target_ids", []) or []:
+            if tid not in all_notice_targets:
+                all_notice_targets.append(tid)
+
+    chosen_target = getattr(answer, "notice_target_activity_id", None)
+    if chosen_target is not None:
+        if all_notice_targets:
+            allowed_targets = set(all_notice_targets)
+        else:
+            allowed_targets = {ct.activity_id for ct in conflict_tasks} | {
+                ct.candidate_activity_id
+                for ct in conflict_tasks
+                if ct.candidate_activity_id is not None
+            }
+            if task_activity_id is not None:
+                allowed_targets.add(task_activity_id)
+        if chosen_target not in allowed_targets:
+            raise_app_error(
+                ValidationError,
+                "Hoạt động đích được chọn không nằm trong danh sách ứng viên hợp lệ của thông báo.",
+                details={"notice_target_activity_id": "Hoạt động đích không hợp lệ."},
+            )
+    else:
+        has_multiple_targets = len(all_notice_targets) >= 2
+        needs_legacy_target_confirmation = any(
+            ct.candidate_activity_id is not None for ct in conflict_tasks
+        )
+        if has_multiple_targets or (
+            needs_legacy_target_confirmation
+            and explicit_target_confirmed is not True
+            and answer.duplicate_choice != "same"
+        ):
+            raise_app_error(
+                ValidationError,
+                "Vui lòng xác nhận hoạt động đích bị ảnh hưởng trước khi áp dụng thông báo hủy hoặc hoãn.",
+                details={"notice_target_activity_id": "Vui lòng chọn hoạt động bị ảnh hưởng."},
+            )
+
+    has_notice = any(
+        ct.payload.cancellation or getattr(ct.payload, "notice_kind", None) is not None
+        for ct in conflict_tasks
+    )
+    has_postponement = any(
+        bool(getattr(ct.payload, "postponement", False))
+        or getattr(ct.payload, "notice_kind", None) in (NoticeKind.POSTPONED, "postpone")
+        for ct in conflict_tasks
+    )
+
+    if notice_action == NoticeAction.CANCEL:
+        return "cancel"
+    if notice_action == NoticeAction.POSTPONE:
+        return "postpone"
+
+    legacy_status_choice = answer.field_choices.get(ActivityField.STATUS)
+    if has_postponement and not any(ct.payload.cancellation for ct in conflict_tasks):
+        return "postpone"
+
+    if has_notice:
+        if legacy_status_choice == "new":
+            return "cancel"
+        if legacy_status_choice == "existing":
+            return "postpone"
+        raise_app_error(
+            ValidationError,
+            "Vui lòng xác nhận rõ cần Hủy hoạt động hay Tạm hoãn / Giữ trạng thái đang mở.",
+            details={
+                "notice_action": "Vui lòng chọn Hủy hoạt động, Tạm hoãn hoặc Giữ trạng thái mở."
+            },
+        )
+
+    return "apply_conflicts"
+
+
+def _parse_iso_dt(val: Any) -> datetime | None:
+    if val is None or val == "":
+        return None
+    if isinstance(val, datetime):
+        return val if val.tzinfo is not None else val.replace(tzinfo=UTC)
+    if isinstance(val, str):
+        dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+    return None
+
+
+def build_conflict_resolution_edit(
+    conflicts: Sequence[FieldConflict],
+    field_choices: Mapping[ActivityField, Literal["existing", "new"]],
+    *,
+    user_override_edit: ActivityEdit | None = None,
+    allowed_fields: frozenset[ActivityField] | set[ActivityField] | None = None,
+) -> ActivityEdit:
+    """[pure] Convert chosen `"new"` `FieldConflict` entries into a scoped `ActivityEdit`.
+
+    Preserves unmentioned `ActivityField.LOCATION` subfields (`location_text`, `campus_code`,
+    `online_platform`) and never overwrites existing schedule fields (`start_at`, `end_at`,
+    `sessions`, `registration_deadline`) with `None` or empty values from a notice lacking
+    a new schedule (INV-11, B04/B05).
+    """
+    kwargs: dict[str, Any] = {}
+    clean_choices = sanitize_field_choices_for_catalog(field_choices)
+
+    for conflict in conflicts:
+        field = conflict.field
+        if allowed_fields is not None and field not in allowed_fields:
+            continue
+        if clean_choices.get(field) != "new":
+            continue
+        new_val = conflict.new
+
+        if field == ActivityField.TITLE:
+            if new_val is not None and str(new_val).strip():
+                kwargs["title"] = str(new_val)
+        elif field == ActivityField.SUMMARY:
+            if new_val is not None:
+                kwargs["summary"] = str(new_val)
+        elif field == ActivityField.ORGANIZER:
+            if new_val is not None:
+                kwargs["organizer"] = str(new_val)
+        elif field == ActivityField.FORMAT:
+            if new_val is not None:
+                kwargs["format"] = ActivityFormat(str(new_val))
+        elif field == ActivityField.LOCATION:
+            if isinstance(new_val, Mapping):
+                for subkey in ("location_text", "campus_code", "online_platform"):
+                    if subkey in new_val and new_val[subkey] is not None:
+                        kwargs[subkey] = str(new_val[subkey])
+            elif isinstance(new_val, str):
+                kwargs["location_text"] = new_val
+        elif field == ActivityField.START:
+            if isinstance(new_val, Mapping):
+                parsed_start = _parse_iso_dt(new_val.get("start_at"))
+                if parsed_start is not None:
+                    kwargs["start_at"] = parsed_start
+                    if "start_has_time" in new_val and new_val.get("start_has_time") is not None:
+                        kwargs["start_has_time"] = bool(new_val.get("start_has_time"))
+            else:
+                parsed_start = _parse_iso_dt(new_val)
+                if parsed_start is not None:
+                    kwargs["start_at"] = parsed_start
+        elif field == ActivityField.END:
+            parsed_end = _parse_iso_dt(new_val)
+            if parsed_end is not None:
+                kwargs["end_at"] = parsed_end
+        elif field == ActivityField.SESSIONS:
+            if isinstance(new_val, list) and new_val:
+                sessions: list[SessionEdit] = []
+                for item in new_val:
+                    if isinstance(item, Mapping):
+                        sessions.append(
+                            SessionEdit(
+                                label=item.get("label"),
+                                start_at=_parse_iso_dt(item.get("start_at")),
+                                start_has_time=bool(item.get("start_has_time", False)),
+                                end_at=_parse_iso_dt(item.get("end_at")),
+                                location_text=item.get("location_text"),
+                            )
+                        )
+                if sessions:
+                    kwargs["sessions"] = sessions
+        elif field == ActivityField.ATTENDANCE:
+            if new_val is not None:
+                kwargs["attendance_requirement"] = AttendanceRequirement(str(new_val))
+        elif field == ActivityField.REGISTRATION_DEADLINE:
+            parsed_deadline = _parse_iso_dt(new_val)
+            if parsed_deadline is not None:
+                kwargs["registration_deadline"] = parsed_deadline
+        elif field == ActivityField.REGISTRATION_URL:
+            if new_val is not None:
+                kwargs["registration_url"] = str(new_val)
+        elif field == ActivityField.ELIGIBILITY:
+            if isinstance(new_val, Mapping):
+                kwargs["eligibility"] = EligibilityConstraints.model_validate(new_val)
+        elif field == ActivityField.ROLES:
+            if isinstance(new_val, list):
+                kwargs["roles_offered"] = [ParticipantRole(str(r)) for r in new_val]
+        elif field == ActivityField.EVIDENCE:
+            if new_val is not None:
+                kwargs["required_evidence"] = str(new_val)
+        elif field == ActivityField.TAGS:
+            if isinstance(new_val, list):
+                kwargs["tags"] = [ActivityTag(str(t)) for t in new_val]
+        elif field == ActivityField.EXPLICIT_DRL and isinstance(new_val, list):
+            kwargs["explicit_drl"] = [
+                ExplicitDRLClaim.model_validate(c) for c in new_val if isinstance(c, Mapping)
+            ]
+
+    if user_override_edit is not None:
+        for attr in user_override_edit.model_fields_set:
+            if allowed_fields is not None and attr not in _POSTPONEMENT_SCHEDULE_EDIT_ATTRS:
+                continue
+            val = getattr(user_override_edit, attr)
+            if allowed_fields is not None and val is None:
+                continue
+            kwargs[attr] = val
+
+    return ActivityEdit(**kwargs)
+
+
+def build_postponement_schedule_edit(
+    conflicts: Sequence[FieldConflict],
+    field_choices: Mapping[ActivityField, Literal["existing", "new"]],
+    *,
+    user_override_edit: ActivityEdit | None = None,
+) -> ActivityEdit:
+    """[pure] Build a schedule-only `ActivityEdit` for a confirmed postponement notice (B04/B05).
+
+    Applies only confirmed schedule/location updates (`start`, `end`, `sessions`,
+    `registration_deadline`, `location`) with non-null values; if the postponement notice has
+    no new schedule yet, returns an empty `ActivityEdit` so the existing schedule is preserved.
+    """
+    return build_conflict_resolution_edit(
+        conflicts,
+        field_choices,
+        user_override_edit=user_override_edit,
+        allowed_fields=_POSTPONEMENT_SCHEDULE_FIELDS,
+    )
+
+
+def build_single_field_edit(field: ActivityField, value: str) -> ActivityEdit:
+    """[pure] Build an `ActivityEdit` updating a single reportable `ActivityField` from a suggested string.
+
+    >>> edit = build_single_field_edit(ActivityField.TITLE, "Hội thảo Khoa học 2026")
+    >>> edit.title == "Hội thảo Khoa học 2026" and "title" in edit.model_fields_set
+    True
+    """
+    cleaned = value.strip()
+    if field == ActivityField.TITLE:
+        return ActivityEdit(title=cleaned)
+    if field == ActivityField.ORGANIZER:
+        return ActivityEdit(organizer=cleaned)
+    if field == ActivityField.LOCATION:
+        return ActivityEdit(location_text=cleaned)
+    if field == ActivityField.REGISTRATION_URL:
+        return ActivityEdit(registration_url=cleaned)
+    if field == ActivityField.FORMAT:
+        return ActivityEdit(format=ActivityFormat(cleaned))
+    if field == ActivityField.START:
+        dt = _parse_iso_dt(cleaned)
+        return ActivityEdit(start_at=dt, start_has_time=True)
+    if field == ActivityField.REGISTRATION_DEADLINE:
+        return ActivityEdit(registration_deadline=_parse_iso_dt(cleaned))
+    raise_app_error(
+        ValidationError,
+        f"Không thể tự động áp dụng trường {field.value}.",
+    )
+    return ActivityEdit()
+
+
+def parse_activity_edit_from_form(
+    form: Mapping[str, Any],
+    *,
+    existing: ActivityDTO | None = None,
+) -> ActivityEdit:
+    """Parse HTML form fields into an `ActivityEdit`, setting only submitted attributes."""
+    kwargs: dict[str, Any] = {}
+
+    if "title" in form:
+        val = str(form.get("title") or "").strip()
+        kwargs["title"] = val or None
+    if "summary" in form:
+        val = str(form.get("summary") or "").strip()
+        kwargs["summary"] = val or None
+    if "organizer" in form:
+        val = str(form.get("organizer") or "").strip()
+        kwargs["organizer"] = val or None
+    if "format" in form:
+        val = str(form.get("format") or "").strip()
+        if val:
+            try:
+                kwargs["format"] = ActivityFormat(val)
+            except ValueError:
+                raise_app_error(
+                    ValidationError,
+                    "Hình thức hoạt động không hợp lệ.",
+                    details={ActivityField.FORMAT.value: "Hình thức không hợp lệ."},
+                )
+        elif existing is not None:
+            kwargs["format"] = None
+    if "location_text" in form:
+        val = str(form.get("location_text") or "").strip()
+        kwargs["location_text"] = val or None
+    if "campus_code" in form:
+        val = str(form.get("campus_code") or "").strip()
+        kwargs["campus_code"] = val or None
+    if "online_platform" in form:
+        val = str(form.get("online_platform") or "").strip()
+        kwargs["online_platform"] = val or None
+    if "start_at" in form:
+        val = str(form.get("start_at") or "").strip()
+        if val:
+            try:
+                dt = _parse_iso_dt(val)
+                kwargs["start_at"] = dt
+                kwargs["start_has_time"] = "T" in val or ":" in val
+            except ValueError:
+                raise_app_error(
+                    ValidationError,
+                    "Thời gian bắt đầu không đúng định dạng.",
+                    details={ActivityField.START.value: "Thời gian bắt đầu không hợp lệ."},
+                )
+        elif existing is not None:
+            kwargs["start_at"] = None
+    if "end_at" in form:
+        val = str(form.get("end_at") or "").strip()
+        if val:
+            try:
+                kwargs["end_at"] = _parse_iso_dt(val)
+            except ValueError:
+                raise_app_error(
+                    ValidationError,
+                    "Thời gian kết thúc không đúng định dạng.",
+                    details={ActivityField.END.value: "Thời gian kết thúc không hợp lệ."},
+                )
+        elif existing is not None:
+            kwargs["end_at"] = None
+    if "registration_deadline" in form:
+        val = str(form.get("registration_deadline") or "").strip()
+        if val:
+            try:
+                kwargs["registration_deadline"] = _parse_iso_dt(val)
+            except ValueError:
+                raise_app_error(
+                    ValidationError,
+                    "Hạn đăng ký không đúng định dạng.",
+                    details={
+                        ActivityField.REGISTRATION_DEADLINE.value: "Hạn đăng ký không hợp lệ."
+                    },
+                )
+        elif existing is not None:
+            kwargs["registration_deadline"] = None
+    if "registration_url" in form:
+        val = str(form.get("registration_url") or "").strip()
+        kwargs["registration_url"] = val or None
+    if "required_evidence" in form:
+        val = str(form.get("required_evidence") or "").strip()
+        kwargs["required_evidence"] = val or None
+
+    return ActivityEdit(**kwargs)

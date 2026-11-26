@@ -1,1 +1,57 @@
-{# Conflicting update screen | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Conflicting update screen | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% extends "base.html" %}
+
+{% block title %}Xác nhận cập nhật hoạt động - CampusQuest{% endblock %}
+
+{% block content %}
+<main class="container conflict-resolution-page" data-activity-id="{{ view.activity.id }}">
+  <header>
+    <h1>Kiểm tra thông tin cập nhật xung đột</h1>
+    <p>Thông báo mới có một số thông tin khác với hoạt động <strong>{{ view.activity.title }}</strong> đã công bố. Vui lòng chọn giữ thông tin hiện tại hay cập nhật theo thông báo mới.</p>
+  </header>
+
+  {% if view.source_text %}
+    <details open class="source-reference-box">
+      <summary><strong>Nội dung thông báo cập nhật</strong></summary>
+      <pre class="raw-source-text">{{ view.source_text }}</pre>
+    </details>
+  {% endif %}
+
+  <form method="post" action="/confirm/{{ view.activity.id }}">
+    {% for task in view.tasks %}
+      {% if task.payload.cancellation %}
+        <article class="conflict-card cancellation-conflict-card">
+          <h2>⚠️ Thông báo hủy hoạt động</h2>
+          <label>
+            <input type="radio" name="choice_status" value="existing" checked>
+            <span>Giữ trạng thái đang mở hiện tại</span>
+          </label>
+          <label>
+            <input type="radio" name="choice_status" value="new">
+            <span>Xác nhận hoạt động đã bị hủy</span>
+          </label>
+        </article>
+      {% endif %}
+
+      {% for conflict in task.payload.conflicts %}
+        {% set f_key = conflict.field.value if conflict.field.value is defined else conflict.field %}
+        <article class="conflict-card" data-conflict-field="{{ f_key }}">
+          <h3>Mục: {{ field_labels.get(conflict.field, f_key) if field_labels is defined else f_key }}</h3>
+          <label>
+            <input type="radio" name="choice_{{ f_key }}" value="existing" checked>
+            <span><strong>Giữ giá trị hiện tại:</strong> {{ conflict.existing_display_vi }}</span>
+          </label>
+          <label>
+            <input type="radio" name="choice_{{ f_key }}" value="new">
+            <span><strong>Cập nhật giá trị mới:</strong> {{ conflict.new_display_vi }}</span>
+          </label>
+        </article>
+      {% endfor %}
+    {% endfor %}
+
+    <footer>
+      <button type="submit" name="is_activity" value="true">Lưu lựa chọn cập nhật</button>
+    </footer>
+  </form>
+</main>
+{% endblock %}
