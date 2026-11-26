@@ -162,9 +162,11 @@ uv run pytest tests/integration tests/e2e -q -rx
   - Báo cáo: `reports/eval/2026-11-25_drl.md`. Quyết định của M5:
     `reports/eval/2026-11-25_drl_review_M5.md`.
 - **Gộp trùng** (embedding thật `gemini-embedding-001`):
-  - Phát hiện cặp trùng 1.00 (5/5), gộp nhầm 0. **Đạt.**
+  - Chạy lại 26/11 trên main với đủ **14 cặp**: phát hiện cặp trùng 1.00 (5/5), gộp nhầm 0
+    (9 cặp khác nhau đều ra "khác"). **Đạt.**
   - Lưu ý: mọi cặp trùng chỉ ra "có thể cùng", người dùng được hỏi lại.
-  - Báo cáo: `reports/eval/2026-11-24_dedup.md`. Cần chạy lại với 14 cặp.
+  - Báo cáo: `reports/eval/2026-11-26_dedup.md`. Vector đã có trong cache, chạy `--llm-mode
+    replay` ra đúng kết quả này.
 
 ```bash
 uv run python scripts/run_eval.py --suite drl --from-json reports/eval/2026-11-25_extraction_v1.json --llm-mode replay --out /tmp/drl_check
@@ -198,7 +200,7 @@ uv run python scripts/run_eval.py --suite drl --from-json reports/eval/2026-11-2
   - **hạn chế**;
   - cách cập nhật số.
 - Trình bày thẳng các ngưỡng chưa đạt, đúng yêu cầu M03 §11.
-- **Cần cập nhật trước D13:** số của v5; ĐRL 0.87; gộp trùng 14 cặp; bug bash buổi 1–2.
+- **Cần cập nhật trước D13:** số của v5; ĐRL 0.87; gộp trùng 14 cặp (đã chạy 26/11, đạt); bug bash buổi 1–2.
 
 ### T3.9 — Prompt registry (QA-03)
 
@@ -256,7 +258,8 @@ Kết quả 25/11 (nhánh `m3/m5-drl-labels`): 4099 đạt, 10 bỏ qua, 13 xfai
 | PR #23 (v5) merge | Cập nhật báo cáo cuối kỳ với số v5; chuyển lỗi #3, #4, #5 sang "đã sửa" |
 | M1 nối router, catalog, HTMX | E2E bước 2–8, gỡ các test `xfail`, bug bash buổi 1 (D10) |
 | M5 ra `drl_tagger/v2` | Chạy eval thật một lần, đăng ký `v2` trong prompt registry |
-| Trước D13 | Chạy lại gộp trùng với 14 cặp; chạy bug bash buổi 2; hoàn thiện báo cáo cuối kỳ |
+| Trước D13 | Chạy bug bash buổi 2; hoàn thiện báo cáo cuối kỳ |
+| M2 gửi JSON v5 (hoặc ghi fixture v5) | Tái lập eval extraction v5 trên máy M3; chạy lại ĐRL trên đầu ra v5 |
 | M7 có fake Google client | Viết `fake_calendar` |
 | Catalog được nối | `seed_demo.py --activities` (cùng M4) |
 
