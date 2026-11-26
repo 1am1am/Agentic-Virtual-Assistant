@@ -44,6 +44,7 @@ from app.modules.extraction.dates import (
     local_date,
     normalize_times,
     parse_value,
+    source_has_date,
 )
 from app.modules.extraction.messages import warning
 from app.modules.extraction.uncertainty import needs_user_confirmation, uncertain_fields
@@ -102,9 +103,18 @@ def normalize_with_warnings(
         extra.append(warning(None, WarningCode.TOO_MANY_ACTIVITIES))
     run_warnings = extra.copy()
     result = []
-    for llm in output.activities[:MAX_ACTIVITIES]:
+    selected = output.activities[:MAX_ACTIVITIES]
+    titles = [validate.clean_text(llm.title) for llm in selected]
+    for index, llm in enumerate(selected):
         activity = normalize_activity(
-            llm, source_text, reference_date, regulation, vocab, extra, url_directive=url_directive
+            llm,
+            source_text,
+            reference_date,
+            regulation,
+            vocab,
+            extra,
+            url_directive=url_directive,
+            sibling_titles=tuple(title for i, title in enumerate(titles) if i != index and title),
         )
         if activity is None:
             run_warnings.append(warning(ActivityField.TITLE, WarningCode.TITLE_MISSING))
@@ -202,16 +212,37 @@ def _regulation_check(
 
 
 def _notice_date(
-    value: str | None, reference_date: date, warnings: list[FieldWarning], *, end: bool = False
+    value: str | None,
+    source_text: str,
+    reference_date: date,
+    warnings: list[FieldWarning],
+    *,
+    end: bool = False,
 ) -> ParsedTime | None:
     parsed = parse_value(value, reference_date, end_of_day=end)
     if parsed is None and value and value.strip():
         warnings.append(warning(ActivityField.STATUS, WarningCode.DATE_UNPARSEABLE))
+    if parsed is not None and not source_has_date(parsed, source_text):
+        warnings.append(warning(ActivityField.STATUS, WarningCode.CONTRADICTORY_VALUES))
+        return None
+    if (
+        parsed is not None
+        and parsed.has_time
+        and value
+        and not validate.source_has_clock(value, source_text)
+    ):
+        warnings.append(warning(ActivityField.STATUS, WarningCode.CONTRADICTORY_VALUES))
+        return parse_value(value.partition("T")[0], reference_date, end_of_day=end)
     return parsed
 
 
 def _normalize_notice(
-    llm: LLMActivity, source_text: str, reference_date: date, warnings: list[FieldWarning]
+    llm: LLMActivity,
+    title: str,
+    sibling_titles: tuple[str, ...],
+    source_text: str,
+    reference_date: date,
+    warnings: list[FieldWarning],
 ) -> ActivityNotice:
     """Reconcile the legacy flag and accept original dates only with source evidence."""
     raw = llm.notice
@@ -225,13 +256,19 @@ def _normalize_notice(
             warnings.append(contradiction)
         return ActivityNotice(kind=kind)
 
-    evidence = validate.clean_text(raw.evidence)
-    if evidence is None or _comparable(evidence) not in _comparable(source_text):
+    evidence = (raw.evidence or "").strip()
+    if not evidence or evidence not in source_text:
         warnings.append(warning(ActivityField.STATUS, WarningCode.EXCERPT_NOT_FOUND))
         return ActivityNotice(kind=NoticeKind.UNCLEAR)
+    if not validate.source_has_title(title, evidence) and any(
+        sibling != title and validate.source_has_title(sibling, evidence)
+        for sibling in sibling_titles
+    ):
+        warnings.append(contradiction)
+        return ActivityNotice(kind=NoticeKind.UNCLEAR)
 
-    start = _notice_date(raw.original_start, reference_date, warnings)
-    end = _notice_date(raw.original_end, reference_date, warnings, end=True)
+    start = _notice_date(raw.original_start, source_text, reference_date, warnings)
+    end = _notice_date(raw.original_end, source_text, reference_date, warnings, end=True)
     if any(field is not None and field.year_inferred for field in (start, end)):
         warnings.append(warning(ActivityField.STATUS, WarningCode.YEAR_INFERRED))
     if start and end and end.at < start.at:
@@ -260,34 +297,60 @@ def _repeats_original_date(
 
 
 def _current_schedule(
-    llm: LLMActivity, notice: ActivityNotice, reference_date: date, warnings: list[FieldWarning]
+    llm: LLMActivity,
+    notice: ActivityNotice,
+    source_text: str,
+    reference_date: date,
+    warnings: list[FieldWarning],
 ) -> tuple[str | None, str | None, list[LLMSession]]:
     """Keep the announced current schedule, excluding stale copies on postponement."""
-    if notice.kind in (NoticeKind.CANCELLED, NoticeKind.UNCLEAR):
-        return None, None, []
     start, end, sessions = llm.overall_start, llm.overall_end, llm.sessions
-    if notice.kind != NoticeKind.POSTPONED:
+    if notice.kind == NoticeKind.NONE:
         return start, end, sessions
+    if llm.notice.kind != NoticeKind.POSTPONED or notice.evidence is None:
+        return None, None, []
 
     def old_start(value: str | None) -> bool:
-        return _repeats_original_date(value, llm.notice.original_start, reference_date)
+        if _repeats_original_date(value, llm.notice.original_start, reference_date):
+            return True
+        parsed = parse_value(value, reference_date)
+        first, last = notice.original_start_at, notice.original_end_at
+        return bool(
+            parsed
+            and first
+            and last
+            and local_date(first) < local_date(last)
+            and local_date(first) <= local_date(parsed.at) <= local_date(last)
+        )
 
     def old_end(value: str | None) -> bool:
         return _repeats_original_date(value, llm.notice.original_end, reference_date, end=True)
 
-    repeats_start, repeats_end = old_start(start), old_end(end)
-    new_sessions = [session for session in sessions if not old_start(session.start)]
-    if repeats_start or repeats_end or len(new_sessions) != len(sessions):
+    def confirmed(value: str | None, *, end_of_day: bool = False) -> bool:
+        parsed = parse_value(value, reference_date, end_of_day=end_of_day)
+        return (
+            parsed is not None
+            and source_has_date(parsed, source_text)
+            and (
+                not parsed.has_time
+                or (value is not None and validate.source_has_clock(value, source_text))
+            )
+        )
+
+    new_start = start if confirmed(start) and not old_start(start) else None
+    new_end = end if confirmed(end, end_of_day=True) and not old_end(end) else None
+    new_sessions = []
+    for session in sessions:
+        if not confirmed(session.start) or old_start(session.start):
+            continue
+        if session.end and (not confirmed(session.end, end_of_day=True) or old_end(session.end)):
+            session = session.model_copy(update={"end": None})
+        new_sessions.append(session)
+    if (start, end, sessions) != (new_start, new_end, new_sessions):
         warnings.append(warning(ActivityField.STATUS, WarningCode.CONTRADICTORY_VALUES))
-        start = None if repeats_start else start
-        end = None if repeats_end else end
-    if (start or end or new_sessions) and not (
-        parse_value(start, reference_date)
-        or any(parse_value(session.start, reference_date) for session in new_sessions)
-    ):
-        warnings.append(warning(ActivityField.STATUS, WarningCode.CONTRADICTORY_VALUES))
+    if new_start is None and not new_sessions:
         return None, None, []
-    return start, end, new_sessions
+    return new_start, new_end, new_sessions
 
 
 def normalize_activity(
@@ -299,6 +362,7 @@ def normalize_activity(
     extra_warnings: list[FieldWarning] | None = None,
     *,
     url_directive: bool = False,
+    sibling_titles: tuple[str, ...] = (),
 ) -> NormalizedActivity | None:
     """One `NormalizedActivity`, or None when the LLM gave no title."""
     title = validate.clean_text(llm.title)
@@ -310,8 +374,10 @@ def normalize_activity(
     if any(w.field == ActivityField.ATTENDANCE for w in warnings):
         attendance = AttendanceRequirement.UNKNOWN
 
-    notice = _normalize_notice(llm, source_text, reference_date, warnings)
-    start, end, current_sessions = _current_schedule(llm, notice, reference_date, warnings)
+    notice = _normalize_notice(llm, title, sibling_titles, source_text, reference_date, warnings)
+    start, end, current_sessions = _current_schedule(
+        llm, notice, source_text, reference_date, warnings
+    )
     times = normalize_times(
         start,
         end,

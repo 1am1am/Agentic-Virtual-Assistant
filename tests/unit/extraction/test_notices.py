@@ -199,6 +199,93 @@ def test_unverified_notice_evidence_cannot_supply_original_schedule(evidence: st
     assert (ActivityField.STATUS, UncertaintyCode.EXCERPT_NOT_FOUND) in uncertain_pairs(result)
 
 
+def test_notice_keeps_a_verbatim_multiline_excerpt() -> None:
+    text = "Hội thảo AI ngày 21/11/2026\n  đã bị hủy."
+    [result] = run(
+        activity(
+            "Hội thảo AI",
+            is_cancellation_notice=True,
+            notice=notice("cancelled", text, "2026-11-21"),
+        ),
+        source=text,
+    )
+    assert result.notice.evidence == text
+
+
+def test_exact_notice_for_a_sibling_cannot_supply_the_status_and_old_date() -> None:
+    cancelled = "Ngày hội việc làm ngày 22/11/2026 bị hủy."
+    suspect = notice("cancelled", cancelled, "2026-11-22")
+    [first, second] = run(
+        activity("Hội thảo AI", is_cancellation_notice=True, notice=suspect),
+        activity("Ngày hội việc làm", is_cancellation_notice=True, notice=suspect),
+        source=f"Hội thảo AI vẫn diễn ra.\n{cancelled}",
+    )
+    assert first.notice == ActivityNotice(kind=NoticeKind.UNCLEAR)
+    assert (ActivityField.STATUS, UncertaintyCode.CONTRADICTORY_VALUES) in uncertain_pairs(first)
+    assert second.notice.kind == NoticeKind.CANCELLED
+
+
+def test_unstated_original_date_is_discarded() -> None:
+    text = "Hội thảo AI ngày 21/11/2026 đã bị hủy."
+    [result] = run(
+        activity(
+            "Hội thảo AI",
+            is_cancellation_notice=True,
+            notice=notice("cancelled", text, "2026-11-28"),
+        ),
+        source=text,
+    )
+    assert result.notice.original_start_at is None
+    assert (ActivityField.STATUS, UncertaintyCode.CONTRADICTORY_VALUES) in uncertain_pairs(result)
+
+
+def test_unstated_original_clock_keeps_the_verified_date_only() -> None:
+    text = "Hội thảo AI ngày 21/11/2026 đã bị hủy."
+    [result] = run(
+        activity(
+            "Hội thảo AI",
+            is_cancellation_notice=True,
+            notice=notice("cancelled", text, "2026-11-21T08:00"),
+        ),
+        source=text,
+    )
+    assert result.notice.original_start_at == utc("2026-11-20 17:00")
+    assert not result.notice.original_start_has_time
+    assert (ActivityField.STATUS, UncertaintyCode.CONTRADICTORY_VALUES) in uncertain_pairs(result)
+
+
+def test_old_range_cannot_become_the_replacement_schedule() -> None:
+    text = "Hội thảo AI từ 21/11/2026 đến 22/11/2026 được hoãn. Lịch mới sẽ thông báo sau."
+    [result] = run(
+        activity(
+            "Hội thảo AI",
+            is_cancellation_notice=True,
+            notice=notice("postponed", text, "2026-11-21", "2026-11-22"),
+            sessions=[
+                {"label": "buổi cuối", "start": "2026-11-22", "end": None, "location_text": None}
+            ],
+        ),
+        source=text,
+    )
+    assert result.start_at is None and result.sessions == []
+    assert (ActivityField.STATUS, UncertaintyCode.CONTRADICTORY_VALUES) in uncertain_pairs(result)
+
+
+def test_flag_mismatch_preserves_a_grounded_proposed_replacement() -> None:
+    text = "Hội thảo AI ngày 21/11/2026 được dời sang ngày 28/11/2026."
+    [result] = run(
+        activity(
+            "Hội thảo AI",
+            overall_start="2026-11-28",
+            notice=notice("postponed", text, "2026-11-21"),
+        ),
+        source=text,
+    )
+    assert result.notice.kind == NoticeKind.UNCLEAR
+    assert result.start_at == utc("2026-11-27 17:00")
+    assert result.needs_user_confirmation
+
+
 def test_multi_activity_notice_changes_only_the_cancelled_item() -> None:
     cancelled = "Hội thảo AI dự kiến lúc 08:00 ngày 21/11/2026 bị hủy."
     scheduled = "Ngày hội việc làm vẫn diễn ra lúc 09:00 ngày 22/11/2026."

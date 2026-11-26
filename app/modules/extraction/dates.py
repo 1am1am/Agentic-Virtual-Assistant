@@ -15,6 +15,7 @@ Rules:
 """
 
 import re
+from calendar import month_abbr, month_name
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -157,6 +158,25 @@ def parse_local_datetime(value: str, reference_date: date) -> tuple[datetime | N
 def local_date(at: datetime) -> date:
     """Calendar date in Vietnam of a UTC datetime."""
     return at.astimezone(LOCAL_TZ).date()
+
+
+def source_has_date(value: ParsedTime, source: str) -> bool:
+    """Check a parsed local date against numeric, Vietnamese or English date notation."""
+    day = local_date(value.at)
+    d, m, y = f"0?{day.day}", f"0?{day.month}", str(day.year)
+    # An unqualified date can inherit the year from context; a conflicting year cannot.
+    year = rf"(?:[/.-]\s*{y}|(?!\s*[/.-]\s*\d{{2,4}}\b))"
+    named_month = rf"(?:{month_name[day.month]}|{month_abbr[day.month]}\.?)"
+    forms = (
+        rf"{y}-{m}-{d}",
+        rf"{d}\s*[/.-]\s*{m}\s*{year}",
+        rf"{d}\s+tháng\s+{m}(?:\s+năm\s+{y}|(?!\s+năm\s+\d{{4}}))",
+        rf"{named_month}\s+{d}(?:st|nd|rd|th)?(?:,?\s+{y}|(?!,?\s+\d{{4}}))",
+        rf"{d}(?:st|nd|rd|th)?\s+{named_month}(?:,?\s+{y}|(?!,?\s+\d{{4}}))",
+    )
+    return (
+        re.search(rf"(?<![\w/])(?:{'|'.join(forms)})(?![\w/])", source, re.IGNORECASE) is not None
+    )
 
 
 def _fix_order(
