@@ -373,6 +373,10 @@ def normalize_activity(
     attendance = llm.attendance_requirement
     if any(w.field == ActivityField.ATTENDANCE for w in warnings):
         attendance = AttendanceRequirement.UNKNOWN
+    elif attendance == AttendanceRequirement.UNKNOWN and len(llm.sessions) >= 2:
+        labels = [session.label for session in llm.sessions if session.label]
+        if validate.source_assigns_session_groups(labels, source_text):
+            warnings.append(warning(ActivityField.ATTENDANCE, WarningCode.CONTRADICTORY_VALUES))
 
     notice = _normalize_notice(llm, title, sibling_titles, source_text, reference_date, warnings)
     start, end, current_sessions = _current_schedule(
