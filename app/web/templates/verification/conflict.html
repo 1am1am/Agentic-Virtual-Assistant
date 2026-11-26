@@ -18,6 +18,7 @@
   {% endif %}
 
   <form method="post" action="/confirm/{{ view.activity.id }}">
+    <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
     {% for task in view.tasks %}
       {% if task.payload.cancellation %}
         <article class="conflict-card cancellation-conflict-card">

@@ -30,6 +30,7 @@
   {% if active == 'url' %}
     <section aria-label="Gửi bằng đường dẫn">
       <form method="post" action="/submit/url">
+        <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
         <label for="input-url">
           <strong>Đường dẫn bài thông báo (URL công khai) *</strong>
         </label>
@@ -48,6 +49,7 @@
   {% elif active == 'poster' and feature_poster is defined and feature_poster %}
     <section aria-label="Tải ảnh poster">
       <form method="post" action="/submit/poster" enctype="multipart/form-data">
+        <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
         <label for="input-poster">
           <strong>Chọn ảnh poster hoạt động (PNG, JPEG, WebP — tối đa 5 MB) *</strong>
         </label>
@@ -58,6 +60,7 @@
   {% else %}
     <section aria-label="Dán nội dung thông báo">
       <form method="post" action="/submit/text">
+        <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
         <label for="input-raw-text">
           <strong>Nội dung thông báo (từ 30 đến 20.000 ký tự) *</strong>
         </label>
