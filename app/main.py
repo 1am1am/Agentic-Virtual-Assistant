@@ -66,6 +66,7 @@ from app.modules.drl import web as drl_web
 from app.modules.profile import web as profile_web
 from app.modules.tracker import handlers as tracker_handlers
 from app.modules.tracker import web as tracker_web
+from app.modules.verification import handlers as verification_handlers
 from app.web.filters import register_filters
 
 logger = logging.getLogger(__name__)
@@ -196,6 +197,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # (/regulation of M4 is not in this router yet: decisions.md.)
     app.include_router(drl_web.router, dependencies=[Depends(require_user)])
     drl_handlers.register()
+    verification_handlers.register()
 
     @app.get("/health", response_model=HealthResponse)
     def health(response: Response) -> HealthResponse:

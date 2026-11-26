@@ -28,7 +28,7 @@ from app.core.errors import NotFoundError
 from app.models.drl_eval import DrlAwardOption, DrlEvaluation
 from app.modules.drl.explicit import normalize_explicit_claims
 from app.modules.drl.rules_engine import evaluate_with_rules
-from app.modules.drl.tagger import tag_activity
+from app.modules.drl.tagger import fallback_tags, tag_activity
 
 EVALUATOR_VERSION = "rules-1.0.0+drl_tagger/v1"
 
@@ -82,11 +82,9 @@ def build_evaluation_options(
 
 
 def _fallback_features(activity: ActivityDTO, regulation: RegulationDTO) -> list[str]:
-    """Use M4's tag_feature_fallback when available until T5.5 AI tagger lands."""
-    fallback_fn = getattr(regulation_mod, "tag_feature_fallback", None)
-    if callable(fallback_fn):
-        return list(fallback_fn(regulation, activity.tags))
-    return []
+    """Use deterministic tag fallback when the LLM tagger is unavailable."""
+    features, _ = fallback_tags(activity, regulation)
+    return features
 
 
 def _load_regulation_for_row(db: Session, regulation_version_id: UUID) -> RegulationDTO | None:

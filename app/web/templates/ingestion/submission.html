@@ -1,1 +1,18 @@
-{# /submissions/{raw_id} status page | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# /submissions/{raw_id} status page | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% extends "base.html" %}
+
+{% block title %}Trạng thái xử lý thông báo - CampusQuest{% endblock %}
+
+{% block content %}
+<main class="container submission-status-page">
+  <header>
+    <h1>Trạng thái xử lý thông báo</h1>
+  </header>
+
+  {% include "ingestion/status_partial.html" %}
+
+  <footer>
+    <a href="/submit">← Gửi thông báo khác</a>
+  </footer>
+</main>
+{% endblock %}

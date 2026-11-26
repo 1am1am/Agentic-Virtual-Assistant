@@ -1,1 +1,48 @@
-{# Report resolution page | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Report resolution page | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% extends "base.html" %}
+
+{% block title %}Xử lý báo sai thông tin - CampusQuest{% endblock %}
+
+{% block content %}
+<main class="container report-resolution-page" data-task-id="{{ task.id }}">
+  <header>
+    <h1>Xử lý báo cáo sai thông tin hoạt động</h1>
+    <p>Hoạt động: <a href="/activities/{{ activity.id }}"><strong>{{ activity.title }}</strong></a></p>
+  </header>
+
+  {% set rf = task.payload.report_field %}
+  {% set rf_key = rf.value if rf and rf.value is defined else (rf or '') %}
+  <article class="report-summary-card">
+    <h2>Mục được báo sai: {{ field_labels.get(rf, rf_key) if field_labels is defined else rf_key }}</h2>
+    {% if task.payload.suggestions %}
+      <h3>Giá trị đề xuất từ sinh viên:</h3>
+      <ul>
+        {% for sug in task.payload.suggestions %}
+          <li><strong>{{ sug.value }}</strong> ({{ sug.users }} sinh viên đề xuất)</li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p>Sinh viên báo thông tin mục này chưa chính xác (không kèm giá trị đề xuất cụ thể).</p>
+    {% endif %}
+  </article>
+
+  {% set prefill_val = task.payload.suggestions[0].value if task.payload.suggestions else '' %}
+  <form method="post" action="/reports/{{ task.id }}">
+    <label for="corrected-value">
+      <strong>Giá trị đính chính (nếu bạn đồng ý cập nhật)</strong>
+    </label>
+    <input
+      type="text"
+      id="corrected-value"
+      name="corrected_value"
+      value="{{ prefill_val }}"
+      placeholder="Nhập giá trị đúng..."
+    >
+
+    <div class="report-resolution-actions">
+      <button type="submit" name="decision" value="accept" class="btn-primary">Chấp nhận và cập nhật</button>
+      <button type="submit" name="decision" value="keep" class="secondary outline" formnovalidate>Giữ nguyên thông tin hiện tại</button>
+    </div>
+  </form>
+</main>
+{% endblock %}

@@ -1,0 +1,416 @@
+"""Render, XSS, route and authorization tests for M9 web pages and partials (T9.1, T9.5–T9.8).
+
+Owner: M9 | Layer: L5 (test)
+Module doc: docs/modules/M09_Ingestion_and_User_Verification.md §9; Frontend_and_User_Interface.md §9
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from uuid import UUID, uuid4
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.contracts.activity import ActivityDTO, FieldConflict
+from app.contracts.common import CurrentUser, Suggestion, UncertainField
+from app.contracts.enums import (
+    ActivityField,
+    ActivityFormat,
+    ActivityStatus,
+    AttendanceRequirement,
+    ConfidenceLevel,
+    FetchStatus,
+    PipelineOutcomeKind,
+    RawStatus,
+    TaskStatus,
+    UncertaintyCode,
+    ValueSource,
+    VerificationTaskType,
+)
+from app.contracts.extraction import EligibilityConstraints
+from app.contracts.ingestion import PipelineOutcome, SubmissionDTO
+from app.models.ingestion import RawAnnouncement
+from app.models.verification import VerificationTask
+from app.modules.ingestion import web as ingestion_web
+from app.modules.verification import web as verification_web
+from tests.unit.verification.test_tasks_forms_feedback_jobs import (
+    FakeVerificationSession,
+)
+
+_TEMPLATES_ROOT = Path(__file__).resolve().parents[3] / "app" / "web" / "templates"
+
+
+class CombinedFakeSession(FakeVerificationSession):
+    def __init__(self) -> None:
+        super().__init__()
+        self.raws: list[RawAnnouncement] = []
+
+    def begin_nested(self) -> Any:
+        from tests.unit.ingestion.test_pipeline_and_service import FakeNestedTx
+
+        return FakeNestedTx(self)  # type: ignore[arg-type]
+
+    def add(self, obj: Any) -> None:
+        if isinstance(obj, RawAnnouncement) and obj not in self.raws:
+            self.raws.append(obj)
+        else:
+            super().add(obj)
+
+    def scalars(self, stmt: Any) -> Any:
+        sql_str = str(stmt)
+        params = stmt.compile().params if hasattr(stmt, "compile") else {}
+        if "FROM raw_announcements" in sql_str:
+            rows = list(self.raws)
+            for k, v in params.items():
+                if "id" in k and isinstance(v, UUID):
+                    rows = [r for r in rows if r.id == v]
+                elif "content_hash" in k:
+                    rows = [r for r in rows if r.content_hash == v]
+                elif "status" in k:
+                    rows = [r for r in rows if r.status == v]
+                elif "extraction_prompt_version" in k:
+                    rows = [r for r in rows if r.extraction_prompt_version == v]
+            from tests.unit.ingestion.test_pipeline_and_service import FakeScalarResult
+
+            return FakeScalarResult(rows)
+        return super().scalars(stmt)
+
+
+def _build_test_app(
+    session: CombinedFakeSession,
+    current_user: CurrentUser,
+) -> FastAPI:
+    app = FastAPI()
+    app.include_router(ingestion_web.router)
+    app.include_router(verification_web.router)
+    app.dependency_overrides[ingestion_web.get_db_dep] = lambda: session
+    app.dependency_overrides[ingestion_web.require_user_dep] = lambda: current_user
+    app.dependency_overrides[verification_web.get_db_dep] = lambda: session
+    app.dependency_overrides[verification_web.require_user_dep] = lambda: current_user
+    return app
+
+
+def test_no_m9_template_uses_unsafe_jinja_filter() -> None:
+    """Security rule (AGENTS.md §5, Frontend §5): never use `|safe` on any M9 template."""
+    m9_template_files = [
+        *(_TEMPLATES_ROOT / "ingestion").glob("*.html"),
+        *(_TEMPLATES_ROOT / "verification").glob("*.html"),
+        _TEMPLATES_ROOT / "components" / "activity_form.html",
+        _TEMPLATES_ROOT / "components" / "feedback_panel.html",
+        _TEMPLATES_ROOT / "components" / "open_tasks.html",
+    ]
+    assert len(m9_template_files) == 11
+    for path in m9_template_files:
+        content = path.read_text(encoding="utf-8")
+        assert "|safe" not in content and "| safe" not in content, f"Unsafe filter in {path}"
+
+
+def test_submit_and_status_polling_routes_and_unsupported_domain_fallback() -> None:
+    session = CombinedFakeSession()
+    user = CurrentUser(id=uuid4(), email="sv@hcmus.edu.vn", display_name="SV")
+    app = _build_test_app(session, user)
+    client = TestClient(app)
+
+    # GET /submit
+    resp = client.get("/submit")
+    assert resp.status_code == 200
+    assert "Dán nội dung" in resp.text
+    assert "Đường dẫn" in resp.text
+
+    # POST /submit/text too short -> 422
+    resp_short = client.post("/submit/text", data={"text": "Ngắn"})
+    assert resp_short.status_code == 422
+    assert "quá ngắn" in resp_short.text
+
+    # POST /submit/url with Facebook unsupported domain -> 422 + message + pre-filled URL
+    resp_fb = client.post(
+        "/submit/url",
+        data={"url": "https://www.facebook.com/VNUHCM.US/posts/999"},
+    )
+    assert resp_fb.status_code == 422
+    assert "không hỗ trợ đọc tự động" in resp_fb.text
+    assert "https://www.facebook.com/VNUHCM.US/posts/999" in resp_fb.text
+
+    # Status partial while processing has hx-trigger="every 2s"; once done, drops trigger
+    raw_id = uuid4()
+    sub_processing = SubmissionDTO(
+        raw_announcement_id=raw_id,
+        status=RawStatus.PROCESSING,
+        fetch_status=FetchStatus.NOT_APPLICABLE,
+        fetch_error_vi=None,
+        outcomes=[],
+    )
+    html_proc = ingestion_web.render_template(
+        "ingestion/status_partial.html", {"submission": sub_processing}
+    ).body.decode("utf-8")
+    assert 'hx-trigger="every 2s"' in html_proc
+
+    sub_done = SubmissionDTO(
+        raw_announcement_id=raw_id,
+        status=RawStatus.DONE,
+        fetch_status=FetchStatus.NOT_APPLICABLE,
+        fetch_error_vi=None,
+        outcomes=[
+            PipelineOutcome(
+                kind=PipelineOutcomeKind.NEEDS_CONFIRMATION,
+                activity_id=uuid4(),
+                message_vi="Cần kiểm tra",
+            )
+        ],
+    )
+    html_done = ingestion_web.render_template(
+        "ingestion/status_partial.html", {"submission": sub_done}
+    ).body.decode("utf-8")
+    assert 'hx-trigger="every 2s"' not in html_done
+    assert "Kiểm tra thông tin" in html_done
+
+
+def test_confirmation_report_and_xss_escaping_and_authz_404(
+    monkeypatch: Any,
+) -> None:
+    session = CombinedFakeSession()
+    submitter = CurrentUser(id=uuid4(), email="sub@hcmus.edu.vn", display_name="Sub")
+    other_user = CurrentUser(id=uuid4(), email="other@hcmus.edu.vn", display_name="Other")
+    activity_id = uuid4()
+    raw_id = uuid4()
+    now = datetime(2026, 11, 19, 8, 0, tzinfo=UTC)
+
+    xss_title = "<script>alert(1)</script> Hội thảo AI"
+    uf = [
+        UncertainField(
+            field=ActivityField.START,
+            code=UncertaintyCode.YEAR_INFERRED,
+            message_vi="Năm được suy đoán là 2026",
+        )
+    ]
+    pending_act = ActivityDTO(
+        id=activity_id,
+        title=xss_title,
+        summary="Mô tả",
+        organizer="Khoa CNTT",
+        format=ActivityFormat.OFFLINE,
+        campus_code="CS1",
+        start_at=now + timedelta(days=3),
+        start_has_time=True,
+        end_at=now + timedelta(days=3, hours=2),
+        registration_deadline=None,
+        tags=[],
+        status=ActivityStatus.PENDING_CONFIRMATION,
+        overall_basis=None,
+        location_text="Hội trường I",
+        online_platform=None,
+        sessions=[],
+        attendance_requirement=AttendanceRequirement.ALL_SESSIONS,
+        registration_url=None,
+        eligibility=EligibilityConstraints(),
+        roles_offered=[],
+        required_evidence=None,
+        explicit_drl=[],
+        confidence_level=ConfidenceLevel.MEDIUM,
+        missing_fields=[],
+        warnings=[],
+        uncertain_fields=uf,
+        year_inferred=True,
+        field_evidence={},
+        field_sources={ActivityField.TITLE: ValueSource.AI},
+        created_by=submitter.id,
+        confirmed_by=None,
+        confirmed_at=None,
+        canonical_url=None,
+        source_urls=[],
+        created_at=now,
+        updated_at=now,
+    )
+
+    session.add(
+        RawAnnouncement(
+            id=raw_id,
+            input_type="text",
+            submitted_by=submitter.id,
+            url=None,
+            raw_text="Văn bản gốc <script>alert(2)</script> thông báo hội thảo.",
+            content_hash="h1",
+            reference_date=date(2026, 11, 19),
+            extraction_prompt_version="extraction/v1",
+            fetch_status=FetchStatus.NOT_APPLICABLE.value,
+            fetch_error=None,
+            status=RawStatus.DONE.value,
+            outcome=[],
+        )
+    )
+    task = VerificationTask(
+        id=uuid4(),
+        type=VerificationTaskType.UNCERTAIN_FIELDS.value,
+        user_id=submitter.id,
+        activity_id=activity_id,
+        candidate_activity_id=None,
+        raw_announcement_id=raw_id,
+        payload={"uncertain_fields": [u.model_dump(mode="json") for u in uf]},
+        status=TaskStatus.OPEN.value,
+        answer=None,
+        answered_at=None,
+        created_at=now,
+        expires_at=now + timedelta(days=14),
+    )
+    session.add(task)
+
+    report_task = VerificationTask(
+        id=uuid4(),
+        type=VerificationTaskType.REPORT_RESOLUTION.value,
+        user_id=submitter.id,
+        activity_id=activity_id,
+        candidate_activity_id=None,
+        raw_announcement_id=None,
+        payload={
+            "report_field": ActivityField.LOCATION.value,
+            "suggestions": [
+                Suggestion(value="Phòng I.24 <script>alert(3)</script>", users=2).model_dump(
+                    mode="json"
+                )
+            ],
+        },
+        status=TaskStatus.OPEN.value,
+        answer=None,
+        answered_at=None,
+        created_at=now,
+        expires_at=now + timedelta(days=14),
+    )
+    session.add(report_task)
+
+    monkeypatch.setattr(
+        verification_web._catalog_service,
+        "get_activity",
+        lambda _db, aid, *, viewer_user_id=None: pending_act,
+    )
+    monkeypatch.setattr(
+        verification_web._catalog_service,
+        "publish_activity",
+        lambda _db, _actor, _aid, _edit, _conf: pending_act.model_copy(
+            update={"status": ActivityStatus.PUBLISHED}
+        ),
+    )
+
+    # 1. Submitter views confirmation screen -> 200, XSS payload escaped!
+    sub_client = TestClient(_build_test_app(session, submitter))
+    resp_confirm = sub_client.get(f"/confirm/{activity_id}")
+    assert resp_confirm.status_code == 200
+    assert "<script>alert(1)</script>" not in resp_confirm.text
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in resp_confirm.text
+    assert "&lt;script&gt;alert(2)&lt;/script&gt;" in resp_confirm.text
+    assert "Cần kiểm tra" in resp_confirm.text
+
+    # 2. Submitter submits confirmation WITHOUT confirming highlighted `start` -> 422
+    resp_unconfirmed = sub_client.post(
+        f"/confirm/{activity_id}",
+        data={"is_activity": "true", "title": xss_title},
+        follow_redirects=False,
+    )
+    assert resp_unconfirmed.status_code == 422
+    assert "Vui lòng kiểm tra các mục được tô sáng" in resp_unconfirmed.text
+
+    # 3. Submitter views `/partials/open-tasks` and `/reports/{task_id}` -> 200, XSS escaped
+    resp_open = sub_client.get("/partials/open-tasks")
+    assert resp_open.status_code == 200
+    assert "Bạn có 2 hoạt động cần kiểm tra" in resp_open.text
+
+    resp_rep = sub_client.get(f"/reports/{report_task.id}")
+    assert resp_rep.status_code == 200
+    assert "<script>alert(3)</script>" not in resp_rep.text
+    assert "&lt;script&gt;alert(3)&lt;/script&gt;" in resp_rep.text
+
+    # 4. Another user views submitter's confirmation or report page -> 404 (Authz rule M09 §9)
+    other_client = TestClient(_build_test_app(session, other_user))
+    assert other_client.get(f"/confirm/{activity_id}").status_code == 404
+    assert other_client.get(f"/reports/{report_task.id}").status_code == 404
+    assert other_client.get(f"/submissions/{raw_id}").status_code == 404
+
+
+def test_conflict_template_renders_existing_vs_new_options() -> None:
+    now = datetime(2026, 11, 19, 8, 0, tzinfo=UTC)
+    aid = uuid4()
+    uid = uuid4()
+    act = ActivityDTO(
+        id=aid,
+        title="Hội thảo AI",
+        summary=None,
+        organizer="Khoa CNTT",
+        format=ActivityFormat.OFFLINE,
+        campus_code="CS1",
+        start_at=now,
+        start_has_time=True,
+        end_at=now + timedelta(hours=2),
+        registration_deadline=None,
+        tags=[],
+        status=ActivityStatus.PUBLISHED,
+        overall_basis=None,
+        location_text="Phòng I.23",
+        online_platform=None,
+        sessions=[],
+        attendance_requirement=AttendanceRequirement.ALL_SESSIONS,
+        registration_url=None,
+        eligibility=EligibilityConstraints(),
+        roles_offered=[],
+        required_evidence=None,
+        explicit_drl=[],
+        confidence_level=ConfidenceLevel.HIGH,
+        missing_fields=[],
+        warnings=[],
+        uncertain_fields=[],
+        year_inferred=False,
+        field_evidence={},
+        field_sources={},
+        created_by=uid,
+        confirmed_by=uid,
+        confirmed_at=now,
+        canonical_url=None,
+        source_urls=[],
+        created_at=now,
+        updated_at=now,
+    )
+    from app.contracts.verification import (
+        ConfirmationView,
+        VerificationPayload,
+        VerificationTaskDTO,
+    )
+
+    view = ConfirmationView(
+        activity=act,
+        source_text="Thông báo đổi sang Hội trường I",
+        source_url=None,
+        tasks=[
+            VerificationTaskDTO(
+                id=uuid4(),
+                type=VerificationTaskType.CONFLICTING_UPDATE,
+                user_id=uid,
+                activity_id=aid,
+                candidate_activity_id=None,
+                raw_announcement_id=None,
+                payload=VerificationPayload(
+                    conflicts=[
+                        FieldConflict(
+                            field=ActivityField.LOCATION,
+                            existing="Phòng I.23",
+                            new="Hội trường I",
+                            existing_source=ValueSource.USER,
+                            existing_display_vi="Phòng I.23",
+                            new_display_vi="Hội trường I",
+                        )
+                    ],
+                    cancellation=False,
+                ),
+                status=TaskStatus.OPEN,
+                created_at=now,
+                expires_at=now + timedelta(days=14),
+            )
+        ],
+        candidate=None,
+    )
+    html = ingestion_web.render_template(
+        "verification/conflict.html",
+        {"view": view, "field_labels": {ActivityField.LOCATION: "Địa điểm"}},
+    ).body.decode("utf-8")
+    assert "Phòng I.23" in html
+    assert "Hội trường I" in html
