@@ -164,8 +164,10 @@ Báo cáo: `2026-11-26_dedup.md`, đủ **14 cặp**, embedding thật `gemini-e
   nhập điểm 2 tiêu chí, đặt mục tiêu 80, dashboard hiện đúng tổng và phần còn thiếu; điểm vượt mức
   tối đa bị từ chối. Phần Google Calendar của bước 1 và bước 2–8 chờ router của M9, M6, M7, M4
   **[cập nhật D13]**.
-- **Bug bash** (`reports/bugbash/`): buổi 0 (25/11) **[thêm buổi 1 D10, buổi 2 D12–D13]**.
-  - Nhật ký có 17 lỗi, trong đó 6 Blocker.
+- **Bug bash** (`reports/bugbash/`): buổi 0 (25/11), phần trước của buổi 1 do M3 chạy (26/11)
+  **[thêm buổi 1 D10, buổi 2 D12–D13]**.
+  - Nhật ký có 20 lỗi (1 đã đóng vì không phải lỗi), trong đó 6 Blocker. Buổi 26/11: xác thực, CSRF,
+    XSS, quyền truy cập giữa hai tài khoản và giới hạn điểm đều đạt; 3 lỗi Minor mới (#18–#20).
   - **Đã sửa:** thiếu file HTMX/Pico (#11, M1); prompt injection G056 (#3, M2 v5); bỏ sót lời hứa
     ĐRL (#4, M2 v5); tagger fallback (#7, M5); form điểm ở onboarding (#14, M5). Phần lớn việc nối
     catalog (#1, M1) đã xong, còn bước upsert chờ M6.

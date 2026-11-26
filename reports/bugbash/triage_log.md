@@ -21,5 +21,8 @@ do). Mức độ theo `README.md` §4. Lỗi tìm thấy trước buổi bug bas
 | 13 | 25/11 | Bug bash buổi 0 | Sau đăng ký và sau "Hoàn tất" onboarding, người dùng bị chuyển về `/` và trang này báo 404 | Blocker (demo) | M1, M7 | M1 | — | Mở | `2026-11-25_session0.md` |
 | 14 | 25/11 | Bug bash buổi 0 | Onboarding bước 2: chưa có form nhập 2 điểm nhóm và mục tiêu 80 | Major (demo) | M5, M8 | M5 | — | Mở | `2026-11-25_session0.md` |
 | 15 | 25/11 | Bug bash buổi 0 | `kind` lịch bận không hợp lệ thì báo "Lịch bận một lần chưa hợp lệ" (sai loại) | Minor | M8 | M8 | — | Mở | `2026-11-25_session0.md` |
-| 16 | 25/11 | Bug bash buổi 0 | Ô chọn ở onboarding có tên trợ năng là mã thô (`nvc`, `volunteer`…) | Minor | M8 | M8 | — | Mở | `2026-11-25_session0.md` |
+| 16 | 25/11 | Bug bash buổi 0 | Ô chọn ở onboarding có tên trợ năng là mã thô (`nvc`, `volunteer`…) | Minor | M8 | M8 | — | Đóng: không phải lỗi (buổi 1: ô chọn nằm trong `<label>`, tên trợ năng đúng; buổi 0 đọc nhầm `value`) | `2026-11-26_session1.md` |
 | 17 | 25/11 | Bug bash buổi 0 | Lịch bận một lần trong quá khứ vẫn được nhận (hỏi M8 có nên chặn) | Minor | M8 | M8 | — | Mở | `2026-11-25_session0.md` |
+| 18 | 26/11 | Bug bash buổi 1 | Trang onboarding, hồ sơ, tracker không có khung `container`: nội dung sát mép trái, khác các trang khác | Minor | M8 | M8 | — | Mở | `2026-11-26_session1.md` |
+| 19 | 26/11 | Bug bash buổi 1 | Điểm bị từ chối thì form quay về tiêu chí C1 và xóa số vừa nhập, trong khi lỗi nói về tiêu chí khác | Minor | M5 | M5 | — | Mở | `2026-11-26_session1.md` |
+| 20 | 26/11 | Bug bash buổi 1 | `test_evaluation_versioning_and_queries` gọi tagger qua gateway không có `fake_llm`: mỗi lần chạy ghi log LLM vào DB trong `.env` (dev hoặc CI) | Minor | M5 | M5 | — | Mở: sửa một dòng, thêm tham số `fake_llm` (M3 đã thử) | `tests/integration/test_evaluation_flow.py` |
