@@ -135,14 +135,6 @@ def test_the_lifespan_is_the_app_lifespan_and_does_not_run_without_a_context_man
     assert started == []
 
 
-@pytest.mark.xfail(
-    reason=(
-        "waiting for M6: catalog._bind_catalog_upsert needs load_dedup_config, which lives in "
-        "app/modules/catalog/config.py; test_layering forbids app/main.py to import that private file. "
-        "M6 re-exports it from catalog/service.py (or offers a public bind wrapper), then M1 binds it"
-    ),
-    strict=True,
-)
 def test_the_catalog_upsert_runtime_is_bound(
     unbound_catalog: None, build: Callable[[], FastAPI]
 ) -> None:

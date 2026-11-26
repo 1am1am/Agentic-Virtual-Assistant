@@ -50,6 +50,7 @@ from app.contracts.enums import (
 from app.contracts.events import ActivityMerged, ActivityPublished, DomainEvent
 from app.contracts.extraction import EligibilityConstraints, NormalizedActivity
 from app.modules.catalog.config import DedupConfig
+from app.modules.catalog.config import load_dedup_config as load_dedup_config
 from app.modules.catalog.dedup import (
     _decide_with_thresholds,
     _similarity_with_config,

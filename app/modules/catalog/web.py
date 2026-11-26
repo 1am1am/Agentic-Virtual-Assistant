@@ -1,28 +1,50 @@
-"""Web context, pagination, and link-validation helpers for catalog pages.
+"""Catalogue routes, pagination, and template contexts.
 
 Owner: M6 | Layer: L3 | Status: implementation
 Module doc: docs/modules/M06_Activity_Catalog_and_Dedup.md
 Conventions: docs/modules/Frontend_and_User_Interface.md
 
-These are pure context helpers for rendering `catalog/list.html` and `catalog/detail.html`.
-Actual routing, search service execution, auth, and database transactions are deferred
-until platform and search dependencies are bound by M1/M9.
+Routes use shared platform dependencies; context builders can also be used by local tests.
 """
 
 from __future__ import annotations
 
 import urllib.parse
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal
+from datetime import date
+from pathlib import Path
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+import yaml
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import HTMLResponse
+from pydantic import BeforeValidator
+from sqlalchemy.orm import Session
 
 from app.contracts.activity import ActivityDTO, ActivitySearchQuery, ActivitySummaryDTO
-from app.contracts.common import Page
+from app.contracts.common import CurrentUser, Page
 from app.contracts.enums import (
     ActivityField,
+    ActivityFormat,
+    ActivityTag,
+    DRLBasis,
     ParticipantRole,
     ValueSource,
 )
+from app.core.deps import get_db, require_user
+from app.core.templating import templates
+from app.modules.catalog import service
+from app.modules.drl.regulation import get_active_regulation
 
+router = APIRouter()
+_VOCAB = Path(__file__).resolve().parents[3] / "data/vocab"
+_CAMPUSES = {
+    code: data["name"]
+    for code, data in yaml.safe_load((_VOCAB / "campuses.yaml").read_text(encoding="utf-8")).items()
+}
+_TAGS = yaml.safe_load((_VOCAB / "activity_tags.yaml").read_text(encoding="utf-8"))
+_FIELD_LABELS = yaml.safe_load((_VOCAB / "activity_fields.yaml").read_text(encoding="utf-8"))
 PARTICIPANT_ROLE_LABELS: dict[str, str] = {
     ParticipantRole.PARTICIPANT.value: "Người tham gia",
     ParticipantRole.VOLUNTEER.value: "Tình nguyện viên",
@@ -285,3 +307,86 @@ def build_catalog_detail_context(
         else dict(PARTICIPANT_ROLE_LABELS),
         "safe_public_url": safe_public_url,
     }
+
+
+def _empty_date_as_none(value: object) -> object:
+    return None if value == "" else value
+
+
+_OptionalFilterDate = Annotated[date | None, BeforeValidator(_empty_date_as_none)]
+
+
+@router.get("/activities", response_class=HTMLResponse)
+def catalog_list(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    text: str | None = None,
+    date_from: _OptionalFilterDate = None,
+    date_to: _OptionalFilterDate = None,
+    formats: Annotated[list[ActivityFormat] | None, Query()] = None,
+    campus_codes: Annotated[list[str] | None, Query()] = None,
+    tags: Annotated[list[ActivityTag] | None, Query()] = None,
+    category_codes: Annotated[list[str] | None, Query()] = None,
+    bases: Annotated[list[DRLBasis] | None, Query()] = None,
+    registration_open_only: bool = False,
+    include_past: bool = False,
+    status: CatalogStatusFilter = "published",
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1)] = 20,
+) -> HTMLResponse:
+    """Render the catalogue using shared SQL search and the active regulation."""
+    query = ActivitySearchQuery(
+        text=text,
+        date_from=date_from,
+        date_to=date_to,
+        formats=formats or [],
+        campus_codes=campus_codes or [],
+        tags=tags or [],
+        category_codes=category_codes or [],
+        bases=bases or [],
+        registration_open_only=registration_open_only,
+        include_past=include_past,
+        include_cancelled=status == "all",
+        page=page,
+        page_size=page_size,
+    )
+    result = service._search_activities(
+        db, query, cancelled_only=status == "cancelled", group_by_status=True
+    )
+    active = get_active_regulation(db)
+    context = build_catalog_list_context(
+        result,
+        query,
+        campus_options=tuple(_CAMPUSES.items()),
+        tag_options=tuple(_TAGS.items()),
+        category_options=[(item.code, item.name) for item in active.categories] if active else (),
+        m5_available=active is not None,
+        status_filter=status,
+    )
+    return templates.TemplateResponse(request, "catalog/list.html", context)
+
+
+@router.get("/activities/{activity_id:uuid}", response_class=HTMLResponse)
+def catalog_detail(
+    request: Request,
+    activity_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    user: Annotated[CurrentUser, Depends(require_user)],
+) -> HTMLResponse:
+    """Render activity detail with submitter-only visibility for pending activities."""
+    activity = service.get_activity(db, activity_id, viewer_user_id=user.id)
+    context = build_catalog_detail_context(
+        activity, field_labels=_FIELD_LABELS, campus_names=_CAMPUSES, tag_labels=_TAGS
+    )
+    return templates.TemplateResponse(request, "catalog/detail.html", context)
+
+
+@router.get("/partials/revisions/{activity_id:uuid}", response_class=HTMLResponse)
+def catalog_revisions(
+    request: Request, activity_id: UUID, db: Annotated[Session, Depends(get_db)]
+) -> HTMLResponse:
+    """Render the history of an activity visible through the public history service."""
+    revisions = service.list_revisions(db, activity_id)
+    return templates.TemplateResponse(
+        request, "catalog/revisions.html", {"revisions": revisions, "field_labels": _FIELD_LABELS}
+    )

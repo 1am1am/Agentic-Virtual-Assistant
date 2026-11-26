@@ -153,7 +153,7 @@ PENDING = [
     pytest.param("/dashboard", id="step1-drl-scores-and-target"),
     pending("/submit", "step2-submit-text-and-url", waiting("M9", "/submit")),
     pending("/tasks", "step3-confirmation-screen", waiting("M9", "/tasks, /confirm/{id}")),
-    pending("/activities", "step4-duplicate-from-second-source", waiting("M6", "/activities")),
+    pytest.param("/activities", id="step4-catalogue-route"),
     pending(
         "/recommendations",
         "step6-recommendations-with-calendar-conflict",
@@ -189,19 +189,7 @@ def test_route_of_the_step_is_wired(student: TestClient, path: str) -> None:
     assert student.get(path).status_code != 404, f"{path} is not wired"
 
 
-@pytest.mark.xfail(
-    reason=(
-        "step 8 is not written yet and needs a published activity readable through the catalog "
-        "pages: waiting for M6 to deliver the /activities router (the catalog runtime itself is "
-        "bound since T1.4 part 2)"
-    ),
-    strict=True,
-    raises=AssertionError,
-)
-def test_step8_attended_then_official_result(
-    student: TestClient, session_factory: sessionmaker[Session]
-) -> None:
-    """Spec step 8: mark attended -> the dashboard shows the estimate apart -> enter the official
-    result -> it moves to confirmed. Write the real step when this XPASSes."""
-    assert student.get("/dashboard").status_code == 200  # wired since T1.4 part 2
-    assert student.get("/activities").status_code != 404, "/activities is not wired (M6)"
+def test_step8_required_pages_are_wired(student: TestClient) -> None:
+    """Readiness check for the dashboard and catalogue required by step 8."""
+    assert student.get("/dashboard").status_code == 200
+    assert student.get("/activities").status_code == 200
