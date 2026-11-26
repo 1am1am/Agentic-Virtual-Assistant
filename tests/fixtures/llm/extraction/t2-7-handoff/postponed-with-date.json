@@ -1,0 +1,66 @@
+{
+  "raw_announcement_id": "fba6fc13-71d0-5730-bd26-b081c0cfd5af",
+  "extraction_run_id": "5232c234-ffb5-4fb9-9fdf-08edbcd3c1f0",
+  "prompt_version": "extraction/v7",
+  "status": "ok",
+  "is_activity": true,
+  "detection_reason": "Thông báo dời thời gian tổ chức buổi hội thảo cho sinh viên tham gia.",
+  "activities": [
+    {
+      "title": "Hội thảo Dữ liệu Mở",
+      "summary": "Hội thảo Dữ liệu Mở được dời lịch tổ chức sang thời gian mới tại Hội trường A, cơ sở Nguyễn Văn Cừ.",
+      "organizer": null,
+      "format": "offline",
+      "location_text": "Hội trường A, cơ sở Nguyễn Văn Cừ",
+      "campus_code": "nvc",
+      "online_platform": null,
+      "start_at": "2026-11-28T02:00:00Z",
+      "start_has_time": true,
+      "end_at": "2026-11-28T05:00:00Z",
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "registration_deadline": null,
+      "eligibility": {
+        "open_to_all_students": null,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "tags": [
+        "academic_seminar"
+      ],
+      "explicit_drl": [],
+      "is_past_event": false,
+      "is_cancellation_notice": true,
+      "notice": {
+        "kind": "postponed",
+        "original_start_at": "2026-11-21T01:00:00Z",
+        "original_start_has_time": true,
+        "original_end_at": "2026-11-21T04:00:00Z",
+        "evidence": "Hội thảo Dữ liệu Mở dự kiến lúc 08:00–11:00 ngày 21/11/2026 được dời sang 09:00–12:00 ngày 28/11/2026"
+      },
+      "year_inferred": false,
+      "confidence_level": "high",
+      "missing_fields": [
+        "organizer",
+        "registration_deadline",
+        "registration_url"
+      ],
+      "warnings": [],
+      "uncertain_fields": [],
+      "needs_user_confirmation": false,
+      "field_evidence": {
+        "title": "Hội thảo Dữ liệu Mở",
+        "start": "09:00–12:00 ngày 28/11/2026",
+        "location": "Hội trường A, cơ sở Nguyễn Văn Cừ"
+      }
+    }
+  ],
+  "error_message_vi": null
+}

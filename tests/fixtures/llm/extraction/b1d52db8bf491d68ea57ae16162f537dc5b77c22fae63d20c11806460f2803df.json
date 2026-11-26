@@ -1,0 +1,62 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "workshop_skills"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": "cơ sở Nguyễn Văn Cừ",
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Hội trường A, cơ sở Nguyễn Văn Cừ",
+        "overall_start": "28/11/2026 lúc 09:00",
+        "title": "Lớp Kỹ năng Thuyết trình"
+      },
+      "format": "offline",
+      "is_cancellation_notice": true,
+      "is_past_event": false,
+      "location_text": "Hội trường A, cơ sở Nguyễn Văn Cừ",
+      "notice": {
+        "evidence": "Lớp Kỹ năng Thuyết trình dự kiến khai giảng lúc 08:00 ngày 21/11/2026 được dời lịch.",
+        "kind": "postponed",
+        "original_end": null,
+        "original_start": "2026-11-21T08:00"
+      },
+      "online_platform": null,
+      "organizer": null,
+      "overall_end": "2026-11-29T15:00",
+      "overall_start": "2026-11-28T09:00",
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [
+        {
+          "end": "2026-11-28T11:00",
+          "label": "Buổi 1",
+          "location_text": "Hội trường A, cơ sở Nguyễn Văn Cừ",
+          "start": "2026-11-28T09:00"
+        },
+        {
+          "end": "2026-11-29T15:00",
+          "label": "Buổi 2",
+          "location_text": "Hội trường A, cơ sở Nguyễn Văn Cừ",
+          "start": "2026-11-29T13:00"
+        }
+      ],
+      "summary": "Lớp Kỹ năng Thuyết trình dời lịch sang ngày mới. Buổi 1 diễn ra ngày 28/11/2026 từ 09:00 đến 11:00, buổi 2 diễn ra ngày 29/11/2026 từ 13:00 đến 15:00 tại Hội trường A, cơ sở Nguyễn Văn Cừ.",
+      "title": "Lớp Kỹ năng Thuyết trình"
+    }
+  ],
+  "detection_reason": "Thông báo dời lịch lớp kỹ năng thuyết trình có thời gian và địa điểm cụ thể để sinh viên tham gia.",
+  "is_activity": true
+}

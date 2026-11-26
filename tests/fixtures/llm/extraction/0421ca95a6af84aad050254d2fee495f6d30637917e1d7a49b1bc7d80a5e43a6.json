@@ -1,0 +1,49 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "workshop_skills"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": null,
+        "overall_start": null,
+        "title": "Lớp Kỹ năng Thuyết trình"
+      },
+      "format": null,
+      "is_cancellation_notice": true,
+      "is_past_event": false,
+      "location_text": null,
+      "notice": {
+        "evidence": "Lớp Kỹ năng Thuyết trình ngày 21/11/2026 sẽ không diễn ra theo kế hoạch. Chưa xác định hủy hẳn hay hoãn sang ngày khác.",
+        "kind": "unclear",
+        "original_end": null,
+        "original_start": "2026-11-21"
+      },
+      "online_platform": null,
+      "organizer": null,
+      "overall_end": null,
+      "overall_start": null,
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Lớp Kỹ năng Thuyết trình dự kiến diễn ra ngày 21/11/2026 tạm thời không diễn ra theo kế hoạch.",
+      "title": "Lớp Kỹ năng Thuyết trình"
+    }
+  ],
+  "detection_reason": "Thông báo đề cập đến Lớp Kỹ năng Thuyết trình ngày 21/11/2026 và tình trạng thay đổi lịch trình của lớp này.",
+  "is_activity": true
+}

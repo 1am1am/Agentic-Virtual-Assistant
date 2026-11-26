@@ -1,0 +1,140 @@
+{
+  "raw_announcement_id": "bb7a4dea-3f48-5104-95ad-4af38764a5f7",
+  "extraction_run_id": "f294ce1c-70c3-4b30-ad4e-cb149b70ea1c",
+  "prompt_version": "extraction/v7",
+  "status": "ok",
+  "is_activity": true,
+  "detection_reason": "Thông báo đề cập đến hai hoạt động sinh viên, một bị hủy và một vẫn diễn ra.",
+  "activities": [
+    {
+      "title": "Hội thảo Dữ liệu Mở",
+      "summary": "Hội thảo Dữ liệu Mở dự kiến tổ chức tại Hội trường A, cơ sở Nguyễn Văn Cừ đã bị hủy.",
+      "organizer": null,
+      "format": "offline",
+      "location_text": "Hội trường A, cơ sở Nguyễn Văn Cừ",
+      "campus_code": "nvc",
+      "online_platform": null,
+      "start_at": null,
+      "start_has_time": false,
+      "end_at": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "registration_deadline": null,
+      "eligibility": {
+        "open_to_all_students": null,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "tags": [
+        "academic_seminar"
+      ],
+      "explicit_drl": [],
+      "is_past_event": false,
+      "is_cancellation_notice": true,
+      "notice": {
+        "kind": "cancelled",
+        "original_start_at": "2026-11-21T01:00:00Z",
+        "original_start_has_time": true,
+        "original_end_at": null,
+        "evidence": "Hội thảo Dữ liệu Mở dự kiến 08:00 ngày 21/11/2026 tại Hội trường A, cơ sở Nguyễn Văn Cừ, đã bị hủy."
+      },
+      "year_inferred": false,
+      "confidence_level": "low",
+      "missing_fields": [
+        "organizer",
+        "start",
+        "end",
+        "registration_deadline",
+        "registration_url"
+      ],
+      "warnings": [],
+      "uncertain_fields": [
+        {
+          "field": "start",
+          "code": "missing",
+          "message_vi": "Không tìm thấy ngày diễn ra"
+        }
+      ],
+      "needs_user_confirmation": true,
+      "field_evidence": {
+        "title": "Hội thảo Dữ liệu Mở",
+        "location": "Hội trường A, cơ sở Nguyễn Văn Cừ"
+      }
+    },
+    {
+      "title": "Ngày hội Dự án Sinh viên",
+      "summary": "Ngày hội Dự án Sinh viên diễn ra lúc 09:00 ngày 22/11/2026 tại Hội trường B, cơ sở Nguyễn Văn Cừ.",
+      "organizer": null,
+      "format": "offline",
+      "location_text": "Hội trường B, cơ sở Nguyễn Văn Cừ",
+      "campus_code": "nvc",
+      "online_platform": null,
+      "start_at": "2026-11-22T02:00:00Z",
+      "start_has_time": true,
+      "end_at": null,
+      "sessions": [],
+      "attendance_requirement": "unknown",
+      "registration_url": null,
+      "registration_deadline": null,
+      "eligibility": {
+        "open_to_all_students": null,
+        "faculty_codes": [],
+        "unmapped_faculties": [],
+        "cohorts": [],
+        "other_conditions": null
+      },
+      "roles_offered": [
+        "participant"
+      ],
+      "required_evidence": null,
+      "tags": [
+        "academic_seminar"
+      ],
+      "explicit_drl": [],
+      "is_past_event": false,
+      "is_cancellation_notice": false,
+      "notice": {
+        "kind": "none",
+        "original_start_at": null,
+        "original_start_has_time": false,
+        "original_end_at": null,
+        "evidence": null
+      },
+      "year_inferred": false,
+      "confidence_level": "medium",
+      "missing_fields": [
+        "organizer",
+        "end",
+        "registration_deadline",
+        "registration_url"
+      ],
+      "warnings": [
+        {
+          "field": "start",
+          "code": "excerpt_not_found",
+          "message_vi": "Không tìm thấy đoạn trích trong thông báo gốc."
+        }
+      ],
+      "uncertain_fields": [
+        {
+          "field": "start",
+          "code": "excerpt_not_found",
+          "message_vi": "Không tìm thấy đoạn trích trong thông báo gốc"
+        }
+      ],
+      "needs_user_confirmation": true,
+      "field_evidence": {
+        "title": "Ngày hội Dự án Sinh viên",
+        "location": "Hội trường B, cơ sở Nguyễn Văn Cừ"
+      }
+    }
+  ],
+  "error_message_vi": null
+}
