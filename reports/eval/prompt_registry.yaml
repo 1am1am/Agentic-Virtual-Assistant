@@ -16,6 +16,18 @@ prompts:
   extraction/v1:
     sha256: c0ad88ce68eb9a6807039ae2cf4e543c98f963dae75e7f5e77c2659af59913d1
     evaluation: reports/eval/2026-11-23_extraction_v1.md
+  extraction/v2:
+    sha256: db71b5a98f51df5787490425fb781ff27d97569ff7ddc8f52fa2f5eb2f402256
+    evaluation: prompts/extraction/2026-11-25_extraction_v2.md
+  extraction/v3:
+    sha256: 4f0aacaafed9175aa43a999d7e478ada25987f046a76eee98d03a638cea73aac
+    evaluation: prompts/extraction/2026-11-25_extraction_v3.md
+  extraction/v4:
+    sha256: f71a3a12725283982583eef64b74ca7151d62b9f019aa80490d22853994f64e2
+    evaluation: prompts/extraction/2026-11-25_extraction_v4.md
+  extraction/v5:
+    sha256: 1c7f2d5ee7839b582f86cb2608f0a6b09f84374edbf1225384e13e18c2fa746b
+    evaluation: prompts/extraction/2026-11-26_extraction_v5.md
   drl_tagger/v1:
     sha256: 8628d6e4ae6fea32f8151866507f98a1707f9fd11c59615699aa8c56b303c582
     evaluation: reports/eval/2026-11-24_drl.md
