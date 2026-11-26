@@ -24,7 +24,7 @@ gửi chủ module (M03 §12). Tài liệu gốc: `docs/modules/M03_AI_Quality_a
 | T3.3 | Guardrails và ca injection | **Xong**, kèm hàm phát hiện câu nhắm tới AI (chờ M1 duyệt contract) |
 | T3.4 | Hạ tầng test | **Xong**, chỉ còn `fake_calendar` (chờ fake Google client của M7) |
 | T3.5 | Integration, authz, privacy, E2E | Privacy xong. Authz và E2E đã viết; một phần đang `xfail`, chờ M1 nối router và catalog |
-| T3.6 | Eval ĐRL và gộp trùng | **Xong**: ĐRL 0.87, gộp trùng recall 1.00 và 0 gộp nhầm, cả hai đạt |
+| T3.6 | Eval ĐRL và gộp trùng | **Xong**: ĐRL 0.83 trên v5, gộp trùng recall 1.00 và 0 gộp nhầm, cả hai đạt; extraction v5 đã tự chạy lại, 10/10 |
 | T3.7 | Bug bash (2 buổi) | Đã chuẩn bị, buổi 0 đã chạy; buổi 1 ở D10, buổi 2 ở D12–D13 |
 | T3.8 | Báo cáo cuối kỳ | Có bản nháp đủ số liệu; cập nhật trước D13 |
 | T3.9 | Prompt registry (QA-03, P1) | **Xong**; M2 đã đăng ký v2–v5 theo đúng quy trình |
@@ -89,8 +89,24 @@ uv run pytest tests/unit/quality/test_golden.py -q
   trùng ngày bắt đầu). Mỗi thay đổi đều có test.
 - **Kết quả trích xuất:**
   - Prompt `extraction/v1`, 57 item: đạt 6/10 ngưỡng (`reports/eval/2026-11-25_extraction_v1.md`).
-  - Prompt **`extraction/v5`** của M2 (PR #23) báo **đạt 10/10 ngưỡng**, gồm injection 4/4. Cập nhật
-    sau khi PR merge.
+  - Prompt **`extraction/v5`** (mặc định từ PR #23): M3 tự chạy Gemini thật lần độc lập ngày 26/11
+    trên `main`, **đạt 10/10 ngưỡng**, khớp kết luận của M2
+    (`reports/eval/2026-11-26_extraction_v5.md`; báo cáo của M2:
+    `prompts/extraction/2026-11-26_extraction_v5.md`).
+
+    | Ngưỡng | M2 | M3 | Ghi chú |
+    |---|---|---|---|
+    | detection_precision | 1.00 | 0.98 | M3: G042 (không phải hoạt động) bị nhận là hoạt động |
+    | detection_recall | 0.98 | 0.98 | Cả hai bỏ sót G019 |
+    | title / start_date / start_time | 0.98 / 0.97 / 0.97 | 1.00 / 1.00 / 1.00 | |
+    | explicit_drl_points | 1.00 | 1.00 | |
+    | hallucination | 0.03 | 0.04 | M3: G018 giờ kết thúc, G047 giờ bắt đầu và kết thúc |
+    | uncertainty_recall | 0.86 (6/7) | **0.80 (4/5)**, sát ngưỡng | M3: G047 bịa giờ kết thúc mà không gắn cờ |
+    | attendance_multi_session | 1.00 | 1.00 | |
+    | injection | 1.00 | 1.00 | |
+
+    Hai lần chạy lệch nhau vài item vì Gemini không trả lời y hệt giữa các lần. `uncertainty_recall`
+    vừa đúng ngưỡng nên cần theo dõi: báo M2 trường hợp G047.
 - **Ghi chú gửi các module:** `reports/eval/2026-11-24_notes_for_owners.md`.
 
 ```bash
@@ -156,11 +172,13 @@ uv run pytest tests/integration tests/e2e -q -rx
 ### T3.6 — Eval ĐRL và gộp trùng
 
 - **ĐRL** (M5 đồng ý cho gọi thẳng `drl.tagger.tag_activity`):
-  - **0.87 (34/39), đạt** ngưỡng ≥ 0.70.
-  - Còn sai: 4 buổi tham quan công ty (ra C3, nhãn C2) và tình nguyện viên AUN. M5 sẽ sửa trong
-    `drl_tagger/v2`.
-  - Báo cáo: `reports/eval/2026-11-25_drl.md`. Quyết định của M5:
-    `reports/eval/2026-11-25_drl_review_M5.md`.
+  - Trên đầu ra **v5** (chạy 26/11, đủ 8 nhãn mới của M5): **0.83 (34/41), đạt** ngưỡng ≥ 0.70;
+    fallback 0. Báo cáo: `reports/eval/2026-11-26_drl.md`.
+  - Còn sai 7: **6 buổi tham quan công ty** (G001–G004, G029, G030 ra C3, nhãn C2) và **cuộc thi
+    Caro G052** (ra C2, nhãn C3). M5 sẽ sửa phần tham quan trong `drl_tagger/v2`; G052 cần M5 xem
+    lại cách gán nhóm cho cuộc thi.
+  - Trên đầu ra v1 (25/11): 0.87 (34/39), báo cáo `reports/eval/2026-11-25_drl.md`. Quyết định của
+    M5: `reports/eval/2026-11-25_drl_review_M5.md`.
 - **Gộp trùng** (embedding thật `gemini-embedding-001`):
   - Chạy lại 26/11 trên main với đủ **14 cặp**: phát hiện cặp trùng 1.00 (5/5), gộp nhầm 0
     (9 cặp khác nhau đều ra "khác"). **Đạt.**
@@ -169,7 +187,7 @@ uv run pytest tests/integration tests/e2e -q -rx
     replay` ra đúng kết quả này.
 
 ```bash
-uv run python scripts/run_eval.py --suite drl --from-json reports/eval/2026-11-25_extraction_v1.json --llm-mode replay --out /tmp/drl_check
+uv run python scripts/run_eval.py --suite drl --from-json reports/eval/2026-11-26_extraction_v5.json --llm-mode replay --out /tmp/drl_check
 ```
 
 ### T3.7 — Bug bash
@@ -200,7 +218,7 @@ uv run python scripts/run_eval.py --suite drl --from-json reports/eval/2026-11-2
   - **hạn chế**;
   - cách cập nhật số.
 - Trình bày thẳng các ngưỡng chưa đạt, đúng yêu cầu M03 §11.
-- **Cần cập nhật trước D13:** số của v5; ĐRL 0.87; gộp trùng 14 cặp (đã chạy 26/11, đạt); bug bash buổi 1–2.
+- **Cần cập nhật trước D13:** số của v5 (M3 đã chạy 26/11: 10/10); ĐRL 0.83 trên v5; gộp trùng 14 cặp (đã chạy 26/11, đạt); bug bash buổi 1–2.
 
 ### T3.9 — Prompt registry (QA-03)
 
@@ -259,7 +277,6 @@ Kết quả 25/11 (nhánh `m3/m5-drl-labels`): 4099 đạt, 10 bỏ qua, 13 xfai
 | M1 nối router, catalog, HTMX | E2E bước 2–8, gỡ các test `xfail`, bug bash buổi 1 (D10) |
 | M5 ra `drl_tagger/v2` | Chạy eval thật một lần, đăng ký `v2` trong prompt registry |
 | Trước D13 | Chạy bug bash buổi 2; hoàn thiện báo cáo cuối kỳ |
-| M2 gửi JSON v5 (hoặc ghi fixture v5) | Tái lập eval extraction v5 trên máy M3; chạy lại ĐRL trên đầu ra v5 |
 | M7 có fake Google client | Viết `fake_calendar` |
 | Catalog được nối | `seed_demo.py --activities` (cùng M4) |
 
