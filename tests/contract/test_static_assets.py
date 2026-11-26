@@ -3,6 +3,7 @@
 Owner: M3 | Layer: test
 A missing file is a silent 404 in the browser: without htmx.min.js no HTMX interaction works and
 without pico.min.css no page is styled. Scans app/web/templates (standard library only).
+T1.8 (M1): the vendored files are committed, so the two strict xfail marks were removed.
 """
 
 import re
@@ -14,12 +15,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATES = REPO_ROOT / "app" / "web" / "templates"
 STATIC = REPO_ROOT / "app" / "web" / "static"
 STATIC_REF = re.compile(r"""["'](/static/[^"'?#\s{}]+)""")
-
-# Known missing files, with the owner and why. Strict xfail: adding the file makes CI say so.
-KNOWN_MISSING = {
-    "/static/vendor/htmx.min.js": "M1: vendored file not committed (app/web/static/vendor/README.md)",
-    "/static/vendor/pico.min.css": "M1: vendored file not committed (app/web/static/vendor/README.md)",
-}
 
 
 def referenced_assets() -> dict[str, list[str]]:
@@ -34,24 +29,11 @@ def referenced_assets() -> dict[str, list[str]]:
 ASSETS = referenced_assets()
 
 
-def _params() -> list[object]:
-    return [
-        pytest.param(
-            path,
-            id=path,
-            marks=[pytest.mark.xfail(reason=KNOWN_MISSING[path], strict=True)]
-            if path in KNOWN_MISSING
-            else [],
-        )
-        for path in sorted(ASSETS)
-    ]
-
-
 def test_the_scan_finds_the_base_layout_assets() -> None:
     assert "/static/css/app.css" in ASSETS and "/static/vendor/htmx.min.js" in ASSETS
 
 
-@pytest.mark.parametrize("path", _params())
+@pytest.mark.parametrize("path", sorted(ASSETS))
 def test_linked_static_file_exists(path: str) -> None:
     file = STATIC / path.removeprefix("/static/")
     assert file.is_file(), f"{path} is linked from {', '.join(ASSETS[path])} but does not exist"
