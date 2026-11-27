@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
+from app.config import Settings
 from app.contracts.common import CurrentUser
 from app.core.deps import csrf_protect, get_db, require_user
 from app.main import create_app
@@ -23,7 +24,8 @@ class Users:
 @pytest.fixture
 def setup(clock, env: M8Env) -> Iterator[tuple[TestClient, Users, M8Env]]:  # noqa: F811
     users = Users(env)
-    app = create_app()
+    # A key is needed: ``with TestClient`` runs the lifespan, which refuses to start without SECRET_KEY.
+    app = create_app(Settings(_env_file=None, secret_key="m" * 32))
 
     def _db() -> Iterator:
         session = env.session()

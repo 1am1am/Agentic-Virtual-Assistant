@@ -1,0 +1,62 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "workshop_skills"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": "cơ sở Nguyễn Văn Cừ",
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Hội trường A, cơ sở Nguyễn Văn Cừ",
+        "overall_start": "28/11/2026",
+        "title": "Lớp Kỹ năng Thuyết trình"
+      },
+      "format": "offline",
+      "is_cancellation_notice": true,
+      "is_past_event": false,
+      "location_text": "Hội trường A, cơ sở Nguyễn Văn Cừ",
+      "notice": {
+        "evidence": "Lớp Kỹ năng Thuyết trình dự kiến khai giảng lúc 08:00 ngày 21/11/2026 được dời lịch.",
+        "kind": "postponed",
+        "original_end": null,
+        "original_start": "2026-11-21T08:00"
+      },
+      "online_platform": null,
+      "organizer": null,
+      "overall_end": "2026-11-29T15:00",
+      "overall_start": "2026-11-28T09:00",
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [
+        {
+          "end": "2026-11-28T11:00",
+          "label": "Buổi 1",
+          "location_text": "Hội trường A, cơ sở Nguyễn Văn Cừ",
+          "start": "2026-11-28T09:00"
+        },
+        {
+          "end": "2026-11-29T15:00",
+          "label": "Buổi 2",
+          "location_text": "Hội trường A, cơ sở Nguyễn Văn Cừ",
+          "start": "2026-11-29T13:00"
+        }
+      ],
+      "summary": "Lớp Kỹ năng Thuyết trình được dời lịch sang ngày mới tại Hội trường A, cơ sở Nguyễn Văn Cừ gồm 2 buổi học.",
+      "title": "Lớp Kỹ năng Thuyết trình"
+    }
+  ],
+  "detection_reason": "Thông báo dời lịch và cập nhật thời gian, địa điểm mới cho lớp kỹ năng thuyết trình.",
+  "is_activity": true
+}

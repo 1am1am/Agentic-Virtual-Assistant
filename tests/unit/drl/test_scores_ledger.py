@@ -237,10 +237,20 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
 
     bad_post = client.post(
         "/scores",
-        data={"term_id": str(tid), "category_code": "C3", "points": "50"},
+        data={
+            "term_id": str(tid),
+            "category_code": "C3",
+            "points": "50",
+            "source_type": "official",
+            "note": "Test note",
+        },
     )
     assert bad_post.status_code == 422
     assert "Vượt trần tiêu chí" in bad_post.text
+    assert '<option value="C3" selected>' in bad_post.text
+    assert 'value="50"' in bad_post.text
+    assert '<option value="official" selected>' in bad_post.text
+    assert 'value="Test note"' in bad_post.text
 
     ok_post = client.post(
         "/scores",

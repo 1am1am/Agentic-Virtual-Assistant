@@ -1,6 +1,8 @@
 """Exercise the M2 service with the real gateway in fake mode (T2.5)."""
 
+import json
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 from unittest.mock import Mock, create_autospec
 from uuid import uuid4
@@ -18,6 +20,7 @@ from app.contracts.enums import (
     FetchStatus,
     InputType,
     LLMPurpose,
+    NoticeKind,
     RawStatus,
     UncertaintyCode,
     WarningCode,
@@ -118,6 +121,61 @@ def test_extract_sends_only_public_content_and_persists_valid_json(
     db.flush.assert_called_once()
     db.commit.assert_not_called()
     db.rollback.assert_not_called()
+
+
+@pytest.mark.parametrize("version", ["extraction/v6", "extraction/v7"])
+@pytest.mark.parametrize(
+    "case, kinds",
+    [
+        ("ordinary", [NoticeKind.NONE]),
+        ("cancelled", [NoticeKind.CANCELLED]),
+        ("postponed-with-date", [NoticeKind.POSTPONED]),
+        ("postponed-no-date", [NoticeKind.POSTPONED]),
+        ("postponed-sessions", [NoticeKind.POSTPONED]),
+        ("unclear", [NoticeKind.UNCLEAR]),
+        ("mixed-link", [NoticeKind.CANCELLED, NoticeKind.NONE]),
+        ("cancel-registration", [NoticeKind.NONE]),
+        ("extend-registration", [NoticeKind.NONE]),
+        ("past-recap", [NoticeKind.NONE]),
+        ("english-postponement", [NoticeKind.POSTPONED]),
+    ],
+)
+def test_recorded_notice_through_gateway(
+    version: str,
+    case: str,
+    kinds: list[NoticeKind],
+    db: Mock,
+    raw: RawAnnouncementDTO,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The prompt resolves the recorded response by digest and persists valid notices."""
+    monkeypatch.setattr(prompt, "PROMPT_VERSION", version)
+    path = ROOT / "tests/fixtures/llm/extraction/t2-7-inputs.json"
+    cases = json.loads(path.read_text(encoding="utf-8"))
+    source = cases["cases"][case]
+    announcement = raw.model_copy(
+        update={"raw_text": source, "reference_date": date.fromisoformat(cases["reference_date"])}
+    )
+    result = extract(db, announcement)
+    assert result.status == ExtractionStatus.OK
+    assert result.prompt_version == version
+    assert [a.notice.kind for a in result.activities] == kinds
+    assert [a.is_cancellation_notice for a in result.activities] == [
+        k != NoticeKind.NONE for k in kinds
+    ]
+    if case == "past-recap":
+        assert result.activities[0].is_past_event
+    if case == "english-postponement":
+        assert result.activities[0].start_at is not None
+        assert result.activities[0].start_at.isoformat() == "2026-11-28T02:00:00+00:00"
+    for a in result.activities:
+        if a.notice.kind != NoticeKind.NONE:
+            assert a.notice.evidence and a.notice.evidence in source
+            assert a.notice.original_start_at is not None
+    (stored,) = db.add.call_args.args
+    assert [
+        NormalizedActivity.model_validate(a) for a in stored.normalized_json
+    ] == result.activities
 
 
 @pytest.mark.parametrize("reported_amount", [None, 7])

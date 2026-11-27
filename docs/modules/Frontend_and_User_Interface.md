@@ -21,8 +21,8 @@ One consistent, responsive, Vietnamese UI built by nine people without a fronten
 
 | Page | Path | Owner | Key elements |
 |---|---|---|---|
-| Home | `/` | M7 | Logged out: value proposition + login. Logged in: "Bạn có N hoạt động cần kiểm tra" (M9 partial), top 5 recommendations, progress mini-bar, upcoming tracked activities |
-| Login / Register | `/login`, `/register` | M1 | |
+| Home | `/` | M7 | Logged out: value proposition + login. Logged in: "Bạn có N hoạt động cần kiểm tra" (M9 partial), top 5 recommendations, progress mini-bar, upcoming tracked activities. Until M7 delivers it, M1 serves a TEMPORARY `/` (`home_stopgap` in `app/main.py`): a not-onboarded user goes to `/onboarding`, everybody else sees a short page (decisions.md, 2026-11-26) |
+| Login / Register | `/login`, `/register` | M1 | Login goes to `next` or `/`; register goes to `next` or `/onboarding` (a new account is never onboarded) |
 | Onboarding | `/onboarding` | M8 (+ M5 step 2, M7 calendar button in step 3) | 3 skippable steps, progress indicator |
 | Submit | `/submit` | M9 | Tabs: Dán nội dung / Đường dẫn / Ảnh poster (P1) |
 | Submission status | `/submissions/{id}` | M9 | Polling partial; outcome cards with "Kiểm tra thông tin" buttons |
@@ -92,6 +92,7 @@ Dates: `Thứ Bảy, 21/11/2026 · 07:30–11:00` via `|vn_datetime` (`vn_dateti
 | TEST regulation banner | "Dữ liệu quy định thử nghiệm" (wording from M04) |
 | Flash prefixes (read by screen readers) | "Thành công", "Thông tin", "Cảnh báo", "Lỗi" |
 | Pagination | "Phân trang", "‹ Trước", "Sau ›", "Trang N" |
+| Temporary home page (`home_stopgap.html`, deleted when M7 delivers `/`) | "Trang chủ", "Trang chủ đầy đủ (gợi ý hoạt động, hoạt động sắp tới) đang được hoàn thiện. Trong lúc đó, bạn có thể dùng menu phía trên hoặc các liên kết sau.", "ĐRL của tôi", "Theo dõi", "Hồ sơ" |
 | Network errors | "Không kết nối được máy chủ. Hãy thử lại.", "Máy chủ phản hồi quá chậm. Hãy thử lại." |
 | Misc | "Bỏ qua điều hướng" (skip link), "Thử lại" (retry), "Vui lòng kiểm tra lại các thông tin sau:" (form error headline), "Về trang chủ" |
 
@@ -121,6 +122,7 @@ Spec workflows W1–W9 (doc 00 §6.4). The activity page loads its partials inde
 - Render tests per page (status 200, key labels present).
 - XSS test: title `<script>alert(1)</script>` escaped on catalog, detail, confirmation, recommendations, tracker, notifications.
 - Manual mobile check (360 px) before MS3 and MS5.
+- **Page guards (bug bash #2):** `tests/unit/core/test_page_guards.py` fails when a module `web.py` builds its own Jinja environment or a template posts a form (`<form method="post">`, `hx-post`) without the CSRF token. Render with `app.core.templating.templates` and add `<input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">` to every POST form.
 - **T1.7 tests:** `tests/unit/core/` `test_filters`, `test_base_templates` (base, error page and fragment, flash macro, navigation, CSRF header, XSS), `test_templating` (layout context, `regulation_footer`, `create_app` wiring), `test_components` (badges, pagination, empty state, form errors), `test_auth_pages` (login, register, `/dev/llm-logs`). None needs a database; the PostgreSQL tests of the auth pages (`test_auth_routes`, `test_auth_flow`, `test_llm_logs_page`) pin the markup these pages must keep.
 
 ## 10. Files / components

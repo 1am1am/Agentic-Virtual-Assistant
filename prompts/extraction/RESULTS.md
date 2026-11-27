@@ -10,6 +10,8 @@ One row per prompt version, from `scripts/run_eval.py --suite extraction`.
 | `extraction/v4` | 2026-11-25 | [Pilot report](2026-11-25_extraction_v4.md) | Eight priority cases. G024 kept the parent's start and missed both child events. |
 | `extraction/v5` | 2026-11-25 | [Golden report](2026-11-25_extraction_v5.md) | 57/57 Gemini responses without an active regulation. All 10 thresholds pass. Explicit ĐRL 17/17, hallucination 2/72, uncertainty recall 7/8, multi-session attendance 6/6, injection 4/4. |
 | `extraction/v5` | 2026-11-26 | [Replay after M3 label review](2026-11-26_extraction_v5.md) | 57/57 responses. All 10 thresholds pass with the updated G048 and G050 labels. Uncertainty recall 6/7, multi-session attendance 6/6, injection 4/4. |
+| `extraction/v6` | 2026-11-26 | [T2.7 golden report](2026-11-26_extraction_v6.md) | 57/57 valid responses. Nine thresholds pass. Uncertainty recall 2/4, attendance 5/6, injection 4/4. |
+| `extraction/v7` | 2026-11-26 | [T2.7 final replay](2026-11-26_extraction_v7.md) | 57/57 valid responses and 10/10 thresholds. Uncertainty recall 3/3, attendance 5/6, injection 4/4. |
 
 ## v2 candidate verification
 

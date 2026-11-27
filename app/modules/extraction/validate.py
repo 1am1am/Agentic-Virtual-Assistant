@@ -86,6 +86,20 @@ def source_has_title(title: str, source_text: str) -> bool:
     return bool(words) and f" {words} " in f" {source_words} "
 
 
+def source_assigns_session_groups(labels: list[str], source_text: str) -> bool:
+    """Find schedule rows assigning at least two named slots to student programs."""
+    rows = [fold(line).lstrip("-*• ") for line in source_text.splitlines()]
+    assigned = {
+        label
+        for label in (fold(label) for label in labels)
+        if label
+        and any(
+            re.match(rf"{re.escape(label)}\b[^;]*:\s*sinh vien chuong trinh\b", row) for row in rows
+        )
+    }
+    return len(assigned) >= 2
+
+
 def clean_text(value: str | None) -> str | None:
     """Trimmed text, or None for empty values and placeholders (IO-08).
 

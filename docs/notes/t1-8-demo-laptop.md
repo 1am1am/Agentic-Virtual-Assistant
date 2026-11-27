@@ -42,6 +42,8 @@ Edit `.env`:
 | `ALLOW_TEST_REGULATION` | `true` until the official regulation is active, then `false` |
 
 `DATABASE_URL` in `.env` is ignored inside Docker (compose overrides it with host `db`).
+Without a `SECRET_KEY` of at least 16 characters the app refuses to start (bug bash #12): `docker compose ps` shows the `app` container as exited or unhealthy, and `docker compose logs app` says `SECRET_KEY is missing or shorter than 16 characters`.
+A newly registered account lands on `/onboarding`. Until M7 delivers the home page, `/` is a temporary page (decisions.md, 2026-11-26).
 
 ## 3. Start the app and the database
 
