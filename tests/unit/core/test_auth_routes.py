@@ -186,7 +186,8 @@ def test_register_creates_the_user_and_logs_in(
 ) -> None:
     response = _post_register(client, "  Khang@Example.COM ", display_name="  Khang  ")
     assert response.status_code == 303
-    assert response.headers["location"] == "/"
+    # bug bash #13: a new account is not onboarded yet
+    assert response.headers["location"] == "/onboarding"
     user = _user(factory)
     assert user is not None
     assert user.email == EMAIL  # stripped and lowercased
@@ -276,13 +277,14 @@ def test_register_never_echoes_the_password_and_escapes_the_email(client: TestCl
     [
         ("/tracker", "/tracker"),
         ("/activities/abc", "/activities/abc"),
-        ("//evil.example", "/"),
-        ("https://evil.example/x", "/"),
-        ("/dashboard", "/"),
-        ("", "/"),
+        ("/onboarding", "/onboarding"),
+        ("//evil.example", "/onboarding"),
+        ("https://evil.example/x", "/onboarding"),
+        ("/dashboard", "/onboarding"),
+        ("", "/onboarding"),
     ],
 )
-def test_register_redirects_to_a_safe_next_or_home(
+def test_register_redirects_to_a_safe_next_or_onboarding(
     client: TestClient, next_value: str, location: str
 ) -> None:
     response = _post_register(client, next=next_value)
@@ -301,7 +303,7 @@ def test_register_htmx_success_is_hx_redirect(client: TestClient) -> None:
     data = {"csrf_token": _token(client, "/register"), "email": EMAIL, "password": PASSWORD}
     response = client.post("/register", data=data, headers=HTMX)
     assert response.status_code == 200
-    assert response.headers["hx-redirect"] == "/"
+    assert response.headers["hx-redirect"] == "/onboarding"
     assert SESSION_COOKIE_NAME in response.headers["set-cookie"]
 
 

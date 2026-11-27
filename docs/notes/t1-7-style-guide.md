@@ -88,6 +88,8 @@ The footer and the TEST banner call the Jinja global `regulation_footer()`; it n
 - Autoescape is on for every `.html` template. **Never `|safe`** on user or announcement text (the render tests scan the layout files for it).
 - Never show another user's name or email. Never put a secret or personal data in a template.
 - Use the fixed Vietnamese labels of Frontend doc §5; do not invent another text for the same concept.
+- Render only with the shared environment: `from app.core.templating import templates` and `templates.TemplateResponse(request, "<name>.html", context)`. A private Jinja environment has no `csrf_token`, `is_authenticated`, `current_path` or registered filters: every POST of the page then fails with 422 and the navigation is missing (bug bash #2). Do not put keys named `csrf_token`, `csrf_field_name`, `is_authenticated` or `current_path` in a route context.
+- Every `<form method="post">` contains `<input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">`. An `hx-post` outside a form relies on the `X-CSRF-Token` header that `base.html` sets on `<body>`, so the page must extend `base.html` and be rendered with the shared environment. `tests/unit/core/test_page_guards.py` enforces both rules.
 
 ## 8. Manual check before MS3 and MS5 (360 px)
 

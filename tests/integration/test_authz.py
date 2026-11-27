@@ -46,13 +46,21 @@ from starlette.responses import RedirectResponse, Response
 
 from app.config import Settings
 from app.contracts.common import CurrentUser
-from app.contracts.enums import ActivityStatus, BusySlotKind, ConfidenceLevel
+from app.contracts.enums import (
+    ActivityStatus,
+    BusySlotKind,
+    ConfidenceLevel,
+    FetchStatus,
+    InputType,
+    RawStatus,
+)
 from app.contracts.profile import BusySlotCreate
 from app.core import timeutil
 from app.core.deps import require_user
 from app.core.errors import NotFoundError, NotSubmitterError, UnauthenticatedError
 from app.main import create_app
 from app.models.catalog import Activity
+from app.models.ingestion import RawAnnouncement
 from app.modules.profile import service as profile_service
 from app.modules.tracker import service as tracker_service
 
@@ -118,6 +126,22 @@ def _participation(db: Session, owner_id: UUID) -> UUID:
     return tracker_service.track(db, owner_id, _published_activity(db)).id
 
 
+def _raw_announcement(db: Session, owner_id: UUID) -> UUID:
+    """M9 ingestion: a processed text announcement submitted by the owner."""
+    row = RawAnnouncement(
+        input_type=InputType.TEXT.value,
+        submitted_by=owner_id,
+        raw_text="Thông báo hoạt động dùng cho kiểm thử quyền truy cập.",
+        content_hash="0" * 64,
+        reference_date=timeutil.to_local(timeutil.now()).date(),
+        fetch_status=FetchStatus.NOT_APPLICABLE.value,
+        status=RawStatus.DONE.value,
+    )
+    db.add(row)
+    db.flush()
+    return row.id
+
+
 # Module owners: add your cases here (see the module docstring).
 AUTHZ_CASES: list[AuthzCase] = [
     AuthzCase(
@@ -139,6 +163,16 @@ AUTHZ_CASES: list[AuthzCase] = [
         method="POST",
         form={"kind": "note", "text": "Ghi chú minh chứng"},
         missing_path=f"/tracker/{uuid.uuid4()}/evidence",
+    ),
+    AuthzCase(
+        name="ingestion-submission",
+        setup=lambda db, owner_id: f"/submissions/{_raw_announcement(db, owner_id)}",
+        missing_path=f"/submissions/{uuid.uuid4()}",
+    ),
+    AuthzCase(
+        name="ingestion-submission-status",
+        setup=lambda db, owner_id: f"/partials/submission-status/{_raw_announcement(db, owner_id)}",
+        missing_path=f"/partials/submission-status/{uuid.uuid4()}",
     ),
 ]
 

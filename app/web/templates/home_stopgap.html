@@ -1,0 +1,15 @@
+{#- TEMPORARY home page (bug bash #13). Owner: M1 | Status: stopgap until M7 delivers "/" (see app/main.py).
+    Delete this file together with ``home_stopgap`` in app/main.py. Labels are proposals (decisions.md, T1.7 labels). -#}
+{% extends "base.html" %}
+{% block title %}Trang chủ - CampusQuest{% endblock %}
+{% block content %}
+<main class="container">
+  <h1>Trang chủ</h1>
+  <p>Trang chủ đầy đủ (gợi ý hoạt động, hoạt động sắp tới) đang được hoàn thiện. Trong lúc đó, bạn có thể dùng menu phía trên hoặc các liên kết sau.</p>
+  <ul>
+    <li><a href="/dashboard">ĐRL của tôi</a></li>
+    <li><a href="/tracker">Theo dõi</a></li>
+    <li><a href="/profile">Hồ sơ</a></li>
+  </ul>
+</main>
+{% endblock %}

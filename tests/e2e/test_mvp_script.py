@@ -151,8 +151,9 @@ PENDING = [
     pending("/calendar", "step1-google-calendar-connect", waiting("M7", "/calendar")),
     # /dashboard is wired (M5, T1.4 part 2): no xfail. The real step 1 part is still to be written.
     pytest.param("/dashboard", id="step1-drl-scores-and-target"),
-    pending("/submit", "step2-submit-text-and-url", waiting("M9", "/submit")),
-    pending("/tasks", "step3-confirmation-screen", waiting("M9", "/tasks, /confirm/{id}")),
+    # /submit and /tasks are wired (M9 routers included, bug bash #2): no xfail. The real steps 2 and 3 are still to be written.
+    pytest.param("/submit", id="step2-submit-text-and-url"),
+    pytest.param("/tasks", id="step3-confirmation-screen"),
     pytest.param("/activities", id="step4-catalogue-route"),
     pending(
         "/recommendations",
