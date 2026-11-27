@@ -1,34 +1,29 @@
-{# /regulation with test banner | Owner: M4 | Standalone until M1 T1.7 base.html lands #}
-<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Quy chế Điểm Rèn Luyện — CampusQuest</title>
-</head>
-<body class="container">
-  <main>
+{# /regulation with test banner | Owner: M4 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% extends "base.html" %}
+{% block title %}Quy chế Điểm Rèn Luyện — CampusQuest{% endblock %}
+{% block content %}
+  <main class="container">
     <h1>Quy chế Điểm Rèn Luyện</h1>
 
-    {% if regulation is none %}
+    {% if active_regulation is none %}
       <article role="status">
         <h2>Chưa có quy định ĐRL được kích hoạt</h2>
         <p>Hệ thống chưa có phiên bản quy chế nào đang hoạt động. Liên hệ phụ trách quy chế để nạp và kích hoạt bản quy chế chính thức.</p>
       </article>
     {% else %}
-      {% if regulation.is_test_fixture %}
-        <article role="alert" data-test-regulation-banner="true">
+      {% if active_regulation.is_test_fixture %}
+        <article role="alert" class="banner banner-danger" data-test-regulation-banner="true">
           <strong>⚠️ Dữ liệu quy định thử nghiệm</strong>
           <p>Phiên bản hiện tại chỉ dùng cho mục đích kiểm thử và phát triển, không phải quy chế Điểm Rèn Luyện chính thức của trường.</p>
         </article>
       {% endif %}
 
       <section aria-label="Thông tin chung về quy chế">
-        <h2>{{ regulation.name }}</h2>
+        <h2>{{ active_regulation.name }}</h2>
         <p>
-          Mã phiên bản: <strong>{{ regulation.code }}</strong>
+          Mã phiên bản: <strong>{{ active_regulation.code }}</strong>
           · Phạm vi tính điểm: <strong>{{ term_scope_label }}</strong>
-          · Trần tổng điểm: <strong>{{ "%g"|format(regulation.total_max) }}</strong>
+          · Trần tổng điểm: <strong>{{ "%g"|format(active_regulation.total_max) }}</strong>
         </p>
       </section>
 
@@ -95,5 +90,4 @@
       </section>
     {% endif %}
   </main>
-</body>
-</html>
+{% endblock %}

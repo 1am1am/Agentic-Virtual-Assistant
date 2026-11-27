@@ -148,7 +148,7 @@ def mark_notification_read_route(
     """Mark one notification as read (ownership enforced; 404 for other users)."""
     mark_read(db, user.id, notification_id)
     if request.headers.get("HX-Request") == "true":
-        ctx = _notifications_page_context(db, user)
+        ctx = {**_notifications_page_context(db, user), "fragment": True}
         return templates.TemplateResponse(
             request,
             "notifications/list.html",
@@ -167,7 +167,7 @@ def mark_all_notifications_read_route(
     """Mark all delivered notifications for the current user as read."""
     mark_all_read(db, user.id)
     if request.headers.get("HX-Request") == "true":
-        ctx = _notifications_page_context(db, user)
+        ctx = {**_notifications_page_context(db, user), "fragment": True}
         return templates.TemplateResponse(
             request,
             "notifications/list.html",

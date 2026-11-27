@@ -97,7 +97,7 @@ def _regulation_page_context(
     if reg is None:
         return {
             "user": user,
-            "regulation": None,
+            "active_regulation": None,
             "term_scope_label": None,
             "category_sections": [],
             "category_sum": 0.0,
@@ -128,7 +128,7 @@ def _regulation_page_context(
     term_scope_label = "Theo học kỳ" if reg.term_scope == TermScope.SEMESTER else "Theo năm học"
     return {
         "user": user,
-        "regulation": reg,
+        "active_regulation": reg,
         "term_scope_label": term_scope_label,
         "category_sections": sections,
         "category_sum": sum(c.max_points for c in ordered_categories),

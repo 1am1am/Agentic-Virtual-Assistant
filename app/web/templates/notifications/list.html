@@ -1,13 +1,9 @@
-{# /notifications | Owner: M4 | Standalone until M1 T1.7 base.html lands #}
-<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Thông báo — CampusQuest</title>
-</head>
-<body class="container" hx-headers='{{ {"X-CSRF-Token": csrf_token}|tojson }}'>
-  <main id="notifications-page">
+{# /notifications | Owner: M4 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% extends "base.html" %}
+{% block title %}Thông báo — CampusQuest{% endblock %}
+
+{% macro notifications_main() %}
+  <main id="notifications-page" class="container">
     <header>
       <h1>Thông báo</h1>
       <p>
@@ -68,5 +64,7 @@
       </article>
     {% endif %}
   </main>
-</body>
-</html>
+{% endmacro %}
+
+{% block fragment %}{{ notifications_main() }}{% endblock %}
+{% block content %}{{ notifications_main() }}{% endblock %}

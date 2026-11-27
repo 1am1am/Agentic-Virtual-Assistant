@@ -159,7 +159,9 @@ def notify(
         due_at=normalized_due_at,
     )
 
-    existing_id = db.scalar(select(Notification.id).where(Notification.dedupe_key == dedupe_key))
+    existing_id = db.scalars(
+        select(Notification.id).where(Notification.dedupe_key == dedupe_key)
+    ).first()
     if existing_id is not None:
         return
 

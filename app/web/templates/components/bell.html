@@ -1,15 +1,17 @@
 {# Notification bell (hx-get /partials/bell every 60s) | Owner: M4 #}
+{%- set is_partial = unread_count is defined -%}
+{%- set count = unread_count|default(0) -%}
 <a
   id="notification-bell"
   href="/notifications"
   hx-get="/partials/bell"
-  hx-trigger="load, every 60s, notificationsChanged from:body"
+  hx-trigger="{% if not is_partial %}load, {% endif %}every 60s, notificationsChanged from:body"
   hx-swap="outerHTML"
-  aria-label="Thông báo ({{ unread_count }} chưa đọc)"
+  aria-label="Thông báo ({{ count }} chưa đọc)"
 >
   <span aria-hidden="true">🔔</span>
   <span>Thông báo</span>
-  {% if unread_count > 0 %}
-    <mark data-unread-count="{{ unread_count }}">{{ unread_count }}</mark>
+  {% if count > 0 %}
+    <mark data-unread-count="{{ count }}">{{ count }}</mark>
   {% endif %}
 </a>
