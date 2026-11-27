@@ -48,6 +48,7 @@ from app.modules.drl import evaluation, scores
 def test_evaluation_versioning_and_queries(
     session_factory: sessionmaker,
     monkeypatch: pytest.MonkeyPatch,
+    fake_llm: object,
 ) -> None:
     now = datetime(2020, 1, 1, 12, 0, tzinfo=UTC)
     act_id = uuid4()

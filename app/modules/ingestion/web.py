@@ -7,18 +7,15 @@ Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-import jinja2
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.requests import Request as StarletteRequest
 
-import app.core.deps as _core_deps
 import app.modules.catalog.service as _catalog_service
 import app.modules.verification.service as _verification_service
 from app.contracts.common import CurrentUser
@@ -29,7 +26,8 @@ from app.contracts.enums import (
     VerificationTaskType,
 )
 from app.contracts.verification import VerificationPayload
-from app.db import get_session_factory
+from app.core.deps import get_db, require_user
+from app.core.templating import templates
 from app.models.ingestion import RawAnnouncement
 from app.modules.ingestion import service as ingestion_service
 from app.modules.ingestion.content import (
@@ -40,49 +38,36 @@ from app.modules.ingestion.content import (
     parse_activity_edit_from_form,
 )
 from app.modules.ingestion.ssrf import BlockedUrlError, UnsupportedSourceError
+from app.web.filters import register_filters
 
 router = APIRouter()
 
-_TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "web" / "templates"
-_FALLBACK_BASE_HTML = (
-    '<!doctype html><html lang="vi"><head><meta charset="utf-8">'
-    "<title>{% block title %}CampusQuest{% endblock %}</title></head>"
-    "<body>{% block content %}{% endblock %}</body></html>"
+register_filters(templates.env)
+
+get_db_dep = get_db
+require_user_dep = require_user
+
+_RESERVED_CONTEXT_KEYS = frozenset(
+    {"request", "csrf_token", "csrf_field_name", "is_authenticated", "current_path"}
 )
 
 
-class _TemplateLoaderWithBaseFallback(jinja2.BaseLoader):
-    """Loads templates from `app/web/templates`, supplying a minimal `base.html` while M1's is a skeleton."""
+def _ensure_request(request_obj: Any) -> Request:
+    if isinstance(request_obj, StarletteRequest) and "app" in request_obj.scope:
+        return request_obj
+    from types import SimpleNamespace
 
-    def __init__(self, searchpath: Path) -> None:
-        self._fs_loader = jinja2.FileSystemLoader(str(searchpath), encoding="utf-8")
-        self._searchpath = searchpath
-
-    def get_source(
-        self, environment: jinja2.Environment, template: str
-    ) -> tuple[str, str | None, Any]:
-        if template == "base.html":
-            base_path = self._searchpath / "base.html"
-            if base_path.exists():
-                content = base_path.read_text(encoding="utf-8")
-                if "{% block content %}" in content:
-                    return content, str(base_path), lambda: True
-            return _FALLBACK_BASE_HTML, "fallback:base.html", lambda: True
-        return self._fs_loader.get_source(environment, template)
-
-
-def get_jinja_env() -> jinja2.Environment:
-    """Return an autoescaped Jinja2 environment for M9 templates."""
-    env = jinja2.Environment(
-        loader=_TemplateLoaderWithBaseFallback(_TEMPLATES_DIR),
-        autoescape=jinja2.select_autoescape(["html", "xml"]),
+    path = request_obj.url.path if isinstance(request_obj, StarletteRequest) else "/"
+    return StarletteRequest(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": path,
+            "headers": [],
+            "query_string": b"",
+            "app": SimpleNamespace(state=SimpleNamespace(settings=None)),
+        }
     )
-    env.filters.setdefault("campus_label", lambda c: str(c or ""))
-    env.filters.setdefault("tag_label", lambda t: str(t or ""))
-    env.filters.setdefault("field_label", lambda f: str(f or ""))
-    env.filters.setdefault("vn_datetime", lambda dt: dt.isoformat() if dt else "")
-    env.filters.setdefault("vn_date", lambda d: d.isoformat() if d else "")
-    return env
 
 
 def render_template(
@@ -92,49 +77,17 @@ def render_template(
     status_code: int = 200,
     headers: dict[str, str] | None = None,
 ) -> HTMLResponse:
-    """Render a Jinja2 template with `autoescape=True` and return an `HTMLResponse`."""
-    env = get_jinja_env()
-    tmpl = env.get_template(template_name)
-    html = tmpl.render(**context)
-    return HTMLResponse(content=html, status_code=status_code, headers=headers)
-
-
-def _fallback_get_db() -> Iterator[Session]:
-    with get_session_factory()() as db:
-        try:
-            yield db
-            db.commit()
-        except Exception:
-            db.rollback()
-            raise
-
-
-def _fallback_require_user(request: Request) -> CurrentUser:
-    user = getattr(request.state, "current_user", None)
-    if isinstance(user, CurrentUser):
-        return user
-    return CurrentUser(
-        id=UUID("00000000-0000-4000-8000-000000000001"),
-        email="student@hcmus.edu.vn",
-        display_name="Sinh viên HCMUS",
+    """Render a template through the shared `app.core.templating.templates` environment."""
+    register_filters(templates.env)
+    request = _ensure_request(context.get("request"))
+    clean_context = {k: v for k, v in context.items() if k not in _RESERVED_CONTEXT_KEYS}
+    return templates.TemplateResponse(
+        request,
+        template_name,
+        clean_context,
+        status_code=status_code,
+        headers=headers,
     )
-
-
-def get_db_dep() -> Iterator[Session]:
-    fn = getattr(_core_deps, "get_db", None)
-    if callable(fn):
-        yield from fn()
-    else:
-        yield from _fallback_get_db()
-
-
-def require_user_dep(request: Request) -> CurrentUser:
-    fn = getattr(_core_deps, "require_user", None)
-    if callable(fn):
-        res = fn(request)
-        if isinstance(res, CurrentUser):
-            return res
-    return _fallback_require_user(request)
 
 
 def _redirect_or_hx(request: Request, url: str) -> Response:

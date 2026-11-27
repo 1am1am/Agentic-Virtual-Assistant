@@ -28,6 +28,7 @@
 
   {% set prefill_val = task.payload.suggestions[0].value if task.payload.suggestions else '' %}
   <form method="post" action="/reports/{{ task.id }}">
+    <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
     <label for="corrected-value">
       <strong>Giá trị đính chính (nếu bạn đồng ý cập nhật)</strong>
     </label>

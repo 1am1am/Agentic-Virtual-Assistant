@@ -1,6 +1,6 @@
 """Settings loaded from .env with pydantic-settings (docs/01 §8 Configuration).
 
-Owner: M1 | Layer: L0 | Status: minimal (T1.1: fields used by /health and the database; T1.4: calendar_token_key; T1.6: Gemini and LLM quota settings, show_llm_log_page)
+Owner: M1 | Layer: L0 | Status: minimal (T1.1: fields used by /health and the database; T1.4: calendar_token_key; T1.6: Gemini and LLM quota settings, show_llm_log_page; T1.8: allow_test_regulation)
 Shared platform code (owner M1). Any module may import it.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 """
@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     llm_max_calls_per_minute: int = Field(default=10, ge=1)
     # Flag of GET /dev/llm-logs (docs/03 §8). Off unless .env turns it on.
     show_llm_log_page: bool = False
+    # INV-9 (docs/02 §5): with APP_ENV=demo a TEST regulation may be activated only when this is
+    # true. Default false = safe. M4's regulation_loader enforces it (it still reads its own copy
+    # of this variable from .env until M4 switches to this field).
+    allow_test_regulation: bool = False
+    feature_llm_change_summary: bool = False
 
     @field_validator("database_url")
     @classmethod

@@ -33,3 +33,17 @@ def test_unknown_variables_are_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GEMINI_MODEL", "anything")
     monkeypatch.setenv("FEATURE_POSTER", "false")
     assert Settings(_env_file=None).app_env in {"development", "demo"}
+
+
+def test_allow_test_regulation_is_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """INV-9: the safe default; a TEST regulation needs an explicit opt-in in demo."""
+    monkeypatch.delenv("ALLOW_TEST_REGULATION", raising=False)
+    assert Settings(_env_file=None).allow_test_regulation is False
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("true", True), ("false", False), ("1", True)])
+def test_allow_test_regulation_reads_the_env_variable(
+    monkeypatch: pytest.MonkeyPatch, raw: str, expected: bool
+) -> None:
+    monkeypatch.setenv("ALLOW_TEST_REGULATION", raw)
+    assert Settings(_env_file=None).allow_test_regulation is expected

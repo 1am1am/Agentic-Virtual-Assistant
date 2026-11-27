@@ -735,7 +735,7 @@ def test_apply_to_p1_helper_gateway_revision_and_event_chain(env, monkeypatch):
     from app.modules.catalog.summary import generate_change_summary
 
     _, clock, publisher, io = env
-    gateway = Mock(return_value=SimpleNamespace(value="Đổi tên buổi học."))
+    gateway = Mock(return_value=SimpleNamespace(value="Đổi tên buổi học thành Buổi mới."))
     callback = partial(
         generate_change_summary,
         field_labels=io.field_labels,
@@ -755,14 +755,14 @@ def test_apply_to_p1_helper_gateway_revision_and_event_chain(env, monkeypatch):
     session = fixtures._make_valid_orm_session(env[0], row.id)
     db = WriteSession(row, [session])
     result = apply(db, row, ActivityEdit(sessions=[session_edit(session, label="Buổi mới")]))
-    assert result.change_summary == "Đổi tên buổi học."
+    assert result.change_summary == "Đổi tên buổi học thành Buổi mới."
     assert publisher.call_args.args[1].summary_vi == result.change_summary
     assert db.added[0].change_summary == result.change_summary
     payload = gateway.call_args.kwargs["user_content"]
     assert str(session.id) not in payload
     assert str(ACTOR) not in payload
     assert "campus_code" not in payload and "start_has_time" not in payload
-    assert json.loads(payload)[0]["field"] == io.field_labels[ActivityField.SESSIONS]
+    assert json.loads(payload.split("\n")[1])[0]["field"] == io.field_labels[ActivityField.SESSIONS]
 
 
 def test_edit_snapshot_refreshes_locked_parent_and_sessions_after_prior_reads(env):

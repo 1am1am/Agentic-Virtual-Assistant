@@ -26,6 +26,7 @@
       {% endfor %}
       <div class="status-actions">
         <form method="post" action="/submissions/{{ submission.raw_announcement_id }}/retry" class="inline-form">
+          <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
           <button type="submit">Thử lại</button>
         </form>
         <a href="/activities/new?from={{ submission.raw_announcement_id }}" role="button" class="secondary">Đây là hoạt động (Nhập thủ công)</a>
@@ -54,6 +55,7 @@
               <div class="status-actions">
                 <a href="/activities/{{ out.activity_id }}" role="button" class="secondary">Xem hoạt động đã có</a>
                 <form method="post" action="/activities/{{ out.activity_id }}/refetch" class="inline-form">
+                  <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
                   <button type="submit" class="outline">Kiểm tra cập nhật</button>
                 </form>
               </div>

@@ -108,7 +108,7 @@ A module may call any module in a **lower** layer. Same-layer calls are listed e
 | catalog → `drl.get_current_evaluations` (for `overall_basis`) | catalog reads `overall_basis` from the view `activity_drl_filter` (column added, §16 CR-20) |
 | any module → `recommendation.invalidate_user_cache` | publish `UserContextChanged` (§7) |
 | drl.service → tracker (planned participations for *potential*) | tracker calls `drl.sync_participation_scores(snapshot)` after every transition; M5 stores planned estimates itself (§10.5) |
-| core login → profile (`onboarding_completed`) | login redirects to `safe_next(next, "/")` (`/` unless the form carries a safe `next`, §14.3; T1.5); the home route (M7 `web.py`) redirects to `/onboarding` when `profile.onboarding_completed` is false |
+| core login → profile (`onboarding_completed`) | login redirects to `safe_next(next, "/")` (`/` unless the form carries a safe `next`, §14.3; T1.5); register redirects to `safe_next(next, "/onboarding")` (a new account is never onboarded; a constant, no import; bug bash #13); the home route (M7 `web.py`) redirects to `/onboarding` when `profile.onboarding_completed` is false |
 
 **IO-17** No lazy imports inside function bodies to escape a cycle. If you need one, the design is wrong. Stop and report.
 
@@ -391,7 +391,8 @@ def load_prompt(purpose: LLMPurpose, version: str) -> PromptTemplate
 | Gateway test hooks (T1.6) | `app.llm.fake.FakeLLM.register(purpose, matcher, response)` / `.clear()`; `app.llm.logging.capture_payloads()` (backs `capture_gateway_payloads()`; observers see every prompt in every mode, exceptions propagate); `app.llm.gateway.install_memory_stores()` / `reset_gateway()` (in-memory cache and log, no database). Fixture code for M3: `docs/notes/t1-6-gateway-notes.md` §5 |
 | Prompt files | front matter `version` must equal `<purpose>/vN` (§12.3); `load_prompt` raises `PromptError` otherwise. `render_user` accepts exactly the `{placeholders}` the file contains |
 | `user_id` on gateway calls | only for `purpose=timetable` (P1 rate limiting); otherwise `None` |
-| Login, register | redirect to `safe_next(next, "/")`: `/` unless a safe `next` is given (IO-16, §14.3; T1.5). HTMX gets `HX-Redirect`. The home route decides about onboarding |
+| Login | redirect to `safe_next(next, "/")`: `/` unless a safe `next` is given (IO-16, §14.3; T1.5). HTMX gets `HX-Redirect`. The home route decides about onboarding |
+| Register | redirect to `safe_next(next, "/onboarding")`: `/onboarding` unless a safe `next` is given (bug bash #13, 2026-11-26). HTMX gets `HX-Redirect` |
 
 ### 10.2 M2 — Extraction (L2)
 

@@ -13,28 +13,28 @@
         Tiêu chí
         <select name="category_code" required>
           {% for cat in categories %}
-            <option value="{{ cat.code }}">{{ cat.name }} (tối đa {{ "%g"|format(cat.max_points) }})</option>
+            <option value="{{ cat.code }}"{% if selected_category_code == cat.code %} selected{% endif %}>{{ cat.name }} (tối đa {{ "%g"|format(cat.max_points) }})</option>
           {% endfor %}
         </select>
       </label>
 
       <label>
         Số điểm
-        <input type="number" name="points" step="0.25" min="0" max="100" required>
+        <input type="number" name="points" step="0.25" min="0" max="100" value="{{ "%g"|format(entered_points) if entered_points is defined and entered_points is not none else "" }}" required>
       </label>
 
       <label>
         Loại điểm
         <select name="source_type">
-          <option value="self_reported">Tự nhập</option>
-          <option value="official">Đã xác nhận</option>
+          <option value="self_reported"{% if selected_source_type is not defined or selected_source_type != "official" %} selected{% endif %}>Tự nhập</option>
+          <option value="official"{% if selected_source_type is defined and selected_source_type == "official" %} selected{% endif %}>Đã xác nhận</option>
         </select>
       </label>
     </div>
 
     <label>
       Ghi chú
-      <input type="text" name="note" maxlength="300" placeholder="Ví dụ: Điểm cộng học kỳ trước hoặc minh chứng">
+      <input type="text" name="note" maxlength="300" value="{{ entered_note if entered_note is defined and entered_note is not none else "" }}" placeholder="Ví dụ: Điểm cộng học kỳ trước hoặc minh chứng">
     </label>
 
     <button type="submit">Lưu điểm</button>

@@ -1,6 +1,6 @@
 """Routes /login, /register, /logout, /health, /dev/llm-logs.
 
-Owner: M1 | Layer: L0 | Status: partial (T1.5 chunk C: /login, /register, /logout; /health is in app/main.py; /dev/llm-logs comes with T1.6)
+Owner: M1 | Layer: L0 | Status: partial (T1.5 chunk C: /login, /register, /logout; /health is in app/main.py; /dev/llm-logs comes with T1.6; bug bash #13: register lands on /onboarding)
 Shared platform code (owner M1). Any module may import it.
 Contract: docs/03 §8 (HTML routes); docs/handoff/Module_IO_Rules.md IO-16, §14.1, §14.3, IO-65; docs/modules/M01_Platform_and_LLM_Gateway.md §7
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
@@ -15,8 +15,11 @@ Behaviour
   ``RateLimitedError`` (429). The counter is committed BEFORE raising, because ``get_db`` rolls the
   transaction back on an error. Success resets the counter, re-hashes an outdated hash, and starts a
   NEW session (new CSRF token).
-- Redirect after login or register: ``safe_next(next, "/")`` (option B of IO §14.3; the home route
-  of M7 decides about onboarding, IO-16). HTMX requests get ``HX-Redirect`` instead of a 303.
+- Redirect after login: ``safe_next(next, "/")`` (option B of IO §14.3; the home route of M7 decides
+  about onboarding, IO-16). Redirect after register: ``safe_next(next, "/onboarding")``, because a
+  brand-new account is never onboarded (bug bash #13, decision 2026-11-26); a safe ``next`` still
+  wins. ``app/core`` imports no module: the path is a constant. HTMX requests get ``HX-Redirect``
+  instead of a 303.
 - Logout: POST only (CSRF-checked), needs a logged-in user, clears the cookie, goes to /login.
 - The form pages are sent with ``Cache-Control: no-store`` (they contain a CSRF token).
 
@@ -58,6 +61,8 @@ from app.core.security import (
 from app.core.templating import templates
 from app.core.urls import safe_next
 from app.models.platform import User
+
+REGISTER_HOME = "/onboarding"  # where a new account lands when the form carries no safe ``next``
 
 router = APIRouter()
 
@@ -248,7 +253,7 @@ def register(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
 ) -> Response:
-    """Create the account and log the user in. Field errors re-render the form with status 422."""
+    """Create the account, log the user in, go to ``next`` or ``/onboarding``. Field errors give a 422."""
     address = normalize_email(email)
     name = display_name.strip()
     errors: dict[str, str] = {}
@@ -283,7 +288,7 @@ def register(
         )
 
     db.commit()
-    response = _redirect(request, safe_next(next_path, "/"))
+    response = _redirect(request, safe_next(next_path, REGISTER_HOME))
     issue_session(response, settings, user_id=user_id)
     return response
 

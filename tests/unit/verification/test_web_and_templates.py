@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+from fastapi.responses import HTMLResponse
 from fastapi.testclient import TestClient
 
 from app.contracts.activity import ActivityDTO, FieldConflict
@@ -106,6 +107,102 @@ def test_no_m9_template_uses_unsafe_jinja_filter() -> None:
     for path in m9_template_files:
         content = path.read_text(encoding="utf-8")
         assert "|safe" not in content and "| safe" not in content, f"Unsafe filter in {path}"
+
+
+def test_every_m9_post_form_carries_csrf_field_and_no_fake_user_fallback() -> None:
+    """Every POST form in M9 templates carries a CSRF field, and M9 routers use shared templates + real auth deps."""
+    import re
+
+    from app.core.deps import get_db, require_user
+    from app.core.templating import templates
+
+    assert ingestion_web.templates is templates
+    assert verification_web.templates is templates
+    assert ingestion_web.require_user_dep is require_user
+    assert verification_web.require_user_dep is require_user
+    assert ingestion_web.get_db_dep is get_db
+    assert verification_web.get_db_dep is get_db
+    assert not hasattr(ingestion_web, "_fallback_require_user")
+    assert not hasattr(verification_web, "_fallback_require_user")
+
+    m9_template_files = [
+        *(_TEMPLATES_ROOT / "ingestion").glob("*.html"),
+        *(_TEMPLATES_ROOT / "verification").glob("*.html"),
+        _TEMPLATES_ROOT / "components" / "activity_form.html",
+        _TEMPLATES_ROOT / "components" / "feedback_panel.html",
+        _TEMPLATES_ROOT / "components" / "open_tasks.html",
+    ]
+    form_pattern = re.compile(
+        r"<form\b[^>]*method=[\"']post[\"'][^>]*>(.*?)</form>", re.DOTALL | re.IGNORECASE
+    )
+    total_post_forms = 0
+    for path in m9_template_files:
+        content = path.read_text(encoding="utf-8")
+        for match in form_pattern.finditer(content):
+            total_post_forms += 1
+            body = match.group(1)
+            assert "csrf_token" in body, f"POST form in {path.name} is missing csrf_token input"
+    assert total_post_forms == 11
+
+
+def test_m9_submit_smoke_with_shared_templates_and_csrf_protection() -> None:
+    """Smoke test: GET /submit renders shared base.html + csrf_token, POST /submit/text passes csrf_protect."""
+    import re
+
+    from app.config import Settings
+    from app.core.deps import csrf_protect, require_user
+    from app.core.middleware import register_error_handlers
+    from app.core.security import issue_session
+
+    session = CombinedFakeSession()
+    user = CurrentUser(id=uuid4(), email="sv@hcmus.edu.vn", display_name="SV")
+    settings = Settings(
+        _env_file=None,
+        secret_key="test-secret-key-at-least-16-chars",  # type: ignore[arg-type]
+    )
+
+    app = FastAPI(dependencies=[Depends(csrf_protect)])
+    app.state.settings = settings
+    register_error_handlers(app)
+    app.include_router(ingestion_web.router, dependencies=[Depends(require_user)])
+    app.include_router(verification_web.router, dependencies=[Depends(require_user)])
+    app.dependency_overrides[ingestion_web.get_db_dep] = lambda: session
+    app.dependency_overrides[require_user] = lambda: user
+
+    @app.get("/_init_session")
+    def _init_session() -> HTMLResponse:
+        resp = HTMLResponse("ok")
+        issue_session(resp, settings, user_id=user.id)
+        return resp
+
+    client = TestClient(app, base_url="http://localhost:8000")
+    assert client.get("/_init_session").status_code == 200
+
+    get_resp = client.get("/submit")
+    assert get_resp.status_code == 200
+    token_match = re.search(r'name="csrf_token"\s+value="([^"]+)"', get_resp.text)
+    assert token_match is not None and len(token_match.group(1)) >= 32
+    assert 'aria-current="page">Gửi thông báo</a>' in get_resp.text
+
+    # POST without CSRF token -> rejected with 422 by csrf_protect
+    bad_post = client.post(
+        "/submit/text",
+        data={"text": "Thông báo hội thảo Khoa CNTT ngày 28/11/2026 tại Hội trường I."},
+        follow_redirects=False,
+    )
+    assert bad_post.status_code == 422
+
+    # POST with the extracted CSRF token -> succeeds (303 redirect to /submissions/{id})
+    good_post = client.post(
+        "/submit/text",
+        data={
+            "csrf_token": token_match.group(1),
+            "text": "Thông báo hội thảo Khoa CNTT ngày 28/11/2026 tại Hội trường I.",
+        },
+        follow_redirects=False,
+    )
+    assert good_post.status_code == 303
+    assert good_post.headers["location"].startswith("/submissions/")
 
 
 def test_submit_and_status_polling_routes_and_unsupported_domain_fallback() -> None:

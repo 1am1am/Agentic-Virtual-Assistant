@@ -43,6 +43,7 @@
           hx-swap="outerHTML"
           class="inline-feedback-form"
         >
+          <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
           <input type="hidden" name="kind" value="correct">
           <button type="submit" class="outline secondary">Thông tin đúng</button>
         </form>
@@ -60,6 +61,7 @@
           hx-swap="outerHTML"
           class="report-wrong-form"
         >
+          <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
           <input type="hidden" name="kind" value="wrong">
           <label for="report-field-{{ feedback.activity_id }}">Mục thông tin chưa chính xác</label>
           <select id="report-field-{{ feedback.activity_id }}" name="field" required>

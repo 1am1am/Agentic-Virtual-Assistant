@@ -38,6 +38,7 @@
     <!-- Right column: Duplicate comparison + Extracted fields form -->
     <section class="confirmation-form-column" aria-label="Thông tin trích xuất">
       <form method="post" action="/confirm/{{ view.activity.id }}" class="confirmation-main-form">
+        <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
         {# Section 1: Duplicate question if open #}
         {% if view.candidate %}
           <article class="duplicate-comparison-box" role="region" aria-label="Kiểm tra trùng lặp">

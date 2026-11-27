@@ -3,9 +3,7 @@
 
 {% macro render_activity_form(activity, uncertain_map, field_errors, form_action, submit_label="Lưu và công bố", show_confirm_checkboxes=True) %}
 <form method="post" action="{{ form_action }}" class="activity-edit-form">
-  {% if csrf_token is defined and csrf_token %}
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  {% endif %}
+  <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
 
   {% if error_message_vi is defined and error_message_vi %}
     <article role="alert" class="form-error-banner">
