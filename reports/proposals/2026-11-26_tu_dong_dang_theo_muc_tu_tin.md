@@ -1,6 +1,7 @@
 # Bàn nhóm: tự động đăng hoạt động lấy từ trang HCMUS theo mức tự tin của AI
 
-Người soạn: M3 (QA Lead). Ngày: 26/11/2026. Trạng thái: **cần nhóm quyết định**, chưa có code.
+Người soạn: M3 (QA Lead). Ngày: 26/11/2026. Trạng thái: **nhóm đã chọn phương án B (27/11/2026)**,
+đã có code trên nhánh `m3/ing03-source-links` (mục 8).
 Liên quan: `reports/proposals/2026-11-26_ING-03_tu_dong_lay_thong_bao.md` (ING-03).
 
 ## 1. Câu hỏi cần quyết
@@ -96,3 +97,36 @@ bấm là người xác nhận các thông tin AI chưa chắc (phương án C, 
 2. Nếu A hoặc B: ai duyệt báo sai cho hoạt động không có người gửi?
 3. Tech Lead có đồng ý đổi contract (hoạt động không có người gửi) không? Nếu chọn B: có đồng ý sửa
    luật AGENTS.md §4.4 không?
+
+## 8. Quyết định của nhóm (27/11/2026) và cách đã làm
+
+Nhóm chọn **phương án B**. Tech Lead (M1) đồng ý đổi luật AGENTS.md §4.4 và luật cứng của M09, và tự
+sửa hai tài liệu đó. Ba câu hỏi ở mục 7 được trả lời như sau:
+
+1. **Phương án:** B. App tự đăng bài từ mức tự tin **trung bình** trở lên.
+2. **Báo sai trên hoạt động không có người gửi:** khi số người báo sai một mục đạt ngưỡng (mặc định
+   **20**, `report_threshold_users_no_submitter` trong `data/config/verification.yaml`) thì hiện banner
+   cảnh báo. Không ai duyệt, và app **không tự thay** giá trị bị báo sai
+   (`auto_apply_when_submitter_deleted: false`).
+3. **Trang chi tiết:** hoạt động tự đăng được hiển thị như mọi hoạt động đã đăng, không thêm nhãn
+   "AI chưa chắc". Mỗi trường vẫn có nhãn nguồn "AI trích xuất", và danh sách trường chưa chắc kèm
+   lý do vẫn được lưu trong cơ sở dữ liệu.
+
+Cách làm (`data/config/sources.yaml`, mục `auto_publish`):
+
+- Sau mỗi lần đọc trang nguồn (mỗi 3 giờ và khi khởi động), app lấy tối đa **10 bài mới**, mỗi lần
+  một bài của từng nguồn. Mỗi bài tốn 1 lệnh trích xuất và tagger ĐRL. Bước này chỉ chạy khi app dùng
+  Gemini thật (`LLM_MODE=real`).
+- Python quyết định bằng `pipeline.auto_publish_refusal_vi`. Bài **không** được tự đăng khi:
+  - mức tự tin thấp;
+  - hoạt động đã diễn ra (theo cờ của AI hoặc theo ngày, Python so sánh);
+  - đó là thông báo hủy hoặc dời lịch.
+- Bài không được đăng vẫn nằm trên `/sources` kèm lý do, và sinh viên vẫn gửi được để tự xác nhận.
+  Bài đã đăng có link "Đã tự đăng".
+- Nếu tải bài thất bại (ví dụ robots.txt), app ghi lại và không thử lại. Nếu trích xuất thất bại
+  (AI bận), app không ghi gì, nên lần sau sẽ thử lại.
+- Hoạt động nghi trùng với hoạt động đã có (M6 trả về `possible`) không có ai để hỏi, nên được giữ
+  ở trạng thái chờ và không công khai.
+
+Còn mở: lớp phát hiện câu lệnh chèn cho AI (`guardrails.find_instructions_to_ai`, PR của M3) chưa được
+merge, nên chưa được dùng để chặn tự đăng. `extraction/v5` đạt 4/4 ca injection trên golden.

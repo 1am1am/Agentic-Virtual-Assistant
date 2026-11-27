@@ -1,6 +1,6 @@
-"""Scheduled jobs of the ingestion module: the source-link monitor (ING-03, option C).
+"""Scheduled jobs of the ingestion module: source-link monitor and auto-publish (ING-03, C and B).
 
-Owner: M9 | Layer: L5 | Status: implemented (ING-03 option C, written by M3 with M9's agreement)
+Owner: M9 | Layer: L5 | Status: implemented (ING-03, written by M3 with M9's agreement)
 Registered by `app/jobs.py` (composition root): every `interval_hours` and once at start-up.
 """
 
@@ -8,7 +8,13 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from app.modules.ingestion.sources import load_sources_config, refresh_sources
+from app.db import get_session_factory
+from app.llm.gateway import llm_status
+from app.modules.ingestion.sources import (
+    auto_publish_new_links,
+    load_sources_config,
+    refresh_sources,
+)
 
 
 def source_links_interval_hours() -> int:
@@ -17,8 +23,12 @@ def source_links_interval_hours() -> int:
 
 
 def refresh_source_links(now: datetime) -> int:
-    """[background] Read every enabled listing page once and keep the newest article links.
+    """[background] Read every enabled listing page once, then auto-publish new articles (option B).
 
-    Network only: no database write and no LLM call. Returns the number of links found.
+    The auto-publish step runs only with a real, configured LLM (`llm_status() == "ok"`): with the
+    fake or replay mode every new article would fail extraction. Returns the number of links found.
     """
-    return refresh_sources(now)
+    found = refresh_sources(now)
+    if llm_status() == "ok":
+        auto_publish_new_links(lambda: get_session_factory()())
+    return found

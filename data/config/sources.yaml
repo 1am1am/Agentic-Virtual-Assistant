@@ -1,7 +1,13 @@
-# Owner: M9. Source-link monitor (ING-03, option C of reports/proposals/2026-11-26_ING-03_tu_dong_lay_thong_bao.md).
+# Owner: M9. Source-link monitor (ING-03, reports/proposals/2026-11-26_ING-03_tu_dong_lay_thong_bao.md).
 # The app reads each listing page every `interval_hours` and shows the newest article links on
-# /sources; a student sends one with the normal URL submission (/submit/url). Article pages are
-# never fetched by the monitor itself and nothing is sent to the LLM until a student submits.
+# /sources; a student can send one with the normal URL submission (/submit/url).
+#
+# Auto-publish (option B, team decision 27/11/2026, reports/proposals/
+# 2026-11-26_tu_dong_dang_theo_muc_tu_tin.md; rule change of AGENTS.md §4.4 by M1): after each check,
+# at most `max_per_run` new articles are fetched and extracted (only when the LLM mode is real), and
+# an activity is published without a submitter when Python rates its confidence at least
+# `min_confidence`. Past events, cancel/postpone notices and lower confidence are not published; a
+# student can still send those from /sources and confirm them.
 #
 # Only public pages of *.hcmus.edu.vn. Never social media (spec NG-1). robots.txt is checked by the
 # shared fetcher; `min_delay_seconds` is the pause between two listing requests to the same host
@@ -19,6 +25,11 @@ interval_hours: 3
 min_delay_seconds: 10
 max_links_per_source: 20
 min_title_chars: 15
+
+auto_publish:
+  enabled: true
+  max_per_run: 10        # Gemini calls per run: 1 extraction (+ ĐRL tagger) per article
+  min_confidence: medium # high or medium (never low)
 
 sources:
   - code: fit

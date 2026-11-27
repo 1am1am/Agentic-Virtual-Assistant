@@ -1,4 +1,4 @@
-"""/sources page (ING-03 option C) through the real create_app() on a throwaway PostgreSQL database.
+"""/sources page (ING-03 options C and B) through the real create_app() on a throwaway PostgreSQL database.
 
 Owner: M9 (tests written by M3) | Layer: test
 No network: the in-memory store is filled directly with snapshots.
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -58,13 +59,16 @@ def test_sources_need_login(make_client: Callable[..., TestClient]) -> None:
 
 
 def test_sources_list_links_mark_sent_ones_and_escape_titles(
-    login_as: Callable[..., TestClient], session_factory: sessionmaker[Session]
+    login_as: Callable[..., TestClient],
+    make_user: Callable[..., UUID],
+    session_factory: sessionmaker[Session],
 ) -> None:
+    sender = make_user("sv.sender@example.com")
     with session_factory() as db:
         db.add(
             RawAnnouncement(
                 input_type=InputType.URL,
-                submitted_by=None,
+                submitted_by=sender,
                 url=SENT,
                 raw_text="Đăng ký tham quan công ty VNG ngày 26/11 ...",
                 content_hash="0" * 64,
@@ -82,6 +86,7 @@ def test_sources_list_links_mark_sent_ones_and_escape_titles(
     assert "mỗi 3 giờ" in html
     # Already submitted by someone: marked, no second "send" form; who sent it is never shown.
     assert "Đã có người gửi" in html
+    assert "sv.sender" not in html
     assert html.count('action="/submit/url"') == 1
     assert f'name="url" value="{NEW}"' in html
     assert 'name="csrf_token" value="' in html

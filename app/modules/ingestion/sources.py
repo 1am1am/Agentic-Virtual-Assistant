@@ -1,14 +1,20 @@
-"""Source-link monitor: the newest article links of public HCMUS listing pages (ING-03, option C).
+"""Source-link monitor and auto-publish of public HCMUS articles (ING-03, options C and B).
 
-Owner: M9 | Layer: L5 | Status: implemented (ING-03 option C, written by M3 with M9's agreement)
+Owner: M9 | Layer: L5 | Status: implemented (ING-03, written by M3 with M9's agreement)
 Private to this module: only `ingestion/web.py` and `ingestion/jobs.py` use it.
-Proposal: reports/proposals/2026-11-26_ING-03_tu_dong_lay_thong_bao.md
+Proposals: reports/proposals/2026-11-26_ING-03_tu_dong_lay_thong_bao.md (option C) and
+reports/proposals/2026-11-26_tu_dong_dang_theo_muc_tu_tin.md (option B, team decision 27/11).
 
 Every `interval_hours` the app reads each enabled listing page of `data/config/sources.yaml` once
 (through `fetcher.download_page`: SSRF guard, robots.txt, size and redirect limits) and keeps the
-newest article links in memory. `/sources` lists them; a student sends one with the normal URL
-submission, so the student stays the submitter and reviewer (AGENTS.md §4.4). The monitor never
-opens the article pages and never calls the LLM.
+newest article links in memory. `/sources` lists them; a student can send one with the normal URL
+submission and becomes its submitter.
+
+Option B (`auto_publish`): after a check, at most `max_per_run` article pages that nobody has sent
+yet are fetched (`fetcher.fetch_url`, same guards) and run through the normal pipeline without a
+submitter. Python publishes an activity when its confidence is at least `min_confidence`, and it is
+not a past event or a cancel/postpone notice (`pipeline.auto_publish_refusal_vi`). Everything else
+stays unpublished and the student can still send it.
 
 The links live in this process only (no table: docs/02 is unchanged). The app runs on one
 laptop with one process, and the start-up job fills the list again after a restart.
@@ -26,6 +32,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
+from uuid import UUID, uuid4
 
 import yaml
 from bs4 import BeautifulSoup
@@ -33,11 +41,20 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.contracts.ingestion import FetchResult
+from app.contracts.enums import (
+    ConfidenceLevel,
+    FetchStatus,
+    InputType,
+    PipelineOutcomeKind,
+    RawStatus,
+)
+from app.contracts.ingestion import FetchResult, PipelineOutcome
 from app.core.errors import ValidationError as AppValidationError
 from app.core.urls import canonicalize_url
 from app.models.ingestion import RawAnnouncement
-from app.modules.ingestion.fetcher import DownloadedPage, download_page
+from app.modules.ingestion import pipeline as _pipeline
+from app.modules.ingestion.content import compute_content_hash, current_utc_now, local_today_date
+from app.modules.ingestion.fetcher import DownloadedPage, download_page, fetch_url
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +95,22 @@ class SourceConfig(BaseModel):
         return value
 
 
+class AutoPublishConfig(BaseModel):
+    """`auto_publish` of `data/config/sources.yaml` (ING-03 option B). Off unless the file says so."""
+
+    enabled: bool = False
+    max_per_run: int = Field(default=10, ge=0)
+    min_confidence: ConfidenceLevel = ConfidenceLevel.MEDIUM
+
+    @field_validator("min_confidence")
+    @classmethod
+    def _never_low(cls, value: ConfidenceLevel) -> ConfidenceLevel:
+        """Low confidence is never published without a person (team decision, option B)."""
+        if value == ConfidenceLevel.LOW:
+            raise ValueError("auto_publish.min_confidence must be high or medium")
+        return value
+
+
 class SourcesConfig(BaseModel):
     """The whole `data/config/sources.yaml`."""
 
@@ -85,6 +118,7 @@ class SourcesConfig(BaseModel):
     min_delay_seconds: float = Field(default=10, ge=0)
     max_links_per_source: int = Field(default=20, ge=1)
     min_title_chars: int = Field(default=15, ge=1)
+    auto_publish: AutoPublishConfig = Field(default_factory=AutoPublishConfig)
     sources: list[SourceConfig] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -277,9 +311,161 @@ def refresh_sources(
     return sum(len(s.links) for s in snapshots)
 
 
-def submitted_urls(db: Session, urls: Iterable[str]) -> set[str]:
-    """[read] The URLs among `urls` that someone already submitted (`raw_announcements.url`)."""
+# --- what happened to each link (for /sources) -------------------------------------------------
+
+_PUBLISHED_KINDS = frozenset(
+    {PipelineOutcomeKind.CREATED_PUBLISHED.value, PipelineOutcomeKind.MERGED.value}
+)
+
+
+@dataclass(frozen=True)
+class LinkState:
+    """What happened to an article link. `kind`:
+
+    - `auto_published`: the app published it without a submitter (`activity_id` set);
+    - `sent`: a student sent it (who is never shown);
+    - `auto_skipped`: the app read it but did not publish it (`reason_vi`); a student may send it.
+    """
+
+    kind: Literal["auto_published", "sent", "auto_skipped"]
+    activity_id: UUID | None = None
+    reason_vi: str | None = None
+
+
+def _state_of(row: RawAnnouncement) -> LinkState:
+    outcomes = [PipelineOutcome.model_validate(o) for o in (row.outcome or [])]
+    if row.submitted_by is not None:
+        return LinkState("sent")
+    for outcome in outcomes:
+        if outcome.kind.value in _PUBLISHED_KINDS and outcome.activity_id is not None:
+            return LinkState("auto_published", activity_id=outcome.activity_id)
+    reason = next((o.message_vi for o in outcomes if o.message_vi), None) or row.fetch_error
+    return LinkState("auto_skipped", reason_vi=reason)
+
+
+_STATE_RANK = {"auto_published": 0, "sent": 1, "auto_skipped": 2}
+
+
+def link_states(db: Session, urls: Iterable[str]) -> dict[str, LinkState]:
+    """[read] State of every URL among `urls` that has a `raw_announcements` row (others: absent).
+
+    One URL can have several rows (the app read it, then a student sent it): "published" wins over
+    "sent", which wins over "skipped".
+    """
     wanted = sorted(set(urls))
     if not wanted:
-        return set()
-    return set(db.scalars(select(RawAnnouncement.url).where(RawAnnouncement.url.in_(wanted))))
+        return {}
+    rows = db.scalars(select(RawAnnouncement).where(RawAnnouncement.url.in_(wanted)))
+    states: dict[str, LinkState] = {}
+    for row in rows:
+        state = _state_of(row)
+        current = states.get(str(row.url))
+        if current is None or _STATE_RANK[state.kind] < _STATE_RANK[current.kind]:
+            states[str(row.url)] = state
+    return states
+
+
+# --- auto-publish (option B) ---------------------------------------------------------------------
+
+
+def pick_new_links(
+    snapshots: Iterable[SourceSnapshot], known: set[str], limit: int
+) -> list[SourceLink]:
+    """[pure] Up to `limit` links not in `known`, taking one per source in turn (newest first).
+
+    >>> a = SourceSnapshot("a", "A", "https://a.hcmus.edu.vn", datetime(2026, 1, 1), (
+    ...     SourceLink("https://a/1", "Bài A1"), SourceLink("https://a/2", "Bài A2")), None)
+    >>> b = SourceSnapshot("b", "B", "https://b.hcmus.edu.vn", datetime(2026, 1, 1), (
+    ...     SourceLink("https://b/1", "Bài B1"),), None)
+    >>> [link.url for link in pick_new_links([a, b], {"https://a/1"}, 5)]
+    ['https://a/2', 'https://b/1']
+    >>> [link.url for link in pick_new_links([a, b], set(), 2)]
+    ['https://a/1', 'https://b/1']
+    """
+    queues = [[link for link in snap.links if link.url not in known] for snap in snapshots]
+    picked: list[SourceLink] = []
+    seen: set[str] = set()
+    while len(picked) < limit and any(queues):
+        for queue in queues:
+            if queue and len(picked) < limit:
+                link = queue.pop(0)
+                if link.url not in seen:
+                    seen.add(link.url)
+                    picked.append(link)
+    return picked
+
+
+def _raw_row(url: str, page: FetchResult) -> RawAnnouncement:
+    """A `raw_announcements` row without a submitter for a fetched article (failed fetch: FAILED)."""
+    ok = page.status == FetchStatus.OK and bool(page.text)
+    failed = PipelineOutcome(
+        kind=PipelineOutcomeKind.FAILED,
+        activity_id=None,
+        message_vi=page.error_vi or FAILED_VI,
+    )
+    return RawAnnouncement(
+        id=uuid4(),
+        input_type=InputType.URL.value,
+        submitted_by=None,
+        url=url,
+        raw_text=page.text if ok else None,
+        content_hash=compute_content_hash(page.text) if ok and page.text else None,
+        reference_date=page.published_date or local_today_date(),
+        extraction_prompt_version=None,
+        fetch_status=page.status.value,
+        fetch_error=None if ok else (page.error_vi or FAILED_VI),
+        status=RawStatus.RECEIVED.value if ok else RawStatus.FAILED.value,
+        outcome=[] if ok else [failed.model_dump(mode="json")],
+        created_at=current_utc_now(),
+    )
+
+
+def auto_publish_new_links(
+    session_factory: Callable[[], Session],
+    *,
+    config: SourcesConfig | None = None,
+    snapshots: Iterable[SourceSnapshot] | None = None,
+    fetch: Callable[[str], FetchResult] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    """[network, LLM, commits] Fetch and process new article links without a submitter (option B).
+
+    At most `auto_publish.max_per_run` links nobody has sent yet, one source at a time. Each link
+    is committed on its own: a fetch failure is stored (FAILED, not retried); an extraction failure
+    (for example the LLM is busy) is rolled back, so the next run tries again. Waits
+    `min_delay_seconds` before every article request (the listing pages of the same hosts were just
+    read). Returns the number of activities published or merged.
+    """
+    cfg = config or load_sources_config()
+    rule = cfg.auto_publish
+    if not rule.enabled or rule.max_per_run == 0:
+        return 0
+    snaps = list(snapshots) if snapshots is not None else latest_snapshots(cfg)
+    all_urls = [link.url for snap in snaps for link in snap.links]
+    with session_factory() as db:
+        known = set(link_states(db, all_urls))
+    picked = pick_new_links(snaps, known, rule.max_per_run)
+    policy = _pipeline.AutoPublishPolicy(min_confidence=rule.min_confidence)
+    get_page = fetch or fetch_url
+    published = 0
+    for link in picked:
+        if cfg.min_delay_seconds > 0:
+            sleep(cfg.min_delay_seconds)
+        try:
+            page = get_page(link.url)
+        except Exception as exc:  # one broken page must not stop the run (IO-19)
+            logger.error("auto-publish fetch failed: %s", type(exc).__name__)
+            continue
+        with session_factory() as db:
+            row = _raw_row(link.url, page)
+            db.add(row)
+            db.flush()
+            if row.status == RawStatus.RECEIVED.value:
+                _pipeline.process_raw_announcement_in_session(db, row.id, auto_publish=policy)
+                if row.status == RawStatus.FAILED.value:
+                    db.rollback()  # extraction failed (LLM busy, invalid output): try next run
+                    continue
+            kinds = [o.get("kind") for o in (row.outcome or [])]
+            db.commit()
+        published += sum(1 for kind in kinds if kind in _PUBLISHED_KINDS)
+    return published

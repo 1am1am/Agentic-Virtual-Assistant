@@ -17,13 +17,14 @@ import pytest
 import respx
 from pydantic import ValidationError
 
-from app.contracts.enums import FetchStatus
+from app.contracts.enums import ConfidenceLevel, FetchStatus
 from app.contracts.ingestion import FetchResult
 from app.modules.ingestion import sources
 from app.modules.ingestion.fetcher import DownloadedPage, download_page
 from app.modules.ingestion.sources import (
     FAILED_VI,
     NO_LINKS_VI,
+    AutoPublishConfig,
     SourceConfig,
     SourceLink,
     SourcesConfig,
@@ -67,6 +68,15 @@ def source(code: str, url: str, pattern: str = FIT_PATTERN, **extra: object) -> 
 
 def page(body: str, url: str) -> DownloadedPage:
     return DownloadedPage(body=body, final_url=url, mime_type="text/html")
+
+
+FIT_ONLY = SourcesConfig(
+    min_delay_seconds=0, sources=[source("fit", "https://www.fit.hcmus.edu.vn/tin-tuc")]
+)
+
+
+def no_sleep(seconds: float) -> None:
+    """Tests never wait."""
 
 
 # --- extraction --------------------------------------------------------------------------------
@@ -326,8 +336,45 @@ def test_download_page_never_reads_social_media() -> None:
     assert isinstance(result, FetchResult) and result.status == FetchStatus.UNSUPPORTED
 
 
-def test_the_monitor_module_never_calls_the_llm() -> None:
-    """Option C: nothing reaches Gemini until a student submits a link (no LLM or extraction import)."""
-    text = Path(sources.__file__).read_text(encoding="utf-8")
-    assert "app.llm" not in text
-    assert "extraction" not in text
+def test_the_listing_check_never_fetches_articles_or_calls_the_llm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reading the listing pages is network only: articles and the pipeline wait for auto-publish."""
+
+    def forbidden(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the listing check must not fetch articles or run the pipeline")
+
+    monkeypatch.setattr(sources, "fetch_url", forbidden)
+    monkeypatch.setattr(sources._pipeline, "process_raw_announcement_in_session", forbidden)
+    listing = page(
+        '<a href="/tin-tuc/d/hoi-thao">Hội thảo AI cho sinh viên năm nhất</a>',
+        "https://www.fit.hcmus.edu.vn/tin-tuc",
+    )
+    found = sources.refresh_sources(
+        NOW, config=FIT_ONLY, download=lambda url: listing, sleep=no_sleep
+    )
+    assert found == 1
+
+
+def test_auto_publish_switched_off_opens_no_session_and_fetches_nothing() -> None:
+    config = FIT_ONLY.model_copy(update={"auto_publish": AutoPublishConfig(enabled=False)})
+
+    def no_session() -> object:
+        raise AssertionError("no database session when auto-publish is off")
+
+    assert sources.auto_publish_new_links(no_session, config=config) == 0
+
+
+def test_auto_publish_never_accepts_low_confidence() -> None:
+    with pytest.raises(ValidationError):
+        AutoPublishConfig(min_confidence=ConfidenceLevel.LOW)
+
+
+def test_the_config_file_auto_publishes_from_medium_ten_per_run() -> None:
+    """Team decision 27/11/2026 (option B)."""
+    rule = load_sources_config().auto_publish
+    assert (rule.enabled, rule.max_per_run, rule.min_confidence) == (
+        True,
+        10,
+        ConfidenceLevel.MEDIUM,
+    )

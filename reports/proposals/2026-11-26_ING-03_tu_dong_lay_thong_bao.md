@@ -1,7 +1,8 @@
 # Đề xuất: tự động lấy thông báo HCMUS mỗi 3 giờ (ING-03)
 
-Người đề xuất: M3 (QA Lead). Ngày: 26/11/2026. Trạng thái: **đã làm phương án C** (nhánh
-`m3/ing03-source-links`, chờ M9 review). Phương án A vẫn để sau demo.
+Người đề xuất: M3 (QA Lead). Ngày: 26/11/2026. Trạng thái: **đã làm phương án C, và tự đăng theo
+phương án B của tài liệu `2026-11-26_tu_dong_dang_theo_muc_tu_tin.md` (nhóm chọn 27/11)**. Nhánh
+`m3/ing03-source-links`, chờ M9 review.
 
 > **Kết quả phương án C (26/11):** trang `/sources` liệt kê bài mới của FIT, HCMUS, Đoàn trường, FBB
 > (ITEC tắt vì không cập nhật). Job đọc mỗi trang danh sách một lần mỗi 3 giờ và khi khởi động; không

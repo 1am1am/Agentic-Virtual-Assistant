@@ -21,9 +21,9 @@ Fixtures
   so without this reset a test that expects an unbound catalog ("M1 platform binding is pending")
   passes or fails depending on which test ran before it. ``monkeypatch`` restores the old values
   afterwards; a ``create_app()`` inside the test binds the catalog again.
-- ``offline_source_monitor`` (autouse, ING-03 option C): the source-link monitor can never reach the
-  HCMUS sites from a test (a ``with TestClient(app)`` runs the start-up jobs). Its downloader answers
-  "failed"; tests of the monitor pass their own ``download``.
+- ``offline_source_monitor`` (autouse, ING-03 options C and B): the source-link monitor and the
+  auto-publish step can never reach the HCMUS sites from a test (a ``with TestClient(app)`` runs the
+  start-up jobs). Their downloaders answer "failed"; tests pass their own ``download`` / ``fetch``.
 
 Database, app and login helpers (``integration_engine``, ``app``, ``make_client``, ``make_user``,
 ``login_as``) live in tests/integration/conftest.py (M1, T1.5) and are used from there.
@@ -105,6 +105,7 @@ def offline_source_monitor(monkeypatch: pytest.MonkeyPatch) -> None:
         )
 
     monkeypatch.setattr(ingestion_sources, "download_page", offline)
+    monkeypatch.setattr(ingestion_sources, "fetch_url", offline)
 
 
 @pytest.fixture

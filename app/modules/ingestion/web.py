@@ -39,8 +39,8 @@ from app.modules.ingestion.content import (
 )
 from app.modules.ingestion.sources import (
     latest_snapshots,
+    link_states,
     load_sources_config,
-    submitted_urls,
 )
 from app.modules.ingestion.ssrf import BlockedUrlError, UnsupportedSourceError
 from app.web.filters import register_filters
@@ -413,20 +413,22 @@ def get_sources_page(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
-    """Newest article links of the public HCMUS listing pages (ING-03, option C).
+    """Newest article links of the public HCMUS listing pages (ING-03, options C and B).
 
-    Each link is sent with the normal URL submission form (`POST /submit/url`), so the student who
-    sends it is the submitter and confirms uncertain fields. Links already submitted by anyone are
-    marked; who submitted them is never shown.
+    A link the app published itself links to the activity; a link a student sent is marked (who
+    sent it is never shown); any other link has the normal URL submission form (`POST /submit/url`),
+    with the reason when the app read it but did not publish it.
     """
     snapshots = latest_snapshots()
     urls = [link.url for snap in snapshots for link in snap.links]
+    config = load_sources_config()
     return templates.TemplateResponse(
         request,
         "ingestion/sources.html",
         {
             "snapshots": snapshots,
-            "submitted": submitted_urls(db, urls),
-            "interval_hours": load_sources_config().interval_hours,
+            "states": link_states(db, urls),
+            "interval_hours": config.interval_hours,
+            "auto_publish": config.auto_publish.enabled,
         },
     )

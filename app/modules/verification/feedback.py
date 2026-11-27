@@ -53,6 +53,7 @@ from app.modules.verification.tasks import (
     load_reportable_fields,
     load_verification_config,
     raise_app_error,
+    report_threshold_for,
 )
 
 
@@ -198,8 +199,10 @@ def _evaluate_report_threshold(
     activity_title: str,
     field: ActivityField,
 ) -> None:
-    """Check if open wrong reports for `field` reached threshold (>= 2 distinct users)."""
+    """Check if open wrong reports for `field` reached the threshold (2 distinct users; 20 when the
+    activity has no submitter, `report_threshold_for`)."""
     cfg = load_verification_config()
+    threshold = report_threshold_for(cfg, submitter_user_id)
     stmt = select(ActivityFeedback).where(
         ActivityFeedback.activity_id == activity_id,
         ActivityFeedback.kind == FeedbackKind.WRONG.value,
@@ -208,7 +211,7 @@ def _evaluate_report_threshold(
     )
     open_rows = list(db.scalars(stmt).all())
     distinct_users = {row.user_id for row in open_rows}
-    if len(distinct_users) < cfg.report_threshold_users:
+    if len(distinct_users) < threshold:
         return
 
     suggestions = aggregate_field_suggestions(
@@ -266,7 +269,7 @@ def _evaluate_report_threshold(
         cfg.auto_apply_when_submitter_deleted
         and field in cfg.auto_apply_fields
         and suggestions
-        and suggestions[0].users >= cfg.report_threshold_users
+        and suggestions[0].users >= threshold
     ):
         winning_value = suggestions[0].value
         edit = build_single_field_edit(field, winning_value)
@@ -323,6 +326,7 @@ def get_feedback_summary(
 
     report_summaries: list[FieldReportSummary] = []
     show_banner = False
+    threshold = report_threshold_for(cfg, activity.created_by)
 
     for f_enum in load_reportable_fields():
         f_rows = by_field.get(f_enum)
@@ -334,7 +338,7 @@ def get_feedback_summary(
         field_status: Literal["open", "kept"] = (
             "open" if any(r.status == FeedbackStatus.OPEN.value for r in f_rows) else "kept"
         )
-        if user_count >= cfg.report_threshold_users:
+        if user_count >= threshold:
             show_banner = True
         report_summaries.append(
             FieldReportSummary(
@@ -380,11 +384,25 @@ def list_reported_activity_ids(
     for row in rows:
         users_per_activity_field.setdefault((row.activity_id, row.field), set()).add(row.user_id)
 
-    flagged: set[UUID] = {
-        act_id
-        for (act_id, _field), uids in users_per_activity_field.items()
-        if len(uids) >= cfg.report_threshold_users
-    }
+    most_reporters: dict[UUID, int] = {}
+    for (act_id, _field), uids in users_per_activity_field.items():
+        most_reporters[act_id] = max(most_reporters.get(act_id, 0), len(uids))
+
+    flagged: set[UUID] = set()
+    for act_id, users in most_reporters.items():
+        if users < cfg.report_threshold_users:
+            continue
+        if users < cfg.report_threshold_users_no_submitter:
+            # Between the two thresholds the submitter decides: no submitter, no banner yet.
+            try:
+                created_by = _catalog_service.get_activity(
+                    db, act_id, viewer_user_id=None
+                ).created_by
+            except Exception:
+                continue
+            if users < report_threshold_for(cfg, created_by):
+                continue
+        flagged.add(act_id)
     return [aid for aid in activity_ids if aid in flagged]
 
 

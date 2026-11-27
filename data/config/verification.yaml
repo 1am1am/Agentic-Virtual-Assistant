@@ -1,5 +1,11 @@
 # Owner: M9 (docs/modules/M09 §4).
 task_expiry_days: 14
 report_threshold_users: 2
-auto_apply_when_submitter_deleted: true
+# Activities without a submitter (published by the app itself, ING-03 option B, or whose submitter
+# deleted the account): nobody resolves reports, so the warning banner waits for this many distinct
+# reporters of one field (team decision 27/11/2026).
+report_threshold_users_no_submitter: 20
+# Team decision 27/11/2026 (ING-03 option B): reaching the threshold only shows the warning banner;
+# the reported value is never applied without a person (was true).
+auto_apply_when_submitter_deleted: false
 auto_apply_fields: [title, organizer, location, registration_url]
