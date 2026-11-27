@@ -143,3 +143,30 @@ def test_fetch_url_timeout_handled() -> None:
     assert result.error_code == "FETCH_FAILED"
     assert result.error_vi is not None
     assert "Quá thời gian" in result.error_vi
+
+
+@respx.mock
+def test_a_wordpress_url_with_a_trailing_slash_does_not_loop_on_redirects() -> None:
+    """Regression (found while testing ING-03): the canonical form drops the trailing "/", and
+    WordPress (hcmus.edu.vn, doantn) answers the slash-less URL with a 301 back to the slash. The
+    fetcher must request the URL as given and report the canonical form."""
+    slash = "https://hcmus.edu.vn/thong-bao-to-chuc-hoi-thao-ai/"
+    respx.get("https://hcmus.edu.vn/robots.txt").mock(return_value=httpx.Response(404))
+    respx.get("https://hcmus.edu.vn/thong-bao-to-chuc-hoi-thao-ai").mock(
+        return_value=httpx.Response(301, headers={"Location": slash})
+    )
+    article = (
+        "<html><body><main><h1>Hội thảo AI</h1><p>"
+        + "Trường tổ chức hội thảo Trí tuệ nhân tạo cho sinh viên vào ngày 25/11/2026. " * 3
+        + "</p></main></body></html>"
+    )
+    respx.get(slash).mock(
+        return_value=httpx.Response(
+            200, text=article, headers={"Content-Type": "text/html; charset=utf-8"}
+        )
+    )
+
+    for given in (slash, slash.rstrip("/")):
+        result = fetch_url(given, resolver=_PUBLIC_RESOLVER)
+        assert result.status == FetchStatus.OK, (given, result.error_vi)
+        assert result.final_url == "https://hcmus.edu.vn/thong-bao-to-chuc-hoi-thao-ai"

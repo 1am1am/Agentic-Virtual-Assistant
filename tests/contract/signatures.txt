@@ -30,6 +30,8 @@ app.modules.extraction.service.extract(db: sqlalchemy.orm.session.Session, raw: 
 app.modules.extraction.service.normalize(output: app.contracts.extraction.ExtractionOutputLLM, source_text: str, reference_date: datetime.date, regulation: app.contracts.drl.RegulationDTO | None) -> list[app.contracts.extraction.NormalizedActivity]
 app.modules.extraction.service.parse_local_datetime(value: str, reference_date: datetime.date) -> tuple[datetime.datetime | None, bool, bool]
 app.modules.extraction.service.uncertainty(a: app.contracts.extraction.NormalizedActivity) -> tuple[list[app.contracts.common.UncertainField], bool]
+app.modules.ingestion.jobs.refresh_source_links(now: 'datetime') -> 'int'
+app.modules.ingestion.jobs.source_links_interval_hours() -> 'int'
 app.modules.ingestion.service.fetch_url(url: 'str') -> 'FetchResult'
 app.modules.ingestion.service.get_raw_text(db: 'Session', raw_announcement_id: 'UUID') -> 'str | None'
 app.modules.ingestion.service.get_submission(db: 'Session', user_id: 'UUID', raw_announcement_id: 'UUID') -> 'SubmissionDTO'

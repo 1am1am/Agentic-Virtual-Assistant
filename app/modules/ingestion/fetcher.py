@@ -10,6 +10,7 @@ from __future__ import annotations
 import urllib.parse
 import urllib.robotparser
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 import httpx
 
@@ -42,6 +43,19 @@ FetchFailedError: type[Exception] = getattr(
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 _ALLOWED_CONTENT_TYPES = frozenset({"text/html", "application/xhtml+xml", "text/plain"})
 _LOGIN_PATH_HINTS = ("/login", "/signin", "/sign-in", "/auth/login", "/cas/login", "/sso/login")
+
+
+def _request_form(url: str) -> str:
+    """The URL to send over HTTP: as given, without the fragment.
+
+    The canonical form (`canonicalize_input_url`) drops a trailing "/", and WordPress sites such as
+    hcmus.edu.vn answer the slash-less URL with a 301 back to the slash: requesting the canonical
+    form looped until "too many redirects". The canonical form stays the reported `final_url`.
+
+    >>> _request_form(" https://hcmus.edu.vn/thong-bao-x/#top ")
+    'https://hcmus.edu.vn/thong-bao-x/'
+    """
+    return urllib.parse.urldefrag(url.strip())[0]
 
 
 def _looks_like_login_url(url: str) -> bool:
@@ -110,16 +124,27 @@ def _read_bounded_body(response: httpx.Response, max_bytes: int) -> tuple[bytes 
     return b"".join(chunks), False
 
 
-def fetch_url(
+@dataclass(frozen=True)
+class DownloadedPage:
+    """A page body read through the SSRF guard, robots.txt and the size/redirect limits."""
+
+    body: str
+    final_url: str  # canonical form (the duplicate key, IO-36)
+    mime_type: str
+    fetched_url: str = ""  # the URL really requested last (base for relative links)
+
+
+def download_page(
     url: str,
     *,
     resolver: Callable[[str], Sequence[str]] | None = None,
     transport: httpx.BaseTransport | None = None,
-) -> FetchResult:
-    """[service] SSRF-guarded URL fetcher with robots.txt, size/redirect limits and content extraction.
+) -> DownloadedPage | FetchResult:
+    """[network] Download one page with every guard of `fetch_url`, without content extraction.
 
-    Takes no `db` (network only). Re-validates every redirect target against the SSRF guard
-    and unsupported domain list. Returns a `FetchResult` DTO (§3.3).
+    Returns the decoded body, or the same failed `FetchResult` that `fetch_url` would return
+    (unsupported source, SSRF block, robots.txt, redirects, status, content type, size, timeout).
+    The source-link monitor (`sources.py`) reads listing pages with it.
     """
     cfg = load_ingestion_config()
     limits = cfg.limits
@@ -127,6 +152,7 @@ def fetch_url(
 
     try:
         current_url = validate_url_for_fetch(url, resolver=resolver)
+        request_url = _request_form(url)
     except UnsupportedSourceError as exc:
         return FetchResult(
             status=FetchStatus.UNSUPPORTED,
@@ -176,7 +202,7 @@ def fetch_url(
             redirects_followed = 0
             while True:
                 if not _is_allowed_by_robots(
-                    client, current_url, cfg.user_agent, timeout, checked_origins
+                    client, request_url, cfg.user_agent, timeout, checked_origins
                 ):
                     return FetchResult(
                         status=FetchStatus.BLOCKED,
@@ -187,7 +213,7 @@ def fetch_url(
                         error_vi="Trang web này không cho phép đọc tự động theo robots.txt. Hãy dán nội dung thông báo.",
                     )
 
-                with client.stream("GET", current_url) as response:
+                with client.stream("GET", request_url) as response:
                     if response.status_code in _REDIRECT_STATUSES:
                         if redirects_followed >= limits.max_redirects:
                             return FetchResult(
@@ -208,7 +234,7 @@ def fetch_url(
                                 error_code="FETCH_FAILED",
                                 error_vi="Đường dẫn chuyển hướng không hợp lệ.",
                             )
-                        next_raw_url = urllib.parse.urljoin(current_url, location.strip())
+                        next_raw_url = urllib.parse.urljoin(request_url, location.strip())
                         if _looks_like_login_url(next_raw_url):
                             return FetchResult(
                                 status=FetchStatus.FAILED,
@@ -220,6 +246,7 @@ def fetch_url(
                             )
                         try:
                             current_url = validate_url_for_fetch(next_raw_url, resolver=resolver)
+                            request_url = _request_form(next_raw_url)
                         except UnsupportedSourceError as exc:
                             return FetchResult(
                                 status=FetchStatus.UNSUPPORTED,
@@ -306,6 +333,28 @@ def fetch_url(
             error_code="FETCH_FAILED",
             error_vi="Không thể kết nối tới trang web. Hãy dán nội dung thông báo.",
         )
+
+    return DownloadedPage(
+        body=decoded, final_url=current_url, mime_type=mime_type, fetched_url=request_url
+    )
+
+
+def fetch_url(
+    url: str,
+    *,
+    resolver: Callable[[str], Sequence[str]] | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> FetchResult:
+    """[service] SSRF-guarded URL fetcher with robots.txt, size/redirect limits and content extraction.
+
+    Takes no `db` (network only). Re-validates every redirect target against the SSRF guard
+    and unsupported domain list. Returns a `FetchResult` DTO (§3.3).
+    """
+    page = download_page(url, resolver=resolver, transport=transport)
+    if isinstance(page, FetchResult):
+        return page
+    limits = load_ingestion_config().limits
+    decoded, current_url, mime_type = page.body, page.final_url, page.mime_type
 
     if mime_type == "text/plain":
         extracted_text: str | None = prepare_untrusted_text(

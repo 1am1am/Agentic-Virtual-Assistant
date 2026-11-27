@@ -1,0 +1,55 @@
+# Owner: M9. Source-link monitor (ING-03, option C of reports/proposals/2026-11-26_ING-03_tu_dong_lay_thong_bao.md).
+# The app reads each listing page every `interval_hours` and shows the newest article links on
+# /sources; a student sends one with the normal URL submission (/submit/url). Article pages are
+# never fetched by the monitor itself and nothing is sent to the LLM until a student submits.
+#
+# Only public pages of *.hcmus.edu.vn. Never social media (spec NG-1). robots.txt is checked by the
+# shared fetcher; `min_delay_seconds` is the pause between two listing requests to the same host
+# (hcmus.edu.vn asks for Crawl-delay: 10).
+#
+# Per source:
+#   code          short id (stable; shown nowhere)
+#   name          Vietnamese name shown on /sources
+#   listing_url   the page that lists the newest posts
+#   link_pattern  regex matched against the absolute, canonical article URL
+#   container     optional CSS selector: only links inside these elements count (WordPress: article)
+#   enabled       false keeps the source in the file without reading it
+
+interval_hours: 3
+min_delay_seconds: 10
+max_links_per_source: 20
+min_title_chars: 15
+
+sources:
+  - code: fit
+    name: Khoa Công nghệ Thông tin
+    listing_url: https://www.fit.hcmus.edu.vn/tin-tuc
+    link_pattern: '^https://www\.fit\.hcmus\.edu\.vn/tin-tuc/d/[^/?#]+$'
+    enabled: true
+
+  - code: hcmus
+    name: Trường ĐH KHTN — Thông tin dành cho sinh viên
+    listing_url: https://hcmus.edu.vn/category/dao-tao/dai-hoc/thong-tin-danh-cho-sinh-vien/
+    link_pattern: '^https://hcmus\.edu\.vn/[a-z0-9-]+$'
+    container: article
+    enabled: true
+
+  - code: doantn
+    name: Đoàn trường ĐH KHTN
+    listing_url: https://doantn.hcmus.edu.vn/
+    link_pattern: '^https://doantn\.hcmus\.edu\.vn/(?!danh-muc/|wp-)[a-z0-9-]+$'
+    container: .post-item  # post cards only (the menu also links to posts)
+    enabled: true
+
+  - code: fbb
+    name: Khoa Sinh học – Công nghệ Sinh học
+    listing_url: https://fbb.hcmus.edu.vn/
+    link_pattern: '^https://fbb\.hcmus\.edu\.vn/(?!dao-tao-)[a-z0-9-]+\.html$'
+    container: .dstitle  # news titles (the menu and program boxes are outside or start with dao-tao-)
+    enabled: true
+
+  - code: itec
+    name: Trung tâm Tin học ITEC
+    listing_url: https://www.itec.hcmus.edu.vn/edu/index.php/thong-bao/thongbaochung
+    link_pattern: '^https://www\.itec\.hcmus\.edu\.vn/edu/index\.php/thong-bao/thongbaochung/\d+-[^/]+\.html$'
+    enabled: false  # newest post on 26/11/2026 was from 01/2026

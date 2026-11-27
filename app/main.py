@@ -63,6 +63,7 @@ from app.modules.catalog import service as catalog_service
 from app.modules.drl import handlers as drl_handlers
 from app.modules.drl import regulation as drl_regulation
 from app.modules.drl import web as drl_web
+from app.modules.ingestion import web as ingestion_web
 from app.modules.profile import web as profile_web
 from app.modules.tracker import handlers as tracker_handlers
 from app.modules.tracker import web as tracker_web
@@ -197,6 +198,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # (/regulation of M4 is not in this router yet: decisions.md.)
     app.include_router(drl_web.router, dependencies=[Depends(require_user)])
     drl_handlers.register()
+    # M9 (ingestion), ING-03 option C: /sources only. The other M9 routes (/submit*, ...) wait for
+    # the catalog upsert binding (decisions.md); /sources posts to /submit/url once it is wired.
+    app.include_router(ingestion_web.sources_router, dependencies=[Depends(require_user)])
     verification_handlers.register()
 
     @app.get("/health", response_model=HealthResponse)

@@ -21,6 +21,9 @@ Fixtures
   so without this reset a test that expects an unbound catalog ("M1 platform binding is pending")
   passes or fails depending on which test ran before it. ``monkeypatch`` restores the old values
   afterwards; a ``create_app()`` inside the test binds the catalog again.
+- ``offline_source_monitor`` (autouse, ING-03 option C): the source-link monitor can never reach the
+  HCMUS sites from a test (a ``with TestClient(app)`` runs the start-up jobs). Its downloader answers
+  "failed"; tests of the monitor pass their own ``download``.
 
 Database, app and login helpers (``integration_engine``, ``app``, ``make_client``, ``make_user``,
 ``login_as``) live in tests/integration/conftest.py (M1, T1.5) and are used from there.
@@ -36,12 +39,15 @@ from pydantic import TypeAdapter
 from app.config import get_settings
 from app.contracts.activity import ActivityDTO
 from app.contracts.common import CurrentUser, FrozenModel
+from app.contracts.enums import FetchStatus
+from app.contracts.ingestion import FetchResult
 from app.contracts.profile import ProfileDTO
 from app.core import timeutil
 from app.llm import gateway
 from app.llm.fake import FakeLLM
 from app.llm.logging import GatewayPayload, capture_payloads
 from app.modules.catalog import service as catalog_service
+from app.modules.ingestion import sources as ingestion_sources
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 DEFAULT_NOW = "2026-11-12T09:00:00+07:00"
@@ -82,6 +88,23 @@ def unbound_catalog_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     """Start every test with the catalog runtime unbound, whatever ran before (see module docstring)."""
     for name in CATALOG_BINDINGS:
         monkeypatch.setattr(catalog_service, name, None)
+
+
+@pytest.fixture(autouse=True)
+def offline_source_monitor(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test reaches the real listing pages (see module docstring)."""
+
+    def offline(url: str) -> FetchResult:
+        return FetchResult(
+            status=FetchStatus.FAILED,
+            text=None,
+            final_url=None,
+            published_date=None,
+            error_code="FETCH_FAILED",
+            error_vi="Không có mạng trong test.",
+        )
+
+    monkeypatch.setattr(ingestion_sources, "download_page", offline)
 
 
 @pytest.fixture

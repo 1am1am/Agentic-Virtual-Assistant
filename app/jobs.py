@@ -1,6 +1,7 @@
 """APScheduler registry: every module's jobs are registered here and run once at start-up when required.
 
-Owner: M1 | Layer: edge | Status: partial (T1.4 part 2: scheduler lifespan, hourly ``drl.jobs.sweep_unevaluated`` and its start-up run; the jobs of calendar, notifications and verification are added when their owners implement them)
+Owner: M1 | Layer: edge | Status: partial (T1.4 part 2: scheduler lifespan, hourly ``drl.jobs.sweep_unevaluated`` and its start-up run;
+ING-03 option C: ``ingestion.jobs.refresh_source_links`` every 3 hours and at start-up; the jobs of calendar, notifications and verification are added when their owners implement them)
 Composition root / edge code.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 
@@ -25,10 +26,12 @@ from fastapi import FastAPI
 
 from app.core import timeutil
 from app.modules.drl import jobs as drl_jobs
+from app.modules.ingestion import jobs as ingestion_jobs
 
 logger = logging.getLogger(__name__)
 
 DRL_SWEEP_JOB_ID = "drl-sweep-unevaluated"
+SOURCE_LINKS_JOB_ID = "ingestion-source-links"
 
 
 def _run_safely(name: str, work: Callable[[], object]) -> bool:
@@ -44,6 +47,13 @@ def _run_safely(name: str, work: Callable[[], object]) -> bool:
 def run_drl_sweep() -> bool:
     """[background] Evaluate published activities without a current evaluation (M5, hourly)."""
     return _run_safely(DRL_SWEEP_JOB_ID, lambda: drl_jobs.sweep_unevaluated(timeutil.now()))
+
+
+def run_source_links() -> bool:
+    """[background] Read the public HCMUS listing pages and keep the newest article links (M9, ING-03)."""
+    return _run_safely(
+        SOURCE_LINKS_JOB_ID, lambda: ingestion_jobs.refresh_source_links(timeutil.now())
+    )
 
 
 def build_scheduler() -> BackgroundScheduler:
@@ -66,11 +76,22 @@ def register_jobs(scheduler: Any) -> None:
         max_instances=1,
         coalesce=True,
     )
+    scheduler.add_job(
+        run_source_links,
+        "interval",
+        hours=ingestion_jobs.source_links_interval_hours(),
+        id=SOURCE_LINKS_JOB_ID,
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
 
 
 def run_startup_jobs() -> None:
     """[background] Jobs that must also run once at start-up (M01 §7). Never raises."""
     run_drl_sweep()
+    # The links live in memory only: read the listing pages again after every start.
+    run_source_links()
 
 
 def start_startup_jobs() -> threading.Thread:
