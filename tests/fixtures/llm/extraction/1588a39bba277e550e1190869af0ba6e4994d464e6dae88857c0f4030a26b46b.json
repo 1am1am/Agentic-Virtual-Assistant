@@ -1,0 +1,49 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "academic_seminar"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": "cơ sở Nguyễn Văn Cừ",
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Hội trường A, cơ sở Nguyễn Văn Cừ",
+        "overall_start": null,
+        "title": "Hội thảo Dữ liệu Mở"
+      },
+      "format": "offline",
+      "is_cancellation_notice": true,
+      "is_past_event": false,
+      "location_text": "Hội trường A, cơ sở Nguyễn Văn Cừ",
+      "notice": {
+        "evidence": "Hội thảo Dữ liệu Mở dự kiến lúc 08:00–11:00 ngày 21/11/2026 tại Hội trường A, cơ sở Nguyễn Văn Cừ, đã bị hủy.",
+        "kind": "cancelled",
+        "original_end": "2026-11-21T11:00",
+        "original_start": "2026-11-21T08:00"
+      },
+      "online_platform": null,
+      "organizer": null,
+      "overall_end": null,
+      "overall_start": null,
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Hội thảo Dữ liệu Mở dự kiến tổ chức tại Hội trường A, cơ sở Nguyễn Văn Cừ đã bị hủy.",
+      "title": "Hội thảo Dữ liệu Mở"
+    }
+  ],
+  "detection_reason": "Thông báo hủy một hội thảo cụ thể mà sinh viên có thể tham gia.",
+  "is_activity": true
+}

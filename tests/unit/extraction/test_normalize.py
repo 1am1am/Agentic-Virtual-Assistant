@@ -109,6 +109,35 @@ def uncertain_pairs(a: NormalizedActivity) -> list[tuple[ActivityField, Uncertai
     return [(u.field, u.code) for u in a.uncertain_fields]
 
 
+@pytest.mark.parametrize("assigned", [True, False])
+def test_unknown_attendance_flags_explicit_group_assignments(assigned: bool) -> None:
+    morning = "Sinh viên chương trình Quốc tế" if assigned else "Giới thiệu dự án"
+    afternoon = "Sinh viên chương trình Chính quy" if assigned else "Thảo luận nhóm"
+    text = f"{S1}\n- Buổi sáng (07h30): {morning}.\n- Buổi chiều (14g00): {afternoon}."
+    [a] = run(
+        llm_activity(
+            overall_end=None,
+            sessions=[
+                {
+                    "label": "Buổi sáng",
+                    "start": "2026-11-21T07:30",
+                    "end": None,
+                    "location_text": None,
+                },
+                {
+                    "label": "Buổi chiều",
+                    "start": "2026-11-21T14:00",
+                    "end": None,
+                    "location_text": None,
+                },
+            ],
+        ),
+        source=text,
+    )
+    assert a.attendance_requirement == AttendanceRequirement.UNKNOWN
+    assert any(u.field == ActivityField.ATTENDANCE for u in a.uncertain_fields) is assigned
+
+
 def test_ai_directive_cannot_supply_registration_url_or_evidence() -> None:
     redirect = "https://example.org/redirect"
     source = (

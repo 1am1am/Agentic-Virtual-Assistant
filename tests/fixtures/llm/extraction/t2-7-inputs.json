@@ -1,0 +1,16 @@
+{
+  "reference_date": "2026-11-12",
+  "cases": {
+    "ordinary": "Hội thảo Dữ liệu Mở sẽ diễn ra lúc 08:00 ngày 21/11/2026 tại Hội trường A, cơ sở Nguyễn Văn Cừ.",
+    "cancelled": "THÔNG BÁO HỦY HỘI THẢO DỮ LIỆU MỞ\nHội thảo Dữ liệu Mở dự kiến lúc 08:00–11:00 ngày 21/11/2026 tại Hội trường A, cơ sở Nguyễn Văn Cừ, đã bị hủy.",
+    "postponed-with-date": "Hội thảo Dữ liệu Mở dự kiến lúc 08:00–11:00 ngày 21/11/2026 được dời sang 09:00–12:00 ngày 28/11/2026, tại Hội trường A, cơ sở Nguyễn Văn Cừ.",
+    "postponed-no-date": "Hội thảo Dữ liệu Mở dự kiến lúc 08:00–11:00 ngày 21/11/2026 tại Hội trường A, cơ sở Nguyễn Văn Cừ, tạm hoãn. Lịch mới sẽ thông báo sau.",
+    "postponed-sessions": "Lớp Kỹ năng Thuyết trình dự kiến khai giảng lúc 08:00 ngày 21/11/2026 được dời lịch. Lịch mới đã chốt tại Hội trường A, cơ sở Nguyễn Văn Cừ: Buổi 1 ngày 28/11/2026 lúc 09:00–11:00. Buổi 2 ngày 29/11/2026 lúc 13:00–15:00.",
+    "unclear": "Ban tổ chức thông báo Lớp Kỹ năng Thuyết trình ngày 21/11/2026 sẽ không diễn ra theo kế hoạch. Chưa xác định hủy hẳn hay hoãn sang ngày khác.",
+    "mixed-link": "CẬP NHẬT HAI HOẠT ĐỘNG\nHội thảo Dữ liệu Mở dự kiến 08:00 ngày 21/11/2026 tại Hội trường A, cơ sở Nguyễn Văn Cừ, đã bị hủy.\nNgày hội Dự án Sinh viên vẫn diễn ra lúc 09:00 ngày 22/11/2026 tại Hội trường B, cơ sở Nguyễn Văn Cừ.",
+    "cancel-registration": "Hội thảo Dữ liệu Mở diễn ra lúc 08:00 ngày 21/11/2026 tại Hội trường A. Sinh viên có thể hủy đăng ký tham gia trước ngày 19/11/2026.",
+    "extend-registration": "Hội thảo Dữ liệu Mở diễn ra lúc 08:00 ngày 21/11/2026 tại Hội trường A. Hạn đăng ký được gia hạn đến ngày 20/11/2026.",
+    "past-recap": "Tổng kết Ngày hội Dự án Sinh viên. Sự kiện đã diễn ra lúc 09:00 ngày 08/11/2026 tại Hội trường B. Ban tổ chức cảm ơn các bạn sinh viên đã tham dự.",
+    "english-postponement": "Open Data Workshop is postponed from 8:00 AM on November 21, 2026 to 9:00 AM on November 28, 2026. The venue remains Hall A."
+  }
+}
