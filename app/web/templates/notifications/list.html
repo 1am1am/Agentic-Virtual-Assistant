@@ -1,1 +1,70 @@
-{# /notifications | Owner: M4 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# /notifications | Owner: M4 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% extends "base.html" %}
+{% block title %}Thông báo — CampusQuest{% endblock %}
+
+{% macro notifications_main() %}
+  <main id="notifications-page" class="container">
+    <header>
+      <h1>Thông báo</h1>
+      <p>
+        Bạn có <strong>{{ unread_count }}</strong> thông báo chưa đọc.
+      </p>
+      <nav aria-label="Bộ lọc thông báo">
+        <ul>
+          <li><a href="/notifications"{% if not unread_only %} aria-current="page"{% endif %}>Tất cả</a></li>
+          <li><a href="/notifications?unread_only=true"{% if unread_only %} aria-current="page"{% endif %}>Chưa đọc</a></li>
+        </ul>
+        {% if unread_count > 0 %}
+          <form method="post" action="/notifications/read-all" hx-post="/notifications/read-all" hx-target="#notifications-page" hx-swap="outerHTML">
+            <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+            <button type="submit">Đánh dấu tất cả đã đọc</button>
+          </form>
+        {% endif %}
+      </nav>
+    </header>
+
+    {% if notifications %}
+      <section aria-label="Danh sách thông báo">
+        {% for item in notifications %}
+          <article data-notification-id="{{ item.id }}" data-read="{{ 'true' if item.read else 'false' }}">
+            <header>
+              <span>{{ item.type_label }}</span>
+              {% if not item.read %}
+                <mark>Chưa đọc</mark>
+              {% else %}
+                <small>Đã đọc</small>
+              {% endif %}
+              <small>· {{ item.time_label }}</small>
+            </header>
+            <h2>{{ item.title_vi }}</h2>
+            <p>{{ item.message_vi }}</p>
+            <footer>
+              {% if item.link %}
+                <a href="{{ item.link }}">Xem chi tiết</a>
+              {% endif %}
+              {% if not item.read %}
+                <form method="post" action="/notifications/{{ item.id }}/read" hx-post="/notifications/{{ item.id }}/read" hx-target="#notifications-page" hx-swap="outerHTML">
+                  <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+                  <button type="submit">Đánh dấu đã đọc</button>
+                </form>
+              {% endif %}
+            </footer>
+          </article>
+        {% endfor %}
+      </section>
+    {% else %}
+      <article role="status">
+        {% if unread_only %}
+          <h2>Không có thông báo chưa đọc</h2>
+          <p>Bạn đã đọc hết các thông báo hiện có. Bạn có thể xem lại <a href="/notifications">tất cả thông báo</a> hoặc khám phá thêm hoạt động mới.</p>
+        {% else %}
+          <h2>Chưa có thông báo nào</h2>
+          <p>Khi bạn theo dõi hoạt động hoặc gửi thông báo cần xác nhận, lời nhắc và cập nhật sẽ xuất hiện tại đây.</p>
+        {% endif %}
+      </article>
+    {% endif %}
+  </main>
+{% endmacro %}
+
+{% block fragment %}{{ notifications_main() }}{% endblock %}
+{% block content %}{{ notifications_main() }}{% endblock %}

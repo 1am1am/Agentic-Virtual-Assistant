@@ -21,6 +21,7 @@ from app.modules.drl.regulation_loader import (
     get_regulation,
     load_regulation_file,
 )
+from app.modules.drl.retrieval import retrieve_rule_passages
 
 if TYPE_CHECKING:
     from app.contracts.common import UncertainField
@@ -36,6 +37,7 @@ __all__ = [
     "load_regulation_file",
     "map_category_alias",
     "check_explicit_claims",
+    "retrieve_rule_passages",
 ]
 
 

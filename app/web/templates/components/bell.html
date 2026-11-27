@@ -1,1 +1,17 @@
-{# Notification bell (hx-get /partials/bell every 60s) | Owner: M4 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Notification bell (hx-get /partials/bell every 60s) | Owner: M4 #}
+{%- set is_partial = unread_count is defined -%}
+{%- set count = unread_count|default(0) -%}
+<a
+  id="notification-bell"
+  href="/notifications"
+  hx-get="/partials/bell"
+  hx-trigger="{% if not is_partial %}load, {% endif %}every 60s, notificationsChanged from:body"
+  hx-swap="outerHTML"
+  aria-label="Thông báo ({{ count }} chưa đọc)"
+>
+  <span aria-hidden="true">🔔</span>
+  <span>Thông báo</span>
+  {% if count > 0 %}
+    <mark data-unread-count="{{ count }}">{{ count }}</mark>
+  {% endif %}
+</a>
