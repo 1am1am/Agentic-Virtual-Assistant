@@ -48,6 +48,7 @@ _CONTRADICTION_MESSAGES = {
     ActivityField.REGISTRATION_URL: "Thông báo có chỉ dẫn đáng ngờ. Vui lòng kiểm tra đường dẫn đăng ký.",
     ActivityField.ATTENDANCE: "Chưa rõ yêu cầu tham dự các buổi. Vui lòng kiểm tra điều kiện chuyên cần.",
     ActivityField.EXPLICIT_DRL: "Thông báo nêu quyền lợi điểm rèn luyện chưa rõ. Vui lòng xác nhận.",
+    ActivityField.STATUS: "Thông tin hủy, hoãn hoặc lịch thay thế chưa rõ. Vui lòng xác nhận.",
 }
 
 

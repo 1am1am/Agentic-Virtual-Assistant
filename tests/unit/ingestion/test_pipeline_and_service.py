@@ -793,3 +793,242 @@ def test_b02_missing_embedding_possible_and_targetless_notice_outcome(
     assert len(raw_notice_err.outcome) == 1
     assert raw_notice_err.outcome[0]["kind"] == PipelineOutcomeKind.NOTICE_TARGET_NOT_FOUND.value
     assert raw_notice_err.outcome[0]["activity_id"] is None
+
+
+def test_t2_7_handoff_fixtures_pipeline_task_planning_and_batch_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify M9 pipeline against all 4 T2.7 handoff ExtractionResult fixtures (cancelled, postponed-with-date, postponed-no-date, mixed-link)."""
+    import json
+    from pathlib import Path
+
+    from app.contracts.enums import NoticeKind
+
+    repo_root = Path(__file__).resolve().parents[3]
+    handoff_dir = repo_root / "tests" / "fixtures" / "llm" / "extraction" / "t2-7-handoff"
+    inputs_path = repo_root / "tests" / "fixtures" / "llm" / "extraction" / "t2-7-inputs.json"
+    inputs_data = json.loads(inputs_path.read_text(encoding="utf-8"))
+    ref_date = date.fromisoformat(inputs_data["reference_date"])
+
+    def _load_handoff(name: str) -> ExtractionResult:
+        raw_json = (handoff_dir / f"{name}.json").read_text(encoding="utf-8")
+        return ExtractionResult.model_validate_json(raw_json)
+
+    workshop_id = uuid4()
+    showcase_id = uuid4()
+    user_id = uuid4()
+    orig_start = datetime(2026, 11, 21, 1, 0, tzinfo=UTC)
+    orig_end = datetime(2026, 11, 21, 4, 0, tzinfo=UTC)
+
+    # 1. Cancelled: match 21/11 original slot -> CONFLICTING_UPDATE with notice_kind=CANCELLED, notice_edit=None
+    session = FakeSession()
+    res_cancelled = _load_handoff("cancelled")
+    raw_cancelled = RawAnnouncement(
+        id=res_cancelled.raw_announcement_id,
+        input_type="text",
+        submitted_by=user_id,
+        url=None,
+        raw_text=inputs_data["cases"]["cancelled"],
+        content_hash="t27_cancelled",
+        reference_date=ref_date,
+        extraction_prompt_version=None,
+        fetch_status=FetchStatus.NOT_APPLICABLE.value,
+        fetch_error=None,
+        status=RawStatus.RECEIVED.value,
+        outcome=[],
+    )
+    session.add(raw_cancelled)
+
+    seen_calls: list[
+        tuple[str, NoticeKind, datetime | None, datetime | None, int | None, str | None]
+    ] = []
+
+    def fake_upsert(
+        _db: Any,
+        _raw_id: UUID,
+        norm: NormalizedActivity,
+        _submitter: UUID | None,
+        source_url: str | None,
+        *,
+        batch_activity_count: int | None = None,
+    ) -> UpsertOutcome:
+        seen_calls.append(
+            (
+                norm.title,
+                norm.notice.kind,
+                norm.notice.original_start_at,
+                norm.notice.original_end_at,
+                batch_activity_count,
+                source_url,
+            )
+        )
+        if norm.is_cancellation_notice:
+            assert norm.notice.original_start_at == orig_start
+            return UpsertOutcome(
+                decision=DuplicateDecision.SAME,
+                activity_id=workshop_id,
+                created=False,
+                status=ActivityStatus.PUBLISHED,
+                candidate_activity_id=None,
+                similarity=None,
+                changed_fields=[],
+                conflicts=[],
+                cancellation_conflict=True,
+                needs_user_confirmation=True,
+                notice_target_ids=[],
+            )
+        return UpsertOutcome(
+            decision=DuplicateDecision.DIFFERENT,
+            activity_id=showcase_id,
+            created=True,
+            status=ActivityStatus.PENDING_CONFIRMATION,
+            candidate_activity_id=None,
+            similarity=None,
+            changed_fields=[],
+            conflicts=[],
+            cancellation_conflict=False,
+            needs_user_confirmation=True,
+        )
+
+    monkeypatch.setattr(pipeline_mod._catalog_service, "upsert_from_extraction", fake_upsert)
+    monkeypatch.setattr(pipeline_mod, "_extract_fn_override", lambda _db, _raw: res_cancelled)
+
+    pipeline_mod.process_raw_announcement_in_session(session, raw_cancelled.id)  # type: ignore[arg-type]
+    assert raw_cancelled.status == RawStatus.DONE.value
+    assert raw_cancelled.extraction_prompt_version == "extraction/v7"
+    assert seen_calls == [
+        ("Hội thảo Dữ liệu Mở", NoticeKind.CANCELLED, orig_start, orig_end, 1, None)
+    ]
+    assert len(session.tasks) == 1
+    task_cancelled = pipeline_mod._verification_service.row_to_task_dto(session.tasks[0])  # type: ignore[attr-defined]
+    assert task_cancelled.type == VerificationTaskType.CONFLICTING_UPDATE
+    assert task_cancelled.activity_id == workshop_id
+    assert task_cancelled.payload.cancellation is True
+    assert task_cancelled.payload.notice_kind == NoticeKind.CANCELLED
+    assert task_cancelled.payload.notice_target_ids == []
+    assert task_cancelled.payload.notice_edit is None
+
+    # 2. Postponed with date: match 21/11 and propose the new 28/11 start and end (original schedule stays outside edit)
+    session = FakeSession()
+    seen_calls.clear()
+    res_postponed_date = _load_handoff("postponed-with-date")
+    raw_postponed_date = RawAnnouncement(
+        id=res_postponed_date.raw_announcement_id,
+        input_type="text",
+        submitted_by=user_id,
+        url=None,
+        raw_text=inputs_data["cases"]["postponed-with-date"],
+        content_hash="t27_postponed_date",
+        reference_date=ref_date,
+        extraction_prompt_version=None,
+        fetch_status=FetchStatus.NOT_APPLICABLE.value,
+        fetch_error=None,
+        status=RawStatus.RECEIVED.value,
+        outcome=[],
+    )
+    session.add(raw_postponed_date)
+    monkeypatch.setattr(pipeline_mod, "_extract_fn_override", lambda _db, _raw: res_postponed_date)
+
+    pipeline_mod.process_raw_announcement_in_session(session, raw_postponed_date.id)  # type: ignore[arg-type]
+    assert seen_calls == [
+        ("Hội thảo Dữ liệu Mở", NoticeKind.POSTPONED, orig_start, orig_end, 1, None)
+    ]
+    assert len(session.tasks) == 1
+    task_postponed_date = pipeline_mod._verification_service.row_to_task_dto(session.tasks[0])  # type: ignore[attr-defined]
+    assert task_postponed_date.activity_id == workshop_id
+    assert task_postponed_date.payload.notice_kind == NoticeKind.POSTPONED
+    assert task_postponed_date.payload.notice_target_ids == []
+    assert task_postponed_date.payload.notice_edit is not None
+    assert task_postponed_date.payload.notice_edit.model_fields_set == {
+        "start_at",
+        "start_has_time",
+        "end_at",
+    }
+    assert task_postponed_date.payload.notice_edit.start_at == datetime(
+        2026, 11, 28, 2, 0, tzinfo=UTC
+    )
+    assert task_postponed_date.payload.notice_edit.start_has_time is True
+    assert task_postponed_date.payload.notice_edit.end_at == datetime(
+        2026, 11, 28, 5, 0, tzinfo=UTC
+    )
+
+    # 3. Postponed without date: match 21/11 and preserve existing schedule (notice_edit is None)
+    session = FakeSession()
+    seen_calls.clear()
+    res_postponed_no_date = _load_handoff("postponed-no-date")
+    raw_postponed_no_date = RawAnnouncement(
+        id=res_postponed_no_date.raw_announcement_id,
+        input_type="text",
+        submitted_by=user_id,
+        url=None,
+        raw_text=inputs_data["cases"]["postponed-no-date"],
+        content_hash="t27_postponed_no_date",
+        reference_date=ref_date,
+        extraction_prompt_version=None,
+        fetch_status=FetchStatus.NOT_APPLICABLE.value,
+        fetch_error=None,
+        status=RawStatus.RECEIVED.value,
+        outcome=[],
+    )
+    session.add(raw_postponed_no_date)
+    monkeypatch.setattr(
+        pipeline_mod, "_extract_fn_override", lambda _db, _raw: res_postponed_no_date
+    )
+
+    pipeline_mod.process_raw_announcement_in_session(session, raw_postponed_no_date.id)  # type: ignore[arg-type]
+    assert seen_calls == [
+        ("Hội thảo Dữ liệu Mở", NoticeKind.POSTPONED, orig_start, orig_end, 1, None)
+    ]
+    assert len(session.tasks) == 1
+    task_postponed_no_date = pipeline_mod._verification_service.row_to_task_dto(session.tasks[0])  # type: ignore[attr-defined]
+    assert task_postponed_no_date.activity_id == workshop_id
+    assert task_postponed_no_date.payload.notice_kind == NoticeKind.POSTPONED
+    assert task_postponed_no_date.payload.notice_target_ids == []
+    assert task_postponed_no_date.payload.notice_edit is None
+
+    # 4. Two activities, one cancelled (mixed-link): batch_activity_count=2 with https://example.org/campus-notice
+    session = FakeSession()
+    seen_calls.clear()
+    shared_url = "https://example.org/campus-notice"
+    res_mixed = _load_handoff("mixed-link")
+    raw_mixed = RawAnnouncement(
+        id=res_mixed.raw_announcement_id,
+        input_type="url",
+        submitted_by=user_id,
+        url=shared_url,
+        raw_text=inputs_data["cases"]["mixed-link"],
+        content_hash="t27_mixed_link",
+        reference_date=ref_date,
+        extraction_prompt_version=None,
+        fetch_status=FetchStatus.OK.value,
+        fetch_error=None,
+        status=RawStatus.RECEIVED.value,
+        outcome=[],
+    )
+    session.add(raw_mixed)
+    monkeypatch.setattr(pipeline_mod, "_extract_fn_override", lambda _db, _raw: res_mixed)
+
+    pipeline_mod.process_raw_announcement_in_session(session, raw_mixed.id)  # type: ignore[arg-type]
+    assert seen_calls == [
+        ("Hội thảo Dữ liệu Mở", NoticeKind.CANCELLED, orig_start, None, 2, shared_url),
+        ("Ngày hội Dự án Sinh viên", NoticeKind.NONE, None, None, 2, shared_url),
+    ]
+    assert [o["kind"] for o in raw_mixed.outcome] == [
+        PipelineOutcomeKind.MERGED_NEEDS_CONFIRMATION.value,
+        PipelineOutcomeKind.NEEDS_CONFIRMATION.value,
+    ]
+    assert [o["activity_id"] for o in raw_mixed.outcome] == [
+        str(workshop_id),
+        str(showcase_id),
+    ]
+    assert len(session.tasks) == 2
+    t_workshop = pipeline_mod._verification_service.row_to_task_dto(session.tasks[0])  # type: ignore[attr-defined]
+    t_showcase = pipeline_mod._verification_service.row_to_task_dto(session.tasks[1])  # type: ignore[attr-defined]
+    assert t_workshop.activity_id == workshop_id
+    assert t_workshop.type == VerificationTaskType.CONFLICTING_UPDATE
+    assert t_workshop.payload.cancellation is True
+    assert t_workshop.payload.notice_kind == NoticeKind.CANCELLED
+    assert t_showcase.activity_id == showcase_id
+    assert t_showcase.type == VerificationTaskType.UNCERTAIN_FIELDS
+    assert t_showcase.payload.cancellation is False
+    assert t_showcase.payload.notice_kind is None

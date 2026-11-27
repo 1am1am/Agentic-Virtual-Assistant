@@ -28,6 +28,12 @@ prompts:
   extraction/v5:
     sha256: 1c7f2d5ee7839b582f86cb2608f0a6b09f84374edbf1225384e13e18c2fa746b
     evaluation: prompts/extraction/2026-11-26_extraction_v5.md
+  extraction/v6:
+    sha256: a15e5e94a5db3c6a39c597ac7484c91db2680a54239ef686ed2133fa805d359d
+    evaluation: prompts/extraction/2026-11-26_extraction_v6.md
+  extraction/v7:
+    sha256: 78c0f3f25f1e0ce4bfed61d6d23b05961ca0660b798b857674c007d6ecfc75d0
+    evaluation: prompts/extraction/2026-11-26_extraction_v7.md
   drl_tagger/v1:
     sha256: 8628d6e4ae6fea32f8151866507f98a1707f9fd11c59615699aa8c56b303c582
     evaluation: reports/eval/2026-11-24_drl.md
@@ -42,10 +48,8 @@ prompts:
   change_summary/v1:
     sha256: 7b6bb17051c61ee7cc9fccef806a27b7bf4e0ab91b955e597fcb0394727dfeef
     waiver: >-
-      P1 draft (CAT-03 LLM summary). app/modules/catalog/summary.py calls it, but the catalog
-      runtime is not bound in create_app yet, so the template summary is used. Its front matter
-      says "version: v1"; load_prompt needs "change_summary/v1" (M6 to fix). M6 evaluates it
-      before it is enabled.
+      P1 draft, disabled by default. Evaluate the actual model outputs
+      and revision write latency before enabling it in the shared demo.
   poster/v1:
     sha256: e3b9d2bb76cad75bfc3444d50dba9cfab1dc66413c5734a9de7af6a8bf8c702c
     waiver: >-

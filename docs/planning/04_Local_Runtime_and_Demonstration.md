@@ -51,7 +51,7 @@ Open `http://localhost:8000` in the browser (always "localhost", not 127.0.0.1).
 | `APP_ENV` | `development` | `demo` |
 | `DATABASE_URL` | `postgresql+psycopg://campusquest:campusquest@localhost:5432/campusquest` (the `app` container overrides the host to `db`) | same |
 | `DB_PORT` | `5432` (change it, and the port in `DATABASE_URL`, if 5432 is taken) | `5432` |
-| `SECRET_KEY` | any random | random 64 bytes |
+| `SECRET_KEY` | any random, at least 16 characters (the app refuses to start without it) | random 64 bytes |
 | `COOKIE_SECURE` | `false` | `false` (plain http on localhost) |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` / `GEMINI_EMBED_MODEL` | personal dev key / confirmed IDs (D-01, D-17) | demo key / same IDs |
 | `LLM_MODE` | `fake` | `real` (`replay` in emergencies) |

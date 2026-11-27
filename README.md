@@ -30,7 +30,7 @@ That is 9 commands. Open http://localhost:8000/health (always "localhost", not 1
 
 Notes:
 
-- `.env` stays out of Git. `SECRET_KEY` must have **at least 16 characters** (the command above makes 64); without it login fails. A new value logs everybody out. Never paste keys, passwords or `.env` into AI tools.
+- `.env` stays out of Git. `SECRET_KEY` must have **at least 16 characters** (the command above makes 64); without it the app refuses to start and says why. A new value logs everybody out. Never paste keys, passwords or `.env` into AI tools.
 - The password of `sv1`–`sv4` is not stored anywhere in the repository: export `DEMO_SEED_PASSWORD` in your shell (PowerShell: `$env:DEMO_SEED_PASSWORD = "..."`) or type it when the script asks. Running the seed again changes nothing.
 - The TEST regulation is fake data for development. With `APP_ENV=demo` it can be activated only when `.env` has `ALLOW_TEST_REGULATION=true` (INV-9).
 - `DATABASE_URL` must start with `postgresql+psycopg://`. If port 5432 is taken on your machine, set `DB_PORT` **and** the port inside `DATABASE_URL` in `.env`.

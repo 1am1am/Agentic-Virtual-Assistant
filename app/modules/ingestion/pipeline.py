@@ -117,14 +117,6 @@ def _build_notice_edit_from_normalized(
             )
             for s in norm_activity.sessions
         ]
-    if norm_activity.registration_deadline is not None:
-        kwargs["registration_deadline"] = norm_activity.registration_deadline
-    if norm_activity.location_text is not None:
-        kwargs["location_text"] = norm_activity.location_text
-    if norm_activity.campus_code is not None:
-        kwargs["campus_code"] = norm_activity.campus_code
-    if norm_activity.online_platform is not None:
-        kwargs["online_platform"] = norm_activity.online_platform
     return ActivityEdit(**kwargs) if kwargs else None
 
 

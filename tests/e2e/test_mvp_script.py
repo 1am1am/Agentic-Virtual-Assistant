@@ -8,19 +8,24 @@ milestones"), §11 (green on main from Day 7).
 Runs on a throwaway PostgreSQL database with the real create_app(), real /register and the real
 CSRF check (fixtures from tests/integration/conftest.py). Nothing calls Gemini or Google.
 
-State on 25/11/2026 (M1 T1.4 part 2): create_app() wires auth, /dev, profile, tracker and the
-drl router (M5), and binds the catalog reads, source IO and mutations. So:
-- step 1 (register, onboarding, manual weekly slot) runs for real;
+State on 27/11/2026 (M1 T1.9 wired the M9 and M6 routers and the catalog upsert):
+- step 1 (register, onboarding, manual weekly slot) runs for real; after /register a new student
+  lands on /onboarding (bug bash #13, fixed);
 - step 1, ĐRL part (26/11, M3): two category scores and the target 80 through /scores, /target and
   /dashboard (M5), on M4's synthetic TEST regulation;
+- steps 2, 3 and 5 (27/11, M3): /submit/text -> background pipeline (fake Gemini answers) ->
+  published activity with a ĐRL panel; an announcement without year or time -> pending ->
+  /tasks -> /confirm -> published as "Người dùng xác nhận"; a Facebook URL is refused;
 - every other part has a "route is wired" check marked strict xfail that names the OWNER who has
   not delivered the router yet (app/main.py includes a router as soon as its owner delivers one).
   When a route lands, its check XPASSes and fails the run: replace it with the real step
-  (the docstring of each check says what the step must do).
+  (the docstring of each check says what the step must do). Step 2 by URL and step 4 (duplicate
+  from a second source) are still to be written.
 """
 
 import re
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -29,11 +34,26 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.contracts.enums import ActivityTag
+from app.contracts.enums import (
+    ActivityField,
+    ActivityStatus,
+    ActivityTag,
+    LLMPurpose,
+    PipelineOutcomeKind,
+    RawStatus,
+)
+from app.llm.fake import FakeLLM
 from app.models.platform import User
+from app.modules.catalog import service as catalog_service
+from app.modules.drl import handlers as drl_handlers
 from app.modules.drl import regulation as regulation_service
 from app.modules.drl import service as drl_service
+from app.modules.ingestion import pipeline as pipeline_mod
+from app.modules.ingestion import service as ingestion_service
 from app.modules.profile import service as profile_service
+from app.modules.tracker import handlers as tracker_handlers
+from app.modules.verification import handlers as verification_handlers
+from app.modules.verification import service as verification_service
 
 PASSWORD = "e2e-correct-horse-battery"
 TEST_REGULATION = Path(__file__).resolve().parents[2] / "data/regulation/TEST_fixture.yaml"
@@ -136,18 +156,11 @@ def test_step1_register_onboard_and_add_a_manual_weekly_slot(
     assert [(s.label, s.weekday) for s in slots] == [("Lớp CTDL", 2)]
 
 
-@pytest.mark.xfail(
-    reason=(
-        "bug bash #13: /register redirects to / and there is no home page yet (M7), so a new "
-        "user lands on a 404; suggested fix (M1): send new users to /onboarding"
-    ),
-    strict=True,
-    raises=AssertionError,
-)
 def test_step1_page_after_register_opens(
     make_client: Callable[..., TestClient], csrf_for: Callable[[TestClient], str]
 ) -> None:
-    """The first page a new student sees after /register must open (reports/bugbash #13)."""
+    """The first page a new student sees after /register opens: onboarding (bug bash #13, fixed
+    by M1 in T1.9)."""
     client = make_client()
     response = client.post(
         "/register",
@@ -159,6 +172,7 @@ def test_step1_page_after_register_opens(
         },
     )
     assert response.status_code == 303
+    assert response.headers["location"] == "/onboarding"
     landing = client.get(response.headers["location"])
     assert landing.status_code == 200, (
         f"after register the student is sent to {response.headers['location']}, "
@@ -266,6 +280,251 @@ def test_step1_pages_need_login(make_client: Callable[..., TestClient]) -> None:
     assert response.status_code == 303 and response.headers["location"].startswith("/login")
 
 
+# --- steps 2, 3 and 5: submit, confirm, unsupported source (M9 + M6, wired by T1.9) -------------
+
+SUBMIT_NOW = "2026-11-27T09:00:00+07:00"
+SUBMISSION_RE = re.compile(r"^/submissions/([0-9a-f-]{36})$")
+
+COMPLETE_TEXT = (
+    "Khoa Công nghệ Thông tin tổ chức Hội thảo Kỹ năng phỏng vấn E2E lúc 08:00 đến 11:00 ngày "
+    "10/12/2026 tại Hội trường I, cơ sở Nguyễn Văn Cừ. Sinh viên tham dự trực tiếp."
+)
+UNSURE_TEXT = (
+    "Đoàn khoa mời các bạn tham gia Ngày hội Khởi nghiệp E2E vào ngày 12/12 tại sảnh nhà E, "
+    "cơ sở Nguyễn Văn Cừ. Thời gian cụ thể sẽ thông báo sau."
+)
+
+
+def llm_activity(**fields: object) -> dict[str, object]:
+    """One activity of the extraction answer (ExtractionOutputLLM) with empty defaults."""
+    base: dict[str, object] = {
+        "title": None,
+        "summary": None,
+        "organizer": None,
+        "format": None,
+        "location_text": None,
+        "campus_hint": None,
+        "online_platform": None,
+        "overall_start": None,
+        "overall_end": None,
+        "sessions": [],
+        "attendance_requirement": "unknown",
+        "registration_url": None,
+        "registration_deadline": None,
+        "eligibility": {
+            "open_to_all_students": None,
+            "faculties": [],
+            "cohorts": [],
+            "other_conditions": None,
+        },
+        "roles_offered": ["participant"],
+        "required_evidence": None,
+        "explicit_drl": [],
+        "activity_tags": [],
+        "is_past_event": False,
+        "is_cancellation_notice": False,
+        "notice": {"kind": "none", "original_start": None, "original_end": None, "evidence": None},
+        "ambiguities": [],
+        "field_evidence": {"title": None, "overall_start": None, "location_text": None},
+    }
+    base.update(fields)
+    return base
+
+
+COMPLETE_ANSWER = {
+    "is_activity": True,
+    "detection_reason": "Thông báo hội thảo có ngày, giờ và địa điểm.",
+    "activities": [
+        llm_activity(
+            title="Hội thảo Kỹ năng phỏng vấn E2E",
+            summary="Hội thảo kỹ năng phỏng vấn cho sinh viên.",
+            organizer="Khoa Công nghệ Thông tin",
+            format="offline",
+            location_text="Hội trường I, cơ sở Nguyễn Văn Cừ",
+            campus_hint="Nguyễn Văn Cừ",
+            overall_start="2026-12-10T08:00",
+            overall_end="2026-12-10T11:00",
+            activity_tags=["career"],
+            field_evidence={
+                "title": "Hội thảo Kỹ năng phỏng vấn E2E",
+                "overall_start": "lúc 08:00 đến 11:00 ngày 10/12/2026",
+                "location_text": "Hội trường I, cơ sở Nguyễn Văn Cừ",
+            },
+        )
+    ],
+}
+
+UNSURE_ANSWER = {
+    "is_activity": True,
+    "detection_reason": "Thông báo ngày hội, chưa có giờ và năm.",
+    "activities": [
+        llm_activity(
+            title="Ngày hội Khởi nghiệp E2E",
+            organizer="Đoàn khoa",
+            format="offline",
+            location_text="sảnh nhà E, cơ sở Nguyễn Văn Cừ",
+            campus_hint="Nguyễn Văn Cừ",
+            overall_start="XXXX-12-12",
+            activity_tags=["career"],
+            ambiguities=["Thông báo chưa ghi giờ bắt đầu và năm."],
+            field_evidence={
+                "title": "Ngày hội Khởi nghiệp E2E",
+                "overall_start": "vào ngày 12/12",
+                "location_text": "sảnh nhà E, cơ sở Nguyễn Văn Cừ",
+            },
+        )
+    ],
+}
+
+TAGGER_ANSWER = {
+    "evidence": ["Khoa Công nghệ Thông tin tổ chức Hội thảo Kỹ năng phỏng vấn E2E"],
+    "features": ["academic_seminar_workshop"],
+    "organizer_level": "faculty",
+}
+
+
+@pytest.fixture
+def pipeline_on_test_db(
+    session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    fake_llm: None,
+    freeze_now: Callable[..., datetime],
+) -> None:
+    """The background pipeline and the after-commit handlers use the throwaway database, the
+    clock is frozen on 27/11/2026 and Gemini is replaced by registered fake answers."""
+    for module in (pipeline_mod, drl_handlers, verification_handlers, tracker_handlers):
+        monkeypatch.setattr(module, "get_session_factory", lambda: session_factory)
+    freeze_now(SUBMIT_NOW)
+    FakeLLM.register(
+        LLMPurpose.EXTRACTION, lambda r: "Kỹ năng phỏng vấn E2E" in r.user_content, COMPLETE_ANSWER
+    )
+    FakeLLM.register(
+        LLMPurpose.EXTRACTION, lambda r: "Ngày hội Khởi nghiệp E2E" in r.user_content, UNSURE_ANSWER
+    )
+    FakeLLM.register(LLMPurpose.DRL_TAGGER, None, TAGGER_ANSWER)
+
+
+def submit_text(client: TestClient, csrf_for: Callable[[TestClient], str], text: str) -> str:
+    """POST /submit/text like the browser (TestClient runs the background pipeline after the
+    response) and return the raw announcement id from the redirect."""
+    response = client.post("/submit/text", data={"csrf_token": csrf_for(client), "text": text})
+    assert response.status_code == 303, response.text
+    found = SUBMISSION_RE.match(response.headers["location"])
+    assert found, response.headers["location"]
+    return found.group(1)
+
+
+def test_step2_submitted_text_becomes_a_published_activity(
+    pipeline_on_test_db: None,  # first: the clock is frozen before the student registers
+    student: TestClient,
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+    active_test_regulation: None,
+) -> None:
+    """Spec step 2: a complete announcement is extracted and published with a ĐRL panel."""
+    uid = user_id(session_factory, "sv.e2e@example.com")
+    raw_id = submit_text(student, csrf_for, COMPLETE_TEXT)
+
+    with session_factory() as db:
+        submission = ingestion_service.get_submission(db, uid, UUID(raw_id))
+    assert submission.status == RawStatus.DONE, submission
+    kinds = [o.kind for o in submission.outcomes]
+    assert kinds == [PipelineOutcomeKind.CREATED_PUBLISHED], submission.outcomes
+    activity_id = submission.outcomes[0].activity_id
+    assert activity_id is not None
+
+    with session_factory() as db:
+        activity = catalog_service.get_activity(db, activity_id, viewer_user_id=uid)
+    assert activity.status == ActivityStatus.PUBLISHED
+    assert activity.title == "Hội thảo Kỹ năng phỏng vấn E2E"
+    assert activity.location_text == "Hội trường I, cơ sở Nguyễn Văn Cừ"
+
+    status_page = student.get(f"/submissions/{raw_id}")
+    assert status_page.status_code == 200
+    listing = student.get("/activities")
+    assert listing.status_code == 200 and "Hội thảo Kỹ năng phỏng vấn E2E" in listing.text
+    detail = student.get(f"/activities/{activity_id}")
+    assert detail.status_code == 200 and f"/partials/drl-panel/{activity_id}" in detail.text
+    panel = student.get(f"/partials/drl-panel/{activity_id}", headers={"HX-Request": "true"})
+    assert panel.status_code == 200
+
+
+def test_step3_uncertain_announcement_is_confirmed_by_the_submitter(
+    pipeline_on_test_db: None,  # first: the clock is frozen before the student registers
+    student: TestClient,
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+    make_user: Callable[..., UUID],
+    login_as: Callable[..., TestClient],
+    active_test_regulation: None,
+) -> None:
+    """Spec step 3: no year or time -> pending, a task on /tasks, /confirm highlights the
+    uncertain fields; the corrected answer publishes it as "Người dùng xác nhận"."""
+    uid = user_id(session_factory, "sv.e2e@example.com")
+    raw_id = submit_text(student, csrf_for, UNSURE_TEXT)
+
+    with session_factory() as db:
+        submission = ingestion_service.get_submission(db, uid, UUID(raw_id))
+        tasks = verification_service.list_open_tasks(db, uid)
+    assert [o.kind for o in submission.outcomes] == [PipelineOutcomeKind.NEEDS_CONFIRMATION]
+    activity_id = submission.outcomes[0].activity_id
+    assert activity_id is not None
+    assert [t.activity_id for t in tasks] == [activity_id]
+    with session_factory() as db:
+        pending = catalog_service.get_activity(db, activity_id, viewer_user_id=uid)
+    assert pending.status == ActivityStatus.PENDING_CONFIRMATION
+    assert ActivityField.START in {u.field for u in pending.uncertain_fields}
+
+    # Pending: visible to the submitter only, never in the public list (AGENTS.md §4.4).
+    make_user("sv.other@example.com")
+    other = login_as("sv.other@example.com")
+    assert "Ngày hội Khởi nghiệp E2E" not in other.get("/activities").text
+    assert other.get(f"/confirm/{activity_id}").status_code == 404
+
+    # The task card links to the confirmation screen (it shows no title yet: bug bash #21, M9).
+    assert f'href="/confirm/{activity_id}"' in student.get("/tasks").text
+    confirm = student.get(f"/confirm/{activity_id}")
+    assert confirm.status_code == 200
+    assert "Thời gian cụ thể sẽ thông báo sau" in confirm.text  # the original text is shown
+
+    response = student.post(
+        f"/confirm/{activity_id}",
+        data={
+            "csrf_token": csrf_for(student),
+            "is_activity": "true",
+            "title": "Ngày hội Khởi nghiệp E2E",
+            "location_text": "sảnh nhà E, cơ sở Nguyễn Văn Cừ",
+            "start_at": "2026-12-12T08:00",
+            "end_at": "2026-12-12T11:00",
+            "confirmed_fields": ["title", "location_text", "start_at", "end_at"],
+        },
+    )
+    assert response.status_code == 303, response.text
+    assert response.headers["location"] == f"/activities/{activity_id}"
+
+    with session_factory() as db:
+        activity = catalog_service.get_activity(db, activity_id, viewer_user_id=uid)
+        tasks = verification_service.list_open_tasks(db, uid)
+    assert activity.status == ActivityStatus.PUBLISHED
+    assert activity.start_at is not None and activity.start_at.year == 2026
+    assert tasks == []
+    assert "Ngày hội Khởi nghiệp E2E" in other.get("/activities").text
+    assert "Người dùng xác nhận" in student.get(f"/activities/{activity_id}").text
+
+
+def test_step5_facebook_url_is_refused_and_the_text_form_is_offered(
+    student: TestClient, csrf_for: Callable[[TestClient], str]
+) -> None:
+    """Spec step 5: a Facebook URL is not read (NG-1); the student is asked to paste the text."""
+    response = student.post(
+        "/submit/url",
+        data={"csrf_token": csrf_for(student), "url": "https://www.facebook.com/fit.hcmus/posts/1"},
+    )
+    assert response.status_code == 422
+    assert 'name="text"' in response.text  # the paste-text form is on the page
+    assert "facebook.com/fit.hcmus/posts/1" in response.text  # the URL is kept for the student
+
+
 # --- steps that wait for routes ---------------------------------------------------------------
 
 
@@ -280,9 +539,9 @@ def pending(path: str, step: str, reason: str) -> object:
 
 PENDING = [
     pending("/calendar", "step1-google-calendar-connect", waiting("M7", "/calendar")),
-    pending("/submit", "step2-submit-text-and-url", waiting("M9", "/submit")),
-    pending("/tasks", "step3-confirmation-screen", waiting("M9", "/tasks, /confirm/{id}")),
-    pending("/activities", "step4-duplicate-from-second-source", waiting("M6", "/activities")),
+    # /submit, /tasks (M9) and /activities (M6) are wired since T1.9: steps 2 and 3 run for real
+    # below; the step 4 duplicate flow is still to be written.
+    pytest.param("/activities", id="step4-catalogue-route"),
     pending(
         "/recommendations",
         "step6-recommendations-with-calendar-conflict",
@@ -300,13 +559,9 @@ def test_route_of_the_step_is_wired(student: TestClient, path: str) -> None:
 
     - step1-google-calendar-connect: POST /calendar/connect (fake Google), preview shows imported
       busy blocks (busy intervals only, never titles).
-    - step2-submit-text-and-url: POST /submit/text and /submit/url (fake LLM answers); both
-      become published activities with a ĐRL panel (/partials/drl-panel/{id}).
-    - step3-confirmation-screen: an announcement without year/time opens /confirm/{id} with the
-      uncertain fields highlighted; the correction publishes it with "Người dùng xác nhận".
-    - step4-duplicate-from-second-source: the same activity from a second source is merged or the
+    - step2 by URL (still to write): POST /submit/url with a fake fetcher.
+    - step4-duplicate-from-second-source (still to write; /activities is wired): the same activity from a second source is merged or the
       user is asked "same or different?".
-    - step5 (same route as step 2): a Facebook URL shows "unsupported", then the text form works.
     - step6-recommendations-with-calendar-conflict: ranked list with reasons; one activity is
       marked as conflicting with a (fake) Google busy block.
     - step7-report-and-change-notification: plan an activity, "Thêm vào Google Calendar" link;
@@ -316,19 +571,7 @@ def test_route_of_the_step_is_wired(student: TestClient, path: str) -> None:
     assert student.get(path).status_code != 404, f"{path} is not wired"
 
 
-@pytest.mark.xfail(
-    reason=(
-        "step 8 is not written yet and needs a published activity readable through the catalog "
-        "pages: waiting for M6 to deliver the /activities router (the catalog runtime itself is "
-        "bound since T1.4 part 2)"
-    ),
-    strict=True,
-    raises=AssertionError,
-)
-def test_step8_attended_then_official_result(
-    student: TestClient, session_factory: sessionmaker[Session]
-) -> None:
-    """Spec step 8: mark attended -> the dashboard shows the estimate apart -> enter the official
-    result -> it moves to confirmed. Write the real step when this XPASSes."""
-    assert student.get("/dashboard").status_code == 200  # wired since T1.4 part 2
-    assert student.get("/activities").status_code != 404, "/activities is not wired (M6)"
+def test_step8_required_pages_are_wired(student: TestClient) -> None:
+    """Readiness check for the dashboard and catalogue required by step 8."""
+    assert student.get("/dashboard").status_code == 200
+    assert student.get("/activities").status_code == 200

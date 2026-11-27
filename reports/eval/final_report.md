@@ -1,7 +1,7 @@
 # Báo cáo đánh giá chất lượng AI — CampusQuest Assistant (T3.8)
 
-> **Bản nháp 26/11/2026.** Số liệu lấy từ các lần chạy đến 26/11, trên code của `main` sau khi
-> PR #23 (`extraction/v5`) và T1.4 được merge. Trước D13, chạy lại theo mục 10 và thay mọi chỗ có
+> **Bản nháp 27/11/2026.** Số liệu AI lấy từ các lần chạy đến 26/11, trên code của `main` sau khi
+> PR #23 (`extraction/v5`) và T1.4 được merge; mục 8 (test, E2E, bug bash) cập nhật 27/11 sau T1.9. Trước D13, chạy lại theo mục 10 và thay mọi chỗ có
 > dấu **[cập nhật D13]**. Báo cáo trình bày cả các ngưỡng **chưa đạt** và các lần đo không đạt,
 > đúng yêu cầu của M03 §11: "shows all thresholds or documents failures honestly".
 
@@ -156,23 +156,32 @@ Báo cáo: `2026-11-26_dedup.md`, đủ **14 cặp**, embedding thật `gemini-e
 
 ## 8. Kiểm thử phần mềm và bug bash
 
-- **Toàn bộ test:** 4252 đạt, 8 bỏ qua, 10 xfail (26/11) **[cập nhật D13]**. Mỗi test `xfail` ghi rõ
+- **Toàn bộ test:** 4356 đạt, 8 bỏ qua, 3 xfail (27/11) **[cập nhật D13]**. Mỗi test `xfail` ghi rõ
   lỗi đang chờ ai sửa, và sẽ báo khi lỗi được sửa (strict).
 - **Contract tests:** phân tầng import, chữ ký hàm công khai, fixture, vocab, sự kiện, file tĩnh,
   bọc `wrap_untrusted`, prompt registry.
-- **E2E** (`tests/e2e/test_mvp_script.py`): bước 1 của kịch bản demo chạy thật, gồm cả phần ĐRL:
-  nhập điểm 2 tiêu chí, đặt mục tiêu 80, dashboard hiện đúng tổng và phần còn thiếu; điểm vượt mức
-  tối đa bị từ chối. Phần Google Calendar của bước 1 và bước 2–8 chờ router của M9, M6, M7, M4
-  **[cập nhật D13]**.
+- **E2E** (`tests/e2e/test_mvp_script.py`, 27/11): chạy thật qua `create_app()`, cơ sở dữ liệu
+  PostgreSQL riêng và câu trả lời Gemini giả:
+  - bước 1: đăng ký (vào thẳng onboarding), onboarding, lịch bận; nhập điểm 2 tiêu chí, đặt mục
+    tiêu 80, dashboard hiện đúng tổng và phần còn thiếu; điểm vượt mức tối đa bị từ chối;
+  - bước 2: thông báo đủ thông tin gửi bằng văn bản → pipeline chạy nền → hoạt động được đăng, có
+    trong danh mục và có khung ĐRL;
+  - bước 3: thông báo thiếu năm và giờ → chờ xác nhận, giờ bắt đầu nằm trong trường chưa chắc,
+    người khác không thấy → `/tasks` → `/confirm` → được đăng với nhãn "Người dùng xác nhận";
+  - bước 5: link Facebook bị từ chối, form dán văn bản hiện ra;
+  - còn chờ: gửi bằng URL và bước 4 (trùng từ nguồn thứ hai) chưa viết; Google Calendar (bước 1,
+    6) chờ M7, bước 7 chờ M4 **[cập nhật D13]**.
 - **Bug bash** (`reports/bugbash/`): buổi 0 (25/11), phần trước của buổi 1 do M3 chạy (26/11)
   **[thêm buổi 1 D10, buổi 2 D12–D13]**.
-  - Nhật ký có 20 lỗi (1 đã đóng vì không phải lỗi), trong đó 6 Blocker. Buổi 26/11: xác thực, CSRF,
-    XSS, quyền truy cập giữa hai tài khoản và giới hạn điểm đều đạt; 3 lỗi Minor mới (#18–#20).
-  - **Đã sửa:** thiếu file HTMX/Pico (#11, M1); prompt injection G056 (#3, M2 v5); bỏ sót lời hứa
-    ĐRL (#4, M2 v5); tagger fallback (#7, M5); form điểm ở onboarding (#14, M5). Phần lớn việc nối
-    catalog (#1, M1) đã xong, còn bước upsert chờ M6.
-  - **Blocker còn mở:** router của các trang demo chưa nối (#2); đăng ký xong gặp trang 404 (#13);
-    tóm tắt thay đổi chưa bọc `wrap_untrusted` (#6, chặn trước khi bật P1).
+  - Nhật ký có 21 lỗi, trong đó 6 Blocker. Buổi 26/11: xác thực, CSRF, XSS, quyền truy cập giữa hai
+    tài khoản và giới hạn điểm đều đạt; 3 lỗi Minor mới (#18–#20). E2E 27/11 thêm #21 (Minor).
+  - **Đã đóng (27/11): 11 lỗi.** Nối catalog và upsert (#1, M1); prompt injection G056 (#3, M2 v5);
+    tóm tắt thay đổi đã bọc `wrap_untrusted` (#6, M6); tagger fallback (#7, M5); front matter
+    prompt (#8, M6); thiếu file HTMX/Pico (#11, M1); kiểm tra `SECRET_KEY` khi khởi động (#12, M1);
+    đăng ký xong vào onboarding (#13, M1); form điểm giữ giá trị (#19, M5); test dùng `fake_llm`
+    (#20, M5); #16 không phải lỗi. Đã đạt ngưỡng: lời hứa ĐRL (#4) và bịa giờ (#5, còn ca lẻ).
+  - **Blocker còn mở:** router của M7 (`/calendar`, `/recommendations`) và M4 (`/notifications`)
+    chưa nối (#2, phần còn lại).
 
 ## 9. Hạn chế
 
@@ -186,8 +195,9 @@ Báo cáo: `2026-11-26_dedup.md`, đủ **14 cặp**, embedding thật `gemini-e
    Suite ĐRL từng gặp lỗi 503/429 tạm thời; lần chạy lại đã thành công.
 4. **Một số ca giả lập:** 4 ca injection là thông báo thật có chèn thêm câu lệnh (G043, G044,
    G056, G057).
-5. **Phần lớn kịch bản demo chưa chạy được trên ứng dụng thật** (26/11), vì nhiều trang chưa được
-   nối; các số liệu AI ở trên đo trên từng module riêng.
+5. **Kịch bản demo mới chạy được bước 1–3 và 5 trên ứng dụng thật** (27/11); lịch Google, gợi ý
+   và thông báo chưa được nối. Các số liệu AI ở trên đo trên từng module riêng, còn E2E dùng câu
+   trả lời Gemini giả.
 
 ## 10. Cập nhật số liệu trước D13
 
