@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as catalog_service
 import app.modules.drl.regulation as regulation_mod
+import app.modules.profile.service as profile_service
 from app.contracts.common import CurrentUser
 from app.contracts.drl import CategoryDTO, RegulationDTO, RuleDTO, ScoreEntryDTO, ScoreSummary
 from app.contracts.enums import ActivityField, ScoreSource, TermScope, ValueSource
@@ -40,12 +41,22 @@ def _get_active_regulation(db: Session) -> RegulationDTO | None:
     return get_active(db)
 
 
+def _resolve_term_id(db: Session, term_id: UUID | None) -> UUID:
+    if term_id is not None:
+        return term_id
+    return profile_service.get_current_term(db).id
+
+
 def _score_form_context(
     db: Session,
     user_id: UUID,
     term_id: UUID,
     *,
     error_vi: str | None = None,
+    selected_category_code: str | None = None,
+    entered_points: float | None = None,
+    selected_source_type: ScoreSource | None = None,
+    entered_note: str | None = None,
 ) -> dict[str, object]:
     reg = _get_active_regulation(db)
     entries: list[ScoreEntryDTO] = list_score_entries(db, user_id, term_id) if reg else []
@@ -56,6 +67,10 @@ def _score_form_context(
         "category_names": {c.code: c.name for c in categories},
         "entries": entries,
         "error_vi": error_vi,
+        "selected_category_code": selected_category_code,
+        "entered_points": entered_points,
+        "selected_source_type": selected_source_type.value if selected_source_type else None,
+        "entered_note": entered_note,
     }
 
 
@@ -169,6 +184,7 @@ def drl_dashboard(
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Render the student's ĐRL score dashboard for a term (PRO-02, PRO-03, TRK-02)."""
+    resolved_term_id = _resolve_term_id(db, term_id)
     reg = _get_active_regulation(db)
     summary: ScoreSummary | None = None
     entries: list[ScoreEntryDTO] = []
@@ -176,9 +192,9 @@ def drl_dashboard(
 
     if reg is None:
         error_vi = "Chưa có quy định ĐRL được kích hoạt."
-    elif term_id is not None:
-        summary = get_score_summary(db, user.id, term_id)
-        entries = list_score_entries(db, user.id, term_id)
+    else:
+        summary = get_score_summary(db, user.id, resolved_term_id)
+        entries = list_score_entries(db, user.id, resolved_term_id)
 
     categories = reg.categories if reg else []
     return templates.TemplateResponse(
@@ -186,7 +202,7 @@ def drl_dashboard(
         "drl/dashboard.html",
         {
             "user": user,
-            "term_id": term_id,
+            "term_id": resolved_term_id,
             "regulation": reg,
             "summary": summary,
             "entries": entries,
@@ -200,12 +216,18 @@ def drl_dashboard(
 @router.get("/partials/score-form", response_class=HTMLResponse)
 def score_form_partial(
     request: Request,
-    term_id: UUID = Query(...),
+    term_id: UUID | None = Query(default=None),
+    next: str | None = Query(default=None),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Render the score-entry form partial (dashboard & onboarding step 2)."""
-    ctx = _score_form_context(db, user.id, term_id)
+    resolved_term_id = _resolve_term_id(db, term_id)
+    ctx = _score_form_context(db, user.id, resolved_term_id)
+    if next is not None:
+        summary = get_score_summary(db, user.id, resolved_term_id)
+        ctx["include_target"] = True
+        ctx["target_total"] = summary.target_total
     return templates.TemplateResponse(request, "components/score_form.html", ctx)
 
 
@@ -224,7 +246,16 @@ def create_score_entry(
     try:
         add_score_entry(db, user.id, term_id, category_code, points, source_type, note)
     except AppError as exc:
-        ctx = _score_form_context(db, user.id, term_id, error_vi=exc.message_vi)
+        ctx = _score_form_context(
+            db,
+            user.id,
+            term_id,
+            error_vi=exc.message_vi,
+            selected_category_code=category_code,
+            entered_points=points,
+            selected_source_type=source_type,
+            entered_note=note,
+        )
         return templates.TemplateResponse(
             request, "components/score_form.html", ctx, status_code=exc.status
         )

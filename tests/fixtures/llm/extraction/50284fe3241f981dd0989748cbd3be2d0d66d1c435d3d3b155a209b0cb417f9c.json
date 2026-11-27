@@ -1,0 +1,59 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "blood_donation"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": "Cơ sở 1",
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": true,
+        "other_conditions": "Độ tuổi từ 18 đến 60 tuổi; Nam từ 45 kg trở lên, nữ từ 42 kg trở lên; Sức khỏe tốt"
+      },
+      "explicit_drl": [
+        {
+          "applies_to_role": "participant",
+          "category_text": null,
+          "combination_hint": null,
+          "excerpt": "Được cộng 5 điểm rèn luyện (nếu là sinh viên Đại học KHTN TPHCM)",
+          "points_max": 5.0,
+          "points_min": 5.0,
+          "points_text": "5 điểm rèn luyện"
+        }
+      ],
+      "field_evidence": {
+        "location_text": "khu vực sân trường cạnh tòa nhà I",
+        "overall_start": "07h30, ngày 27/03/2018",
+        "title": "NGÀY HỘI HIẾN MÁU TÌNH NGUYỆN"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "khu vực sân trường cạnh tòa nhà I",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Hội sinh viên trường ĐH KHTN",
+      "overall_end": null,
+      "overall_start": "2018-03-27T07:30",
+      "registration_deadline": null,
+      "registration_url": "https://goo.gl/forms/rYH4vRXvSgOHQk8n1",
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Hội sinh viên trường ĐH KHTN tổ chức Ngày hội hiến máu tình nguyện nhằm tiếp nhận các đơn vị máu cứu người và lan tỏa tinh thần tương thân tương ái. Sự kiện diễn ra vào ngày 27/03/2018 tại Cơ sở 1 (227 Nguyễn Văn Cừ).",
+      "title": "NGÀY HỘI HIẾN MÁU TÌNH NGUYỆN"
+    }
+  ],
+  "detection_reason": "Thông báo về Ngày hội hiến máu tình nguyện tổ chức cho sinh viên tham gia.",
+  "is_activity": true
+}

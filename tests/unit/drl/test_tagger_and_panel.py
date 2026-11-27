@@ -132,9 +132,9 @@ def test_filter_tagger_output_drops_unknown_and_duplicate_features() -> None:
     assert filtered.evidence == ["Hiến máu tình nguyện"]
 
 
-def test_fallback_tags_returns_empty_without_regulation_helper() -> None:
+def test_fallback_tags_maps_activity_tags_without_regulation_helper() -> None:
     feats, org_lvl = fallback_tags(_make_activity(), _make_regulation())
-    assert feats == []
+    assert feats == ["blood_donation"]
     assert org_lvl == OrganizerLevel.UNKNOWN
 
 
@@ -170,7 +170,7 @@ def test_tag_activity_falls_back_when_gateway_unavailable(monkeypatch) -> None:
 
     monkeypatch.setattr("app.modules.drl.tagger.generate_structured", _raise_unavailable)
     feats, org_lvl, used_fallback = tag_activity(_make_activity(), _make_regulation())
-    assert feats == []
+    assert feats == ["blood_donation"]
     assert org_lvl == OrganizerLevel.UNKNOWN
     assert used_fallback is True
 

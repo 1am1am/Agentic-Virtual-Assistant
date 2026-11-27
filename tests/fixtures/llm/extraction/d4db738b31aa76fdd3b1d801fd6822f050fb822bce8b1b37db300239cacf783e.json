@@ -1,0 +1,49 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "workshop_skills"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Hall A",
+        "overall_start": "9:00 AM on November 28, 2026",
+        "title": "Open Data Workshop"
+      },
+      "format": "offline",
+      "is_cancellation_notice": true,
+      "is_past_event": false,
+      "location_text": "Hall A",
+      "notice": {
+        "evidence": "Open Data Workshop is postponed from 8:00 AM on November 21, 2026 to 9:00 AM on November 28, 2026.",
+        "kind": "postponed",
+        "original_end": null,
+        "original_start": "2026-11-21T08:00"
+      },
+      "online_platform": null,
+      "organizer": null,
+      "overall_end": null,
+      "overall_start": "2026-11-28T09:00",
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Open Data Workshop được dời sang diễn ra lúc 9:00 AM ngày 28/11/2026 tại Hall A.",
+      "title": "Open Data Workshop"
+    }
+  ],
+  "detection_reason": "Thông báo dời lịch của một workshop cụ thể mà sinh viên có thể tham gia.",
+  "is_activity": true
+}

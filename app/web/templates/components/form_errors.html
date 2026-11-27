@@ -1,1 +1,31 @@
-{# Form errors macro | Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{#- Form errors macro: the summary box above a form that came back with status 422 (IO-64).
+    Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md §5 | Status: implemented (T1.7 chunk C)
+    Usage: {% from "components/form_errors.html" import form_errors %}{{ form_errors(details, message_vi, labels) }}
+    ``details``  ``AppError.details`` (a mapping field name -> Vietnamese message) or a list of messages; may be None.
+                 For activity forms the keys are ``ActivityField`` values, labelled with the ``field_label`` filter
+                 (data/vocab/activity_fields.yaml, IO-27). The form still shows each message next to its field.
+    ``message_vi`` an optional headline. Without it, and when there are details, the headline is
+                 "Vui lòng kiểm tra lại các thông tin sau:" (a proposal until Frontend doc §5 lists it).
+    ``labels``   an optional mapping key -> label that wins over ``field_label``, for forms whose keys are not activity
+                 fields (login: {"email": "Email"}). An unknown key is shown as it is.
+    Renders nothing when there is neither a message nor a detail. role="alert", so a screen reader announces a swapped
+    form. Everything is escaped by autoescape; never pass |safe. -#}
+{% macro form_errors(details=none, message_vi=none, labels=none) -%}
+{%- if message_vi or details -%}
+<div class="form-errors" role="alert">
+  <p><strong>{{ message_vi if message_vi else "Vui lòng kiểm tra lại các thông tin sau:" }}</strong></p>
+  {% if details %}
+  <ul>
+    {% if details is mapping %}
+    {% for key, text in details.items() %}
+    {%- set label = (labels[key] if (labels and key in labels) else (key|field_label)) %}
+    <li>{% if label %}<span class="form-errors-field">{{ label }}</span>: {% endif %}{{ text }}</li>
+    {% endfor %}
+    {% else %}
+    {% for text in details %}<li>{{ text }}</li>{% endfor %}
+    {% endif %}
+  </ul>
+  {% endif %}
+</div>
+{%- endif -%}
+{%- endmacro %}

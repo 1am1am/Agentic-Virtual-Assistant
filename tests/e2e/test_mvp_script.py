@@ -1,0 +1,196 @@
+"""E2E: the MVP demo script of spec §6.8.1, steps 1-8, through the real app with fakes.
+
+Owner: M3 | Layer: test
+Module doc: docs/modules/M03_AI_Quality_and_Safety.md §9 ("E2E tests/e2e/test_mvp_script.py:
+spec §6.8.1 steps 1-8 with fakes; run manually on the demo laptop with real services before
+milestones"), §11 (green on main from Day 7).
+
+Runs on a throwaway PostgreSQL database with the real create_app(), real /register and the real
+CSRF check (fixtures from tests/integration/conftest.py). Nothing calls Gemini or Google.
+
+State on 25/11/2026 (M1 T1.4 part 2): create_app() wires auth, /dev, profile, tracker and the
+drl router (M5), and binds the catalog reads, source IO and mutations. So:
+- step 1 (register, onboarding, manual weekly slot) runs for real;
+- /dashboard (M5) is wired: its check passes (the real scores/target step is still to be written);
+- every other part has a "route is wired" check marked strict xfail that names the OWNER who has
+  not delivered the router yet (app/main.py includes a router as soon as its owner delivers one).
+  When a route lands, its check XPASSes and fails the run: replace it with the real step
+  (the docstring of each check says what the step must do).
+"""
+
+from collections.abc import Callable
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.contracts.enums import ActivityTag
+from app.models.platform import User
+from app.modules.profile import service as profile_service
+
+PASSWORD = "e2e-correct-horse-battery"
+
+
+def waiting(owner: str, what: str) -> str:
+    """Reason of a pending check: the owner has not delivered the router, main.py is ready."""
+    return f"waiting for {owner} to deliver the router: {what}"
+
+
+def register(client: TestClient, csrf_for: Callable[[TestClient], str], email: str) -> None:
+    """Spec step 1: create an account through the real /register form (logs the user in)."""
+    response = client.post(
+        "/register",
+        data={
+            "csrf_token": csrf_for(client),
+            "email": email,
+            "display_name": "Sinh viên E2E",
+            "password": PASSWORD,
+        },
+    )
+    assert response.status_code == 303, f"register failed: {response.status_code}"
+
+
+def user_id(session_factory: sessionmaker[Session], email: str) -> UUID:
+    with session_factory() as db:
+        found = db.scalar(select(User.id).where(User.email == email))
+    assert found is not None
+    return found
+
+
+@pytest.fixture
+def student(
+    make_client: Callable[..., TestClient], csrf_for: Callable[[TestClient], str]
+) -> TestClient:
+    """A newly registered, logged-in student (spec step 1, first part)."""
+    client = make_client()
+    register(client, csrf_for, "sv.e2e@example.com")
+    return client
+
+
+# --- step 1: register, onboard, manual weekly slot ----------------------------------------------
+
+
+def test_step1_register_onboard_and_add_a_manual_weekly_slot(
+    student: TestClient,
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+) -> None:
+    token = csrf_for(student)
+
+    # Onboarding step 1: faculty, campus, interests.
+    response = student.post(
+        "/onboarding/1",
+        data={
+            "csrf_token": token,
+            "faculty_code": "cntt",
+            "preferred_campus_codes": ["nvc"],
+            "interest_tags": ["career", "volunteer"],
+        },
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/onboarding?step=2"
+    # Step 2 (ĐRL scores, M5 partial) and step 3 (schedule, Google connect) are passed here;
+    # their content is covered by the pending checks below.
+    response = student.post("/onboarding/2", data={"csrf_token": token})
+    assert response.headers["location"] == "/onboarding?step=3"
+    response = student.post("/onboarding/3", data={"csrf_token": token})
+    assert response.status_code == 303 and response.headers["location"] == "/"
+
+    # One manual weekly busy slot.
+    response = student.post(
+        "/profile/busy-slots",
+        data={
+            "csrf_token": token,
+            "kind": "weekly",
+            "weekday": "2",
+            "start_time": "07:30",
+            "end_time": "11:30",
+            "label": "Lớp CTDL",
+            "next": "/profile",
+        },
+    )
+    assert response.status_code == 303
+
+    page = student.get("/profile")
+    assert page.status_code == 200
+    assert "Lớp CTDL" in page.text
+
+    uid = user_id(session_factory, "sv.e2e@example.com")
+    with session_factory() as db:
+        profile = profile_service.get_profile(db, uid)
+        term = profile_service.resolve_term(db, uid)
+        slots = profile_service.list_busy_slots(db, uid, term.id)
+    assert profile.onboarding_completed
+    assert profile.faculty_code == "cntt"
+    assert profile.preferred_campus_codes == ["nvc"]
+    assert set(profile.interest_tags) == {ActivityTag.CAREER, ActivityTag.VOLUNTEER}
+    assert [(s.label, s.weekday) for s in slots] == [("Lớp CTDL", 2)]
+
+
+def test_step1_pages_need_login(make_client: Callable[..., TestClient]) -> None:
+    """The demo starts logged out: the profile page sends to /login (IO-65)."""
+    response = make_client().get("/profile")
+    assert response.status_code == 303 and response.headers["location"].startswith("/login")
+
+
+# --- steps that wait for routes ---------------------------------------------------------------
+
+
+def pending(path: str, step: str, reason: str) -> object:
+    """A route check expected to fail with an assertion (a 404) until the router is wired."""
+    return pytest.param(
+        path,
+        id=step,
+        marks=pytest.mark.xfail(reason=reason, strict=True, raises=AssertionError),
+    )
+
+
+PENDING = [
+    pending("/calendar", "step1-google-calendar-connect", waiting("M7", "/calendar")),
+    # /dashboard is wired (M5, T1.4 part 2): no xfail. The real step 1 part is still to be written.
+    pytest.param("/dashboard", id="step1-drl-scores-and-target"),
+    # /submit and /tasks are wired (M9 routers included, bug bash #2): no xfail. The real steps 2 and 3 are still to be written.
+    pytest.param("/submit", id="step2-submit-text-and-url"),
+    pytest.param("/tasks", id="step3-confirmation-screen"),
+    pytest.param("/activities", id="step4-catalogue-route"),
+    pending(
+        "/recommendations",
+        "step6-recommendations-with-calendar-conflict",
+        waiting("M7", "/recommendations"),
+    ),
+    pending(
+        "/notifications", "step7-report-and-change-notification", waiting("M4", "/notifications")
+    ),
+]
+
+
+@pytest.mark.parametrize("path", PENDING)
+def test_route_of_the_step_is_wired(student: TestClient, path: str) -> None:
+    """When this XPASSes, write the real step here (spec §6.8.1):
+
+    - step1-google-calendar-connect: POST /calendar/connect (fake Google), preview shows imported
+      busy blocks (busy intervals only, never titles).
+    - step1-drl-scores-and-target: POST /scores twice (two categories), POST /target 80; the
+      dashboard shows them.
+    - step2-submit-text-and-url: POST /submit/text and /submit/url (fake LLM answers); both
+      become published activities with a ĐRL panel (/partials/drl-panel/{id}).
+    - step3-confirmation-screen: an announcement without year/time opens /confirm/{id} with the
+      uncertain fields highlighted; the correction publishes it with "Người dùng xác nhận".
+    - step4-duplicate-from-second-source: the same activity from a second source is merged or the
+      user is asked "same or different?".
+    - step5 (same route as step 2): a Facebook URL shows "unsupported", then the text form works.
+    - step6-recommendations-with-calendar-conflict: ranked list with reasons; one activity is
+      marked as conflicting with a (fake) Google busy block.
+    - step7-report-and-change-notification: plan an activity, "Thêm vào Google Calendar" link;
+      two other accounts report a wrong location, the submitter accepts the correction and the
+      planner gets a change notification.
+    """
+    assert student.get(path).status_code != 404, f"{path} is not wired"
+
+
+def test_step8_required_pages_are_wired(student: TestClient) -> None:
+    """Readiness check for the dashboard and catalogue required by step 8."""
+    assert student.get("/dashboard").status_code == 200
+    assert student.get("/activities").status_code == 200

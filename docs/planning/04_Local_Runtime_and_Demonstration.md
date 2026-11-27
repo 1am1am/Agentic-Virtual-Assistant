@@ -40,7 +40,7 @@ uv run uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 80
 
 Open `http://localhost:8000` in the browser (always "localhost", not 127.0.0.1). Tests: `uv run pytest`. Lint: `uv run ruff check .` and `uv run ruff format .`.
 
-**Shortcuts with `make`** (macOS, Linux, or Git Bash / WSL on Windows): `make dev` (the commands above), `make up` (app + db in Docker, demo mode), `make down`, `make db-reset` (fresh DB; the TEST regulation and base seed are added to it in T1.3/T1.8; refuses when `.env` has `APP_ENV=demo` unless `FORCE=1`), `make test`, `make lint`, `make backup`, `make restore FILE=...` (the README lists the plain command for each). M1 keeps the `make` targets and the plain commands above in sync (T1.1).
+**Shortcuts with `make`** (macOS, Linux, or Git Bash / WSL on Windows): `make dev` (the commands above), `make up` (app + db in Docker, demo mode), `make down`, `make db-reset` (fresh DB, then the TEST regulation and the base seed `sv1`–`sv4`; refuses when `.env` has `APP_ENV=demo` unless `FORCE=1`), `make demo-seed` (base seed inside the app container on the demo laptop), `make test`, `make lint`, `make backup`, `make restore FILE=...` (the README lists the plain command for each). M1 keeps the `make` targets and the plain commands above in sync (T1.1).
 
 `docker-compose.yml` essentials: `app` port `127.0.0.1:8000:8000`; `db` image `pgvector/pgvector:pg16`, port `127.0.0.1:${DB_PORT:-5432}:5432` (loopback only, never `0.0.0.0`), named volume `pgdata`; app command `alembic upgrade head && uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --workers 1`. Inside the container the app listens on all interfaces, but Docker publishes it only on the laptop's loopback address.
 
@@ -51,7 +51,7 @@ Open `http://localhost:8000` in the browser (always "localhost", not 127.0.0.1).
 | `APP_ENV` | `development` | `demo` |
 | `DATABASE_URL` | `postgresql+psycopg://campusquest:campusquest@localhost:5432/campusquest` (the `app` container overrides the host to `db`) | same |
 | `DB_PORT` | `5432` (change it, and the port in `DATABASE_URL`, if 5432 is taken) | `5432` |
-| `SECRET_KEY` | any random | random 64 bytes |
+| `SECRET_KEY` | any random, at least 16 characters (the app refuses to start without it) | random 64 bytes |
 | `COOKIE_SECURE` | `false` | `false` (plain http on localhost) |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` / `GEMINI_EMBED_MODEL` | personal dev key / confirmed IDs (D-01, D-17) | demo key / same IDs |
 | `LLM_MODE` | `fake` | `real` (`replay` in emergencies) |
@@ -78,13 +78,15 @@ Open `http://localhost:8000` in the browser (always "localhost", not 127.0.0.1).
 
 | Step | Command | Owner | When |
 |---|---|---|---|
-| Load regulation | `python scripts/load_regulation.py data/regulation/hcmus_drl_<ver>.yaml --activate --approved-by "M4,M5"` | M4 | D6 |
-| Base seed (term, accounts `sv1`–`sv4`) | `python scripts/seed_demo.py --base` | M1 | D5 |
-| Demo activities (real public announcements) | `python scripts/seed_demo.py --activities` | M3 + M4 | D12–D13 |
-| Warm replay cache | `python scripts/warm_replay_cache.py data/demo/inputs/*.txt` | M4 | D13–D14 |
+| Load regulation | `python -m scripts.load_regulation data/regulation/hcmus_drl_<ver>.yaml --activate --approved-by "M4,M5"` | M4 | D6 |
+| Base seed (term, accounts `sv1`–`sv4`) | `python -m scripts.seed_demo --base` (password from `DEMO_SEED_PASSWORD` or a hidden prompt) | M1 | D5 |
+| Demo activities (real public announcements) | `python -m scripts.seed_demo --activities` | M3 + M4 | D12–D13 |
+| Warm replay cache | `python -m scripts.warm_replay_cache data/demo/inputs/*.txt` | M4 | D13–D14 |
 | Backup | `make backup` → `backups/campusquest_<date>.dump` (git-ignored) | M1 | Daily from D5 on the demo laptop |
 | Restore | `make restore FILE=backups/<file>` | M1 | Tested on the backup laptop D11; final D14 |
-| Account deletion | `python scripts/delete_user.py <email>` | M1 | On request |
+| Account deletion | `python -m scripts.delete_user <email>` | M1 | On request |
+
+Run every script from the repository root with `python -m scripts.<name>` (the scripts import `app`); on the demo laptop prefix the command with `docker compose exec app`. Checklist for the first setup: `docs/notes/t1-8-demo-laptop.md`.
 
 Release: `git pull` on the demo laptop after each milestone; tag `ms2`, `mvp`, `v1.0`; the demo runs the tagged commit.
 

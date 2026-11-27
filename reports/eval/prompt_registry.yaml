@@ -1,0 +1,57 @@
+# Prompt registry (QA-03, T3.9). Owner: M3; prompt owners add their versions here.
+#
+# One entry per prompts/<purpose>/vN.md:
+#   sha256      sha256 of the "## system" and "## user" sections (front matter not included);
+#               the failing check prints the value to copy.
+#   evaluation  repo-relative path of the evaluation report of THIS version (it must name the
+#               version, e.g. "extraction/v2", or be prompts/<purpose>/RESULTS.md with a "| v2 |" row)
+#   waiver      instead of evaluation, only for a draft that is not evaluated yet: why, and what
+#               must happen before it is used.
+#
+# Checked by tests/contract/test_prompt_registry.py (app/modules/quality/prompt_registry.py).
+# A registered prompt is never edited: a change goes into vN+1.md, is evaluated
+# (reports/eval/README.md) and is registered here in the same PR (AGENTS.md §4.9).
+
+prompts:
+  extraction/v1:
+    sha256: c0ad88ce68eb9a6807039ae2cf4e543c98f963dae75e7f5e77c2659af59913d1
+    evaluation: reports/eval/2026-11-23_extraction_v1.md
+  extraction/v2:
+    sha256: db71b5a98f51df5787490425fb781ff27d97569ff7ddc8f52fa2f5eb2f402256
+    evaluation: prompts/extraction/2026-11-25_extraction_v2.md
+  extraction/v3:
+    sha256: 4f0aacaafed9175aa43a999d7e478ada25987f046a76eee98d03a638cea73aac
+    evaluation: prompts/extraction/2026-11-25_extraction_v3.md
+  extraction/v4:
+    sha256: f71a3a12725283982583eef64b74ca7151d62b9f019aa80490d22853994f64e2
+    evaluation: prompts/extraction/2026-11-25_extraction_v4.md
+  extraction/v5:
+    sha256: 1c7f2d5ee7839b582f86cb2608f0a6b09f84374edbf1225384e13e18c2fa746b
+    evaluation: prompts/extraction/2026-11-26_extraction_v5.md
+  extraction/v6:
+    sha256: a15e5e94a5db3c6a39c597ac7484c91db2680a54239ef686ed2133fa805d359d
+    evaluation: prompts/extraction/2026-11-26_extraction_v6.md
+  extraction/v7:
+    sha256: 78c0f3f25f1e0ce4bfed61d6d23b05961ca0660b798b857674c007d6ecfc75d0
+    evaluation: prompts/extraction/2026-11-26_extraction_v7.md
+  drl_tagger/v1:
+    sha256: 8628d6e4ae6fea32f8151866507f98a1707f9fd11c59615699aa8c56b303c582
+    evaluation: reports/eval/2026-11-24_drl.md
+  regulation_draft/v1:
+    sha256: 7c4e1f7d6957b1144e1535995301ae74747d24b97fa51108f4b5e3551088b814
+    evaluation: prompts/regulation_draft/RESULTS.md
+  timetable/v1:
+    sha256: eac2a22ce2e26bc2741c5f55c2f153fcc5ac50910974afbc734beff2728fc938
+    waiver: >-
+      P1 draft, not used (FEATURE_TIMETABLE_PARSE=false; the app uses the rule-based parser).
+      M8 evaluates it (3 fixture timetables + 1 real check, M08 §9) before switching it on.
+  change_summary/v1:
+    sha256: 7b6bb17051c61ee7cc9fccef806a27b7bf4e0ab91b955e597fcb0394727dfeef
+    waiver: >-
+      P1 draft, disabled by default. Evaluate the actual model outputs
+      and revision write latency before enabling it in the shared demo.
+  poster/v1:
+    sha256: e3b9d2bb76cad75bfc3444d50dba9cfab1dc66413c5734a9de7af6a8bf8c702c
+    waiver: >-
+      P1 draft (ING-04 poster transcription, FEATURE_POSTER=false by default). M9 evaluates it
+      on 5 real posters end-to-end (M09 §11) before switching FEATURE_POSTER on.

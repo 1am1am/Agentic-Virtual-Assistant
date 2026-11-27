@@ -1,5 +1,7 @@
 {# Catalog list page with search filters | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
-{# Extends base.html (Owner: M1). Block contract pending: requires {% block title %} and {% block content %}. #}
+{# Extends base.html (Owner: M1). Block contract pending: requires {% block title %} and {% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
+
+{% block content %}. #}
 {% extends "base.html" %}
 {% from "components/activity_card.html" import activity_card %}
 

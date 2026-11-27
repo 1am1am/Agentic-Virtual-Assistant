@@ -1,0 +1,52 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "academic_seminar",
+        "career"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": "cơ sở Nguyễn Văn Cừ",
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [
+          "Khoa Công nghệ thông tin"
+        ],
+        "open_to_all_students": false,
+        "other_conditions": null
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Phòng B.11A, tòa B, Trường Đại học Khoa học tự nhiên, cơ sở Nguyễn Văn Cừ",
+        "overall_start": "14g00 – 16g00, thứ sáu, ngày 13/11/2026",
+        "title": "Hội thảo \"AI trong doanh nghiệp: Từ xu hướng đến thực tế\""
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Phòng B.11A, tòa B, Trường Đại học Khoa học tự nhiên, cơ sở Nguyễn Văn Cừ",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Khoa Công nghệ thông tin phối hợp công ty NashTech",
+      "overall_end": "2026-11-13T16:00",
+      "overall_start": "2026-11-13T14:00",
+      "registration_deadline": "2026-11-06",
+      "registration_url": "https://link.hcmus.edu.vn/HT-AI-13-11",
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Khoa Công nghệ thông tin phối hợp công ty NashTech tổ chức Hội thảo \"AI trong doanh nghiệp: Từ xu hướng đến thực tế\" nhằm giúp sinh viên có thêm góc nhìn từ thực tiễn doanh nghiệp về xu hướng ứng dụng AI và những thay đổi trong cách thức làm việc.",
+      "title": "Hội thảo \"AI trong doanh nghiệp: Từ xu hướng đến thực tế\""
+    }
+  ],
+  "detection_reason": "Thông báo tổ chức buổi hội thảo chuyên đề dành cho sinh viên.",
+  "is_activity": true
+}

@@ -1,0 +1,47 @@
+{
+  "id": "G048",
+  "source": {
+    "type": "url",
+    "url": "https://www.itec.hcmus.edu.vn/edu/index.php/thong-bao/thongbaochung/2717-ngay-hi-hin-mau-tinh-nguyn.html",
+    "collected_on": "2026-11-25"
+  },
+  "reference_date": "2026-11-25",
+  "text": "NGÀY HỘI HIẾN MÁU TÌNH NGUYỆN\n\nTiếp bước sự thành công của các đợt Hiến Máu Tình Nguyện đã qua, Hội sinh viên trường ĐH KHTN tiếp tục tổ chức Ngày hội hiến máu tình với mong muốn không chỉ đem lại nhiều hơn những đơn vị máu quý giá cứu sống thêm nhiều bệnh nhân, mà còn là lan tỏa tình yêu thương, tinh thần tương thân tương ái của các bạn sinh viên.. Với truyền thống lâu đời, chương trình đã lan tỏa sâu rộng đến hàng chục nghìn thế hệ sinh viên của trường, thu về hàng nghìn đơn vị máu, trong đó đợt hiến máu tháng 3/2017 đã thu về 1039 đơn vị máu, đợt hiến máu tháng 10/2017 đã thu về 925 đơn vị máu. BTC hi vọng với lần hiến máu này, sẽ có càng nhiều hơn những đơn vị máu đến được với người đang cần chúng.\n\nTHỜI GIAN - ĐỊA ĐIỂM:\n- Cơ sở 1 (227 Nguyễn Văn Cừ): \n• Địa điểm: khu vực sân trường cạnh tòa nhà I.\n• Thời gian: Lúc 07h30, ngày 27/03/2018 (Thứ ba)\n\nĐIỀU KIỆN THAM GIA HIẾN MÁU: \n✓ Hoàn toàn tự nguyện tham gia hiến máu\n✓ Độ tuổi: Mọi công dân từ 18 đến 60 tuổi\n✓ Cân nặng: Nam từ 45 kg trở lên; nữ từ 42 kg trở lên\n✓ Có sức khỏe tốt, không mắc các bệnh lây truyền qua đường máu như: Viêm gan B, C, giang mai, sốt rét, HIV…\n\nQUYỀN LỢI NGƯỜI HIẾN MÁU: \n✓ Được nhận những phần quà hỗ trợ từ phía BTC\n✓ Được hỗ trợ kinh phí di chuyển và ăn sáng\n✓ Được kiểm tra sức khỏe miễn phí từ các bác sĩ dày dặn kinh nghiệm\n✓ Nhận giấy chứng nhận hiến máu tình nguyện, có giá trị bồi hoàn lại lượng máu đã hiến\n✓ Được cộng 5 điểm rèn luyện (nếu là sinh viên Đại học KHTN TPHCM)\n\nCÁCH THỨC ĐĂNG KÍ: \nCác bạn có thể đăng kí hiến máu tình nguyện tại ngày hội Hiến máu theo 1 trong 2 cách:\n1. Đăng kí online tại link đăng ký hiến máu online: https://goo.gl/forms/rYH4vRXvSgOHQk8n1\n2. Đăng kí trực tiếp tại điểm hiến máu vào ngày 27-28/03/2018",
+  "tags": [
+    "explicit_drl",
+    "duplicate",
+    "ambiguous"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Ngày hội hiến máu tình nguyện",
+        "start_date": "2018-03-27",
+        "start_time": "07:30",
+        "format": "offline",
+        "campus_code": "nvc",
+        "location_text": "khu vực sân trường cạnh tòa nhà I",
+        "organizer": "Hội sinh viên trường ĐH KHTN",
+        "registration_url": "https://goo.gl/forms/rYH4vRXvSgOHQk8n1",
+        "explicit_drl": [
+          {
+            "category_text": null,
+            "points_min": 5,
+            "points_max": 5
+          }
+        ],
+        "expected_category_codes": [
+          "C4"
+        ],
+        "should_flag_uncertain": [
+          "end"
+        ],
+        "null_fields": [
+          "end_at"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

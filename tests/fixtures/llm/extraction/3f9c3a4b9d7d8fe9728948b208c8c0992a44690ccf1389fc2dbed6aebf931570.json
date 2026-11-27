@@ -1,0 +1,54 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "career"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [
+          "năm 3",
+          "năm 4"
+        ],
+        "faculties": [
+          "Khoa CNTT"
+        ],
+        "open_to_all_students": false,
+        "other_conditions": "Số lượng: 25 sinh viên Khoa CNTT (ưu tiên năm 3, 4)"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Tầng 7, toà nhà L'Mak Long Tower, Số 101-103 Nguyễn Cửu Vân, P. Gia Định, Tp. Hồ Chí Minh",
+        "overall_start": "14g00 - 16g00 thứ tư ngày 2/12/2026",
+        "title": "Đăng ký tham quan công ty Saritasa Việt Nam ngày 2/12"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Tầng 7, toà nhà L'Mak Long Tower, Số 101-103 Nguyễn Cửu Vân, P. Gia Định, Tp. Hồ Chí Minh",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Khoa CNTT",
+      "overall_end": "2026-12-02T16:00",
+      "overall_start": "2026-12-02T14:00",
+      "registration_deadline": "2026-11-11",
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Chương trình tham quan công ty Saritasa Việt Nam do Khoa CNTT tổ chức, giúp sinh viên khám phá không gian làm việc, tìm hiểu kỹ năng công sở, phỏng vấn và trải nghiệm ứng dụng thực tế ảo (VR).",
+      "title": "Đăng ký tham quan công ty Saritasa Việt Nam ngày 2/12"
+    }
+  ],
+  "detection_reason": "Thông báo tổ chức chương trình tham quan công ty Saritasa Việt Nam dành cho sinh viên.",
+  "is_activity": true
+}

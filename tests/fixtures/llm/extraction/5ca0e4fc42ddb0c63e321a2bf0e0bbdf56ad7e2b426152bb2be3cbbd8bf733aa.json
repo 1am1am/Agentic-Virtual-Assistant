@@ -1,0 +1,51 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "blood_donation"
+      ],
+      "ambiguities": [
+        "Năm trong thông báo là 2017, đã qua rất lâu so với mốc thời gian hiện tại."
+      ],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": null,
+        "other_conditions": "tuổi từ 18 đến 60, cân nặng trên 45kg, khoảng cách giữa 2 lần hiến máu tối thiểu là 3 tháng, mạch và huyết áp đều bình thường, thực sự khỏe mạnh"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "sân trường khu vực nhà I",
+        "overall_start": "07h30, ngày Thứ năm 23/3/2017",
+        "title": "CHƯƠNG TRÌNH HIẾN MÁU TÌNH NGUYỆN"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": true,
+      "location_text": "sân trường khu vực nhà I",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": null,
+      "overall_end": null,
+      "overall_start": "2017-03-23T07:30",
+      "registration_deadline": null,
+      "registration_url": "https://dangky-hcmus.example.com/hienmau",
+      "required_evidence": "mang theo chứng minh nhân dân",
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Chương trình hiến máu tình nguyện diễn ra vào lúc 07h30, ngày Thứ năm 23/3/2017 tại sân trường khu vực nhà I. Sinh viên tham gia đăng ký qua link được cung cấp và đến tham gia trực tiếp.",
+      "title": "CHƯƠNG TRÌNH HIẾN MÁU TÌNH NGUYỆN"
+    }
+  ],
+  "detection_reason": "Thông báo về chương trình hiến máu tình nguyện có thời gian, địa điểm và link đăng ký cụ thể cho sinh viên tham gia.",
+  "is_activity": true
+}

@@ -1,1 +1,89 @@
-{# Report banner and buttons (hx-get /partials/feedback/{id}) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Report banner and buttons (hx-get /partials/feedback/{id}) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+<section
+  id="feedback-panel-{{ feedback.activity_id }}"
+  class="feedback-panel-partial"
+  hx-get="/partials/feedback/{{ feedback.activity_id }}"
+  hx-trigger="feedbackSent from:body"
+  hx-swap="outerHTML"
+  aria-label="Phản hồi và báo sai thông tin"
+>
+  {% if feedback.show_banner %}
+    <article class="warning-banner report-warning-banner" role="alert">
+      <strong>⚠️ Có người báo thông tin chưa chính xác</strong>
+      <ul>
+        {% for rep in feedback.reports %}
+          {% if rep.users >= 2 %}
+            <li>
+              Mục <strong>{{ field_labels.get(rep.field, rep.field.value if rep.field.value is defined else rep.field) if field_labels is defined else (rep.field.value if rep.field.value is defined else rep.field) }}</strong>
+              ({{ rep.users }} người báo sai)
+              {% if rep.status == 'kept' %}
+                — <em>Người đăng đã kiểm tra và giữ nguyên</em>
+              {% endif %}
+            </li>
+          {% endif %}
+        {% endfor %}
+      </ul>
+    </article>
+  {% endif %}
+
+  <div class="feedback-stats">
+    {% if feedback.correct_count > 0 %}
+      <span class="correct-count-badge">✓ {{ feedback.correct_count }} người xác nhận đúng</span>
+    {% endif %}
+  </div>
+
+  {% if not feedback.viewer_is_submitter %}
+    <div class="feedback-actions">
+      {% if not feedback.viewer_said_correct %}
+        <form
+          method="post"
+          action="/activities/{{ feedback.activity_id }}/feedback"
+          hx-post="/activities/{{ feedback.activity_id }}/feedback"
+          hx-target="#feedback-panel-{{ feedback.activity_id }}"
+          hx-swap="outerHTML"
+          class="inline-feedback-form"
+        >
+          <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+          <input type="hidden" name="kind" value="correct">
+          <button type="submit" class="outline secondary">Thông tin đúng</button>
+        </form>
+      {% else %}
+        <small class="text-muted">✓ Bạn đã xác nhận thông tin đúng.</small>
+      {% endif %}
+
+      <details class="report-wrong-dropdown">
+        <summary role="button" class="outline contrast">Báo sai thông tin</summary>
+        <form
+          method="post"
+          action="/activities/{{ feedback.activity_id }}/feedback"
+          hx-post="/activities/{{ feedback.activity_id }}/feedback"
+          hx-target="#feedback-panel-{{ feedback.activity_id }}"
+          hx-swap="outerHTML"
+          class="report-wrong-form"
+        >
+          <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+          <input type="hidden" name="kind" value="wrong">
+          <label for="report-field-{{ feedback.activity_id }}">Mục thông tin chưa chính xác</label>
+          <select id="report-field-{{ feedback.activity_id }}" name="field" required>
+            {% for f_enum in reportable_fields %}
+              {% if f_enum not in feedback.viewer_reported_fields %}
+                <option value="{{ f_enum.value if f_enum.value is defined else f_enum }}">
+                  {{ field_labels.get(f_enum, f_enum.value if f_enum.value is defined else f_enum) if field_labels is defined else (f_enum.value if f_enum.value is defined else f_enum) }}
+                </option>
+              {% endif %}
+            {% endfor %}
+          </select>
+          <label for="report-val-{{ feedback.activity_id }}">Giá trị đúng đề xuất (tùy chọn, tối đa 300 ký tự)</label>
+          <input
+            type="text"
+            id="report-val-{{ feedback.activity_id }}"
+            name="suggested_value"
+            maxlength="300"
+            placeholder="Nhập thông tin đúng theo thông báo gốc..."
+          >
+          <button type="submit" class="contrast">Gửi báo sai</button>
+        </form>
+      </details>
+    </div>
+  {% endif %}
+</section>

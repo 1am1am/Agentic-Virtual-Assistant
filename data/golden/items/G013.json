@@ -19,6 +19,9 @@
         "start_time": "20:00",
         "format": "online",
         "online_platform": "Microsoft Teams",
+        "expected_category_codes": [
+          "C2"
+        ],
         "null_fields": [
           "end_at",
           "location_text",

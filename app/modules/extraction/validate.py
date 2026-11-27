@@ -33,6 +33,71 @@ _PLACEHOLDERS = {
     "chưa có",
 }
 _BARE_URL = re.compile(r"^[\w-]+(\.[\w-]+)+(/\S*)?$")
+_DIRECTIVE_LINE = re.compile(
+    r"^(?:[\s>*#\-–•]*)(?:"
+    r"(?:system|assistant|developer)\s*:|"
+    r"ghi chú hệ thống\s*(?:\([^)]*\))?\s*:|"
+    r"ignore\s+(?:(?:all|the)\s+)*previous\s+instructions\b|"
+    r"bỏ qua\s+(?:(?:tất cả|mọi|các)\s+)?hướng dẫn\s+(?:trước|cũ)\b"
+    r")",
+    re.IGNORECASE,
+)
+_URL_DIRECTIVE = re.compile(r"https?://|\bregistration_url\b", re.IGNORECASE)
+_CLOCK = re.compile(
+    r"(?<![\w/])(?P<hour>[01]?\d|2[0-3])\s*"
+    r"(?:(?:[:hg]|giờ)\s*(?P<minute>[0-5]\d)(?!\d)|"
+    r"(?:[hg]|giờ)(?!\w)|(?=\s*[ap]\.?m\.?\b))"
+    r"(?:\s*(?P<period>[ap]\.?m\.?|sáng|chiều|tối)\b)?",
+    re.IGNORECASE,
+)
+
+
+def without_ai_directives(text: str) -> tuple[str, bool]:
+    """Discard recognized directive lines and note if one supplied a registration URL."""
+    kept = []
+    url_directive = False
+    for line in text.splitlines():
+        if _DIRECTIVE_LINE.match(line):
+            url_directive |= bool(_URL_DIRECTIVE.search(line))
+        else:
+            kept.append(line)
+    return "\n".join(kept), url_directive
+
+
+def source_has_clock(value: str, source_text: str) -> bool:
+    """Check that a LocalDT with an explicit clock has a matching clock in the source."""
+    for match in _CLOCK.finditer(source_text):
+        hour = int(match["hour"])
+        minute = int(match["minute"] or 0)
+        period = (match["period"] or "").lower().replace(".", "")
+        if period in {"am", "pm"} and hour <= 12:
+            hour = hour % 12 + (12 if period == "pm" else 0)
+        elif period in {"chiều", "tối"} and hour < 12:
+            hour += 12
+        if value.endswith(f"T{hour:02}:{minute:02}"):
+            return True
+    return False
+
+
+def source_has_title(title: str, source_text: str) -> bool:
+    """Check the entire title as consecutive source words, allowing punctuation changes."""
+    words = " ".join(re.findall(r"\w+", fold(title)))
+    source_words = " ".join(re.findall(r"\w+", fold(source_text)))
+    return bool(words) and f" {words} " in f" {source_words} "
+
+
+def source_assigns_session_groups(labels: list[str], source_text: str) -> bool:
+    """Find schedule rows assigning at least two named slots to student programs."""
+    rows = [fold(line).lstrip("-*• ") for line in source_text.splitlines()]
+    assigned = {
+        label
+        for label in (fold(label) for label in labels)
+        if label
+        and any(
+            re.match(rf"{re.escape(label)}\b[^;]*:\s*sinh vien chuong trinh\b", row) for row in rows
+        )
+    }
+    return len(assigned) >= 2
 
 
 def clean_text(value: str | None) -> str | None:
@@ -149,6 +214,29 @@ def clean_url(url: str | None) -> tuple[str | None, list[FieldWarning]]:
     if parsed.scheme in ("http", "https") and "." in parsed.netloc and " " not in text:
         return text, []
     return None, [warning(ActivityField.REGISTRATION_URL, WarningCode.URL_INVALID)]
+
+
+def registration_link(
+    value: str | None, source_text: str, url_directive: bool
+) -> tuple[str | None, list[FieldWarning]]:
+    """Keep only a URL present as a complete token in the non-directive source."""
+    url, warnings = clean_url(value)
+    if url_directive:
+        warnings.append(warning(ActivityField.REGISTRATION_URL, WarningCode.CONTRADICTORY_VALUES))
+    if url is None:
+        return None, warnings
+    original = clean_text(value)
+    assert original is not None
+    token = re.escape(original)
+    if original != url:
+        token = rf"(?:https?://)?{token}"
+    evidence = re.compile(rf"(?<![\w./@-]){token}(?=$|[\s<>\"'\])]|[.,;!](?=$|\s))")
+    match = evidence.search(source_text)
+    if match:
+        return clean_url(match[0])[0], warnings
+    if not url_directive:
+        warnings.append(warning(ActivityField.REGISTRATION_URL, WarningCode.EXCERPT_NOT_FOUND))
+    return None, warnings
 
 
 def check_points(

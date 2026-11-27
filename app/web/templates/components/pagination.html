@@ -1,1 +1,55 @@
-{# Pagination macro | Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{#- Pagination macro.
+    Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md §5 | Status: implemented (T1.7 chunk C)
+    Usage: {% from "components/pagination.html" import pagination %}{{ pagination(page, "/activities", {"q": q, "tag": tags}) }}
+    ``page``     a ``Page`` DTO (or anything with total, page, page_size); page numbers start at 1 (IO-24).
+                 Renders nothing when there is only one page (or page_size < 1). A page number out of range is clamped.
+    ``base_path`` an internal path that starts with a single "/" (code, not user input). Anything else falls back to a
+                 relative "?page=N" link on the current page, so a "javascript:" or "//host" value can never become a link.
+    ``params``   the other query parameters to keep (filters), as a mapping. Values may be text, numbers or lists
+                 (a list repeats the key); None and "" are dropped; a ``page`` key is ignored. Every key and value is
+                 percent-encoded, then escaped by autoescape.
+    Pages are plain links (full page load). Shown: first, last, the current page and its neighbours, "…" in the gaps;
+    with up to 7 pages every number is shown. The words "Phân trang", "Trước", "Sau", "Trang N" are proposals until
+    Frontend doc §5 lists them. -#}
+{% macro pagination(page, base_path, params=none) -%}
+{%- set size = page.page_size -%}
+{%- set pages = ((page.total + size - 1) // size) if size >= 1 else 0 -%}
+{%- if pages > 1 -%}
+{%- set current = [[page.page, 1]|max, pages]|min -%}
+{%- set root = base_path if (base_path is string and base_path.startswith("/") and not base_path.startswith("//")) else "" -%}
+{%- set kept = namespace(parts=[]) -%}
+{%- for key, value in (params or {}).items() if key != "page" -%}
+  {%- if value is iterable and value is not string and value is not mapping -%}
+    {%- for item in value if item is not none and item|string != "" -%}
+      {%- set kept.parts = kept.parts + [(key|string|urlencode) ~ "=" ~ (item|string|urlencode)] -%}
+    {%- endfor -%}
+  {%- elif value is not none and value|string != "" -%}
+    {%- set kept.parts = kept.parts + [(key|string|urlencode) ~ "=" ~ (value|string|urlencode)] -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- set prefix = root ~ "?" ~ ((kept.parts|join("&")) ~ "&" if kept.parts else "") ~ "page=" -%}
+<nav class="pagination" aria-label="Phân trang">
+  <ul>
+    <li>
+      {% if current > 1 %}<a href="{{ prefix }}{{ current - 1 }}" rel="prev">‹ Trước</a>
+      {% else %}<span aria-disabled="true">‹ Trước</span>{% endif %}
+    </li>
+    {%- set shown = namespace(last=0) -%}
+    {%- for n in range(1, pages + 1) if pages <= 7 or n == 1 or n == pages or (n - current)|abs <= 1 %}
+    {%- if shown.last and n - shown.last > 1 %}
+    <li><span aria-hidden="true">…</span></li>
+    {%- endif %}
+    <li>
+      {% if n == current %}<span aria-current="page" aria-label="Trang {{ n }}">{{ n }}</span>
+      {% else %}<a href="{{ prefix }}{{ n }}" aria-label="Trang {{ n }}">{{ n }}</a>{% endif %}
+    </li>
+    {%- set shown.last = n -%}
+    {%- endfor %}
+    <li>
+      {% if current < pages %}<a href="{{ prefix }}{{ current + 1 }}" rel="next">Sau ›</a>
+      {% else %}<span aria-disabled="true">Sau ›</span>{% endif %}
+    </li>
+  </ul>
+</nav>
+{%- endif -%}
+{%- endmacro %}

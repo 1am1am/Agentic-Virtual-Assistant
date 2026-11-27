@@ -1,0 +1,49 @@
+{
+  "id": "G050",
+  "source": {
+    "type": "url",
+    "url": "https://www.itec.hcmus.edu.vn/edu/index.php/thong-bao/thongbaochung/2440-thong-bao-t-chc-chng-trinh-training-qlp-trinh-androidq-va-qlp-trinh-iotq.html",
+    "collected_on": "2026-11-25"
+  },
+  "reference_date": "2026-11-25",
+  "text": "THÔNG BÁO TỔ CHỨC CHƯƠNG TRÌNH TRAINING \"LẬP TRÌNH ANDROID\" VÀ \"LẬP TRÌNH IOT\"\n\n\nVới mục đích hỗ trợ các bạn sinh viên xây dựng và trau dồi kĩ năng lập trình để mở thêm một hướng phát triển sự nghiệp liên quan đến lĩnh vực này sau khi tốt nghiệp, trung tâm ITEC thông báo tổ chức các chương trình Training như sau:\n\nChương trình Training: \"Lập trình di động trên nền tảng Android\"\n\nMục tiêu của khóa học là trang bị cho các bạn sinh viên kiến thức cơ bản về lập trình sáng tạo ứng dụng di dộng trên nền tảng Android; rộng hơn là kỹ năng giải quyết vấn đề bằng phương thức Design Thinking.\n\n Thông tin lịch học dự kiến: \n\nTKB chi tiết: 17h30 - 19h30 thứ Ba 08/08 & 15/08, thứ Năm 10/08 & 17/08 \n\nĐịa điểm: phòng 11F, lầu 11, tòa nhà I 11 tầng\n\nĐiều kiện tham gia: Biết qua căn bản ngôn ngữ lập trình C hoặc ngôn ngữ tương đương\n\nDSSV đã đăng ký xem tại đây.\n\nHạn chót đóng lệ phí thế chân - 500,000 VNĐ: 17h thứ Sáu 04/08/2017. \n\nĐóng trực tiếp cho cô Nhi tại văn phòng ITEC lầu 11 tòa nhà I. Khoản phí này sẽ được hoàn trả nếu SV tham gia đầy đủ tất cả các buổi học của chương trình. Sinh viên nào đã đóng khoản thuế chân cho lớp IoT (và tham dự đầy đủ) không cần đóng lại. Sinh viên vắng một buổi học sẽ bị thu phí 100,000 VNĐ/buổi. \n\n\nChương trình Training: \" Thiết kế - lập trình Mạng lưới vạn vật kết nối Internet (IoT)\"\n\nSau khóa học này các bạn sẽ biết cách sử dụng Arduino ở mức căn bản và thuần thục các module cảm biến đi kèm bộ Kit. Các bạn sẽ có thể ứng dụng được Arduino vào các dự án tự động hóa của mình.\n\n*Thông tin lịch học: đã kết thúc\n\n\nMỗi sinh viên tham gia các chương trình training sẽ được cộng 5 điểm rèn luyện vào mục II.1, sinh viên lưu ý điểm danh khi tham dự cho từng buổi học.",
+  "tags": [
+    "explicit_drl",
+    "multi_session",
+    "missing_year",
+    "ambiguous"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Lập trình di động trên nền tảng Android",
+        "start_date": "2017-08-08",
+        "start_time": "17:30",
+        "end_date": "2017-08-17",
+        "end_time": "19:30",
+        "format": "offline",
+        "location_text": "phòng 11F, lầu 11, tòa nhà I 11 tầng",
+        "organizer": "trung tâm ITEC",
+        "attendance_requirement": "unknown",
+        "explicit_drl": [
+          {
+            "category_text": "mục II.1",
+            "points_min": 5,
+            "points_max": 5
+          }
+        ],
+        "expected_category_codes": [
+          "C2"
+        ],
+        "should_flag_uncertain": [
+          "start",
+          "end",
+          "explicit_drl",
+          "attendance_requirement"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

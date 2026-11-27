@@ -34,6 +34,7 @@ import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import time, timedelta
 from uuid import UUID
 
 import pytest
@@ -45,9 +46,23 @@ from starlette.responses import RedirectResponse, Response
 
 from app.config import Settings
 from app.contracts.common import CurrentUser
+from app.contracts.enums import (
+    ActivityStatus,
+    BusySlotKind,
+    ConfidenceLevel,
+    FetchStatus,
+    InputType,
+    RawStatus,
+)
+from app.contracts.profile import BusySlotCreate
+from app.core import timeutil
 from app.core.deps import require_user
 from app.core.errors import NotFoundError, NotSubmitterError, UnauthenticatedError
 from app.main import create_app
+from app.models.catalog import Activity
+from app.models.ingestion import RawAnnouncement
+from app.modules.profile import service as profile_service
+from app.modules.tracker import service as tracker_service
 
 HTMX = {"HX-Request": "true"}
 SAMPLE_ID = "00000000-0000-0000-0000-000000000001"
@@ -74,10 +89,105 @@ class AuthzCase:
     htmx: bool = False
     missing_path: str | None = None
     owner_ok_statuses: tuple[int, ...] = (200, 303)
+    # Expected to fail until another task lands (strict xfail: it fails loudly once it passes,
+    # so the mark is removed then). Say which task and why.
+    waiting_for: str | None = None
 
 
-# Module owners: add your cases here (see the module docstring). Empty until routes exist (T1.4).
-AUTHZ_CASES: list[AuthzCase] = []
+# --- setups: one resource owned by owner_id, created through the owner module's service --------
+
+
+def _busy_slot(db: Session, owner_id: UUID) -> UUID:
+    """M8 profile: a weekly busy slot in the owner's term."""
+    term = profile_service.resolve_term(db, owner_id)
+    slot = BusySlotCreate(
+        kind=BusySlotKind.WEEKLY, weekday=5, start_time=time(7), end_time=time(9), label="CTDL"
+    )
+    return profile_service.add_busy_slot(db, owner_id, term.id, slot).id
+
+
+def _published_activity(db: Session) -> UUID:
+    """A published activity next week (public catalog data; no M6 flow is under test here)."""
+    activity = Activity(
+        title="Ngày hội Hiến máu (authz)",
+        status=ActivityStatus.PUBLISHED.value,
+        confidence_level=ConfidenceLevel.HIGH.value,
+        start_at=timeutil.now() + timedelta(days=7),
+        start_has_time=True,
+        roles_offered=["participant"],
+    )
+    db.add(activity)
+    db.flush()
+    return activity.id
+
+
+def _participation(db: Session, owner_id: UUID) -> UUID:
+    """M8 tracker: the owner tracks a published activity (status "interested")."""
+    return tracker_service.track(db, owner_id, _published_activity(db)).id
+
+
+def _raw_announcement(db: Session, owner_id: UUID) -> UUID:
+    """M9 ingestion: a processed text announcement submitted by the owner."""
+    row = RawAnnouncement(
+        input_type=InputType.TEXT.value,
+        submitted_by=owner_id,
+        raw_text="Thông báo hoạt động dùng cho kiểm thử quyền truy cập.",
+        content_hash="0" * 64,
+        reference_date=timeutil.to_local(timeutil.now()).date(),
+        fetch_status=FetchStatus.NOT_APPLICABLE.value,
+        status=RawStatus.DONE.value,
+    )
+    db.add(row)
+    db.flush()
+    return row.id
+
+
+# Module owners: add your cases here (see the module docstring).
+AUTHZ_CASES: list[AuthzCase] = [
+    AuthzCase(
+        name="profile-busy-slot-delete",
+        setup=lambda db, owner_id: f"/profile/busy-slots/{_busy_slot(db, owner_id)}/delete",
+        method="POST",
+        missing_path=f"/profile/busy-slots/{uuid.uuid4()}/delete",
+    ),
+    AuthzCase(
+        name="tracker-transition",
+        setup=lambda db, owner_id: f"/tracker/{_participation(db, owner_id)}/transition",
+        method="POST",
+        form={"to_status": "planned"},
+        missing_path=f"/tracker/{uuid.uuid4()}/transition",
+    ),
+    AuthzCase(
+        name="tracker-evidence",
+        setup=lambda db, owner_id: f"/tracker/{_participation(db, owner_id)}/evidence",
+        method="POST",
+        form={"kind": "note", "text": "Ghi chú minh chứng"},
+        missing_path=f"/tracker/{uuid.uuid4()}/evidence",
+    ),
+    AuthzCase(
+        name="ingestion-submission",
+        setup=lambda db, owner_id: f"/submissions/{_raw_announcement(db, owner_id)}",
+        missing_path=f"/submissions/{uuid.uuid4()}",
+    ),
+    AuthzCase(
+        name="ingestion-submission-status",
+        setup=lambda db, owner_id: f"/partials/submission-status/{_raw_announcement(db, owner_id)}",
+        missing_path=f"/partials/submission-status/{uuid.uuid4()}",
+    ),
+]
+
+
+def _case_params() -> list[object]:
+    return [
+        pytest.param(
+            case,
+            id=case.name,
+            marks=[pytest.mark.xfail(reason=case.waiting_for, strict=True, raises=RuntimeError)]
+            if case.waiting_for
+            else [],
+        )
+        for case in AUTHZ_CASES
+    ]
 
 
 # ------------------------------------------------------------------------------ the helper
@@ -180,7 +290,7 @@ def test_there_is_no_duplicate_case_name() -> None:
     assert len(names) == len(set(names))
 
 
-@pytest.mark.parametrize("case", AUTHZ_CASES, ids=[case.name for case in AUTHZ_CASES])
+@pytest.mark.parametrize("case", _case_params())
 def test_foreign_user_gets_404_and_anonymous_is_redirected(
     case: AuthzCase, run_case: Callable[[AuthzCase], None]
 ) -> None:

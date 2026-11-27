@@ -1,0 +1,19 @@
+{# Busy-time preview for the next 7 days (onboarding step 3, /profile) | Owner: M8 | Status: implemented
+   Partial; reloads on busySlotsChanged / calendarChanged (IO §14.2). Context: intervals, google_connected, error.
+   Google blocks show times only, never titles (INV-13). #}
+<section id="busy-preview" hx-get="/partials/busy-preview" hx-trigger="busySlotsChanged from:body, calendarChanged from:body" hx-swap="outerHTML">
+  <h3>Lịch bận 7 ngày tới</h3>
+  {% if error %}
+    <p class="cq-error">Không tải được phần này. <a href="#" hx-get="/partials/busy-preview" hx-target="#busy-preview" hx-swap="outerHTML">Thử lại</a></p>
+  {% elif intervals %}
+    <ul>
+    {% for i in intervals %}
+      {% set base = {"class": "Lịch học", "busy": "Lịch bận", "google": "Lịch Google", "activity": "Hoạt động khác"}[i.kind] %}
+      <li>{{ i.start | vn_datetime }}–{{ i.end | vn_time }} · {{ base }}{% if i.label and i.kind != "google" %}: {{ i.label }}{% endif %}</li>
+    {% endfor %}
+    </ul>
+  {% else %}
+    <p class="cq-muted">Chưa có lịch bận nào trong 7 ngày tới.</p>
+  {% endif %}
+  {% if not google_connected %}<p class="cq-muted"><small>(chưa có lịch Google)</small></p>{% endif %}
+</section>

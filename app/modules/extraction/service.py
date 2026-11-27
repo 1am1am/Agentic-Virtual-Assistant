@@ -135,10 +135,10 @@ def parse_local_datetime(value: str, reference_date: date) -> tuple[datetime | N
 
 
 def current_prompt_version() -> str:
-    """[pure] Version of the extraction prompt in use, e.g. "extraction/v1".
+    """[pure] Version of the extraction prompt selected by the module.
 
     >>> current_prompt_version()
-    'extraction/v1'
+    'extraction/v5'
     """
     return prompt.PROMPT_VERSION
 

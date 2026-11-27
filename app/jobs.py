@@ -1,6 +1,135 @@
 """APScheduler registry: every module's jobs are registered here and run once at start-up when required.
 
-Owner: M1 | Layer: edge | Status: skeleton (not implemented)
+Owner: M1 | Layer: edge | Status: partial (T1.4 part 2: scheduler lifespan, hourly ``drl.jobs.sweep_unevaluated`` and its start-up run; bug bash #12: start-up check of SECRET_KEY; bug bash #2: hourly ``verification.jobs.expire_tasks`` and its start-up run; the jobs of calendar, notifications and verification are added when their owners implement them)
 Composition root / edge code.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
+
+Rules
+- The scheduler lives in the FastAPI ``lifespan`` (``create_app(lifespan=...)``): it starts under
+  ``uvicorn`` only. ``TestClient(app)`` without ``with`` never runs the lifespan, so tests start no
+  scheduler and no thread (M01 §7: start-up jobs must not block the first page).
+- Every scheduled function goes through ``_run_safely``: a job never raises to the scheduler (IO-19)
+  and only the exception class is logged (no message, it may hold user data).
+- Start-up jobs run once in a daemon thread, after the scheduler has started.
+- Fail fast (bug bash #12): the lifespan first calls ``check_startup_config``. A missing or too short
+  ``SECRET_KEY`` stops uvicorn with one clear error instead of a 500 on every page with a form. It
+  lives here because the lifespan runs under uvicorn only: ``TestClient(app)`` without ``with`` and
+  ``create_app()`` itself never fail (many tests build ``Settings`` without a key). ``/health`` is unchanged.
 """
+
+import logging
+import threading
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from datetime import UTC
+from typing import Any
+
+from apscheduler.schedulers.background import BackgroundScheduler
+from fastapi import FastAPI
+
+from app.config import Settings, get_settings
+from app.core import timeutil
+from app.core.security import MIN_SECRET_KEY_LENGTH
+from app.modules.drl import jobs as drl_jobs
+from app.modules.verification import jobs as verification_jobs
+
+logger = logging.getLogger(__name__)
+
+DRL_SWEEP_JOB_ID = "drl-sweep-unevaluated"
+VERIFICATION_EXPIRE_JOB_ID = "verification-expire-tasks"
+
+
+def check_startup_config(settings: Settings) -> None:
+    """Raise ``RuntimeError`` when the app could not serve its forms (bug bash #12).
+
+    Today the only check is ``SECRET_KEY``: the session cookie and the CSRF token are signed with it,
+    so a missing or shorter than ``MIN_SECRET_KEY_LENGTH`` key makes every login and form fail.
+    The message never contains the key itself.
+    """
+    if len(settings.secret_key) < MIN_SECRET_KEY_LENGTH:
+        logger.error("startup check failed: SECRET_KEY is missing or too short")
+        raise RuntimeError(
+            f"SECRET_KEY is missing or shorter than {MIN_SECRET_KEY_LENGTH} characters. Set it in .env "
+            '(README step 2: uv run python -c "import secrets; print(secrets.token_urlsafe(48))").'
+        )
+
+
+def _run_safely(name: str, work: Callable[[], object]) -> bool:
+    """Run ``work``; log and swallow every exception. True when it finished without one."""
+    try:
+        work()
+    except Exception as exc:
+        logger.error("job %s failed: %s", name, type(exc).__name__)
+        return False
+    return True
+
+
+def run_drl_sweep() -> bool:
+    """[background] Evaluate published activities without a current evaluation (M5, hourly)."""
+    return _run_safely(DRL_SWEEP_JOB_ID, lambda: drl_jobs.sweep_unevaluated(timeutil.now()))
+
+
+def run_expire_tasks() -> bool:
+    """[background] Expire open verification tasks past ``expires_at`` (M9, hourly and at start-up)."""
+    return _run_safely(
+        VERIFICATION_EXPIRE_JOB_ID, lambda: verification_jobs.expire_tasks(timeutil.now())
+    )
+
+
+def build_scheduler() -> BackgroundScheduler:
+    """A scheduler in UTC (times are stored in UTC, IO-31). Not started and without jobs."""
+    return BackgroundScheduler(timezone=UTC)
+
+
+def register_jobs(scheduler: Any) -> None:
+    """Register every module's recurring jobs once, before ``scheduler.start()``.
+
+    Every job has a fixed id and ``replace_existing=True``; on a scheduler that is already started a
+    second call replaces the jobs. (On a scheduler that is not started APScheduler keeps both pending.)
+    """
+    scheduler.add_job(
+        run_drl_sweep,
+        "interval",
+        hours=1,
+        id=DRL_SWEEP_JOB_ID,
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        run_expire_tasks,
+        "interval",
+        hours=1,
+        id=VERIFICATION_EXPIRE_JOB_ID,
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+
+
+def run_startup_jobs() -> None:
+    """[background] Jobs that must also run once at start-up (M01 §7). Never raises."""
+    run_drl_sweep()
+    run_expire_tasks()
+
+
+def start_startup_jobs() -> threading.Thread:
+    """Run ``run_startup_jobs`` in a daemon thread so the first page is not blocked."""
+    thread = threading.Thread(target=run_startup_jobs, name="startup-jobs", daemon=True)
+    thread.start()
+    return thread
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Check the configuration, start the scheduler and the start-up jobs; stop the scheduler on shutdown."""
+    settings = getattr(getattr(app, "state", None), "settings", None) or get_settings()
+    check_startup_config(settings)
+    scheduler = build_scheduler()
+    register_jobs(scheduler)
+    scheduler.start()
+    start_startup_jobs()
+    try:
+        yield
+    finally:
+        scheduler.shutdown(wait=False)

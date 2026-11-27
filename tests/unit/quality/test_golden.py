@@ -322,6 +322,15 @@ def test_missing_mix_is_reported() -> None:
     assert any("dup_pairs" in p for p in problems)
 
 
+def test_drl_category_labels_are_counted() -> None:
+    items, pairs = small_dataset()
+    """The small dataset's activity has one category label."""
+    assert dataset_problems(items, pairs, minimums={**SMALL_MINIMUMS, "drl_categories": 1}) == []
+    problems = dataset_problems(items, pairs, minimums={**SMALL_MINIMUMS, "drl_categories": 2})
+    assert problems == ["drl_categories: 1 < 2 (QA-01 minimum)"]
+    assert golden.DATASET_MINIMUMS["drl_categories"] == 20  # plan T3.6
+
+
 def test_default_minimums_follow_qa_01() -> None:
     assert golden.DATASET_MINIMUMS["items"] == 40
     assert golden.DATASET_MINIMUMS["non_activity"] == 10
@@ -392,3 +401,45 @@ def test_schema_file_matches_the_models() -> None:
 
 def test_reference_date_type() -> None:
     assert GoldenItem.model_validate(ITEM).reference_date == date(2026, 11, 14)
+
+
+# --- labels grounded in the text (guide §1 rule 1) -----------------------------------------
+
+GROUNDED_TEXT = (
+    "Ngày hội Hiến máu tình nguyện, từ 7g30 đến 11 giờ ngày 21 tháng 11 tại Sảnh nhà I. "
+    "Đăng ký tại https://forms.example.edu.vn/hienmau trước 19/11."
+)
+
+
+def grounded(**activity_changes: Any) -> GoldenItem:
+    activity = activity_dict(registration_url="https://forms.example.edu.vn/hienmau")
+    activity.update(activity_changes)
+    data = item_dict(text=GROUNDED_TEXT, expected={"is_activity": True, "activities": [activity]})
+    return GoldenItem.model_validate(data)
+
+
+def test_every_golden_label_is_in_its_text() -> None:
+    """Label only what the announcement says (labelling_guide.md §1 rule 1)."""
+    problems = [p for item in load_items() for p in golden.ungrounded_labels(item)]
+    assert problems == []
+
+
+def test_grounded_labels_pass_in_usual_vietnamese_forms() -> None:
+    """7g30, "11 giờ", "ngày 21 tháng 11" and "19/11" are all recognised; the year is not needed."""
+    assert golden.ungrounded_labels(grounded()) == []
+
+
+@pytest.mark.parametrize(
+    ("changes", "field"),
+    [
+        ({"title": "Hội thảo khởi nghiệp"}, "title"),
+        ({"location_text": "Phòng E201"}, "location_text"),
+        ({"start_time": "08:15"}, "start_time"),
+        ({"end_date": "2026-11-22"}, "end_date"),
+        ({"registration_deadline": "2026-11-18"}, "registration_deadline"),
+        ({"registration_url": "https://forms.example.edu.vn/khac"}, "registration_url"),
+    ],
+)
+def test_values_missing_from_the_text_are_reported(changes: dict[str, Any], field: str) -> None:
+    [problem] = golden.ungrounded_labels(grounded(**changes))
+    assert problem.startswith(f"G001 activity 0: {field}")

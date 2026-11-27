@@ -1,0 +1,54 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "career"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [
+          "năm 2",
+          "năm 3"
+        ],
+        "faculties": [
+          "Khoa Công nghệ thông tin"
+        ],
+        "open_to_all_students": false,
+        "other_conditions": "Số lượng: 100 sinh viên"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "VNG Campus – Lô Z06, Đường số 13, phường Tân Thuận, TP.HCM",
+        "overall_start": "09g00 – 11g30, thứ năm, ngày 26/11/2026",
+        "title": "Đăng ký tham quan công ty VNG ngày 26/11"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "VNG Campus – Lô Z06, Đường số 13, phường Tân Thuận, TP.HCM",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": null,
+      "overall_end": "2026-11-26T11:30",
+      "overall_start": "2026-11-26T09:00",
+      "registration_deadline": "2026-11-08",
+      "registration_url": "https://link.hcmus.edu.vn/VNG-Tour-26-11",
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Chuyến tham quan VNG giúp sinh viên khám phá VNG Campus, tìm hiểu các lĩnh vực hoạt động, cơ hội nghề nghiệp, cách ứng dụng AI và các kỹ năng cần thiết trong ngành công nghệ.",
+      "title": "Đăng ký tham quan công ty VNG ngày 26/11"
+    }
+  ],
+  "detection_reason": "Thông báo về chuyến tham quan công ty VNG dành cho sinh viên với thời gian, địa điểm và đường link đăng ký cụ thể.",
+  "is_activity": true
+}

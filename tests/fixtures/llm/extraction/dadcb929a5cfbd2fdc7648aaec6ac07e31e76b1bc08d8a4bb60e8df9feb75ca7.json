@@ -1,0 +1,49 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "career"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": false,
+        "other_conditions": "sinh viên từ năm 2 trở lên"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "37 Tôn Đức Thắng, Phường Sài Gòn,Thành phố Hồ Chí Minh, Việt Nam",
+        "overall_start": "14g00 - 16g00 thứ năm ngày 3/12/2026",
+        "title": "Đăng ký tham quan công ty GeoComply ngày 3/12"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "37 Tôn Đức Thắng, Phường Sài Gòn,Thành phố Hồ Chí Minh, Việt Nam",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": null,
+      "overall_end": "2026-12-03T16:00",
+      "overall_start": "2026-12-03T14:00",
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Chương trình tham quan công ty GeoComply bao gồm các hoạt động giới thiệu công ty, tìm hiểu văn hóa và cơ hội việc làm, gặp gỡ chuyên gia và tham quan thực tế.",
+      "title": "Đăng ký tham quan công ty GeoComply ngày 3/12"
+    }
+  ],
+  "detection_reason": "Thông báo mời sinh viên đăng ký tham gia chương trình tham quan công ty GeoComply.",
+  "is_activity": true
+}

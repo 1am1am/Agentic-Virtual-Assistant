@@ -1,1 +1,22 @@
-{# Flash messages macro | Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{#- Flash messages macro.
+    Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md §5 | Status: implemented (T1.7 chunk B)
+    Usage: {% from "components/flash.html" import flash %}{{ flash(flash_messages) }}
+    ``messages``: list of mappings or objects with ``level`` ("success", "info", "warning" or "error") and ``text``
+    (Vietnamese); a plain string is shown as an "info" message. An unknown level is shown as "info", so a
+    class name never comes from user input. Autoescape is on: ``text`` is never marked safe.
+    Status is never by colour alone: every message has an icon and a visually hidden prefix; errors use
+    role="alert", the rest role="status". The prefix words are proposals until Frontend doc §5 lists them. -#}
+{% macro flash(messages) -%}
+{%- set icons = {"success": "✓", "info": "ℹ", "warning": "⚠", "error": "✕"} -%}
+{%- set prefixes = {"success": "Thành công", "info": "Thông tin", "warning": "Cảnh báo", "error": "Lỗi"} -%}
+{%- for message in (messages or []) -%}
+  {%- set is_text = message is string -%}
+  {%- set level = message.level if (not is_text and message.level in icons) else "info" -%}
+  {%- set text = message if is_text else message.text -%}
+  <div class="flash flash-{{ level }}" role="{{ 'alert' if level == 'error' else 'status' }}">
+    <span class="flash-icon" aria-hidden="true">{{ icons[level] }}</span>
+    <span class="visually-hidden">{{ prefixes[level] }}: </span>
+    <span class="flash-text">{{ text }}</span>
+  </div>
+{%- endfor -%}
+{%- endmacro %}

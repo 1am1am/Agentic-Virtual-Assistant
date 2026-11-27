@@ -1,1 +1,43 @@
-{# Onboarding step 3: schedule (Google Calendar button + manual slots) | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Onboarding step 3: schedule (Google Calendar button + manual slots) | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
+   Context: layout, steps, step, calendar_configured, google_connected, slots, weekdays, intervals, term.
+   The connect button is M7's normal form POST (full redirect, not HTMX), returning to /onboarding via `next`. #}
+{% extends layout %}
+{% block title %}Làm quen — Lịch bận{% endblock %}
+{% block content %}
+<h1>Lịch bận của bạn</h1>
+{% include "onboarding/_progress.html" %}
+<p>Hệ thống dùng lịch bận để cảnh báo hoạt động trùng giờ. Chỉ khoảng thời gian bận được dùng — không đọc tiêu đề hay nội dung sự kiện.</p>
+
+<section>
+  <h2>Cách 1: Kết nối Google Calendar</h2>
+  {% if google_connected %}
+    <p>✓ Đã kết nối Google Calendar.</p>
+  {% elif calendar_configured %}
+    <form method="post" action="/calendar/connect">
+      {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+      <input type="hidden" name="next" value="/onboarding?step=3">
+      <button type="submit">Kết nối Google Calendar</button>
+    </form>
+  {% else %}
+    {# TODO: Future update - M7 Google Calendar: calendar.is_configured() turns this into the real button. #}
+    <button type="button" disabled>Kết nối Google Calendar</button>
+    <p class="cq-muted"><small>Tính năng kết nối Google Calendar đang được hoàn thiện. Bạn có thể nhập lịch học thủ công bên dưới.</small></p>
+  {% endif %}
+</section>
+
+<section>
+  <h2>Cách 2: Nhập lịch học thủ công — {{ term.name }}</h2>
+  {% set next_path = "/onboarding?step=3" %}
+  {% include "profile/busy_slots.html" %}
+</section>
+
+{% include "profile/busy_preview.html" %}
+
+<form method="post" action="/onboarding/3">
+  {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+  <div class="grid">
+    <button type="submit" name="action" value="next">Hoàn tất</button>
+    <button type="submit" name="action" value="skip" class="secondary">Bỏ qua</button>
+  </div>
+</form>
+{% endblock %}

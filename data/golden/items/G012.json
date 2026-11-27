@@ -19,6 +19,9 @@
         "end_time": "18:00",
         "format": "offline",
         "location_text": "Hội trường Văn Khoa, Trường Đại học Khoa học Xã hội và Nhân văn, ĐHQG-HCM",
+        "expected_category_codes": [
+          "C2"
+        ],
         "null_fields": [
           "explicit_drl",
           "online_platform"

@@ -1,0 +1,34 @@
+{
+  "id": "G045",
+  "source": {
+    "type": "url",
+    "url": "https://doantn.hcmus.edu.vn/chung-tay-quyen-gop-ung-ho-dong-bao-vung-bao-lu/",
+    "collected_on": "2026-11-25"
+  },
+  "reference_date": "2026-11-25",
+  "text": "Chung tay quyên góp ủng hộ đồng bào vùng bão lũ\n\nTrường Đại học Khoa học Tự nhiên phát động đợt quyên góp hỗ trợ đồng bào chịu ảnh hưởng bởi bão lũ. Nhà trường kêu gọi toàn thể cán bộ, giảng viên và sinh viên cùng đóng góp để giúp người dân khắc phục hậu quả thiên tai và sớm ổn định cuộc sống. Mọi khoản ủng hộ sẽ được tổng hợp công khai và chuyển đến đúng địa chỉ của các bà con vùng lũ cần giúp đỡ.",
+  "tags": [
+    "missing_time"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Chung tay quyên góp ủng hộ đồng bào vùng bão lũ",
+        "organizer": "Trường Đại học Khoa học Tự nhiên",
+        "expected_category_codes": [
+          "C4"
+        ],
+        "null_fields": [
+          "start_at",
+          "end_at",
+          "location_text",
+          "explicit_drl",
+          "registration_url",
+          "registration_deadline"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

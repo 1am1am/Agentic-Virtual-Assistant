@@ -43,6 +43,13 @@ _FROM_WARNING: dict[WarningCode, tuple[UncertaintyCode, str]] = {
     WarningCode.CAMPUS_UNMAPPED: (UncertaintyCode.CAMPUS_UNMAPPED, MSG_CAMPUS_UNMAPPED),
 }
 _FIELD_ORDER = {f: i for i, f in enumerate(ActivityField)}
+_CONTRADICTION_MESSAGES = {
+    ActivityField.TITLE: "Không tìm thấy tên này trong thông báo. Vui lòng xác nhận tên hoạt động.",
+    ActivityField.REGISTRATION_URL: "Thông báo có chỉ dẫn đáng ngờ. Vui lòng kiểm tra đường dẫn đăng ký.",
+    ActivityField.ATTENDANCE: "Chưa rõ yêu cầu tham dự các buổi. Vui lòng kiểm tra điều kiện chuyên cần.",
+    ActivityField.EXPLICIT_DRL: "Thông báo nêu quyền lợi điểm rèn luyện chưa rõ. Vui lòng xác nhận.",
+    ActivityField.STATUS: "Thông tin hủy, hoãn hoặc lịch thay thế chưa rõ. Vui lòng xác nhận.",
+}
 
 
 def uncertain_fields(
@@ -69,6 +76,8 @@ def uncertain_fields(
         if w.code not in _FROM_WARNING or w.field is None:
             continue
         code, message = _FROM_WARNING[w.code]
+        if code == UncertaintyCode.CONTRADICTORY_VALUES:
+            message = _CONTRADICTION_MESSAGES.get(w.field, message)
         found.append(UncertainField(field=w.field, code=code, message_vi=message))
 
     if not facts.start_date_known and not start_unclear:

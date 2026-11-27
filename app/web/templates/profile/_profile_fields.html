@@ -1,0 +1,53 @@
+{# Profile form fields shared by /profile and onboarding step 1 | Owner: M8 | Status: implemented
+   Context: profile (ProfileDTO), faculties, campuses (code -> name), formats, tags ([(value, label)]),
+   terms (list[TermDTO] | None), errors (dict[str, str]). #}
+{% set errors = errors or {} %}
+<label for="faculty_code">Khoa</label>
+<select id="faculty_code" name="faculty_code" {% if errors.faculty_code %}aria-invalid="true"{% endif %}>
+  <option value="">— Chưa chọn —</option>
+  {% for code, name in faculties.items() %}
+    <option value="{{ code }}" {% if profile.faculty_code == code %}selected{% endif %}>{{ name }}</option>
+  {% endfor %}
+</select>
+{% if errors.faculty_code %}<small class="cq-error">{{ errors.faculty_code }}</small>{% endif %}
+
+<label for="cohort">Khóa (ví dụ: K2024)</label>
+<input id="cohort" name="cohort" value="{{ profile.cohort or '' }}" maxlength="20"
+       {% if errors.cohort %}aria-invalid="true"{% endif %}>
+{% if errors.cohort %}<small class="cq-error">{{ errors.cohort }}</small>{% endif %}
+
+<fieldset>
+  <legend>Cơ sở ưu tiên</legend>
+  {% for code, name in campuses.items() %}
+    <label><input type="checkbox" name="preferred_campus_codes" value="{{ code }}"
+      {% if code in profile.preferred_campus_codes %}checked{% endif %}> {{ name }}</label>
+  {% endfor %}
+  {% if errors.preferred_campus_codes %}<small class="cq-error">{{ errors.preferred_campus_codes }}</small>{% endif %}
+</fieldset>
+
+<fieldset>
+  <legend>Hình thức ưu tiên</legend>
+  {% for value, label in formats %}
+    <label><input type="checkbox" name="preferred_formats" value="{{ value }}"
+      {% if value in profile.preferred_formats %}checked{% endif %}> {{ label }}</label>
+  {% endfor %}
+</fieldset>
+
+<fieldset>
+  <legend>Loại hoạt động bạn quan tâm</legend>
+  {% for value, label in tags %}
+    <label><input type="checkbox" name="interest_tags" value="{{ value }}"
+      {% if value in profile.interest_tags %}checked{% endif %}> {{ label }}</label>
+  {% endfor %}
+</fieldset>
+
+{% if terms %}
+<label for="current_term_id">Học kỳ đang xem</label>
+<select id="current_term_id" name="current_term_id">
+  <option value="">Học kỳ hiện tại (tự động)</option>
+  {% for t in terms %}
+    <option value="{{ t.id }}" {% if profile.current_term_id == t.id %}selected{% endif %}>{{ t.name }}</option>
+  {% endfor %}
+</select>
+{% if errors.current_term_id %}<small class="cq-error">{{ errors.current_term_id }}</small>{% endif %}
+{% endif %}

@@ -1,0 +1,38 @@
+{
+  "id": "G052",
+  "source": {
+    "type": "url",
+    "url": "https://www.itec.hcmus.edu.vn/edu/index.php/thong-bao/thongbaochung/3034-thong-bao-cuc-thi-caro-danh-cho-sinh-vien-itec.html",
+    "collected_on": "2026-11-25"
+  },
+  "reference_date": "2026-11-25",
+  "text": "THÔNG BÁO CUỘC THI CARO DÀNH CHO SINH VIÊN ITEC\n\nThân chào các bạn sinh viên, ITEC gửi đến các bạn thông tin về cuộc thi Caro dành cho SV ITEC:\n\nTHỂ LỆ CUỘC THI CARO DÀNH\n\nCHO SINH VIÊN ITEC 2019 \n\nA-Mục đích:\n\nTạo sân chơi cho các bạn yêu thích bộ môn cờ Caro\nNơi để sinh viên 02 chuyên ngành giao lưu, giải trí sau những giờ học tập căng thẳng trên lớp.\n\nB- Kế hoạch tổ chức:\n\nĐối tượng:\n             - Tất cả SV ITEC\nThể thức:\n\n- Thi đối kháng trực tiếp (01 lần)\n\nThời gian + địa điểm:\n\n          - Thời gian: Từ 11g15-13g15 ngày 20/06/2019\n\n          - Địa điểm: Phòng 34, Tòa nhà I.\n\nĐăng ký: \n\n             - Link đăng ký TẠI ĐÂY. Đăng ký trước 19/06/2019.\n\nHình thức chấm điểm:\n\n- SV nào thắng trước sẽ vào vòng trong\n\n- BTC sẽ bốc thăm chọn cặp, kêu tên thi đấu.\n\nCơ cấu giải thưởng:\n\n- Giải nhất: tai nghe nhạc Bluetooth sành điệu không dây (trị giá 2.500.000đ)\n\n- Giải nhì: phần quà Đồng hồ thông minh (trị giá 800.000đ)\n\n- Giải khuyến khích (Giải tập thể_ Dành cho lớp có nhiều SV tham gia nhất): 01 phần quà trị giá 500.000đ\n\nTất cả thí sinh có bài dự thi hợp lệ đều được +10 điểm rèn luyện.\n\nC - Luật thi đấu:\n\nThi đấu trên Giấy kẻ ô vuông (BTC chuẩn bị)\nSử dụng bút bi hoặc bút mực rõ nét khi thi đấu.\nDùng tung đồng xu để chọn người đi trước. Người đi trước là dấu X\nMỗi nước đi không lâu quá 20 giây và mỗi ván cờ không kéo dài quá 20 phút, sau 20 phút sẽ bị xử hòa -> Bốc thăm chọn VĐV thắng cuộc.\nBước đi thứ 2 của người đi trước phải cách bước đầu tiên tối thiểu là 1 ô vuông 3x3.\nMỗi vận động viên lần lượt chọn nước đi, nhưng không được “đi lại”; tẩy xóa kí tự của mình kể cả khi được đối phương đồng ý. Mỗi 1 lượt chỉ được đánh 1 nước.\nVận động viên thắng cuộc khi:\nCó đủ 5 kí tự hoặc hơn 5 kí tự xếp liên tiếp nhau theo chiều ngang hoặc chiều dọc hoặc đường chéo. (vận động viên nào được 5 kí tự liền nhau trước là thắng).\nĐối thủ bỏ cuộc hoặc chịu thua.\nQuá thời gian suy nghĩ qui định (mục 4).\nNgười thắng khi thỏa mãn 1 trong 2 điều của điều 6 cũng như tuân thủ các Luật chơi không phụ thuộc là Người thắng là người đi trước hay đi sau.\nMọi phát sinh và tình huống sẽ tuân thủ quyết định cuối cùng của Trọng tài hoặc Ban tổ chức.\n\n Danh sách SV đăng ký TẠI ĐÂY\n\nMọi thắc mắc vui lòng gửi mail về congtacsinhvien@itec.hcmus.edu.vn.",
+  "tags": [
+    "explicit_drl"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Cuộc thi Caro dành cho sinh viên ITEC",
+        "start_date": "2019-06-20",
+        "start_time": "11:15",
+        "end_date": "2019-06-20",
+        "end_time": "13:15",
+        "format": "offline",
+        "location_text": "Phòng 34, Tòa nhà I",
+        "explicit_drl": [
+          {
+            "category_text": null,
+            "points_min": 10,
+            "points_max": 10
+          }
+        ],
+        "null_fields": [
+          "registration_url"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

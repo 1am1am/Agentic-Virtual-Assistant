@@ -1,6 +1,8 @@
 """Exercise the M2 service with the real gateway in fake mode (T2.5)."""
 
+import json
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 from unittest.mock import Mock, create_autospec
 from uuid import uuid4
@@ -18,6 +20,7 @@ from app.contracts.enums import (
     FetchStatus,
     InputType,
     LLMPurpose,
+    NoticeKind,
     RawStatus,
     UncertaintyCode,
     WarningCode,
@@ -25,11 +28,12 @@ from app.contracts.enums import (
 from app.contracts.extraction import ExtractionOutputLLM, NormalizedActivity
 from app.contracts.ingestion import RawAnnouncementDTO
 from app.llm import gateway
-from app.llm.fake import FakeLLM
+from app.llm.fake import FakeLLM, FakeRequest
 from app.llm.logging import capture_payloads
 from app.models.extraction import ExtractionRun
 from app.models.ingestion import RawAnnouncement
 from app.modules.drl import regulation
+from app.modules.extraction import prompt
 from app.modules.extraction.service import extract
 from tests.unit.core.conftest import pg_scratch_engine, pg_scratch_url, pg_server
 from tests.unit.extraction.test_normalize import REF, S1, llm_activity, output
@@ -92,7 +96,7 @@ def test_extract_sends_only_public_content_and_persists_valid_json(
 
     (payload,) = payloads
     assert payload.purpose == LLMPurpose.EXTRACTION
-    assert payload.prompt_version == result.prompt_version == "extraction/v1"
+    assert payload.prompt_version == result.prompt_version == "extraction/v5"
     assert payload.schema_name == "ExtractionOutputLLM"
     assert str(REF) in payload.user_content
     assert S1 in payload.user_content
@@ -117,6 +121,103 @@ def test_extract_sends_only_public_content_and_persists_valid_json(
     db.flush.assert_called_once()
     db.commit.assert_not_called()
     db.rollback.assert_not_called()
+
+
+@pytest.mark.parametrize("version", ["extraction/v6", "extraction/v7"])
+@pytest.mark.parametrize(
+    "case, kinds",
+    [
+        ("ordinary", [NoticeKind.NONE]),
+        ("cancelled", [NoticeKind.CANCELLED]),
+        ("postponed-with-date", [NoticeKind.POSTPONED]),
+        ("postponed-no-date", [NoticeKind.POSTPONED]),
+        ("postponed-sessions", [NoticeKind.POSTPONED]),
+        ("unclear", [NoticeKind.UNCLEAR]),
+        ("mixed-link", [NoticeKind.CANCELLED, NoticeKind.NONE]),
+        ("cancel-registration", [NoticeKind.NONE]),
+        ("extend-registration", [NoticeKind.NONE]),
+        ("past-recap", [NoticeKind.NONE]),
+        ("english-postponement", [NoticeKind.POSTPONED]),
+    ],
+)
+def test_recorded_notice_through_gateway(
+    version: str,
+    case: str,
+    kinds: list[NoticeKind],
+    db: Mock,
+    raw: RawAnnouncementDTO,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The prompt resolves the recorded response by digest and persists valid notices."""
+    monkeypatch.setattr(prompt, "PROMPT_VERSION", version)
+    path = ROOT / "tests/fixtures/llm/extraction/t2-7-inputs.json"
+    cases = json.loads(path.read_text(encoding="utf-8"))
+    source = cases["cases"][case]
+    announcement = raw.model_copy(
+        update={"raw_text": source, "reference_date": date.fromisoformat(cases["reference_date"])}
+    )
+    result = extract(db, announcement)
+    assert result.status == ExtractionStatus.OK
+    assert result.prompt_version == version
+    assert [a.notice.kind for a in result.activities] == kinds
+    assert [a.is_cancellation_notice for a in result.activities] == [
+        k != NoticeKind.NONE for k in kinds
+    ]
+    if case == "past-recap":
+        assert result.activities[0].is_past_event
+    if case == "english-postponement":
+        assert result.activities[0].start_at is not None
+        assert result.activities[0].start_at.isoformat() == "2026-11-28T02:00:00+00:00"
+    for a in result.activities:
+        if a.notice.kind != NoticeKind.NONE:
+            assert a.notice.evidence and a.notice.evidence in source
+            assert a.notice.original_start_at is not None
+    (stored,) = db.add.call_args.args
+    assert [
+        NormalizedActivity.model_validate(a) for a in stored.normalized_json
+    ] == result.activities
+
+
+@pytest.mark.parametrize("reported_amount", [None, 7])
+def test_v2_candidate_preserves_drl_promise_without_amount(
+    db: Mock, raw: RawAnnouncementDTO, monkeypatch: pytest.MonkeyPatch, reported_amount: int | None
+) -> None:
+    monkeypatch.setattr(prompt, "PROMPT_VERSION", "extraction/v2")
+    promise = "Sinh viên tham gia được cộng ĐRL"
+    text = S1.replace("Sinh viên tham gia được cộng 5 điểm rèn luyện (tiêu chí 3)", promise)
+    text = text.replace("7h30–11h00", "7h30")
+    activity = llm_activity()
+    claim = activity["explicit_drl"][0] | {
+        "category_text": None,
+        "points_text": promise,
+        "points_min": reported_amount,
+        "points_max": reported_amount,
+        "excerpt": promise,
+    }
+    activity.update(
+        overall_end=None,
+        explicit_drl=[claim],
+        field_evidence=activity["field_evidence"] | {"overall_start": "7h30 Thứ Bảy 21/11/2026"},
+    )
+
+    def fake_reply(request: FakeRequest) -> ExtractionOutputLLM:
+        assert request.prompt_version == "extraction/v2"
+        assert promise in request.user_content
+        assert "points_min = null, points_max = null" in request.system_instruction
+        return output(activity)
+
+    FakeLLM.register(LLMPurpose.EXTRACTION, None, fake_reply)
+    result = extract(db, raw.model_copy(update={"raw_text": text}))
+
+    assert result.status == ExtractionStatus.OK
+    assert result.prompt_version == "extraction/v2"
+    (normalized,) = result.activities
+    (benefit,) = normalized.explicit_drl
+    assert benefit.points_text == benefit.excerpt == promise
+    assert benefit.points_min is benefit.points_max is benefit.category_text is None
+    assert normalized.end_at is None
+    codes = {item.code for item in normalized.warnings}
+    assert (WarningCode.POINTS_INVALID in codes) is (reported_amount is not None)
 
 
 @pytest.mark.parametrize(

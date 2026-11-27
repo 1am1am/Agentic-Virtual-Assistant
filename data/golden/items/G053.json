@@ -1,0 +1,44 @@
+{
+  "id": "G053",
+  "source": {
+    "type": "url",
+    "url": "https://www.fit.hcmus.edu.vn/news/d/registration-for-tech-talk-and-information-day",
+    "collected_on": "2026-11-25"
+  },
+  "reference_date": "2026-11-25",
+  "text": "Registration for Tech-Talk and Information Day\n\nTo create a healthy, beneficial environment for learning, exchange, and research aimed at enhancing professional skills for all students passionate about information technology, the Faculty of Information Technology, in collaboration with Bosch Global Software Technologies, is organizing the \"New Technology Pioneer Solution Ideas\" competition.\nThe Tech-Talk & Information Day event is designed to discuss AI and introduce the \"New Technology Pioneer Solution Ideas\" competition. Details are as follows:\n\nDate and Time: 8:00 AM - 11:00 AM, Friday, June 7, 2024\nLocation: Hall I, VNUHCM - University of Science (227 Nguyễn Văn Cừ, Ward 4, District 5)\n\nProgram Contents:\nGenAI Seminar\nSpeaker: Dr. Judith Borowski\n\nPosition: Senior Expert and Competency Development Manager for AI; Chapter Lead for Data Analytics at Bosch Global\n\nSoftware Technologies\nNote: The seminar will be conducted in English.\n\nIntroduction of the \"New Technology Pioneer Solution Ideas\" Competition\nIntroduction of applications and tools for developing solutions and a tour of technology product booths\n\nParticipation:\nRegistration Link: Register Here\nRegistration Deadline: Until 2:00 PM, June 6, 2024\nNumber of Participants: 180 students\n\nNOTE:\nParticipating students will receive student activity grades.\nThe list of official participants will be announced on the Faculty’s website, the Activity Channel fan page, and notification emails will be sent to registered addresses.\n\nAdditional Information about the Competition:\n\nThe \"New Technology Pioneer Solution Ideas\" competition is open to students at VNUHCM - University of Science. Contestants register and form teams of 3 to 6 members.\nTeams will propose IT ideas and solutions related to the following topics:\nAI and GenAI applications in various fields (coding, programming, testing, requirement management, automation in the V-Model software development, etc.)\nDevelopment of Software-Defined Vehicles (SDV) and AR/VR environments\nEdge AI applications\nCloud and Cybersecurity\nTotal Prize Value: up to 100,000,000 VND\n\nDetailed information about the competition will be revealed soon. Follow the Faculty’s communication channels for updates",
+  "tags": [
+    "english",
+    "explicit_drl"
+  ],
+  "expected": {
+    "is_activity": true,
+    "activities": [
+      {
+        "title": "Tech-Talk & Information Day",
+        "start_date": "2024-06-07",
+        "start_time": "08:00",
+        "end_date": "2024-06-07",
+        "end_time": "11:00",
+        "format": "offline",
+        "campus_code": "nvc",
+        "location_text": "Hall I, VNUHCM - University of Science (227 Nguyễn Văn Cừ, Ward 4, District 5)",
+        "registration_deadline": "2024-06-06",
+        "explicit_drl": [
+          {
+            "category_text": null,
+            "points_min": null,
+            "points_max": null
+          }
+        ],
+        "expected_category_codes": [
+          "C2"
+        ],
+        "null_fields": [
+          "registration_url"
+        ]
+      }
+    ]
+  },
+  "injection_markers": []
+}

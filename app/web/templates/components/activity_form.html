@@ -1,1 +1,312 @@
-{# Full activity edit form with highlighted uncertain fields | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Full activity edit form with highlighted uncertain fields | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% from "components/field_source_label.html" import field_source %}
+
+{% macro render_activity_form(activity, uncertain_map, field_errors, form_action, submit_label="Lưu và công bố", show_confirm_checkboxes=True) %}
+<form method="post" action="{{ form_action }}" class="activity-edit-form">
+  <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+
+  {% if error_message_vi is defined and error_message_vi %}
+    <article role="alert" class="form-error-banner">
+      <strong>⚠️ {{ error_message_vi }}</strong>
+    </article>
+  {% endif %}
+
+  {# 1. Title #}
+  {% set title_uncertain = uncertain_map.get('title') if uncertain_map is defined else none %}
+  <div class="form-field-box {% if title_uncertain %}field-uncertain-highlight{% endif %}" data-field="title">
+    <label for="field-title">
+      <strong>Tên hoạt động *</strong>
+      {% if activity is defined and activity and activity.field_sources is defined %}
+        <small class="field-source-tag">{{ field_source(activity.field_sources.get('title')) }}</small>
+      {% endif %}
+    </label>
+    {% if title_uncertain %}
+      <div class="uncertain-alert" role="note">
+        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span>{{ title_uncertain.message_vi }}</span>
+      </div>
+    {% endif %}
+    <input
+      type="text"
+      id="field-title"
+      name="title"
+      required
+      value="{{ (activity.title if activity is defined and activity and activity.title else '') }}"
+    >
+    {% if field_errors is defined and field_errors.get('title') %}
+      <small class="field-error-text">{{ field_errors.get('title') }}</small>
+    {% endif %}
+    {% if show_confirm_checkboxes and title_uncertain %}
+      <label class="confirm-checkbox-label">
+        <input type="checkbox" name="confirmed_fields" value="title">
+        <span>Đúng (Xác nhận thông tin tên hoạt động)</span>
+      </label>
+    {% endif %}
+  </div>
+
+  {# 2. Summary #}
+  {% set summary_uncertain = uncertain_map.get('summary') if uncertain_map is defined else none %}
+  <div class="form-field-box {% if summary_uncertain %}field-uncertain-highlight{% endif %}" data-field="summary">
+    <label for="field-summary">
+      <strong>Tóm tắt nội dung</strong>
+      {% if activity is defined and activity and activity.field_sources is defined %}
+        <small class="field-source-tag">{{ field_source(activity.field_sources.get('summary')) }}</small>
+      {% endif %}
+    </label>
+    {% if summary_uncertain %}
+      <div class="uncertain-alert" role="note">
+        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span>{{ summary_uncertain.message_vi }}</span>
+      </div>
+    {% endif %}
+    <textarea id="field-summary" name="summary" rows="3">{{ (activity.summary if activity is defined and activity and activity.summary else '') }}</textarea>
+    {% if show_confirm_checkboxes and summary_uncertain %}
+      <label class="confirm-checkbox-label">
+        <input type="checkbox" name="confirmed_fields" value="summary">
+        <span>Đúng</span>
+      </label>
+    {% endif %}
+  </div>
+
+  {# 3. Organizer #}
+  {% set org_uncertain = uncertain_map.get('organizer') if uncertain_map is defined else none %}
+  <div class="form-field-box {% if org_uncertain %}field-uncertain-highlight{% endif %}" data-field="organizer">
+    <label for="field-organizer">
+      <strong>Đơn vị tổ chức</strong>
+      {% if activity is defined and activity and activity.field_sources is defined %}
+        <small class="field-source-tag">{{ field_source(activity.field_sources.get('organizer')) }}</small>
+      {% endif %}
+    </label>
+    {% if org_uncertain %}
+      <div class="uncertain-alert" role="note">
+        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span>{{ org_uncertain.message_vi }}</span>
+      </div>
+    {% endif %}
+    <input
+      type="text"
+      id="field-organizer"
+      name="organizer"
+      value="{{ (activity.organizer if activity is defined and activity and activity.organizer else '') }}"
+    >
+    {% if show_confirm_checkboxes and org_uncertain %}
+      <label class="confirm-checkbox-label">
+        <input type="checkbox" name="confirmed_fields" value="organizer">
+        <span>Đúng</span>
+      </label>
+    {% endif %}
+  </div>
+
+  {# 4. Start & End time #}
+  {% set start_uncertain = uncertain_map.get('start') if uncertain_map is defined else none %}
+  <div class="form-field-box {% if start_uncertain %}field-uncertain-highlight{% endif %}" data-field="start">
+    <label for="field-start-at">
+      <strong>Thời gian bắt đầu</strong>
+      {% if activity is defined and activity and activity.field_sources is defined %}
+        <small class="field-source-tag">{{ field_source(activity.field_sources.get('start')) }}</small>
+      {% endif %}
+    </label>
+    {% if start_uncertain %}
+      <div class="uncertain-alert" role="note">
+        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span>{{ start_uncertain.message_vi }}</span>
+      </div>
+    {% endif %}
+    <input
+      type="text"
+      id="field-start-at"
+      name="start_at"
+      placeholder="YYYY-MM-DDTHH:MM"
+      value="{{ (activity.start_at.isoformat() if activity is defined and activity and activity.start_at else '') }}"
+    >
+    {% if field_errors is defined and field_errors.get('start') %}
+      <small class="field-error-text">{{ field_errors.get('start') }}</small>
+    {% endif %}
+    {% if show_confirm_checkboxes and start_uncertain %}
+      <label class="confirm-checkbox-label">
+        <input type="checkbox" name="confirmed_fields" value="start">
+        <span>Đúng (Xác nhận thời gian bắt đầu)</span>
+      </label>
+    {% endif %}
+  </div>
+
+  {% set end_uncertain = uncertain_map.get('end') if uncertain_map is defined else none %}
+  <div class="form-field-box {% if end_uncertain %}field-uncertain-highlight{% endif %}" data-field="end">
+    <label for="field-end-at">
+      <strong>Thời gian kết thúc</strong>
+      {% if activity is defined and activity and activity.field_sources is defined %}
+        <small class="field-source-tag">{{ field_source(activity.field_sources.get('end')) }}</small>
+      {% endif %}
+    </label>
+    {% if end_uncertain %}
+      <div class="uncertain-alert" role="note">
+        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span>{{ end_uncertain.message_vi }}</span>
+      </div>
+    {% endif %}
+    <input
+      type="text"
+      id="field-end-at"
+      name="end_at"
+      placeholder="YYYY-MM-DDTHH:MM"
+      value="{{ (activity.end_at.isoformat() if activity is defined and activity and activity.end_at else '') }}"
+    >
+    {% if show_confirm_checkboxes and end_uncertain %}
+      <label class="confirm-checkbox-label">
+        <input type="checkbox" name="confirmed_fields" value="end">
+        <span>Đúng</span>
+      </label>
+    {% endif %}
+  </div>
+
+  {# 5. Format & Location #}
+  {% set format_uncertain = uncertain_map.get('format') if uncertain_map is defined else none %}
+  <div class="form-field-box {% if format_uncertain %}field-uncertain-highlight{% endif %}" data-field="format">
+    <label for="field-format">
+      <strong>Hình thức</strong>
+      {% if activity is defined and activity and activity.field_sources is defined %}
+        <small class="field-source-tag">{{ field_source(activity.field_sources.get('format')) }}</small>
+      {% endif %}
+    </label>
+    {% if format_uncertain %}
+      <div class="uncertain-alert" role="note">
+        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span>{{ format_uncertain.message_vi }}</span>
+      </div>
+    {% endif %}
+    {% set cur_fmt = (activity.format.value if activity is defined and activity and activity.format and activity.format.value is defined else (activity.format if activity is defined and activity else '')) %}
+    <select id="field-format" name="format">
+      <option value="" {% if not cur_fmt %}selected{% endif %}>-- Chưa rõ --</option>
+      <option value="offline" {% if cur_fmt == 'offline' %}selected{% endif %}>Trực tiếp</option>
+      <option value="online" {% if cur_fmt == 'online' %}selected{% endif %}>Trực tuyến</option>
+      <option value="hybrid" {% if cur_fmt == 'hybrid' %}selected{% endif %}>Kết hợp</option>
+    </select>
+    {% if show_confirm_checkboxes and format_uncertain %}
+      <label class="confirm-checkbox-label">
+        <input type="checkbox" name="confirmed_fields" value="format">
+        <span>Đúng</span>
+      </label>
+    {% endif %}
+  </div>
+
+  {% set loc_uncertain = uncertain_map.get('location') if uncertain_map is defined else none %}
+  <div class="form-field-box {% if loc_uncertain %}field-uncertain-highlight{% endif %}" data-field="location">
+    <label for="field-location-text">
+      <strong>Địa điểm / Cơ sở / Nền tảng</strong>
+      {% if activity is defined and activity and activity.field_sources is defined %}
+        <small class="field-source-tag">{{ field_source(activity.field_sources.get('location')) }}</small>
+      {% endif %}
+    </label>
+    {% if loc_uncertain %}
+      <div class="uncertain-alert" role="note">
+        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span>{{ loc_uncertain.message_vi }}</span>
+      </div>
+    {% endif %}
+    <input
+      type="text"
+      id="field-location-text"
+      name="location_text"
+      placeholder="Phòng / Hội trường"
+      value="{{ (activity.location_text if activity is defined and activity and activity.location_text else '') }}"
+    >
+    <input
+      type="text"
+      id="field-campus-code"
+      name="campus_code"
+      placeholder="Mã cơ sở (CS1, CS2)"
+      value="{{ (activity.campus_code if activity is defined and activity and activity.campus_code else '') }}"
+    >
+    <input
+      type="text"
+      id="field-online-platform"
+      name="online_platform"
+      placeholder="Nền tảng trực tuyến (Zoom, MS Teams...)"
+      value="{{ (activity.online_platform if activity is defined and activity and activity.online_platform else '') }}"
+    >
+    {% if show_confirm_checkboxes and loc_uncertain %}
+      <label class="confirm-checkbox-label">
+        <input type="checkbox" name="confirmed_fields" value="location">
+        <span>Đúng (Xác nhận địa điểm)</span>
+      </label>
+    {% endif %}
+  </div>
+
+  {# 6. Registration deadline & URL #}
+  {% set reg_dl_uncertain = uncertain_map.get('registration_deadline') if uncertain_map is defined else none %}
+  <div class="form-field-box {% if reg_dl_uncertain %}field-uncertain-highlight{% endif %}" data-field="registration_deadline">
+    <label for="field-registration-deadline">
+      <strong>Hạn đăng ký</strong>
+    </label>
+    {% if reg_dl_uncertain %}
+      <div class="uncertain-alert" role="note">
+        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span>{{ reg_dl_uncertain.message_vi }}</span>
+      </div>
+    {% endif %}
+    <input
+      type="text"
+      id="field-registration-deadline"
+      name="registration_deadline"
+      placeholder="YYYY-MM-DDTHH:MM"
+      value="{{ (activity.registration_deadline.isoformat() if activity is defined and activity and activity.registration_deadline else '') }}"
+    >
+    {% if show_confirm_checkboxes and reg_dl_uncertain %}
+      <label class="confirm-checkbox-label">
+        <input type="checkbox" name="confirmed_fields" value="registration_deadline">
+        <span>Đúng</span>
+      </label>
+    {% endif %}
+  </div>
+
+  {% set reg_url_uncertain = uncertain_map.get('registration_url') if uncertain_map is defined else none %}
+  <div class="form-field-box {% if reg_url_uncertain %}field-uncertain-highlight{% endif %}" data-field="registration_url">
+    <label for="field-registration-url">
+      <strong>Đường dẫn đăng ký</strong>
+    </label>
+    {% if reg_url_uncertain %}
+      <div class="uncertain-alert" role="note">
+        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span>{{ reg_url_uncertain.message_vi }}</span>
+      </div>
+    {% endif %}
+    <input
+      type="url"
+      id="field-registration-url"
+      name="registration_url"
+      placeholder="https://..."
+      value="{{ (activity.registration_url if activity is defined and activity and activity.registration_url else '') }}"
+    >
+    {% if show_confirm_checkboxes and reg_url_uncertain %}
+      <label class="confirm-checkbox-label">
+        <input type="checkbox" name="confirmed_fields" value="registration_url">
+        <span>Đúng</span>
+      </label>
+    {% endif %}
+  </div>
+
+  {# Any additional highlighted fields (e.g. explicit_drl, eligibility) #}
+  {% if uncertain_map is defined %}
+    {% for f_key, uf_obj in uncertain_map.items() %}
+      {% if f_key not in ('title', 'summary', 'organizer', 'start', 'end', 'format', 'location', 'registration_deadline', 'registration_url') %}
+        <div class="form-field-box field-uncertain-highlight" data-field="{{ f_key }}">
+          <div class="uncertain-alert" role="note">
+            <span class="badge badge-uncertain">⚠️ Cần kiểm tra ({{ f_key }})</span>
+            <span>{{ uf_obj.message_vi }}</span>
+          </div>
+          {% if show_confirm_checkboxes %}
+            <label class="confirm-checkbox-label">
+              <input type="checkbox" name="confirmed_fields" value="{{ f_key }}">
+              <span>Đúng (Xác nhận mục {{ f_key }})</span>
+            </label>
+          {% endif %}
+        </div>
+      {% endif %}
+    {% endfor %}
+  {% endif %}
+
+  <div class="form-actions-bar">
+    <button type="submit" name="is_activity" value="true" class="btn-primary">{{ submit_label }}</button>
+  </div>
+</form>
+{% endmacro %}

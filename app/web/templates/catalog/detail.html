@@ -1,5 +1,7 @@
 {# Activity detail page shell with facts, provenance and partial slots | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
-{# Extends base.html (Owner: M1). Block contract pending: requires {% block title %} and {% block content %}. #}
+{# Extends base.html (Owner: M1). Block contract pending: requires {% block title %} and {% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
+
+{% block content %}. #}
 {% extends "base.html" %}
 {% from "components/field_source_label.html" import field_source %}
 

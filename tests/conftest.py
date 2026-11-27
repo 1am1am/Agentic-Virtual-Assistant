@@ -1,7 +1,8 @@
 """Shared test fixtures for every test (T3.4).
 
 Owner: M3 | Layer: edge | Status: partial (clock, JSON fixtures, fake LLM and payload capture;
-fake_calendar waits for the fake Google client, M7)
+fake_calendar waits for the fake Google client, M7; T1.4 part 2: M1 added the autouse fixture
+``unbound_catalog_runtime``)
 Module doc: docs/modules/M03_AI_Quality_and_Safety.md §5; docs/planning/03 §3-§4.
 
 Fixtures
@@ -15,6 +16,11 @@ Fixtures
   database); register answers with ``app.llm.fake.FakeLLM.register``. Cleared after the test.
 - ``capture_gateway_payloads``: list of every ``GatewayPayload`` (purpose, system instruction,
   user content) sent through the gateway during the test (M1's payload observer).
+- ``unbound_catalog_runtime`` (autouse, added by M1 in T1.4 part 2): every test starts with M6's four
+  runtime bindings unset. ``create_app()`` binds them (process-wide globals of catalog/service.py),
+  so without this reset a test that expects an unbound catalog ("M1 platform binding is pending")
+  passes or fails depending on which test ran before it. ``monkeypatch`` restores the old values
+  afterwards; a ``create_app()`` inside the test binds the catalog again.
 
 Database, app and login helpers (``integration_engine``, ``app``, ``make_client``, ``make_user``,
 ``login_as``) live in tests/integration/conftest.py (M1, T1.5) and are used from there.
@@ -35,9 +41,12 @@ from app.core import timeutil
 from app.llm import gateway
 from app.llm.fake import FakeLLM
 from app.llm.logging import GatewayPayload, capture_payloads
+from app.modules.catalog import service as catalog_service
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 DEFAULT_NOW = "2026-11-12T09:00:00+07:00"
+# Module globals of app/modules/catalog/service.py that create_app() binds (M1, T1.4 part 2).
+CATALOG_BINDINGS = ("_read_runtime", "_source_io", "_mutation_io", "_upsert_io")
 
 
 class FixtureUser(FrozenModel):
@@ -66,6 +75,13 @@ def load_fixture_users() -> dict[str, FixtureUser]:
 def load_fixture_activities() -> dict[str, ActivityDTO]:
     raw = (FIXTURES_DIR / "activities.json").read_bytes()
     return {a.case: a.activity for a in TypeAdapter(list[FixtureActivity]).validate_json(raw)}
+
+
+@pytest.fixture(autouse=True)
+def unbound_catalog_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Start every test with the catalog runtime unbound, whatever ran before (see module docstring)."""
+    for name in CATALOG_BINDINGS:
+        monkeypatch.setattr(catalog_service, name, None)
 
 
 @pytest.fixture

@@ -1,1 +1,92 @@
-{# /submit with tabs Dán nội dung / Đường dẫn | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# /submit with tabs Dán nội dung / Đường dẫn | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% extends "base.html" %}
+
+{% block title %}Gửi thông báo hoạt động - CampusQuest{% endblock %}
+
+{% block content %}
+<main class="container submit-announcement-page">
+  <header>
+    <h1>Gửi thông báo hoạt động</h1>
+    <p>Dán nội dung thông báo hoặc đường dẫn công khai để hệ thống tự động trích xuất thông tin và ước tính Điểm Rèn Luyện (ĐRL).</p>
+  </header>
+
+  {% if error_message_vi is defined and error_message_vi %}
+    <article role="alert" class="error-banner">
+      <strong>⚠️ {{ error_message_vi }}</strong>
+    </article>
+  {% endif %}
+
+  {% set active = active_tab if active_tab is defined and active_tab else 'text' %}
+  <nav aria-label="Hình thức gửi thông báo" class="submit-tabs">
+    <ul>
+      <li><a href="/submit?tab=text" role="button" class="{% if active != 'text' %}outline{% endif %}">Dán nội dung</a></li>
+      <li><a href="/submit?tab=url" role="button" class="{% if active != 'url' %}outline{% endif %}">Đường dẫn</a></li>
+      {% if feature_poster is defined and feature_poster %}
+        <li><a href="/submit?tab=poster" role="button" class="{% if active != 'poster' %}outline{% endif %}">Ảnh poster</a></li>
+      {% endif %}
+    </ul>
+  </nav>
+
+  {% if active == 'url' %}
+    <section aria-label="Gửi bằng đường dẫn">
+      <form method="post" action="/submit/url">
+        <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+        <label for="input-url">
+          <strong>Đường dẫn bài thông báo (URL công khai) *</strong>
+        </label>
+        <input
+          type="url"
+          id="input-url"
+          name="url"
+          required
+          placeholder="https://hcmus.edu.vn/..."
+          value="{{ prefill_url if prefill_url is defined and prefill_url else '' }}"
+        >
+        <small>Hỗ trợ các trang thông báo công khai của Trường/Khoa. Với Facebook hoặc Zalo, vui lòng dán trực tiếp nội dung văn bản.</small>
+        <button type="submit">Tải và trích xuất</button>
+      </form>
+    </section>
+  {% elif active == 'poster' and feature_poster is defined and feature_poster %}
+    <section aria-label="Tải ảnh poster">
+      <form method="post" action="/submit/poster" enctype="multipart/form-data">
+        <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+        <label for="input-poster">
+          <strong>Chọn ảnh poster hoạt động (PNG, JPEG, WebP — tối đa 5 MB) *</strong>
+        </label>
+        <input type="file" id="input-poster" name="poster" accept="image/png,image/jpeg,image/webp" required>
+        <button type="submit">Đọc nội dung poster</button>
+      </form>
+    </section>
+  {% else %}
+    <section aria-label="Dán nội dung thông báo">
+      <form method="post" action="/submit/text">
+        <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+        <label for="input-raw-text">
+          <strong>Nội dung thông báo (từ 30 đến 20.000 ký tự) *</strong>
+        </label>
+        <textarea
+          id="input-raw-text"
+          name="text"
+          rows="8"
+          required
+          minlength="30"
+          maxlength="20000"
+          placeholder="Dán toàn bộ nội dung thông báo hoạt động tại đây..."
+        >{{ prefill_text if prefill_text is defined and prefill_text else '' }}</textarea>
+
+        <label for="input-source-url">
+          <strong>Đường dẫn nguồn gốc để đối chiếu (tùy chọn)</strong>
+        </label>
+        <input
+          type="url"
+          id="input-source-url"
+          name="source_url"
+          placeholder="https://..."
+          value="{{ prefill_url if prefill_url is defined and prefill_url else '' }}"
+        >
+        <button type="submit">Phân tích thông báo</button>
+      </form>
+    </section>
+  {% endif %}
+</main>
+{% endblock %}

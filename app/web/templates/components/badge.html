@@ -1,1 +1,69 @@
-{# basis_badge, confidence_badge, status_badge, uncertain_badge | Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{#- Badges: basis_badge, status_badge, confidence_badge, uncertain_badge.
+    Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md §5 | Status: implemented (T1.7 chunk C)
+    Usage: {% from "components/badge.html" import basis_badge, status_badge, confidence_badge, uncertain_badge %}
+
+    Every macro takes an enum member (DRLBasis, OverallBasis, ActivityStatus, ScoreSource, ConfidenceLevel) or its
+    string value, or None. The label is ALWAYS one of the fixed Vietnamese texts below, never the value that was
+    passed in: an unknown value shows "Chưa rõ", so a raw code or hostile text never reaches the page.
+    Style classes are in app/web/static/css/app.css. Status is never by colour alone: each badge has its label,
+    and the solid, outlined, dashed and grey variants differ by border and fill too.
+
+    basis_badge(basis)    explicit "Từ thông báo ✓" | estimated "Ước tính" (tooltip "Chưa được xác nhận chính thức")
+                          | mixed "Hỗn hợp" (label is a proposal: §5 has none) | otherwise "Chưa rõ"
+    status_badge(status)  ActivityStatus: published "Đã công bố", cancelled "Đã hủy", draft "Bản nháp",
+                          pending_confirmation "Chờ xác nhận", rejected "Đã từ chối" (same texts as catalog/detail.html);
+                          ScoreSource: official "Đã xác nhận", self_reported "Tự khai", system_estimated "Ước tính";
+                          otherwise "Chưa rõ"
+    confidence_badge(level)  "Độ tin cậy: Cao / Trung bình / Thấp"; renders nothing for None or an unknown value
+    uncertain_badge(reason_vi=none)  highlighted box (border + icon): "Cần kiểm tra" and, when given, ": <reason>"
+                          (the reason is Vietnamese text from the pipeline; it is escaped like everything else) -#}
+{% macro basis_badge(basis) -%}
+{%- set key = basis.value if (basis is not none and basis.value is defined) else basis -%}
+{%- if key == "explicit" -%}
+<span class="badge badge-basis-explicit">Từ thông báo <span aria-hidden="true">✓</span></span>
+{%- elif key == "estimated" -%}
+<span class="badge badge-basis-estimated" title="Chưa được xác nhận chính thức">Ước tính</span>
+{%- elif key == "mixed" -%}
+<span class="badge badge-basis-mixed" title="Một phần từ thông báo, một phần ước tính">Hỗn hợp</span>
+{%- else -%}
+<span class="badge badge-basis-unknown">Chưa rõ</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro status_badge(status) -%}
+{%- set key = status.value if (status is not none and status.value is defined) else status -%}
+{%- if key == "published" -%}
+<span class="badge badge-status-published">Đã công bố</span>
+{%- elif key == "cancelled" -%}
+<span class="badge badge-status-cancelled">Đã hủy</span>
+{%- elif key == "draft" -%}
+<span class="badge badge-status-draft">Bản nháp</span>
+{%- elif key == "pending_confirmation" -%}
+<span class="badge badge-status-pending">Chờ xác nhận</span>
+{%- elif key == "rejected" -%}
+<span class="badge badge-status-rejected">Đã từ chối</span>
+{%- elif key == "official" -%}
+<span class="badge badge-source-official">Đã xác nhận</span>
+{%- elif key == "self_reported" -%}
+<span class="badge badge-source-self_reported">Tự khai</span>
+{%- elif key == "system_estimated" -%}
+<span class="badge badge-source-system_estimated" title="Chưa được xác nhận chính thức">Ước tính</span>
+{%- else -%}
+<span class="badge badge-status-unknown">Chưa rõ</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro confidence_badge(level) -%}
+{%- set key = level.value if (level is not none and level.value is defined) else level -%}
+{%- set labels = {"high": "Cao", "medium": "Trung bình", "low": "Thấp"} -%}
+{%- if key in labels -%}
+<span class="badge badge-confidence-{{ key }}">Độ tin cậy: {{ labels[key] }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro uncertain_badge(reason_vi=none) -%}
+<div class="uncertain-box" role="note">
+  <span class="uncertain-icon" aria-hidden="true">⚠</span>
+  <span><strong>Cần kiểm tra</strong>{% if reason_vi %}<span class="uncertain-reason">: {{ reason_vi }}</span>{% endif %}</span>
+</div>
+{%- endmacro %}

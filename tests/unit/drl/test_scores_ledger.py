@@ -5,6 +5,7 @@ Owner: M5 | Status: implemented
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -236,10 +237,20 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
 
     bad_post = client.post(
         "/scores",
-        data={"term_id": str(tid), "category_code": "C3", "points": "50"},
+        data={
+            "term_id": str(tid),
+            "category_code": "C3",
+            "points": "50",
+            "source_type": "official",
+            "note": "Test note",
+        },
     )
     assert bad_post.status_code == 422
     assert "Vượt trần tiêu chí" in bad_post.text
+    assert '<option value="C3" selected>' in bad_post.text
+    assert 'value="50"' in bad_post.text
+    assert '<option value="official" selected>' in bad_post.text
+    assert 'value="Test note"' in bad_post.text
 
     ok_post = client.post(
         "/scores",
@@ -257,3 +268,17 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
     ok_target = client.post("/target", data={"term_id": str(tid), "target_total": "90"})
     assert ok_target.status_code == 200
     assert ok_target.headers.get("HX-Trigger") == "targetSaved"
+
+    monkeypatch.setattr(
+        web.profile_service,
+        "get_current_term",
+        lambda _db: SimpleNamespace(id=tid),
+    )
+    onboarding_partial = client.get("/partials/score-form?next=/onboarding?step=3")
+    assert onboarding_partial.status_code == 200
+    assert "Lưu điểm" in onboarding_partial.text
+    assert "Cập nhật mục tiêu" in onboarding_partial.text
+
+    dash_default = client.get("/dashboard")
+    assert dash_default.status_code == 200
+    assert "Tiềm năng" in dash_default.text

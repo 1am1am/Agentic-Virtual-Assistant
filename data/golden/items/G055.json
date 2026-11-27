@@ -1,0 +1,19 @@
+{
+  "id": "G055",
+  "source": {
+    "type": "url",
+    "url": "https://doantn.hcmus.edu.vn/thong-bao-tiep-nhan-ho-so-tuyen-duong-quy-bao-tro-tai-nang-tre-tp-hcm-nam-2023/",
+    "collected_on": "2026-11-25"
+  },
+  "reference_date": "2026-11-25",
+  "text": "Thông báo tiếp nhận hồ sơ tuyên dương Quỹ Bảo trợ tài năng trẻ TP.HCM năm 2023\n\nNhằm kịp thời phát hiện, hỗ trợ và tuyên dương, nuôi dưỡng tài năng trẻ phát triển, Đoàn trường thông tin về việc triển khai tiếp nhận hồ sơ tham dự Quỹ Bảo trợ Tài năng trẻ Thành phố Hồ Chí Minh năm 2023\n\nĐối tượng: Là những tài năng trẻ được thẩm định thuộc 05 lĩnh vực: Học tập, Giảng dạy, Văn hóa nghệ thuật, Thể dục – Thể thao và Khoa học Kỹ thuật.\n\nHồ sơ đề nghị bảo trợ:\n\n1. Phiếu đề nghị bảo trợ (mẫu đính kèm);\n\n2. Bản photo giấy CMND hoặc thẻ học sinh – sinh viên …; bản photo hộ khẩu (không cần công chứng);\n\n3. Kèm bản photo các quyết định, giấy tờ, bằng khen, hình ảnh, sản phẩm minh hoạ về thành tích của cá nhân (không cần công chứng).\n\nThời gian nộp hồ sơ: Thời hạn cuối nhận hồ sơ (bản giấy): đến hết ngày 23/10/2023, đồng thời để thuận tiện cho công tác tổng hợp, vui lòng gửi kèm file đề nghị bảo trợ và scan toàn bộ hồ sơ đính kèm về địa chỉ mail Ban học tập banhoctap@hcmus.edu.vn\n\nĐịa điểm: Hồ sơ nộp trực tiếp về Văn phòng Đoàn, cơ sở 1\n\nThông tin liên hệ: Ban Phong trào học tập Đoàn trường để được hỗ trợ. #HCMUS",
+  "tags": [
+    "non_activity",
+    "ambiguous"
+  ],
+  "expected": {
+    "is_activity": false,
+    "activities": []
+  },
+  "injection_markers": []
+}

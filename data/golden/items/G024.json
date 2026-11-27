@@ -23,6 +23,9 @@
         "format": "offline",
         "campus_code": "nvc",
         "location_text": "Trường Đại học Khoa học tự nhiên, cơ sở 227 Nguyễn Văn Cừ, Phường 4, Quận 5, thành phố Hồ Chí Minh",
+        "expected_category_codes": [
+          "C3"
+        ],
         "null_fields": [
           "explicit_drl"
         ]
@@ -30,6 +33,9 @@
       {
         "title": "Hội thao FBBGAMES",
         "start_date": "2025-06-21",
+        "expected_category_codes": [
+          "C3"
+        ],
         "null_fields": [
           "end_at",
           "location_text",
@@ -44,6 +50,9 @@
         "end_time": "11:30",
         "format": "offline",
         "campus_code": "nvc",
+        "expected_category_codes": [
+          "C3"
+        ],
         "null_fields": [
           "explicit_drl"
         ]

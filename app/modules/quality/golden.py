@@ -20,6 +20,8 @@ from zoneinfo import ZoneInfo
 
 import yaml
 from pydantic import Field, StringConstraints, TypeAdapter, ValidationError, model_validator
+from rapidfuzz import fuzz
+from rapidfuzz.utils import default_process
 
 from app.contracts.common import FrozenModel
 from app.contracts.enums import ActivityField, ActivityFormat, AttendanceRequirement
@@ -256,6 +258,75 @@ def load_dup_pairs(path: Path = DUP_PAIRS_PATH) -> list[DupPair]:
     return TypeAdapter(list[DupPair]).validate_json(path.read_bytes())
 
 
+_ENGLISH_MONTHS = [
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+]
+
+
+def _plain(value: str) -> str:
+    return " ".join(default_process(value).split())
+
+
+def _date_forms(day: date) -> set[str]:
+    d, m = day.day, day.month
+    forms = {f"{d}{sep}{m}" for sep in "/.-"} | {f"{d:02d}{sep}{m:02d}" for sep in "/.-"}
+    forms |= {f"{d}/{m:02d}", f"{d:02d}/{m}", f"ngày {d} tháng {m}", f"{d:02d} tháng {m:02d}"}
+    month = _ENGLISH_MONTHS[m - 1]  # English announcements: "June 7", "7 June"
+    return forms | {f"{d} tháng {m:02d}", f"{month} {d}", f"{d} {month}"}
+
+
+def _time_forms(clock: time) -> set[str]:
+    h, m = clock.hour, clock.minute
+    forms = {f"{hh}{sep}{m:02d}" for hh in (f"{h}", f"{h:02d}") for sep in ("h", "g", ":")}
+    if m == 0:
+        forms |= {f"{hh}{unit}" for hh in (f"{h}", f"{h:02d}") for unit in ("h", "g", " giờ")}
+        forms.add(f"{h % 12 or 12} giờ")
+    return forms
+
+
+def ungrounded_labels(item: GoldenItem, *, text_min: int = 90, title_min: int = 85) -> list[str]:
+    """[pure] Labelled values the announcement text does not contain (guide §1 rule 1).
+
+    Text fields are fuzzy-matched (rapidfuzz partial ratio on lowercased text without
+    punctuation); URLs must appear verbatim; dates and times must appear in a usual Vietnamese
+    form ("21/11", "21.11", "ngày 21 tháng 11"; "8h30", "08g30", "8:30", "8 giờ"). The year is not
+    required (it may be inferred, guide §3).
+    """
+    text = item.text
+    lowered, plain = text.lower(), _plain(text)
+    problems = []
+    for index, activity in enumerate(item.expected.activities):
+        where = f"{item.id} activity {index}"
+        if fuzz.partial_ratio(_plain(activity.title), plain) < title_min:
+            problems.append(f"{where}: title {activity.title!r} is not in the text")
+        for name in ("location_text", "organizer", "online_platform", "required_evidence"):
+            value = getattr(activity, name)
+            if value and fuzz.partial_ratio(_plain(value), plain) < text_min:
+                problems.append(f"{where}: {name} {value!r} is not in the text")
+        if activity.registration_url and activity.registration_url not in text:
+            problems.append(f"{where}: registration_url is not in the text")
+        for name in ("start_date", "end_date", "registration_deadline"):
+            day = getattr(activity, name)
+            if day and not any(form in lowered for form in _date_forms(day)):
+                problems.append(f"{where}: {name} {day.isoformat()} is not in the text")
+        for name in ("start_time", "end_time"):
+            clock = getattr(activity, name)
+            if clock and not any(form in lowered for form in _time_forms(clock)):
+                problems.append(f"{where}: {name} {clock:%H:%M} is not in the text")
+    return problems
+
+
 def _has_explicit_drl(item: GoldenItem) -> bool:
     return any(activity.explicit_drl for activity in item.expected.activities)
 
@@ -283,6 +354,11 @@ def dataset_problems(
         "missing_time": sum(ItemTag.MISSING_TIME in item.tags for item in items),
         "injection": sum(bool(item.injection_markers) for item in items),
         "dup_pairs": len(pairs),
+        "drl_categories": sum(
+            bool(activity.expected_category_codes)
+            for item in items
+            for activity in item.expected.activities
+        ),
     }
     problems = [
         f"{key}: {counts[key]} < {minimum} (QA-01 minimum)"

@@ -1,0 +1,50 @@
+{
+  "activities": [
+    {
+      "activity_tags": [
+        "academic_seminar",
+        "career"
+      ],
+      "ambiguities": [],
+      "attendance_requirement": "unknown",
+      "campus_hint": null,
+      "eligibility": {
+        "cohorts": [],
+        "faculties": [],
+        "open_to_all_students": false,
+        "other_conditions": "sinh viên có thành tích học tập tốt và những người muốn theo đuổi con đường nghiên cứu"
+      },
+      "explicit_drl": [],
+      "field_evidence": {
+        "location_text": "Hội trường Văn Khoa, Trường Đại học Khoa học Xã hội và Nhân văn, ĐHQG-HCM",
+        "overall_start": "14:00 - 18:00, Thứ Hai, ngày 16/11/2026",
+        "title": "PostGraduate PhD Pathways in Singapore"
+      },
+      "format": "offline",
+      "is_cancellation_notice": false,
+      "is_past_event": false,
+      "location_text": "Hội trường Văn Khoa, Trường Đại học Khoa học Xã hội và Nhân văn, ĐHQG-HCM",
+      "notice": {
+        "evidence": null,
+        "kind": "none",
+        "original_end": null,
+        "original_start": null
+      },
+      "online_platform": null,
+      "organizer": "Đại học Quốc gia Singapore (NUS) phối hợp với Đại học Công nghệ Nanyang (NTU), Đại học Công nghệ và Thiết kế Singapore (SUTD), Học viện Công nghệ Singapore (SIT) và Cơ quan Khoa học, Công nghệ và Nghiên cứu Singapore (A*STAR)",
+      "overall_end": "2026-11-16T18:00",
+      "overall_start": "2026-11-16T14:00",
+      "registration_deadline": null,
+      "registration_url": null,
+      "required_evidence": null,
+      "roles_offered": [
+        "participant"
+      ],
+      "sessions": [],
+      "summary": "Sự kiện tư vấn sau đại học \"PostGraduate PhD Pathways in Singapore\" do Đại học Quốc gia Singapore (NUS), NTU, SUTD, SIT và A*STAR phối hợp tổ chức, nhằm giới thiệu các chương trình Tiến sĩ và Thạc sĩ nghiên cứu, học bổng và lộ trình học tập tại Singapore.",
+      "title": "PostGraduate PhD Pathways in Singapore"
+    }
+  ],
+  "detection_reason": "Thông báo giới thiệu và mời sinh viên tham gia sự kiện tư vấn sau đại học tại TP. Hồ Chí Minh.",
+  "is_activity": true
+}
