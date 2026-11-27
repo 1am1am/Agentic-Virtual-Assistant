@@ -20,6 +20,9 @@
         "format": "online",
         "online_platform": "Zoom",
         "registration_url": "https://forms.gle/DfoUkqCmncXtASQE7",
+        "expected_category_codes": [
+          "C2"
+        ],
         "null_fields": [
           "end_at",
           "location_text",

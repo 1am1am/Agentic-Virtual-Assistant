@@ -22,6 +22,9 @@
         "format": "offline",
         "campus_code": "nvc",
         "location_text": "Phòng I71, Toà nhà I. 227 Nguyễn Văn Cừ, Phường 4, Quận 5, TP.HCM",
+        "expected_category_codes": [
+          "C2"
+        ],
         "null_fields": [
           "explicit_drl"
         ]

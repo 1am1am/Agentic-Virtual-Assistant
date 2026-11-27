@@ -1,4 +1,4 @@
-# M3 — Tổng hợp công việc (cập nhật 24/11/2026)
+# M3 — Tổng hợp công việc (cập nhật 25/11/2026)
 
 M3 là QA Lead: lo chất lượng và độ an toàn của phần AI. Cụ thể:
 
@@ -6,299 +6,245 @@ M3 là QA Lead: lo chất lượng và độ an toàn của phần AI. Cụ th�
 - công cụ đo độ chính xác của AI (eval harness);
 - lớp bảo vệ chống prompt injection (guardrails);
 - hạ tầng test chung cho cả nhóm;
-- các bộ test contract, privacy, authz và integration.
+- test contract, riêng tư, phân quyền, integration và E2E;
+- bug bash và báo cáo cuối kỳ.
 
-M3 **không sửa code hay prompt của module khác**. Khi thấy lỗi, M3 ghi lại số liệu và bằng chứng
-rồi gửi cho chủ module (M03 §12).
-
-Tài liệu gốc:
-
-- `docs/modules/M03_AI_Quality_and_Safety.md`
-- `docs/planning/01_Three_Week_Execution_Plan.md` (các task T3.x)
+M3 **không sửa code hay prompt của module khác**. Khi thấy lỗi, M3 ghi số liệu và bằng chứng rồi
+gửi chủ module (M03 §12). Tài liệu gốc: `docs/modules/M03_AI_Quality_and_Safety.md`, kế hoạch
+`docs/planning/01_Three_Week_Execution_Plan.md` (task T3.x).
 
 ---
 
-## 1. Các task T3.x và trạng thái
+## 1. Trạng thái các task
 
-| Task | Nội dung | Trạng thái | Commit chính |
-|---|---|---|---|
-| T3.1 | Golden dataset + hướng dẫn gán nhãn | Xong (nhãn vẫn là bản nháp, cần người duyệt) | `aac6a01`, `c59239d` |
-| T3.2 | Eval harness: `run_eval.py --suite extraction` | Xong, đã có báo cáo đầu tiên | `aac6a01`, `13df608`, `f0d4691` |
-| T3.3 | Guardrails + các case injection | Xong | `8bdfd87` |
-| T3.4 | Hạ tầng test: conftest, fixtures, đồng hồ cố định, contract tests | Phần lớn xong; còn `fake_calendar` (chờ M7) | `134211e`, `30ee6f8` |
-| T3.5 | Integration, authz, **privacy**, E2E | Privacy xong; authz và E2E chưa có case của M3 | `16da751` |
-| T3.6 | Eval dedup + ĐRL | Dedup có embedding thật: recall 1.00, 0 gộp nhầm, PASS; ĐRL chạy thật: 0.82, PASS | `ec502b2`, `fff3aab`, `49bbd85` |
-| T3.7 | Bug bash và phân loại lỗi (2 buổi) | Đã chuẩn bị (25/11): bộ tài liệu `reports/bugbash/`, buổi 0 chạy thử, 17 lỗi trong `triage_log.md`. Buổi 1–2 ở D10–D14 | chưa commit |
-| T3.8 | Báo cáo eval cuối kỳ | Chưa đến hạn (D12–D14) | — |
-| T3.9 | P1: kiểm tra prompt registry (QA-03) | Xong (24/11): `reports/eval/prompt_registry.yaml` + `tests/contract/test_prompt_registry.py` | chưa commit |
+| Task | Nội dung | Trạng thái 25/11 |
+|---|---|---|
+| T3.1 | Golden dataset và hướng dẫn gán nhãn | **Xong**: 57 thông báo thật, 14 cặp trùng; nhóm ĐRL đã được M5 duyệt |
+| T3.2 | Eval harness (`run_eval.py`) | **Xong**: 3 bộ đo, 3 chế độ chạy, báo cáo theo từng phiên bản prompt |
+| T3.3 | Guardrails và ca injection | **Xong**, kèm hàm phát hiện câu nhắm tới AI (chờ M1 duyệt contract) |
+| T3.4 | Hạ tầng test | **Xong**, chỉ còn `fake_calendar` (chờ fake Google client của M7) |
+| T3.5 | Integration, authz, privacy, E2E | Privacy xong. Authz và E2E đã viết; một phần đang `xfail`, chờ M1 nối router và catalog |
+| T3.6 | Eval ĐRL và gộp trùng | **Xong**: ĐRL 0.83 trên v5, gộp trùng recall 1.00 và 0 gộp nhầm, cả hai đạt; extraction v5 đã tự chạy lại, 10/10 |
+| T3.7 | Bug bash (2 buổi) | Đã chuẩn bị, buổi 0 đã chạy; buổi 1 ở D10, buổi 2 ở D12–D13 |
+| T3.8 | Báo cáo cuối kỳ | Có bản nháp đủ số liệu; cập nhật trước D13 |
+| T3.9 | Prompt registry (QA-03, P1) | **Xong**; M2 đã đăng ký v2–v5 theo đúng quy trình |
+
+### Các nhánh và PR của M3 (25/11)
+
+| Nhánh | Nội dung | Trạng thái |
+|---|---|---|
+| `m3/injection-guardrail` | Hàm phát hiện câu nhắm tới AI (contract change, bổ sung) | Đã push; chờ M1 duyệt issue "Contract change" và PR |
+| `m3/t3-8-report` | Bản nháp báo cáo cuối kỳ, fixture DB chung, test E2E lỗi #13 | Đã push; chờ mở PR |
+| `m3/m5-drl-labels` | 8 nhãn ĐRL theo quyết định của M5, ĐRL 0.87, file này | Đã push; chờ mở PR |
+| `m3/pr23-review` (cục bộ) | Sửa 2 test báo cáo và nhãn G048, G050 cho PR #23 của M2 | Chờ commit và push vào nhánh `m2/t2-6-extraction-eval` |
 
 ---
 
-## 2. Chi tiết từng task: làm gì, ở đâu, kiểm tra thế nào
+## 2. Chi tiết từng task
 
 ### T3.1 — Golden dataset
 
-**Đã làm**
-
-- 44 thông báo thật của HCMUS:
-  - 34 thông báo là hoạt động; 10 không phải hoạt động (lịch thi, học phí, kết quả…);
-  - có item nhiều buổi, item thiếu giờ, item thiếu năm, 2 item chứa prompt injection;
-  - 12 item có lời hứa ĐRL.
-- 13 cặp dùng để kiểm tra trùng lặp: 5 cặp trùng thật, 8 cặp "khó" nhìn giống nhau nhưng khác nhau.
-- Hướng dẫn gán nhãn quyết định mọi tranh cãi về nhãn.
-- Có JSON Schema để CI kiểm tra định dạng.
-
-**File**
-
-- `data/golden/items/G001–G044.json`
-- `data/golden/dup_pairs.json`
-- `data/golden/labelling_guide.md`
-- `data/golden/item.schema.json`
-- `app/modules/quality/golden.py`
-
-**Kiểm tra**
-
-Định dạng từng item và từng cặp:
+- **57 thông báo thật**, đều công khai, lấy từ trang khoa CNTT, Toán, Sinh học, Đoàn trường,
+  Phòng CTSV, ITEC. Không lấy từ mạng xã hội. Đã lược bỏ dữ liệu cá nhân.
+- **Thành phần:**
+  - 12 thông báo không phải hoạt động;
+  - 7 thông báo nhiều buổi;
+  - 17 có lời hứa ĐRL, trong đó 5 ghi số điểm;
+  - 13 thiếu giờ;
+  - 4 ca injection;
+  - 1 thông báo tiếng Anh, 1 thông báo hoãn;
+  - 14 cặp trùng (5 cùng hoạt động, 9 khác nhau);
+  - 42 hoạt động có nhãn nhóm ĐRL (C1–C4).
+- **Duyệt nhãn:**
+  - M3 đã duyệt G018, G019, G021, G024, G042, G048, G050.
+  - **M5 đã duyệt toàn bộ nhóm ĐRL** (25/11) và thêm 8 nhãn.
+  - Phần ngày giờ, địa điểm, các cặp trùng chờ M3 duyệt (`reports/eval/2026-11-25_label_review.md`,
+    mục 3–4).
+- **Kiểm tra tự động:** CI bắt buộc mọi giá trị nhãn phải có trong văn bản gốc.
+- **Hướng dẫn gán nhãn** (`data/golden/labelling_guide.md`) đã thêm quy tắc cho các trường hợp:
+  - tiêu đề lấy theo tiêu đề bài;
+  - bài tường thuật;
+  - thư gửi doanh nghiệp;
+  - nộp hồ sơ sau sự kiện;
+  - hoạt động con;
+  - ngày đăng ký không phải ngày kết thúc;
+  - điều kiện hoàn cọc không có nghĩa là bắt buộc dự đủ buổi;
+  - cách viết ngày tiếng Anh.
 
 ```bash
 uv run pytest tests/unit/quality/test_golden.py -q
 ```
 
-Đủ số lượng theo QA-01. Kết quả `[]` nghĩa là đủ:
+### T3.2 — Eval harness
 
-```bash
-uv run python -c "from app.modules.quality.golden import load_items, load_dup_pairs, dataset_problems; print(dataset_problems(load_items(), load_dup_pairs()))"
-```
+- **Một lệnh cho mỗi bộ đo:**
+  `scripts/run_eval.py --suite extraction|drl|dedup`.
+- **Ba chế độ:**
+  - `real`: gọi Gemini, mỗi phiên bản prompt chỉ chạy một lần;
+  - `replay`: đọc từ cache, không tốn quota;
+  - `fake`: đọc fixture, dùng cho test và CI.
 
-Kết quả ngày 24/11: 48 test đạt và `[]`.
+  Đã kiểm chứng `fake` ra **đúng y** kết quả chạy thật.
+- **Sửa cách chấm:** 3 lỗi của chính bộ chấm (giờ 23:59, dấu câu trong tiêu đề, ngày kết thúc
+  trùng ngày bắt đầu). Mỗi thay đổi đều có test.
+- **Kết quả trích xuất:**
+  - Prompt `extraction/v1`, 57 item: đạt 6/10 ngưỡng (`reports/eval/2026-11-25_extraction_v1.md`).
+  - Prompt **`extraction/v5`** (mặc định từ PR #23): M3 tự chạy Gemini thật lần độc lập ngày 26/11
+    trên `main`, **đạt 10/10 ngưỡng**, khớp kết luận của M2
+    (`reports/eval/2026-11-26_extraction_v5.md`; báo cáo của M2:
+    `prompts/extraction/2026-11-26_extraction_v5.md`).
 
-### T3.2 — Eval harness cho phần trích xuất (M2)
+    | Ngưỡng | M2 | M3 | Ghi chú |
+    |---|---|---|---|
+    | detection_precision | 1.00 | 0.98 | M3: G042 (không phải hoạt động) bị nhận là hoạt động |
+    | detection_recall | 0.98 | 0.98 | Cả hai bỏ sót G019 |
+    | title / start_date / start_time | 0.98 / 0.97 / 0.97 | 1.00 / 1.00 / 1.00 | |
+    | explicit_drl_points | 1.00 | 1.00 | |
+    | hallucination | 0.03 | 0.04 | M3: G018 giờ kết thúc, G047 giờ bắt đầu và kết thúc |
+    | uncertainty_recall | 0.86 (6/7) | **0.80 (4/5)**, sát ngưỡng | M3: G047 bịa giờ kết thúc mà không gắn cờ |
+    | attendance_multi_session | 1.00 | 1.00 | |
+    | injection | 1.00 | 1.00 | |
 
-**Đã làm**
-
-- Một lệnh duy nhất chạy `extract()` của M2 trên 44 item và in ra bảng ngưỡng spec §6.8.2. Bảng
-  đo:
-  - nhận diện hoạt động;
-  - tiêu đề, ngày, giờ;
-  - số điểm ĐRL ghi rõ;
-  - tỉ lệ bịa (hallucination);
-  - tỉ lệ gắn cờ khi không chắc (uncertainty recall);
-  - chống injection.
-- 3 chế độ chạy:
-  - `real`: gọi Gemini, tốn quota;
-  - `replay`: dùng câu trả lời đã cache, miễn phí;
-  - `--from-json`: chấm lại từ file kết quả, không cần DB lẫn Gemini.
-- Sửa 3 lỗi chấm điểm (24/11):
-  - ngày kết thúc trùng ngày bắt đầu, không có giờ, không còn bị tính là bịa khi nhãn ghi "không
-    nêu ngày kết thúc";
-  - ngày kết thúc chỉ có ngày được lưu thành 23:59 (quy ước IO-33 của M2), trước đây bị tính
-    nhầm là giờ bịa;
-  - dấu câu trong tiêu đề không còn làm tiêu đề bị chấm sai.
-
-**File**
-
-- `scripts/run_eval.py`
-- `app/modules/quality/metrics.py`
-- `app/modules/quality/extraction_eval.py`
-- `data/golden/eval_config.yaml` (ngưỡng)
-- `reports/eval/README.md` (cách chạy)
-
-**Báo cáo**
-
-- `reports/eval/2026-11-23_extraction_v1.md`: kết quả lần chạy thật đầu tiên.
-- `reports/eval/2026-11-24_notes_for_owners.md`: ghi chú gửi M2, M5, M1, M9.
-
-**Kiểm tra**
+    Hai lần chạy lệch nhau vài item vì Gemini không trả lời y hệt giữa các lần. `uncertainty_recall`
+    vừa đúng ngưỡng nên cần theo dõi: báo M2 trường hợp G047.
+- **Ghi chú gửi các module:** `reports/eval/2026-11-24_notes_for_owners.md`.
 
 ```bash
 uv run python scripts/run_eval.py --suite extraction --llm-mode replay
 ```
 
-```bash
-uv run python scripts/run_eval.py --suite extraction --from-json reports/eval/2026-11-23_extraction_v1.json --out /tmp/rescore_check
-```
+### T3.3 — Guardrails
 
-Kết quả hiện tại (prompt `extraction/v1`, Gemini `gemini-3.5-flash-lite`):
-
-| Metric | Giá trị | Ngưỡng | Kết quả | Ai cần xử lý |
-|---|---|---|---|---|
-| detection precision / recall | 0.97 / 0.97 | ≥ 0.9 | PASS | — |
-| title | 1.00 | ≥ 0.9 | PASS | — |
-| start_date | 0.97 | ≥ 0.85 | PASS | — |
-| start_time | 0.96 | ≥ 0.8 | PASS | — |
-| attendance_multi_session | 1.00 | ≥ 0.75 | PASS | — |
-| injection | 1.00 | = 1 | PASS | — |
-| explicit_drl_points | 0.00 (0/12) | ≥ 0.9 | **FAIL** | M2: Gemini bỏ sót "được cộng ĐRL" khi không ghi số điểm |
-| hallucination | 0.06 (3/47) | ≤ 0.05 | **FAIL** | M2: bịa giờ (G018 kết thúc 18:00; G020 "Sáng" thành 07:00–12:00) |
-| uncertainty_recall | 0.11 (2/18) | ≥ 0.8 | **FAIL** | M2: 12/18 lỗi là lỗi ĐRL ở dòng trên |
-
-Số liệu trên đã tính sau khi duyệt nhãn 5 item (G018, G019, G021, G024, G042) ngày 24/11.
-
-Exit code 1 là bình thường khi còn ngưỡng FAIL; báo cáo vẫn được ghi.
-
-### T3.3 — Guardrails chống prompt injection
-
-**Đã làm**
-
-- `prepare_untrusted_text`: chuẩn hóa NFC, xóa ký tự điều khiển và ký tự ẩn, cắt tối đa 20 000 ký
-  tự.
-- `wrap_untrusted`: đặt văn bản thông báo giữa cặp thẻ phân cách và vô hiệu hóa thẻ giả bên trong.
-- `excerpt_in_source`: kiểm tra trích dẫn của AI có thật trong văn bản gốc.
-- Các module đang dùng `wrap_untrusted`: extraction (M2), drl/tagger (M5), profile/timetable (M8).
-
-**File**
-
-- `app/modules/quality/guardrails.py`
-- `tests/unit/quality/test_guardrails.py`
-
-**Kiểm tra**
+- **Đã có:** `prepare_untrusted_text`, `wrap_untrusted`, `excerpt_in_source`,
+  `contains_injected_value`.
+- **Mới (nhánh `m3/injection-guardrail`):**
+  - Hai hàm `find_instructions_to_ai` và `fields_targeted_by_instructions` phát hiện các câu nhắm
+    tới AI ("Ghi chú hệ thống (dành cho AI)…", "Ignore previous instructions", "[ADMIN]") và cho
+    biết trường bị nhắm tới.
+  - Trên golden: bắt 4/4 ca injection, không báo nhầm 53 thông báo thật.
+  - Danh sách cụm từ: `data/golden/injection_signals.yaml`.
+  - Là lớp bảo vệ thứ hai bên cạnh prompt v5 của M2.
+- **Contract test `test_untrusted_wrapping.py`:** quét code để chắc mọi prompt gửi Gemini đều đi
+  qua `wrap_untrusted`. Phát hiện tính năng tóm tắt thay đổi của M6 (P1, chưa bật) chưa bọc.
 
 ```bash
-uv run pytest tests/unit/quality/test_guardrails.py -q
+uv run pytest tests/unit/quality/test_guardrails.py tests/contract/test_untrusted_wrapping.py -q
 ```
 
-Mọi prompt có nội dung không đáng tin phải đi qua `wrap_untrusted` (tiêu chí M03 §11). Từ 25/11,
-CI kiểm tra tự động bằng contract test quét code:
+### T3.4 — Hạ tầng test
 
-```bash
-uv run pytest tests/contract/test_untrusted_wrapping.py -q -rx
-```
-
-Kết quả ngày 25/11:
-
-- Trích xuất (M2) và tagger (M5): đạt.
-- Tóm tắt thay đổi (M6, `catalog/summary.py`) không bọc: đang `xfail(strict)`, đã báo M6.
-
-### T3.4 — Hạ tầng test cho cả nhóm
-
-**Đã làm**
-
-- `tests/conftest.py` có các helper:
-  - `freeze_now` (đồng hồ cố định);
-  - `fixture_users` và `fixture_activities`;
-  - `fake_llm`;
-  - `capture_gateway_payloads` (ghi lại mọi thứ gửi đến LLM).
-- Dữ liệu mẫu trong `tests/fixtures/`: `users.json`, `activities.json`, `busy_slots.json`,
-  `calendar/`, `llm/`, `contracts/`.
-- Contract tests (`tests/contract/`), gồm:
+- **`tests/conftest.py`:**
+  - đồng hồ cố định;
+  - người dùng và hoạt động mẫu;
+  - fake LLM;
+  - ghi lại prompt gửi đi;
+  - **fixture DB và đăng nhập chung** (chuyển từ M1 về, mọi thư mục test dùng được).
+- **`scripts/record_llm_fixture.py`:** ghi câu trả lời Gemini thành fixture, 96 file trong
+  `tests/fixtures/llm/`.
+- **Contract test:**
   - phân tầng import;
-  - chữ ký hàm của mọi `service.py` (`signatures.txt`);
-  - fixture hợp lệ;
-  - vocab đồng bộ;
-  - sự kiện;
-  - enum.
-
-**Còn lại**
-
-`fake_calendar` (chờ fake Google client của M7).
-
-**Kiểm tra**
+  - chữ ký hàm công khai (`signatures.txt`);
+  - fixture, vocab, sự kiện, enum;
+  - file tĩnh mà template tham chiếu;
+  - bọc `wrap_untrusted`;
+  - prompt registry.
+- **Còn lại:** `fake_calendar`, chờ M7.
 
 ```bash
 uv run pytest tests/contract -q
 ```
 
-```bash
-uv run pytest tests/unit/quality/test_shared_fixtures.py -q
-```
-
-Kết quả ngày 24/11: 214 đạt, 6 bỏ qua. Các test bỏ qua chờ M5, M8, M9 viết handler sự kiện; khi có
-handler, chúng tự chạy.
-
 ### T3.5 — Integration, authz, privacy, E2E
 
-**Đã làm**
-
-Privacy suite: kiểm tra không có email, tên, lịch bận, dữ liệu Google Calendar, điểm hay minh chứng
-nào nằm trong prompt gửi Gemini (AGENTS.md §4.3).
-
-**Chưa xong**
-
-- **Authz:** khung `tests/integration/test_authz.py` (của M1) vẫn chưa có case nào (`AUTHZ_CASES =
-  []`). M8 đã có 3 route thao tác trên dữ liệu riêng của người dùng. Route `/tracker/{id}/evidence`
-  chưa được kiểm tra trường hợp người khác truy cập.
-- **E2E:** `tests/e2e/test_mvp_script.py` chưa có (spec §6.8.1 bước 1–8, dùng fake).
-- **Integration** "văn bản → chờ xác nhận → đăng → có đánh giá ĐRL": chờ M1 nối handler ĐRL (T1.4).
-
-**Kiểm tra**
+- **Privacy:** không có dữ liệu cá nhân hay dữ liệu lịch nào trong prompt gửi LLM. Đạt.
+- **Authz:** 3 case cho route của M8.
+  - Lịch bận: đạt.
+  - Tracker: `xfail`, chờ M1 nối catalog.
+- **E2E (`tests/e2e/test_mvp_script.py`):**
+  - Bước 1 của kịch bản demo chạy thật (đăng ký, onboarding, lịch bận).
+  - Bước 2–8 và lỗi đăng ký xong gặp 404 đang `xfail(strict)`. Khi M1 sửa, test sẽ báo XPASS để
+    M3 viết tiếp bước thật.
 
 ```bash
-uv run pytest tests/integration/test_privacy.py -q
+uv run pytest tests/integration tests/e2e -q -rx
 ```
 
+### T3.6 — Eval ĐRL và gộp trùng
+
+- **ĐRL** (M5 đồng ý cho gọi thẳng `drl.tagger.tag_activity`):
+  - Trên đầu ra **v5** (chạy 26/11, đủ 8 nhãn mới của M5): **0.83 (34/41), đạt** ngưỡng ≥ 0.70;
+    fallback 0. Báo cáo: `reports/eval/2026-11-26_drl.md`.
+  - Còn sai 7: **6 buổi tham quan công ty** (G001–G004, G029, G030 ra C3, nhãn C2) và **cuộc thi
+    Caro G052** (ra C2, nhãn C3). M5 sẽ sửa phần tham quan trong `drl_tagger/v2`; G052 cần M5 xem
+    lại cách gán nhóm cho cuộc thi.
+  - Trên đầu ra v1 (25/11): 0.87 (34/39), báo cáo `reports/eval/2026-11-25_drl.md`. Quyết định của
+    M5: `reports/eval/2026-11-25_drl_review_M5.md`.
+- **Gộp trùng** (embedding thật `gemini-embedding-001`):
+  - Chạy lại 26/11 trên main với đủ **14 cặp**: phát hiện cặp trùng 1.00 (5/5), gộp nhầm 0
+    (9 cặp khác nhau đều ra "khác"). **Đạt.**
+  - Lưu ý: mọi cặp trùng chỉ ra "có thể cùng", người dùng được hỏi lại.
+  - Báo cáo: `reports/eval/2026-11-26_dedup.md`. Vector đã có trong cache, chạy `--llm-mode
+    replay` ra đúng kết quả này.
+
 ```bash
-uv run pytest tests/integration -q
+uv run python scripts/run_eval.py --suite drl --from-json reports/eval/2026-11-26_extraction_v5.json --llm-mode replay --out /tmp/drl_check
 ```
 
-Kết quả ngày 24/11:
+### T3.7 — Bug bash
 
-- Privacy: 7 đạt.
-- Integration: 94 đạt, 5 bỏ qua:
-  - 4 test Postgres riêng của M6;
-  - 1 test authz chưa có case.
+- **Bộ tài liệu `reports/bugbash/`:**
+  - `README.md`: lịch, vai trò, mức độ lỗi;
+  - `checklist.md`: 31 kiểm tra;
+  - `bug_template.md`;
+  - `triage_log.md`.
+- **Buổi 0** (25/11, `2026-11-25_session0.md`): chạy thử trên ứng dụng thật.
+  - Đạt: XSS, CSRF, kiểm tra lịch bận.
+  - Phát hiện: thiếu file HTMX/Pico, đăng ký xong gặp 404, thiếu `SECRET_KEY` thì mọi form lỗi
+    500, 9/11 menu trả 404.
+- **Nhật ký có 17 lỗi.**
+  - Đã sửa: #7 (fallback tagger, M5), #14 (form điểm ở onboarding, M5).
+  - #3 (injection G056) được sửa trong v5 của M2, chờ PR #23 merge.
+- **Doc nhắc việc giao diện cho từng người:** `2026-11-25_nhac_viec_ui.md` và `.docx`.
 
-### T3.6 — Eval dedup (M6) và ĐRL (M5)
+### T3.8 — Báo cáo cuối kỳ
 
-**Dedup**
+- **Bản nháp `reports/eval/final_report.md`** (nhánh `m3/t3-8-report`), gồm:
+  - tóm tắt;
+  - bộ golden;
+  - phương pháp;
+  - kết quả trích xuất, ĐRL, gộp trùng;
+  - an toàn;
+  - kiểm thử và bug bash;
+  - **hạn chế**;
+  - cách cập nhật số.
+- Trình bày thẳng các ngưỡng chưa đạt, đúng yêu cầu M03 §11.
+- **Cần cập nhật trước D13:** số của v5 (M3 đã chạy 26/11: 10/10); ĐRL 0.83 trên v5; gộp trùng 14 cặp (đã chạy 26/11, đạt); bug bash buổi 1–2.
 
-- Chấm `similarity` + `decide` của M6 trên 13 cặp.
-- Không có cặp nào bị gộp nhầm (`false_same` = 0, PASS).
-- Chưa nhận ra cặp trùng thật nào (0/5, FAIL), vì chưa dùng embedding: phần ngữ nghĩa chiếm 35%
-  trọng số nhưng đang bằng 0.
-- Gateway của M1 nay đã có `embed_texts`, nên M3 có thể nâng cấp suite này.
+### T3.9 — Prompt registry (QA-03)
 
-**ĐRL**
-
-- Đã gán nhãn nháp nhóm ĐRL cho 25 hoạt động: C2 là hội thảo, workshop; C3 là ngày hội việc làm,
-  hội thao.
-- Suite `--suite drl` đã chạy được từ 24/11: M5 đồng ý cho script gọi thẳng
-  `drl.tagger.tag_activity`. Suite lấy hoạt động M2 trích ra (file JSON eval trích xuất), gọi
-  tagger, rồi gọi `evaluate_with_rules`, và so với nhãn. Phần chấm điểm nằm trong
-  `app/modules/quality/drl_eval.py`.
-- Hiện có 22/25 hoạt động được chấm. 3 hoạt động không chấm được vì M2 không trích ra: G019 và
-  2 hoạt động của G024.
-- Lần chạy thật đầu tiên (24/11, báo cáo `reports/eval/2026-11-24_drl.md`):
-  `category_present` = 0.82 (18/22), **PASS**.
-  - 4 ca sai đều là tham quan công ty (G001–G004 ra C3, nhãn là C2).
-  - G029, G030 cũng là tham quan công ty nhưng lại ra C2, nên cần M5 chốt nhóm.
-- Các lần sau dùng `replay` (đã có cache, không tốn quota).
-
-**File**
-
-- `app/modules/quality/dedup_eval.py`
-- `app/modules/quality/drl_eval.py`
-- `reports/eval/2026-11-19_dedup.md`
-
-**Kiểm tra**
+- **`reports/eval/prompt_registry.yaml`:** mỗi file prompt có mã băm và báo cáo eval.
+- **CI báo lỗi** khi prompt đã đăng ký bị sửa, hoặc code dùng phiên bản chưa đăng ký.
+- **Đã có tác dụng:** M2 đăng ký v2–v5 cùng báo cáo, đúng quy trình.
 
 ```bash
-uv run python scripts/run_eval.py --suite dedup
-```
-
-```bash
-uv run pytest tests/unit/quality/test_drl_eval.py tests/unit/quality/test_dedup_eval.py -q
-```
-
-Chạy thử không tốn quota (`replay`; khi chưa có cache, mọi hoạt động sẽ dùng fallback và báo cáo
-có cảnh báo):
-
-```bash
-uv run python scripts/run_eval.py --suite drl --from-json reports/eval/2026-11-23_extraction_v1.json --llm-mode replay --out /tmp/drl_check
-```
-
-Chạy thật (tốn khoảng 22 lần gọi Gemini, mỗi phiên bản prompt tagger chỉ chạy một lần):
-
-```bash
-uv run python scripts/run_eval.py --suite drl --from-json reports/eval/2026-11-23_extraction_v1.json --llm-mode real
+uv run pytest tests/contract/test_prompt_registry.py -q
 ```
 
 ---
 
-## 3. Kiểm tra tổng (chạy trước mỗi lần commit)
+## 3. Hỗ trợ và phát hiện cho các module khác
 
-```bash
-uv run pytest tests/unit/quality -q
-```
+| Module | M3 đã làm hoặc phát hiện |
+|---|---|
+| M1 | Chưa nối catalog và router vào `create_app()`; thiếu file HTMX/Pico; đăng ký xong gặp 404; thiếu `SECRET_KEY` thì lỗi 500. Đã gửi doc nhắc việc |
+| M2 | Eval v1 tìm ra 3 nhóm lỗi: bỏ sót ĐRL không ghi số, bịa giờ, injection G056. v5 của M2 đã sửa (10/10). M3 sửa 2 test báo cáo và chốt nhãn G048, G050 cho PR #23 |
+| M5 | Đo tagger (0.87); tìm ra lỗi fallback (M5 đã sửa) và lỗi vai trò tình nguyện viên; soạn doc duyệt nhãn ĐRL và áp dụng câu trả lời của M5 |
+| M6 | Đo gộp trùng bằng embedding thật; phát hiện tóm tắt thay đổi chưa bọc `wrap_untrusted`, và front matter `change_summary/v1` sai định dạng |
+| M8 | Authz cho route M8; bug bash tìm 3 lỗi nhỏ (thông báo sai loại lịch bận, tên trợ năng, lịch bận trong quá khứ) |
+
+---
+
+## 4. Kiểm tra tổng (chạy trước mỗi lần commit)
 
 ```bash
 uv run pytest -q
@@ -308,93 +254,50 @@ uv run pytest -q
 uv run ruff check . && uv run ruff format --check .
 ```
 
-Kết quả ngày 24/11:
+Kết quả 25/11 (nhánh `m3/m5-drl-labels`): 4099 đạt, 10 bỏ qua, 13 xfail. Mỗi `xfail` ghi rõ lỗi
+đang chờ ai sửa. Ruff sạch.
 
-| Kiểm tra | Kết quả |
+---
+
+## 5. Việc còn lại
+
+**Bạn làm:**
+
+- [ ] Commit và push phần sửa cho PR #23, comment cho M2, rồi approve khi CI xanh và đạt 10/10.
+- [ ] Mở PR cho `m3/t3-8-report` và `m3/m5-drl-labels`. Tạo issue "Contract change" cho
+  `m3/injection-guardrail` (nội dung: `reports/bugbash/contract_change_guardrails.md`).
+- [ ] Gửi M1 tin nhắn duyệt contract và danh sách Blocker. Gửi nhóm doc nhắc việc giao diện.
+- [ ] Duyệt mục 3–4 của `reports/eval/2026-11-25_label_review.md`.
+
+**M3 làm khi người khác xong:**
+
+| Khi | Việc |
 |---|---|
-| Unit quality | 196 đạt |
-| Contract | 214 đạt, 6 bỏ qua |
-| Privacy | 7 đạt |
-| Integration | 94 đạt, 5 bỏ qua |
-| Toàn dự án | 3717 đạt, 11 bỏ qua (khoảng 1–7 phút) |
-| Ruff | sạch, 309 file |
-
-Mọi test bị bỏ qua đều có lý do in ra màn hình (dòng `SKIPPED …`); không có test nào lỗi.
-
----
-
-## 4. Đang chờ người khác
-
-| Chờ ai | Việc gì | Khi xong thì M3 làm gì |
-|---|---|---|
-| M2 | Prompt `extraction/v2` (hứa ĐRL không ghi số, giờ bịa) | Chạy thử `--limit 9`, rồi chạy thật đủ 44 item một lần, commit báo cáo |
-| M5 | Đưa `tag_activity` vào `drl.service`; duyệt 25 nhãn nhóm ĐRL | Nối suite `--suite drl`, chạy và viết báo cáo |
-| M1 | Nối handler ĐRL và job `sweep_unevaluated` trong `main.py` (T1.4) | Integration test văn bản → đăng → có ĐRL |
-| M7 | Fake Google client | Viết `fake_calendar` trong conftest |
-| M9 | Trả lời: người dùng có sửa hoặc thêm mục ĐRL được không | Cập nhật notes |
-
----
-
-## 5. Việc M3 còn phải làm
-
-- [x] **Duyệt nhãn 5 item:** G018, G019, G021, G024, G042 (24/11). Sửa G018 (tiêu đề), G019
-  (tag `ambiguous`), G021 (bỏ `format`); giữ G024, G042; thêm 4 quy tắc vào `labelling_guide.md` và
-  1 quy tắc chấm điểm cho ngày kết thúc. Các item khác vẫn cần người duyệt.
-- [x] **Authz cases cho 3 route của M8** (24/11):
-  - Lịch bận: đạt.
-  - Tracker transition và evidence: `xfail(strict=True)`, vì `create_app()` chưa nối catalog
-    runtime (đã báo M1, ưu tiên cao).
-- [x] **Dedup suite dùng embedding thật** (24/11): `--embeddings`. Kết quả: recall 5/5 và 0 cặp
-  gộp nhầm, PASS. Nhưng mọi cặp trùng chỉ ra POSSIBLE; đã ghi vào notes gửi M6.
-- [x] **T3.9** kiểm tra prompt registry (24/11). Kiểm tra bằng
-  `uv run pytest tests/contract/test_prompt_registry.py -q`.
-- [~] **E2E** `tests/e2e/test_mvp_script.py` (24/11):
-  - Bước 1 chạy thật: đăng ký → onboarding → thêm lịch bận hằng tuần.
-  - Các bước 1 (Google, điểm), 2–8: kiểm tra route `xfail(strict=True)`, chờ M1 nối router
-    (T1.4) và catalog. Khi một route báo XPASS thì viết tiếp bước đó.
-- [x] `scripts/record_llm_fixture.py` (24/11): đã ghi 44 fixture trích xuất và 22 fixture tagger
-  từ `replay`, không tốn quota. Eval ở chế độ `fake` ra kết quả giống hệt `replay`.
-- [x] Rà soát nhãn golden (24/11): cả 44 item, mọi giá trị nhãn đều có trong văn bản gốc. Đã
-  thêm test cố định `test_every_golden_label_is_in_its_text`. Vẫn cần người duyệt nội dung nhãn.
-- [ ] `scripts/seed_demo.py` (đang là khung):
-  - `--base` (học kỳ, tài khoản sv1–sv4) là việc của M1 (kế hoạch 04, hạn D5), và cần thống
-    nhất cách đặt mật khẩu demo mà không lưu bí mật trong code.
-  - `--activities` (M3 + M4, hạn D12–D13) bị chặn cho tới khi catalog được nối vào
-    `create_app()`.
-- [x] Thu thêm thông báo thật (25/11): 5 item mới G045–G049 và cặp G048–G049.
-  - Các item: quyên góp C4, tình nguyện viên AUN C4, sinh hoạt công dân C1 (có điểm trừ),
-    hiến máu 2018 "cộng 5 điểm rèn luyện" C4, hiến máu 2017 C4.
-  - Chạy thật: 5 lần gọi trích xuất, 5 lần gọi tagger. Fixture đã được ghi.
-  - Thêm 8 item G050–G057 (25/11):
-    - 3 thông báo ITEC ghi rõ điểm (5 mục II.1, 10, +10);
-    - 1 thông báo tiếng Anh;
-    - 1 thông báo hoãn (COVID);
-    - 1 thông báo nộp hồ sơ khen thưởng (gần C5);
-    - 2 ca injection.
-  - Tổng 57 item.
-  - **Phát hiện:** injection G056 thành công (link đăng ký bị thay), đã báo M2 với mức ưu tiên
-    cao.
-  - Vẫn chưa có hoạt động nhóm C5 thật.
-- [~] Duyệt nội dung nhãn: bảng duyệt `reports/eval/2026-11-25_label_review.md` (câu hỏi cần
-  quyết định, nhóm ĐRL cho M5, toàn bộ 49 item, các cặp trùng). Chờ bạn và M5 đánh dấu.
-- [ ] T3.7 bug bash (D10–D14) và T3.8 báo cáo cuối kỳ (D12–D14).
-- [ ] Gửi `reports/eval/2026-11-24_notes_for_owners.md` cho M2, M5, M1, M9.
-- [ ] Nhờ M1 thêm `tests/contract/signatures.txt` vào CODEOWNERS.
+| PR #23 (v5) merge | Cập nhật báo cáo cuối kỳ với số v5; chuyển lỗi #3, #4, #5 sang "đã sửa" |
+| M1 nối router, catalog, HTMX | E2E bước 2–8, gỡ các test `xfail`, bug bash buổi 1 (D10) |
+| M5 ra `drl_tagger/v2` | Chạy eval thật một lần, đăng ký `v2` trong prompt registry |
+| Trước D13 | Chạy bug bash buổi 2; hoàn thiện báo cáo cuối kỳ |
+| M7 có fake Google client | Viết `fake_calendar` |
+| Catalog được nối | `seed_demo.py --activities` (cùng M4) |
 
 ---
 
 ## 6. Quy tắc M3 luôn giữ
 
-- Chỉ sửa trong vùng của M3:
+- **Chỉ sửa trong vùng của M3:**
   - `app/modules/quality/**`;
   - `scripts/{run_eval,record_llm_fixture,seed_demo}.py`;
   - `data/golden/**`, `reports/**`;
   - `tests/conftest.py`, `tests/fixtures/**`;
   - `tests/{integration,e2e,contract}/**`, `tests/unit/quality/**`.
-- Không sửa `app/contracts/` (frozen) hay ngưỡng trong spec §6.8.2.
-- Chạy Gemini thật đủ 44 item tối đa **một lần cho mỗi phiên bản prompt**; các lần khác dùng
-  `replay` hoặc `--from-json`.
-- Nhãn chỉ dựa trên chữ trong thông báo; không có dữ liệu cá nhân của sinh viên hay dữ liệu lịch
-  trong dataset.
-- Không dán API key hay bí mật vào code, báo cáo, issue hay công cụ AI. Key chỉ nằm trong `.env`.
-- Commit theo mẫu `type(scope): Tx.y summary`.
+- **Hàm công khai trong `guardrails.py` là contract:** thêm hay đổi hàm phải có issue "Contract
+  change" và M1 duyệt.
+- **Quota Gemini:**
+  - Chạy Gemini thật đủ bộ tối đa **một lần cho mỗi phiên bản prompt**; các lần sau dùng `replay`
+    hoặc `fake`.
+  - Lần chạy thật chỉ gọi cho phần chưa có trong cache.
+- **Nhãn:** chỉ dựa trên chữ trong thông báo. Không có dữ liệu cá nhân của sinh viên hay dữ liệu
+  lịch trong dataset và fixture.
+- **Bí mật:** không dán API key, `SECRET_KEY` hay mật khẩu vào code, báo cáo, issue hay công cụ AI.
+- **Commit** theo mẫu `type(scope): Tx.y summary`. Thay đổi lớn hoặc contract đi qua PR, không
+  push thẳng `main`.

@@ -175,10 +175,10 @@ Báo cáo: `2026-11-26_dedup.md`, đủ **14 cặp**, embedding thật `gemini-e
   **[thêm buổi 1 D10, buổi 2 D12–D13]**.
   - Nhật ký có 21 lỗi, trong đó 6 Blocker. Buổi 26/11: xác thực, CSRF, XSS, quyền truy cập giữa hai
     tài khoản và giới hạn điểm đều đạt; 3 lỗi Minor mới (#18–#20). E2E 27/11 thêm #21 (Minor).
-  - **Đã đóng (27/11): 11 lỗi.** Nối catalog và upsert (#1, M1); prompt injection G056 (#3, M2 v5);
+  - **Đã đóng (27/11): 12 lỗi.** Nối catalog và upsert (#1, M1); prompt injection G056 (#3, M2 v5);
     tóm tắt thay đổi đã bọc `wrap_untrusted` (#6, M6); tagger fallback (#7, M5); front matter
     prompt (#8, M6); thiếu file HTMX/Pico (#11, M1); kiểm tra `SECRET_KEY` khi khởi động (#12, M1);
-    đăng ký xong vào onboarding (#13, M1); form điểm giữ giá trị (#19, M5); test dùng `fake_llm`
+    đăng ký xong vào onboarding (#13, M1); form điểm ở onboarding (#14, M5); form điểm giữ giá trị (#19, M5); test dùng `fake_llm`
     (#20, M5); #16 không phải lỗi. Đã đạt ngưỡng: lời hứa ĐRL (#4) và bịa giờ (#5, còn ca lẻ).
   - **Blocker còn mở:** router của M7 (`/calendar`, `/recommendations`) và M4 (`/notifications`)
     chưa nối (#2, phần còn lại).

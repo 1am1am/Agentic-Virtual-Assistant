@@ -106,3 +106,36 @@ Hoạt động **chưa gán nhóm**. Nhờ M5 ghi nhóm, hoặc ghi "không thu�
 | — | Minor | Tagger không ổn định: cùng buổi tham quan VNG (G004, G029) mà ra C3 và C2. | Sau khi chốt câu hỏi 1, thêm ví dụ vào `drl_tagger/v2` (cần báo cáo eval mới, theo prompt registry) |
 
 Chi tiết lỗi: `reports/bugbash/triage_log.md`.
+
+---
+
+## Kết quả duyệt của M5 (25/11) và việc M3 đã làm
+
+M5 trả lời trong `2026-11-25_drl_review_M5_reply.docx`.
+
+- **Đồng ý cả 34 nhãn nháp** ở phần 3.
+- **Quyết định các câu hỏi:**
+  - Tham quan công ty: **C2** (`C2.SEMINAR_WORKSHOP`, mục tư vấn hướng nghiệp).
+  - Tình nguyện viên AUN: **C4** (`C4.VOLUNTEER_CAMPAIGN`; `C5.INTERNATIONAL_EXCHANGE` chỉ dành cho
+    đại biểu chính thức).
+  - Terry Fox: **C3** (giải chạy, thể thao).
+  - Thi Caro: **C3** (sân chơi văn hóa, thể thao trí tuệ; không phải C2).
+  - Tuần sinh hoạt công dân G027: **C1**.
+  - Lễ tốt nghiệp: **không thuộc nhóm nào** (không nằm trong 29 quy tắc).
+  - Hồ sơ Quỹ Bảo trợ tài năng trẻ (G055): **không phải hoạt động**.
+- **Nhãn mới M3 đã thêm:**
+  - C2: G014, G015, G016, G043, G044.
+  - C1: G027.
+  - C3: G051, G052.
+- **Không thuộc nhóm nào:** G017, G018, G025, G026, G028. Định dạng golden hiện chưa có cách ghi
+  "chắc chắn không có nhóm", nên các hoạt động này để trống `expected_category_codes` và không
+  được chấm trong suite ĐRL.
+- **Chấm lại** (`2026-11-25_drl.md`, 39 hoạt động, 8 lần gọi tagger mới): **0.87 (34/39), đạt**.
+  - 8 hoạt động mới đều ra đúng nhóm.
+  - Còn sai: 4 buổi tham quan công ty (ra C3) và G046 (không ra nhóm nào). M5 sẽ sửa cả hai trong
+    `drl_tagger/v2`.
+- **Lỗi:**
+  - #7 (fallback): M5 đã sửa (`ce4885c`).
+  - #9: M5 sửa trong `drl_tagger/v2`, giữ nguyên quy tắc C5.
+- **Việc tiếp theo:** khi có `drl_tagger/v2`, M3 chạy eval thật một lần cùng M5 và đăng ký `v2`
+  trong `reports/eval/prompt_registry.yaml`.
