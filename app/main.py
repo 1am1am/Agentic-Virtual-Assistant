@@ -244,6 +244,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(verification_web.router, dependencies=[Depends(require_user)])
     # M6 (catalog): /activities, /activities/{id}, /partials/revisions/{id}. AFTER ingestion: /activities/new first.
     app.include_router(catalog_web.router, dependencies=[Depends(require_user)])
+    # ING-03 option C (M9 module, written by M3): /sources lists new HCMUS article links; its
+    # "Gửi thông báo này" form posts to /submit/url above.
+    app.include_router(ingestion_web.sources_router, dependencies=[Depends(require_user)])
     verification_handlers.register()
     # TEMPORARY ``/`` (bug bash #13). Keep it the LAST router: M7's ``/`` must be included above it.
     app.include_router(home_stopgap_router, dependencies=[Depends(require_user)])

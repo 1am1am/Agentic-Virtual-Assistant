@@ -136,3 +136,8 @@ h1, h2, h3, h4 { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* /sources (M9, ING-03 option C): one line per article link, a small send button after it. */
+.source-links li { margin-bottom: .5rem; }
+.source-links .inline-form { display: inline; margin: 0; }
+.source-links .inline-form button { width: auto; margin: 0 0 0 .5rem; padding: .15rem .6rem; font-size: .8rem; }

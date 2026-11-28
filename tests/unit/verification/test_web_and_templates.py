@@ -103,7 +103,7 @@ def test_no_m9_template_uses_unsafe_jinja_filter() -> None:
         _TEMPLATES_ROOT / "components" / "feedback_panel.html",
         _TEMPLATES_ROOT / "components" / "open_tasks.html",
     ]
-    assert len(m9_template_files) == 11
+    assert len(m9_template_files) == 12  # + ingestion/sources.html (ING-03 option C)
     for path in m9_template_files:
         content = path.read_text(encoding="utf-8")
         assert "|safe" not in content and "| safe" not in content, f"Unsafe filter in {path}"
@@ -142,7 +142,7 @@ def test_every_m9_post_form_carries_csrf_field_and_no_fake_user_fallback() -> No
             total_post_forms += 1
             body = match.group(1)
             assert "csrf_token" in body, f"POST form in {path.name} is missing csrf_token input"
-    assert total_post_forms == 11
+    assert total_post_forms == 12  # + the send form of ingestion/sources.html (ING-03 option C)
 
 
 def test_m9_submit_smoke_with_shared_templates_and_csrf_protection() -> None:

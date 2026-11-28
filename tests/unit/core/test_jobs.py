@@ -36,13 +36,15 @@ class FakeScheduler:
 def test_register_jobs_adds_each_job_once_per_id() -> None:
     scheduler = FakeScheduler()
     jobs.register_jobs(scheduler)
-    assert len(scheduler.added) == 3
+    assert len(scheduler.added) == 4  # 3 module jobs + the ING-03 source links (last)
     expected = [
         (jobs.run_drl_sweep, jobs.DRL_SWEEP_JOB_ID, {"hours": 1}),
         (jobs.run_expire_tasks, jobs.VERIFICATION_EXPIRE_JOB_ID, {"hours": 1}),
         (jobs.run_deliver_notifications, jobs.NOTIFICATIONS_DELIVER_JOB_ID, {"minutes": 15}),
     ]
-    for (args, kwargs), (function, job_id, interval) in zip(scheduler.added, expected, strict=True):
+    for (args, kwargs), (function, job_id, interval) in zip(
+        scheduler.added[:3], expected, strict=True
+    ):
         assert args == (function, "interval")
         assert kwargs == {
             **interval,
@@ -52,7 +54,41 @@ def test_register_jobs_adds_each_job_once_per_id() -> None:
             "coalesce": True,
         }
     ids = [kwargs["id"] for _, kwargs in scheduler.added]
-    assert len(set(ids)) == 3
+    assert len(set(ids)) == 4
+
+
+def test_register_jobs_adds_the_source_links_check_every_three_hours() -> None:
+    """ING-03 option C: the listing pages are read every `interval_hours` of sources.yaml (3)."""
+    scheduler = FakeScheduler()
+    jobs.register_jobs(scheduler)
+    args, kwargs = scheduler.added[3]
+    assert args == (jobs.run_source_links, "interval")
+    assert kwargs == {
+        "hours": 3,
+        "id": jobs.SOURCE_LINKS_JOB_ID,
+        "replace_existing": True,
+        "max_instances": 1,
+        "coalesce": True,
+    }
+
+
+def test_the_source_links_job_gets_the_clock_and_never_raises(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    seen: list[object] = []
+    monkeypatch.setattr(
+        jobs.ingestion_jobs, "refresh_source_links", lambda now: seen.append(now) or 5
+    )
+    assert jobs.run_source_links() is True
+    assert seen[0].tzinfo is not None
+
+    def boom(now: object) -> int:
+        raise RuntimeError("page text in the message")
+
+    monkeypatch.setattr(jobs.ingestion_jobs, "refresh_source_links", boom)
+    with caplog.at_level("ERROR", logger="app.jobs"):
+        assert jobs.run_source_links() is False
+    assert "RuntimeError" in caplog.text and "page text" not in caplog.text
 
 
 def test_build_scheduler_is_utc_and_not_started() -> None:
@@ -155,13 +191,14 @@ def test_startup_jobs_run_each_job_once_notifications_last_with_startup(
     calls: list[str] = []
     monkeypatch.setattr(jobs, "run_drl_sweep", lambda: calls.append("sweep") or True)
     monkeypatch.setattr(jobs, "run_expire_tasks", lambda: calls.append("expire") or True)
+    monkeypatch.setattr(jobs, "run_source_links", lambda: calls.append("sources") or True)
     monkeypatch.setattr(
         jobs,
         "run_deliver_notifications",
         lambda *, startup=False: calls.append(f"notifications:{startup}") or True,
     )
     jobs.run_startup_jobs()
-    assert calls == ["sweep", "expire", "notifications:True"]
+    assert calls == ["sweep", "expire", "sources", "notifications:True"]
 
 
 def test_one_failing_startup_job_does_not_stop_the_others(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -177,6 +214,7 @@ def test_one_failing_startup_job_does_not_stop_the_others(monkeypatch: pytest.Mo
         "deliver_due_notifications",
         lambda now, *, startup=False: delivered.append(startup) or ran.append(now) or 0,
     )
+    monkeypatch.setattr(jobs, "run_source_links", lambda: True)
     jobs.run_startup_jobs()
     assert delivered == [True]
     assert len(ran) == 1
@@ -201,7 +239,7 @@ def test_lifespan_starts_and_stops_the_scheduler(monkeypatch: pytest.MonkeyPatch
         async with jobs.lifespan(_app_with("s" * 32)):
             assert scheduler.started
             assert scheduler.shutdown_args is None
-            assert len(scheduler.added) == 3
+            assert len(scheduler.added) == 4
 
     asyncio.run(run())
     assert started == [True]
