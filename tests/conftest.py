@@ -2,7 +2,8 @@
 
 Owner: M3 | Layer: edge | Status: partial (clock, JSON fixtures, fake LLM and payload capture;
 fake_calendar waits for the fake Google client, M7; T1.4 part 2: M1 added the autouse fixture
-``unbound_catalog_runtime``)
+``unbound_catalog_runtime``; 2026-11-28: M1 added the autouse fixtures ``isolated_regulation_footer`` and
+``no_feature_flags_from_the_environment``)
 Module doc: docs/modules/M03_AI_Quality_and_Safety.md §5; docs/planning/03 §3-§4.
 
 Fixtures
@@ -25,10 +26,21 @@ Fixtures
   auto-publish step can never reach the HCMUS sites from a test (a ``with TestClient(app)`` runs the
   start-up jobs). Their downloaders answer "failed"; tests pass their own ``download`` / ``fetch``.
 
+- ``isolated_regulation_footer`` (autouse, added by M1, 2026-11-28): ``create_app()`` puts the Jinja global
+  ``regulation_footer`` on the shared ``templates.env``, and it asks the REAL database for the active
+  regulation. Without this fixture every later test that renders ``base.html`` sees the developer's active
+  TEST regulation (``make db-reset`` loads one) and shows its banner, so a test of an official regulation fails
+  only on a machine with such a database. The global is restored after each test.
+- ``no_feature_flags_from_the_environment`` (autouse, added by M1, 2026-11-28): ``.env.example`` sets
+  ``FEATURE_REGULATION_PASSAGES=false`` and M4's ``retrieval.py`` reads it from ``os.environ``, so a developer shell
+  that exports it made the retrieval test return nothing. Every ``FEATURE_*`` variable is removed for the test
+  (``monkeypatch`` restores it); a test that needs a flag sets it itself.
+
 Database, app and login helpers (``integration_engine``, ``app``, ``make_client``, ``make_user``,
 ``login_as``) live in tests/integration/conftest.py (M1, T1.5) and are used from there.
 """
 
+import os
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -43,6 +55,7 @@ from app.contracts.enums import FetchStatus
 from app.contracts.ingestion import FetchResult
 from app.contracts.profile import ProfileDTO
 from app.core import timeutil
+from app.core.templating import templates
 from app.llm import gateway
 from app.llm.fake import FakeLLM
 from app.llm.logging import GatewayPayload, capture_payloads
@@ -106,6 +119,25 @@ def offline_source_monitor(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(ingestion_sources, "download_page", offline)
     monkeypatch.setattr(ingestion_sources, "fetch_url", offline)
+
+
+@pytest.fixture(autouse=True)
+def isolated_regulation_footer() -> Iterator[None]:
+    """Undo what ``create_app()`` leaves on the shared template environment (see module docstring)."""
+    missing = object()
+    before = templates.env.globals.get("regulation_footer", missing)
+    yield
+    if before is missing:
+        templates.env.globals.pop("regulation_footer", None)
+    else:
+        templates.env.globals["regulation_footer"] = before
+
+
+@pytest.fixture(autouse=True)
+def no_feature_flags_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never depend on a ``FEATURE_*`` variable of the developer's shell (see module docstring)."""
+    for name in [key for key in os.environ if key.startswith("FEATURE_")]:
+        monkeypatch.delenv(name)
 
 
 @pytest.fixture

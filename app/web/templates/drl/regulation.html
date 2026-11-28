@@ -1,1 +1,93 @@
-{# /regulation with test banner | Owner: M4 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# /regulation with test banner | Owner: M4 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% extends "base.html" %}
+{% block title %}Quy chế Điểm Rèn Luyện — CampusQuest{% endblock %}
+{% block content %}
+  <main class="container">
+    <h1>Quy chế Điểm Rèn Luyện</h1>
+
+    {% if active_regulation is none %}
+      <article role="status">
+        <h2>Chưa có quy định ĐRL được kích hoạt</h2>
+        <p>Hệ thống chưa có phiên bản quy chế nào đang hoạt động. Liên hệ phụ trách quy chế để nạp và kích hoạt bản quy chế chính thức.</p>
+      </article>
+    {% else %}
+      {% if active_regulation.is_test_fixture %}
+        <article role="alert" class="banner banner-danger" data-test-regulation-banner="true">
+          <strong>⚠️ Dữ liệu quy định thử nghiệm</strong>
+          <p>Phiên bản hiện tại chỉ dùng cho mục đích kiểm thử và phát triển, không phải quy chế Điểm Rèn Luyện chính thức của trường.</p>
+        </article>
+      {% endif %}
+
+      <section aria-label="Thông tin chung về quy chế">
+        <h2>{{ active_regulation.name }}</h2>
+        <p>
+          Mã phiên bản: <strong>{{ active_regulation.code }}</strong>
+          · Phạm vi tính điểm: <strong>{{ term_scope_label }}</strong>
+          · Trần tổng điểm: <strong>{{ "%g"|format(active_regulation.total_max) }}</strong>
+        </p>
+      </section>
+
+      <section aria-label="Bảng nhóm tiêu chí và trần điểm">
+        <h2>Các nhóm tiêu chí</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Mã</th>
+              <th>Nhóm tiêu chí</th>
+              <th>Điểm tối đa</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for section in category_sections %}
+              <tr>
+                <td><strong>{{ section.category.code }}</strong></td>
+                <td>{{ section.category.name }}</td>
+                <td>{{ "%g"|format(section.category.max_points) }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th colspan="2">Tổng trần các nhóm</th>
+              <th>{{ "%g"|format(category_sum) }}</th>
+            </tr>
+          </tfoot>
+        </table>
+      </section>
+
+      <section aria-label="Chi tiết quy tắc và trích dẫn">
+        <h2>Quy tắc tính điểm và căn cứ</h2>
+        {% for section in category_sections %}
+          <article>
+            <header>
+              <h3>{{ section.category.code }} — {{ section.category.name }} (tối đa {{ "%g"|format(section.category.max_points) }} điểm)</h3>
+            </header>
+            {% if section.rules %}
+              <ul>
+                {% for rule in section.rules %}
+                  <li>
+                    <p>
+                      <strong>{{ rule.code }}</strong>: {{ rule.description }}
+                      {% if rule.is_unknown_points %}
+                        <mark aria-label="Mức điểm chưa rõ">Chưa rõ</mark>
+                      {% else %}
+                        <strong>({{ rule.points_label }})</strong>
+                      {% endif %}
+                      {% if rule.per_term_cap %}
+                        · <span>{{ rule.per_term_cap }}</span>
+                      {% endif %}
+                    </p>
+                    <p><small>Căn cứ: {{ rule.citation }}</small></p>
+                    <blockquote>{{ rule.source_text }}</blockquote>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p>Chưa có quy tắc chi tiết nào trong nhóm tiêu chí này.</p>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </section>
+    {% endif %}
+  </main>
+{% endblock %}

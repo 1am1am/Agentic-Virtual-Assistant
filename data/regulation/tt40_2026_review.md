@@ -1,5 +1,7 @@
 # T4.5 · Rà bản nháp quy chế ĐRL (Bản kết hợp Khung 2026 & Biểu điểm chi tiết QĐ 1028/2139)
 
+> Ghi chép rà soát ngày 17/11/2026. Bảng bên dưới theo 13 nội dung của Điều 17. [Phiếu đối chiếu hiện tại](tt40_2026_rule_checklist.md) theo đủ 29 mã luật của YAML và còn chờ M4/M5 xác nhận từng dòng cùng căn cứ áp dụng.
+
 Ngày rà **17/11/2026**. Phạm vi là [bản YAML kết hợp](hcmus_drl_tt40_2026_draft.yaml). 
 - **Khung lớn:** Giữ nguyên 5 nhóm tiêu chí (C1–C5) theo Điều 17 Thông tư 40/2026/TT-BGDĐT trên Sổ tay SV HCMUS (Tổng trần 100 điểm: 25 / 20 / 20 / 15 / 20).
 - **Mục con chi tiết:** Kế thừa điểm số định lượng cụ thể từ Phụ lục QĐ 1028/QĐ-KHTN (2020) và QĐ 2139/QĐ-KHTN (2023) của HCMUS (29 quy tắc cụ thể, ví dụ: Hiến máu +10đ, Tình nguyện +5 đến +15đ, NCKH +15đ...).

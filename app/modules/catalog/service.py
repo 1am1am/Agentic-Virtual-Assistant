@@ -42,6 +42,7 @@ from app.contracts.enums import (
     ActivityStatus,
     AttendanceRequirement,
     DuplicateDecision,
+    NoticeKind,
     OverallBasis,
     RejectReason,
     RevisionReason,
@@ -49,10 +50,13 @@ from app.contracts.enums import (
 )
 from app.contracts.events import ActivityMerged, ActivityPublished, DomainEvent
 from app.contracts.extraction import EligibilityConstraints, NormalizedActivity
+from app.core.errors import NoticeTargetNotFoundError
 from app.modules.catalog.config import DedupConfig
 from app.modules.catalog.config import load_dedup_config as load_dedup_config
 from app.modules.catalog.dedup import (
+    _decide_scored_pair,
     _decide_with_thresholds,
+    _local_day,
     _similarity_with_config,
     decide,
     dedup_features,
@@ -70,6 +74,7 @@ from app.modules.catalog.merge import (
     _validate_finite_recursive,
 )
 from app.modules.catalog.search import (
+    _count_canonical_url_candidates,
     _search_start_date_bounds,
     _select_activities_by_canonical_url,
     _select_activities_by_ids,
@@ -1913,21 +1918,196 @@ def _bind_catalog_upsert(
         return _upsert_io
 
 
+def _notice_schedule_matches(row: Any, activity: NormalizedActivity) -> bool:
+    notice = activity.notice
+    original = notice.original_start_at
+    if original is None:
+        return notice.original_end_at is None or row.end_at == notice.original_end_at
+    if row.start_at is None:
+        return False
+    if notice.original_start_has_time and row.start_has_time:
+        matches = row.start_at == original
+    else:
+        matches = _local_day(row.start_at) == _local_day(original)
+    return matches and (notice.original_end_at is None or row.end_at == notice.original_end_at)
+
+
+def _apply_notice(
+    db: Session,
+    runtime: _CatalogReadRuntime,
+    io: _CatalogMutationIO,
+    activity: NormalizedActivity,
+    canonical_url: str | None,
+    raw_id: UUID,
+    timestamp: datetime,
+    *,
+    batch_activity_count: int | None,
+) -> UpsertOutcome:
+    """Match public activities and apply a notice directly only for a known single-item source."""
+    model = runtime.models.Activity
+    kind = activity.notice.kind
+    statuses = [ActivityStatus.PUBLISHED]
+    if kind == NoticeKind.CANCELLED:
+        statuses.append(ActivityStatus.CANCELLED)
+    title_match = func.lower(func.btrim(model.title)) == activity.title.strip().lower()
+    match = or_(title_match, model.canonical_url == canonical_url) if canonical_url else title_match
+    rows = db.scalars(
+        select(model)
+        .where(model.status.in_(statuses), match)
+        .options(defer(model.embedding))
+        .order_by(model.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    matches = [row for row in rows if _notice_schedule_matches(row, activity)]
+    if not matches:
+        raise NoticeTargetNotFoundError()
+    matches.sort(
+        key=lambda row: (not bool(canonical_url and row.canonical_url == canonical_url), row.id)
+    )
+    target = matches[0]
+    status = ActivityStatus(target.status)
+    action_fields = {ActivityField.TITLE, ActivityField.STATUS}
+    if kind == NoticeKind.POSTPONED and activity.start_at is not None:
+        action_fields.update((ActivityField.START, ActivityField.END))
+    conflict = (
+        len(matches) > 1
+        or kind == NoticeKind.UNCLEAR
+        or any(item.field in action_fields for item in activity.uncertain_fields)
+        or (activity.notice.original_start_at is None and activity.notice.original_end_at is None)
+        or batch_activity_count != 1
+        or target.title.strip().lower() != activity.title.strip().lower()
+        or not (canonical_url and target.canonical_url == canonical_url)
+    )
+    fields: list[ActivityField] = []
+    if not conflict and kind == NoticeKind.CANCELLED and status != ActivityStatus.CANCELLED:
+        set_cancelled(db, None, target.id, raw_id)
+        status = ActivityStatus.CANCELLED
+        fields = [ActivityField.STATUS]
+    elif not conflict and kind == NoticeKind.POSTPONED and activity.start_at is not None:
+        if activity.sessions or db.scalar(
+            select(func.count())
+            .select_from(runtime.models.ActivitySession)
+            .where(runtime.models.ActivitySession.activity_id == target.id)
+        ):
+            # Multi-session replacement is gated until M6/M9 agree on the edit representation.
+            conflict = True
+        elif (
+            activity.end_at is None
+            and target.end_at is not None
+            and activity.start_at >= target.end_at
+        ):
+            conflict = True
+        else:
+            fields = _stage_notice_schedule(
+                db, runtime.models, io, target, activity, raw_id, timestamp
+            )
+    return UpsertOutcome(
+        decision=DuplicateDecision.SAME,
+        activity_id=target.id,
+        created=False,
+        status=status,
+        candidate_activity_id=None,
+        similarity=None,
+        changed_fields=fields,
+        conflicts=[],
+        cancellation_conflict=conflict,
+        needs_user_confirmation=conflict,
+        notice_target_ids=[row.id for row in matches] if len(matches) > 1 else [],
+    )
+
+
+def _stage_notice_schedule(
+    db: Session,
+    models: _CatalogModelsBundle,
+    io: _CatalogMutationIO,
+    target: Any,
+    activity: NormalizedActivity,
+    raw_id: UUID,
+    timestamp: datetime,
+) -> list[ActivityField]:
+    """Apply supplied schedule columns only, with the ordinary refetch revision/event."""
+    proposed = {
+        ActivityField.START: {
+            "start_at": activity.start_at,
+            "start_has_time": activity.start_has_time,
+        },
+    }
+    if activity.end_at is not None:
+        proposed[ActivityField.END] = {"end_at": activity.end_at}
+    changes, display_changes = [], []
+    for field, values in proposed.items():
+        old = {name: getattr(target, name) for name in values}
+        if old == values:
+            continue
+        old_json, new_json = _to_json_value(old), _to_json_value(values)
+        columns = tuple(values)
+        changes.append(
+            FieldChange(
+                field=field,
+                old=old_json if len(columns) > 1 else old_json[columns[0]],
+                new=new_json if len(columns) > 1 else new_json[columns[0]],
+            )
+        )
+        display_changes.append(
+            FieldChange(
+                field=field,
+                old=_format_conflict_display(field, old_json, io.field_labels),
+                new=_format_conflict_display(field, new_json, io.field_labels),
+            )
+        )
+    if not changes:
+        return []
+    revision, result = _build_revision(
+        models,
+        io,
+        target.id,
+        changes,
+        display_changes,
+        timestamp,
+        None,
+        RevisionReason.REFETCH,
+        value_source=ValueSource.AI,
+        source_raw_announcement_id=raw_id,
+    )
+    sources = dict(target.field_sources)
+    for change in changes:
+        for key, value in proposed[change.field].items():
+            setattr(target, key, value)
+        sources[change.field.value] = ValueSource.AI.value
+    target.field_sources = sources
+    target.updated_at = timestamp
+    _stage_revision(db, models, revision)
+    if models.server_defaults:
+        db.flush()
+        result = _revision_dto_from_row(revision)
+    io.publish(db, _build_activity_changed(target.id, result, None))
+    return [change.field for change in changes]
+
+
 def upsert_from_extraction(
     db: Session,
     raw_announcement_id: UUID,
     activity: NormalizedActivity,
     submitter_user_id: UUID | None,
     source_url: str | None,
+    *,
+    batch_activity_count: int | None = None,
 ) -> UpsertOutcome:
     """[service] Rank visible candidates; create or merge published/owned-pending SAME.
 
     Representable conflicts are returned for confirmation. Same-URL re-fetches against
     owned pending targets update scalar fields/sessions while preserving pending status.
-    Cross-source pending merges, other-source session changes and legacy notices remain gated.
-    Baseline scoring/URL/date decisions apply; no sandbox B policy is used.
-    M9 owns SAVEPOINT/commit/rollback; real platform integration remains pending.
+    Cross-source pending merges and other-source session changes remain gated.
+    Missing embeddings use the fallback score. Only a known single-item batch
+    with a unique, date-compatible source can use the URL shortcut.
+    M9 owns SAVEPOINT/commit/rollback.
     """
+    if batch_activity_count is not None:
+        if isinstance(batch_activity_count, bool) or not isinstance(batch_activity_count, int):
+            raise TypeError("batch_activity_count must be an int or None")
+        if batch_activity_count <= 0:
+            raise ValueError("batch_activity_count must be positive")
     runtime = _require_read_runtime()
     io, source_io, upsert_io = _mutation_io, _source_io, _upsert_io
     if io is None or source_io is None or upsert_io is None:
@@ -1939,8 +2119,6 @@ def upsert_from_extraction(
     if source_url is not None and not isinstance(source_url, str):
         raise TypeError("source_url must be str or None")
     clean = _validated_extraction(activity, io.validation_error_factory)
-    if clean.is_cancellation_notice:
-        raise RuntimeError("Legacy notice provenance/action integration is pending")
     canonical_url = source_io.canonicalize_url(source_url) if source_url is not None else None
     if source_url is not None and (not isinstance(canonical_url, str) or not canonical_url):
         raise TypeError("canonicalize_url must return a nonempty string")
@@ -1948,14 +2126,34 @@ def upsert_from_extraction(
     if not isinstance(timestamp, datetime):
         raise TypeError("now_fn must return timezone-aware UTC datetime")
     _validate_finite_recursive(timestamp)
+    if clean.notice.kind != NoticeKind.NONE:
+        return _apply_notice(
+            db,
+            runtime,
+            io,
+            clean,
+            canonical_url,
+            raw_announcement_id,
+            timestamp,
+            batch_activity_count=batch_activity_count,
+        )
     embedding = embed_activity(
         clean.title,
         clean.summary,
         embed_texts=upsert_io.embed_texts,
         unavailable_errors=upsert_io.unavailable_errors,
     )
-    incoming, features, rows, scored = _rank_upsert_candidates(
-        db, runtime, upsert_io, clean, submitter_user_id, canonical_url, embedding, timestamp
+    incoming, features, rows, scored, unique_url = _rank_upsert_candidates(
+        db,
+        runtime,
+        upsert_io,
+        clean,
+        submitter_user_id,
+        canonical_url,
+        embedding,
+        timestamp,
+        fallback_on_missing_embedding=True,
+        batch_activity_count=batch_activity_count,
     )
     best = (
         min(scored, key=lambda item: (_DECISION_PRIORITY[item[2]], -item[1].total, item[0]))
@@ -1991,6 +2189,7 @@ def upsert_from_extraction(
             raw_announcement_id,
             timestamp,
             submitter_user_id=submitter_user_id,
+            url_shortcut_eligible=unique_url,
         )
     decision = best[2] if best else DuplicateDecision.DIFFERENT
     pending = clean.needs_user_confirmation or decision == DuplicateDecision.POSSIBLE
@@ -2054,8 +2253,16 @@ def create_manual_activity(
         embed_texts=upsert_io.embed_texts,
         unavailable_errors=upsert_io.unavailable_errors,
     )
-    _, _, _, scored = _rank_upsert_candidates(
-        db, runtime, upsert_io, clean, submitter_user_id, None, embedding, timestamp
+    _, _, _, scored, _ = _rank_upsert_candidates(
+        db,
+        runtime,
+        upsert_io,
+        clean,
+        submitter_user_id,
+        None,
+        embedding,
+        timestamp,
+        fallback_on_missing_embedding=False,
     )
     best = (
         min(scored, key=lambda item: (_DECISION_PRIORITY[item[2]], -item[1].total, item[0]))
@@ -2112,16 +2319,20 @@ def _rank_upsert_candidates(
     canonical_url: str | None,
     embedding: list[float] | None,
     timestamp: datetime,
+    *,
+    fallback_on_missing_embedding: bool,
+    batch_activity_count: int | None = None,
 ) -> tuple[
     DedupFeatures,
     list[DedupFeatures],
     list[Any],
     list[tuple[UUID, SimilarityBreakdown, DuplicateDecision]],
+    bool,
 ]:
-    """Rank baseline visible candidates under the same-key transaction lock.
+    """Rank visible candidates under the same-key transaction lock.
 
     Shared by extraction and manual creation; parent authorization and loadedness
-    are checked before the single scoped session query. No mutation or B policy.
+    are checked before the single scoped session query. No mutation.
     """
     candidates = _select_dedup_candidates(
         runtime.models,
@@ -2199,18 +2410,41 @@ def _rank_upsert_candidates(
             if snapshot["start_at"] is not None:
                 starts[snapshot["activity_id"]].append(snapshot["start_at"])
     incoming = dedup_features(clean, embedding, canonical_url)
+    unique_url = bool(
+        batch_activity_count == 1
+        and canonical_url
+        and any(feature.canonical_url == canonical_url for feature in features)
+        and db.scalar(
+            _count_canonical_url_candidates(
+                runtime.models, canonical_url, submitter_id=submitter_user_id
+            )
+        )
+        == 1
+    )
     scored = []
     for feature in features:
         feature = feature.model_copy(update={"session_starts": starts[feature.activity_id]})
-        breakdown = _similarity_with_config(incoming, feature, upsert_io.config).breakdown
-        decision = _decide_with_thresholds(
-            breakdown,
-            same_url=bool(canonical_url and canonical_url == feature.canonical_url),
-            dates_disjoint=_baseline_dates_disjoint(incoming, feature),
-            thresholds=upsert_io.config.thresholds,
-        )
+        pair = _similarity_with_config(incoming, feature, upsert_io.config)
+        same_url = bool(canonical_url and canonical_url == feature.canonical_url)
+        dates_disjoint = _baseline_dates_disjoint(incoming, feature)
+        if fallback_on_missing_embedding:
+            match = _decide_scored_pair(
+                pair,
+                same_url=same_url and unique_url,
+                dates_disjoint=dates_disjoint,
+                config=upsert_io.config,
+            )
+            breakdown, decision = match.similarity, match.decision
+        else:
+            breakdown = pair.breakdown
+            decision = _decide_with_thresholds(
+                breakdown,
+                same_url=same_url,
+                dates_disjoint=dates_disjoint,
+                thresholds=upsert_io.config.thresholds,
+            )
         scored.append((feature.activity_id, breakdown, decision))
-    return incoming, features, rows, scored
+    return incoming, features, rows, scored, unique_url
 
 
 def _upsert_published_scalar_same(
@@ -2225,6 +2459,8 @@ def _upsert_published_scalar_same(
     raw_id: UUID,
     timestamp: datetime,
     submitter_user_id: UUID | None = None,
+    *,
+    url_shortcut_eligible: bool = False,
 ) -> UpsertOutcome:
     """Lock/re-score the selected target and stage a validated SAME AI plan.
 
@@ -2294,16 +2530,13 @@ def _upsert_published_scalar_same(
         candidate, [item["start_at"] for item in snapshots if item["start_at"] is not None]
     )
     same_url = bool(canonical_url and canonical_url == feature.canonical_url)
-    breakdown = _similarity_with_config(incoming, feature, upsert_io.config).breakdown
-    if (
-        _decide_with_thresholds(
-            breakdown,
-            same_url=same_url,
-            dates_disjoint=_baseline_dates_disjoint(incoming, feature),
-            thresholds=upsert_io.config.thresholds,
-        )
-        != DuplicateDecision.SAME
-    ):
+    match = _decide_scored_pair(
+        _similarity_with_config(incoming, feature, upsert_io.config),
+        same_url=same_url and url_shortcut_eligible,
+        dates_disjoint=_baseline_dates_disjoint(incoming, feature),
+        config=upsert_io.config,
+    )
+    if match.decision != DuplicateDecision.SAME:
         raise RuntimeError("SAME update target changed; retry integration is pending")
     projected, changes, conflicts, displays = _plan_scalar_same(
         existing, clean, same_url=same_url, field_labels=io.field_labels
@@ -2329,7 +2562,7 @@ def _upsert_published_scalar_same(
         created=False,
         status=ActivityStatus(parent.status),
         candidate_activity_id=None,
-        similarity=breakdown,
+        similarity=match.similarity,
         changed_fields=[change.field for change in changes],
         conflicts=deepcopy(conflicts),
         cancellation_conflict=False,

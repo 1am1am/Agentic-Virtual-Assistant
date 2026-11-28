@@ -30,7 +30,7 @@ from app.modules.drl.explicit import normalize_explicit_claims
 from app.modules.drl.rules_engine import evaluate_with_rules
 from app.modules.drl.tagger import fallback_tags, tag_activity
 
-EVALUATOR_VERSION = "rules-1.0.0+drl_tagger/v1"
+EVALUATOR_VERSION = "rules-1.0.0+drl_tagger/v2"
 
 
 def _to_float(value: object) -> float | None:
