@@ -1,6 +1,6 @@
 """Public service API of the ĐRL evaluation & scores module.
 
-Owner: M5 | Layer: L4 | Status: partial (T5.1-T5.7 implemented; T5.8 sync pending)
+Owner: M5 | Layer: L4 | Status: implemented (T5.1-T5.8)
 Public entry file: other modules may import ONLY this file (and regulation.py for M4) of the package.
 Contract: docs/03 §4.7
 Module doc: docs/modules/M05_DRL_Evaluation_and_Scores.md

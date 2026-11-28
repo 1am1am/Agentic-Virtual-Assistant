@@ -1,6 +1,6 @@
 """Score ledger, targets, summary math and sync_participation_scores (planned / attended / official).
 
-Owner: M5 | Layer: L4 | Status: partial (T5.3 summary + T5.7 ledger/targets implemented; T5.8 sync pending)
+Owner: M5 | Layer: L4 | Status: implemented (T5.3 summary + T5.7 ledger/targets + T5.8 sync)
 Private to this module: other modules must not import it.
 Module doc: docs/modules/M05_DRL_Evaluation_and_Scores.md
 """
