@@ -390,3 +390,7 @@ def test_mark_read_mark_all_read_and_ownership_isolation(db: Session, freeze_now
     service.mark_all_read(db, user_a)
     assert service.unread_count(db, user_a) == 0
     assert service.unread_count(db, user_b) == 1
+
+
+def test_service_reexports_deliver_due_notifications_for_app_jobs() -> None:
+    assert service.deliver_due_notifications is delivery.deliver_due_notifications
