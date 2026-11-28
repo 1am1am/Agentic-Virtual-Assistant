@@ -42,6 +42,7 @@ from app.contracts.enums import (
     ActivityStatus,
     AttendanceRequirement,
     DuplicateDecision,
+    NoticeKind,
     OverallBasis,
     RejectReason,
     RevisionReason,
@@ -49,11 +50,13 @@ from app.contracts.enums import (
 )
 from app.contracts.events import ActivityMerged, ActivityPublished, DomainEvent
 from app.contracts.extraction import EligibilityConstraints, NormalizedActivity
+from app.core.errors import NoticeTargetNotFoundError
 from app.modules.catalog.config import DedupConfig
 from app.modules.catalog.config import load_dedup_config as load_dedup_config
 from app.modules.catalog.dedup import (
     _decide_scored_pair,
     _decide_with_thresholds,
+    _local_day,
     _similarity_with_config,
     decide,
     dedup_features,
@@ -1915,6 +1918,173 @@ def _bind_catalog_upsert(
         return _upsert_io
 
 
+def _notice_schedule_matches(row: Any, activity: NormalizedActivity) -> bool:
+    notice = activity.notice
+    original = notice.original_start_at
+    if original is None:
+        return notice.original_end_at is None or row.end_at == notice.original_end_at
+    if row.start_at is None:
+        return False
+    if notice.original_start_has_time and row.start_has_time:
+        matches = row.start_at == original
+    else:
+        matches = _local_day(row.start_at) == _local_day(original)
+    return matches and (notice.original_end_at is None or row.end_at == notice.original_end_at)
+
+
+def _apply_notice(
+    db: Session,
+    runtime: _CatalogReadRuntime,
+    io: _CatalogMutationIO,
+    activity: NormalizedActivity,
+    canonical_url: str | None,
+    raw_id: UUID,
+    timestamp: datetime,
+    *,
+    batch_activity_count: int | None,
+) -> UpsertOutcome:
+    """Match public activities and apply a notice directly only for a known single-item source."""
+    model = runtime.models.Activity
+    kind = activity.notice.kind
+    statuses = [ActivityStatus.PUBLISHED]
+    if kind == NoticeKind.CANCELLED:
+        statuses.append(ActivityStatus.CANCELLED)
+    title_match = func.lower(func.btrim(model.title)) == activity.title.strip().lower()
+    match = or_(title_match, model.canonical_url == canonical_url) if canonical_url else title_match
+    rows = db.scalars(
+        select(model)
+        .where(model.status.in_(statuses), match)
+        .options(defer(model.embedding))
+        .order_by(model.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    matches = [row for row in rows if _notice_schedule_matches(row, activity)]
+    if not matches:
+        raise NoticeTargetNotFoundError()
+    matches.sort(
+        key=lambda row: (not bool(canonical_url and row.canonical_url == canonical_url), row.id)
+    )
+    target = matches[0]
+    status = ActivityStatus(target.status)
+    action_fields = {ActivityField.TITLE, ActivityField.STATUS}
+    if kind == NoticeKind.POSTPONED and activity.start_at is not None:
+        action_fields.update((ActivityField.START, ActivityField.END))
+    conflict = (
+        len(matches) > 1
+        or kind == NoticeKind.UNCLEAR
+        or any(item.field in action_fields for item in activity.uncertain_fields)
+        or (activity.notice.original_start_at is None and activity.notice.original_end_at is None)
+        or batch_activity_count != 1
+        or target.title.strip().lower() != activity.title.strip().lower()
+        or not (canonical_url and target.canonical_url == canonical_url)
+    )
+    fields: list[ActivityField] = []
+    if not conflict and kind == NoticeKind.CANCELLED and status != ActivityStatus.CANCELLED:
+        set_cancelled(db, None, target.id, raw_id)
+        status = ActivityStatus.CANCELLED
+        fields = [ActivityField.STATUS]
+    elif not conflict and kind == NoticeKind.POSTPONED and activity.start_at is not None:
+        if activity.sessions or db.scalar(
+            select(func.count())
+            .select_from(runtime.models.ActivitySession)
+            .where(runtime.models.ActivitySession.activity_id == target.id)
+        ):
+            # Multi-session replacement is gated until M6/M9 agree on the edit representation.
+            conflict = True
+        elif (
+            activity.end_at is None
+            and target.end_at is not None
+            and activity.start_at >= target.end_at
+        ):
+            conflict = True
+        else:
+            fields = _stage_notice_schedule(
+                db, runtime.models, io, target, activity, raw_id, timestamp
+            )
+    return UpsertOutcome(
+        decision=DuplicateDecision.SAME,
+        activity_id=target.id,
+        created=False,
+        status=status,
+        candidate_activity_id=None,
+        similarity=None,
+        changed_fields=fields,
+        conflicts=[],
+        cancellation_conflict=conflict,
+        needs_user_confirmation=conflict,
+        notice_target_ids=[row.id for row in matches] if len(matches) > 1 else [],
+    )
+
+
+def _stage_notice_schedule(
+    db: Session,
+    models: _CatalogModelsBundle,
+    io: _CatalogMutationIO,
+    target: Any,
+    activity: NormalizedActivity,
+    raw_id: UUID,
+    timestamp: datetime,
+) -> list[ActivityField]:
+    """Apply supplied schedule columns only, with the ordinary refetch revision/event."""
+    proposed = {
+        ActivityField.START: {
+            "start_at": activity.start_at,
+            "start_has_time": activity.start_has_time,
+        },
+    }
+    if activity.end_at is not None:
+        proposed[ActivityField.END] = {"end_at": activity.end_at}
+    changes, display_changes = [], []
+    for field, values in proposed.items():
+        old = {name: getattr(target, name) for name in values}
+        if old == values:
+            continue
+        old_json, new_json = _to_json_value(old), _to_json_value(values)
+        columns = tuple(values)
+        changes.append(
+            FieldChange(
+                field=field,
+                old=old_json if len(columns) > 1 else old_json[columns[0]],
+                new=new_json if len(columns) > 1 else new_json[columns[0]],
+            )
+        )
+        display_changes.append(
+            FieldChange(
+                field=field,
+                old=_format_conflict_display(field, old_json, io.field_labels),
+                new=_format_conflict_display(field, new_json, io.field_labels),
+            )
+        )
+    if not changes:
+        return []
+    revision, result = _build_revision(
+        models,
+        io,
+        target.id,
+        changes,
+        display_changes,
+        timestamp,
+        None,
+        RevisionReason.REFETCH,
+        value_source=ValueSource.AI,
+        source_raw_announcement_id=raw_id,
+    )
+    sources = dict(target.field_sources)
+    for change in changes:
+        for key, value in proposed[change.field].items():
+            setattr(target, key, value)
+        sources[change.field.value] = ValueSource.AI.value
+    target.field_sources = sources
+    target.updated_at = timestamp
+    _stage_revision(db, models, revision)
+    if models.server_defaults:
+        db.flush()
+        result = _revision_dto_from_row(revision)
+    io.publish(db, _build_activity_changed(target.id, result, None))
+    return [change.field for change in changes]
+
+
 def upsert_from_extraction(
     db: Session,
     raw_announcement_id: UUID,
@@ -1949,8 +2119,6 @@ def upsert_from_extraction(
     if source_url is not None and not isinstance(source_url, str):
         raise TypeError("source_url must be str or None")
     clean = _validated_extraction(activity, io.validation_error_factory)
-    if clean.is_cancellation_notice:
-        raise RuntimeError("Legacy notice provenance/action integration is pending")
     canonical_url = source_io.canonicalize_url(source_url) if source_url is not None else None
     if source_url is not None and (not isinstance(canonical_url, str) or not canonical_url):
         raise TypeError("canonicalize_url must return a nonempty string")
@@ -1958,6 +2126,17 @@ def upsert_from_extraction(
     if not isinstance(timestamp, datetime):
         raise TypeError("now_fn must return timezone-aware UTC datetime")
     _validate_finite_recursive(timestamp)
+    if clean.notice.kind != NoticeKind.NONE:
+        return _apply_notice(
+            db,
+            runtime,
+            io,
+            clean,
+            canonical_url,
+            raw_announcement_id,
+            timestamp,
+            batch_activity_count=batch_activity_count,
+        )
     embedding = embed_activity(
         clean.title,
         clean.summary,

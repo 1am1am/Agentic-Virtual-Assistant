@@ -466,12 +466,17 @@ def test_expired_candidate_snapshot_does_not_lazy_load(env):
         assert_no_write(env, db)
 
 
-def test_notice_gate_precedes_all_io(env):
-    db = RecordingSession(env)
-    with pytest.raises(RuntimeError, match="Legacy notice provenance/action"):
+def test_legacy_notice_without_target_never_embeds_or_writes(env):
+    class EmptyNoticeSession(RecordingSession):
+        def scalars(self, statement):
+            self.statements.append(statement)
+            return write.Rows([])
+
+    db = EmptyNoticeSession(env)
+    with pytest.raises(service.NoticeTargetNotFoundError):
         upsert(db, normalized(env, is_cancellation_notice=True))
-    assert env.trace == [] and db.statements == []
-    env.canonicalizer.assert_not_called()
+    assert env.trace == ["clock"]
+    assert len(db.statements) == 1
     env.gateway.assert_not_called()
     assert_no_write(env, db)
 
