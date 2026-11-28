@@ -1,3 +1,4 @@
+import hashlib
 import subprocess
 import sys
 from pathlib import Path
@@ -7,6 +8,7 @@ from pydantic import ValidationError
 from yaml import YAMLError
 
 from app.modules.drl.regulation_loader import read_regulation_file
+from scripts import load_regulation
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = REPO_ROOT / "data" / "regulation" / "TEST_fixture.yaml"
@@ -158,3 +160,23 @@ def test_check_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, valid: b
     else:
         assert result.returncode == 1
         assert "Tệp quy chế không hợp lệ" in result.stderr
+
+
+def test_review_checklist_matches_the_exact_file_and_never_signs_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = REPO_ROOT / "data/regulation/hcmus_drl_tt40_2026_draft.yaml"
+    output = tmp_path / "review.md"
+    monkeypatch.setattr(
+        sys, "argv", ["load_regulation", str(source), "--check", "--review-output", str(output)]
+    )
+    assert load_regulation.main() == 0
+    checklist = output.read_text(encoding="utf-8")
+    assert hashlib.sha256(source.read_bytes()).hexdigest() in checklist
+    expected = read_regulation_file(source)
+    assert len(expected.rules) == 29
+    for rule in expected.rules:
+        line = next(row for row in checklist.splitlines() if row.startswith(f"| {rule.code} |"))
+        assert line.endswith("| [ ] | [ ] |")
+    assert load_regulation.main() == 1
+    assert output.read_text(encoding="utf-8") == checklist

@@ -179,7 +179,7 @@ def test_possible_tie_uses_uuid_ascending_independent_of_query_order(env, revers
 
 @pytest.mark.parametrize("pending", [False, True])
 @pytest.mark.parametrize("missing", [False, True])
-def test_all_different_creates_with_best_breakdown_and_original_pending(
+def test_best_candidate_uses_fallback_only_when_semantic_is_unavailable(
     env, monkeypatch, pending, missing
 ):
     if missing:
@@ -206,9 +206,26 @@ def test_all_different_creates_with_best_breakdown_and_original_pending(
     assert len(calls) == 2
     breakdown = next(c[2] for c in calls if c[1].activity_id == best.id)
     assert breakdown.total == pytest.approx(0.55)
-    assert_creation(
-        env, db, result, decision=DuplicateDecision.DIFFERENT, pending=pending, similarity=breakdown
-    )
+    if missing:
+        assert result.similarity.total == pytest.approx(0.55 / 0.65)
+        assert_creation(
+            env,
+            db,
+            result,
+            decision=DuplicateDecision.POSSIBLE,
+            pending=True,
+            best=best.id,
+            similarity=result.similarity,
+        )
+    else:
+        assert_creation(
+            env,
+            db,
+            result,
+            decision=DuplicateDecision.DIFFERENT,
+            pending=pending,
+            similarity=breakdown,
+        )
     assert db.added[0].embedding == (None if missing else VECTOR)
 
 
@@ -251,7 +268,7 @@ def test_high_score_same_non_url_also_gates(env):
     base.assert_no_write(env, db)
 
 
-def test_missing_semantic_is_baseline_not_b02_and_no_b01_policy_call(env, monkeypatch):
+def test_missing_semantic_uses_b02_without_enabling_b01(env, monkeypatch):
     forbidden = Mock(side_effect=AssertionError("Sandbox policy must stay isolated"))
     monkeypatch.setattr(dedup, "_decide_with_policy", forbidden)
     env.gateway.side_effect = base.GatewayUnavailable("test only")
@@ -259,12 +276,8 @@ def test_missing_semantic_is_baseline_not_b02_and_no_b01_policy_call(env, monkey
     db = base.RecordingSession(env, [parent])
     result = base.upsert(db, base.normalized(env))
     assert result.similarity.semantic == 0
-    assert result.similarity.total == pytest.approx(0.55)
-    # B02 normalized fallback would cross POSSIBLE; production baseline does not.
-    assert (
-        result.similarity.total / (1 - env.config.weights.semantic) > env.config.thresholds.possible
-    )
-    assert result.decision == DuplicateDecision.DIFFERENT
+    assert result.similarity.total == pytest.approx(0.55 / 0.65)
+    assert result.decision == DuplicateDecision.POSSIBLE
     forbidden.assert_not_called()
 
 
@@ -615,7 +628,7 @@ def test_vector_conversion_does_not_coerce_arbitrary_objects(value):
 def test_query_and_scoring_failure_identity_without_owned_writes(env, monkeypatch, stage):
     error = RuntimeError("explicit test boundary failure")
     if stage != 3:
-        name = "_similarity_with_config" if stage == "scorer" else "_decide_with_thresholds"
+        name = "_similarity_with_config" if stage == "scorer" else "_decide_scored_pair"
         monkeypatch.setattr(service, name, Mock(side_effect=error))
     db = base.RecordingSession(env, [candidate(env)], fail_at=stage, error=error)
     with pytest.raises(RuntimeError) as caught:
@@ -659,14 +672,27 @@ def test_missing_either_vector_remains_unknown_without_candidate_gateway_calls(
     env, incoming_missing, candidate_missing
 ):
     if incoming_missing:
-        env.gateway.side_effect = base.GatewayUnavailable("test only")
-    db = base.RecordingSession(
-        env, [candidate(env, embedding=None if candidate_missing else VECTOR.copy())]
-    )
+
+        def unavailable(*args, **kwargs):
+            env.trace.append("embed")
+            raise base.GatewayUnavailable("test only")
+
+        env.gateway.side_effect = unavailable
+    parent = candidate(env, embedding=None if candidate_missing else VECTOR.copy())
+    db = base.RecordingSession(env, [parent])
     result = base.upsert(db, base.normalized(env))
     assert result.similarity.semantic == 0
-    assert result.similarity.total == pytest.approx(0.55)
-    assert result.decision == DuplicateDecision.DIFFERENT
+    assert result.similarity.total == pytest.approx(0.55 / 0.65)
+    assert_creation(
+        env,
+        db,
+        result,
+        decision=DuplicateDecision.POSSIBLE,
+        pending=True,
+        best=parent.id,
+        similarity=result.similarity,
+    )
+    assert result.activity_id != parent.id
     env.gateway.assert_called_once()
 
 
