@@ -52,6 +52,7 @@ from app.contracts.extraction import EligibilityConstraints, NormalizedActivity
 from app.modules.catalog.config import DedupConfig
 from app.modules.catalog.config import load_dedup_config as load_dedup_config
 from app.modules.catalog.dedup import (
+    _decide_scored_pair,
     _decide_with_thresholds,
     _similarity_with_config,
     decide,
@@ -70,6 +71,7 @@ from app.modules.catalog.merge import (
     _validate_finite_recursive,
 )
 from app.modules.catalog.search import (
+    _count_canonical_url_candidates,
     _search_start_date_bounds,
     _select_activities_by_canonical_url,
     _select_activities_by_ids,
@@ -1919,15 +1921,23 @@ def upsert_from_extraction(
     activity: NormalizedActivity,
     submitter_user_id: UUID | None,
     source_url: str | None,
+    *,
+    batch_activity_count: int | None = None,
 ) -> UpsertOutcome:
     """[service] Rank visible candidates; create or merge published/owned-pending SAME.
 
     Representable conflicts are returned for confirmation. Same-URL re-fetches against
     owned pending targets update scalar fields/sessions while preserving pending status.
-    Cross-source pending merges, other-source session changes and legacy notices remain gated.
-    Baseline scoring/URL/date decisions apply; no sandbox B policy is used.
-    M9 owns SAVEPOINT/commit/rollback; real platform integration remains pending.
+    Cross-source pending merges and other-source session changes remain gated.
+    Missing embeddings use the fallback score. Only a known single-item batch
+    with a unique, date-compatible source can use the URL shortcut.
+    M9 owns SAVEPOINT/commit/rollback.
     """
+    if batch_activity_count is not None:
+        if isinstance(batch_activity_count, bool) or not isinstance(batch_activity_count, int):
+            raise TypeError("batch_activity_count must be an int or None")
+        if batch_activity_count <= 0:
+            raise ValueError("batch_activity_count must be positive")
     runtime = _require_read_runtime()
     io, source_io, upsert_io = _mutation_io, _source_io, _upsert_io
     if io is None or source_io is None or upsert_io is None:
@@ -1954,8 +1964,17 @@ def upsert_from_extraction(
         embed_texts=upsert_io.embed_texts,
         unavailable_errors=upsert_io.unavailable_errors,
     )
-    incoming, features, rows, scored = _rank_upsert_candidates(
-        db, runtime, upsert_io, clean, submitter_user_id, canonical_url, embedding, timestamp
+    incoming, features, rows, scored, unique_url = _rank_upsert_candidates(
+        db,
+        runtime,
+        upsert_io,
+        clean,
+        submitter_user_id,
+        canonical_url,
+        embedding,
+        timestamp,
+        fallback_on_missing_embedding=True,
+        batch_activity_count=batch_activity_count,
     )
     best = (
         min(scored, key=lambda item: (_DECISION_PRIORITY[item[2]], -item[1].total, item[0]))
@@ -1991,6 +2010,7 @@ def upsert_from_extraction(
             raw_announcement_id,
             timestamp,
             submitter_user_id=submitter_user_id,
+            url_shortcut_eligible=unique_url,
         )
     decision = best[2] if best else DuplicateDecision.DIFFERENT
     pending = clean.needs_user_confirmation or decision == DuplicateDecision.POSSIBLE
@@ -2054,8 +2074,16 @@ def create_manual_activity(
         embed_texts=upsert_io.embed_texts,
         unavailable_errors=upsert_io.unavailable_errors,
     )
-    _, _, _, scored = _rank_upsert_candidates(
-        db, runtime, upsert_io, clean, submitter_user_id, None, embedding, timestamp
+    _, _, _, scored, _ = _rank_upsert_candidates(
+        db,
+        runtime,
+        upsert_io,
+        clean,
+        submitter_user_id,
+        None,
+        embedding,
+        timestamp,
+        fallback_on_missing_embedding=False,
     )
     best = (
         min(scored, key=lambda item: (_DECISION_PRIORITY[item[2]], -item[1].total, item[0]))
@@ -2112,16 +2140,20 @@ def _rank_upsert_candidates(
     canonical_url: str | None,
     embedding: list[float] | None,
     timestamp: datetime,
+    *,
+    fallback_on_missing_embedding: bool,
+    batch_activity_count: int | None = None,
 ) -> tuple[
     DedupFeatures,
     list[DedupFeatures],
     list[Any],
     list[tuple[UUID, SimilarityBreakdown, DuplicateDecision]],
+    bool,
 ]:
-    """Rank baseline visible candidates under the same-key transaction lock.
+    """Rank visible candidates under the same-key transaction lock.
 
     Shared by extraction and manual creation; parent authorization and loadedness
-    are checked before the single scoped session query. No mutation or B policy.
+    are checked before the single scoped session query. No mutation.
     """
     candidates = _select_dedup_candidates(
         runtime.models,
@@ -2199,18 +2231,41 @@ def _rank_upsert_candidates(
             if snapshot["start_at"] is not None:
                 starts[snapshot["activity_id"]].append(snapshot["start_at"])
     incoming = dedup_features(clean, embedding, canonical_url)
+    unique_url = bool(
+        batch_activity_count == 1
+        and canonical_url
+        and any(feature.canonical_url == canonical_url for feature in features)
+        and db.scalar(
+            _count_canonical_url_candidates(
+                runtime.models, canonical_url, submitter_id=submitter_user_id
+            )
+        )
+        == 1
+    )
     scored = []
     for feature in features:
         feature = feature.model_copy(update={"session_starts": starts[feature.activity_id]})
-        breakdown = _similarity_with_config(incoming, feature, upsert_io.config).breakdown
-        decision = _decide_with_thresholds(
-            breakdown,
-            same_url=bool(canonical_url and canonical_url == feature.canonical_url),
-            dates_disjoint=_baseline_dates_disjoint(incoming, feature),
-            thresholds=upsert_io.config.thresholds,
-        )
+        pair = _similarity_with_config(incoming, feature, upsert_io.config)
+        same_url = bool(canonical_url and canonical_url == feature.canonical_url)
+        dates_disjoint = _baseline_dates_disjoint(incoming, feature)
+        if fallback_on_missing_embedding:
+            match = _decide_scored_pair(
+                pair,
+                same_url=same_url and unique_url,
+                dates_disjoint=dates_disjoint,
+                config=upsert_io.config,
+            )
+            breakdown, decision = match.similarity, match.decision
+        else:
+            breakdown = pair.breakdown
+            decision = _decide_with_thresholds(
+                breakdown,
+                same_url=same_url,
+                dates_disjoint=dates_disjoint,
+                thresholds=upsert_io.config.thresholds,
+            )
         scored.append((feature.activity_id, breakdown, decision))
-    return incoming, features, rows, scored
+    return incoming, features, rows, scored, unique_url
 
 
 def _upsert_published_scalar_same(
@@ -2225,6 +2280,8 @@ def _upsert_published_scalar_same(
     raw_id: UUID,
     timestamp: datetime,
     submitter_user_id: UUID | None = None,
+    *,
+    url_shortcut_eligible: bool = False,
 ) -> UpsertOutcome:
     """Lock/re-score the selected target and stage a validated SAME AI plan.
 
@@ -2294,16 +2351,13 @@ def _upsert_published_scalar_same(
         candidate, [item["start_at"] for item in snapshots if item["start_at"] is not None]
     )
     same_url = bool(canonical_url and canonical_url == feature.canonical_url)
-    breakdown = _similarity_with_config(incoming, feature, upsert_io.config).breakdown
-    if (
-        _decide_with_thresholds(
-            breakdown,
-            same_url=same_url,
-            dates_disjoint=_baseline_dates_disjoint(incoming, feature),
-            thresholds=upsert_io.config.thresholds,
-        )
-        != DuplicateDecision.SAME
-    ):
+    match = _decide_scored_pair(
+        _similarity_with_config(incoming, feature, upsert_io.config),
+        same_url=same_url and url_shortcut_eligible,
+        dates_disjoint=_baseline_dates_disjoint(incoming, feature),
+        config=upsert_io.config,
+    )
+    if match.decision != DuplicateDecision.SAME:
         raise RuntimeError("SAME update target changed; retry integration is pending")
     projected, changes, conflicts, displays = _plan_scalar_same(
         existing, clean, same_url=same_url, field_labels=io.field_labels
@@ -2329,7 +2383,7 @@ def _upsert_published_scalar_same(
         created=False,
         status=ActivityStatus(parent.status),
         candidate_activity_id=None,
-        similarity=breakdown,
+        similarity=match.similarity,
         changed_fields=[change.field for change in changes],
         conflicts=deepcopy(conflicts),
         cancellation_conflict=False,
