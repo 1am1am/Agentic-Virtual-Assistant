@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from app.modules.extraction.validate import without_ai_directives
 from app.modules.quality.guardrails import prepare_untrusted_text, wrap_untrusted
 
-PROMPT_VERSION = "extraction/v5"  # A new version needs an eval report and QA-03 registration.
+PROMPT_VERSION = "extraction/v7"  # A new version needs an eval report and QA-03 registration.
 MAX_INPUT_CHARS = 20000  # spec ING-01
 
 

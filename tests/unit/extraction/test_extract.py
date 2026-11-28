@@ -96,7 +96,7 @@ def test_extract_sends_only_public_content_and_persists_valid_json(
 
     (payload,) = payloads
     assert payload.purpose == LLMPurpose.EXTRACTION
-    assert payload.prompt_version == result.prompt_version == "extraction/v5"
+    assert payload.prompt_version == result.prompt_version == "extraction/v7"
     assert payload.schema_name == "ExtractionOutputLLM"
     assert str(REF) in payload.user_content
     assert S1 in payload.user_content

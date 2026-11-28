@@ -138,7 +138,7 @@ def current_prompt_version() -> str:
     """[pure] Version of the extraction prompt selected by the module.
 
     >>> current_prompt_version()
-    'extraction/v5'
+    'extraction/v7'
     """
     return prompt.PROMPT_VERSION
 
