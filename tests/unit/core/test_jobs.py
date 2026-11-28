@@ -5,6 +5,7 @@ Owner: M1 | Layer: test
 
 import asyncio
 import threading
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -32,23 +33,26 @@ class FakeScheduler:
         self.shutdown_args = kwargs
 
 
-def test_register_jobs_adds_the_hourly_jobs_once_per_id() -> None:
+def test_register_jobs_adds_each_job_once_per_id() -> None:
     scheduler = FakeScheduler()
     jobs.register_jobs(scheduler)
-    assert len(scheduler.added) == 2
+    assert len(scheduler.added) == 3
     expected = [
-        (jobs.run_drl_sweep, jobs.DRL_SWEEP_JOB_ID),
-        (jobs.run_expire_tasks, jobs.VERIFICATION_EXPIRE_JOB_ID),
+        (jobs.run_drl_sweep, jobs.DRL_SWEEP_JOB_ID, {"hours": 1}),
+        (jobs.run_expire_tasks, jobs.VERIFICATION_EXPIRE_JOB_ID, {"hours": 1}),
+        (jobs.run_deliver_notifications, jobs.NOTIFICATIONS_DELIVER_JOB_ID, {"minutes": 15}),
     ]
-    for (args, kwargs), (function, job_id) in zip(scheduler.added, expected, strict=True):
+    for (args, kwargs), (function, job_id, interval) in zip(scheduler.added, expected, strict=True):
         assert args == (function, "interval")
         assert kwargs == {
-            "hours": 1,
+            **interval,
             "id": job_id,
             "replace_existing": True,
             "max_instances": 1,
             "coalesce": True,
         }
+    ids = [kwargs["id"] for _, kwargs in scheduler.added]
+    assert len(set(ids)) == 3
 
 
 def test_build_scheduler_is_utc_and_not_started() -> None:
@@ -99,22 +103,82 @@ def test_a_failing_expire_job_never_raises_and_logs_only_the_class(
     assert "secret user data" not in caplog.text
 
 
-def test_startup_jobs_run_each_job_once(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_notification_job_gets_the_clock_every_run_and_reports_success(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[tuple[object, bool]] = []
+    monkeypatch.setattr(
+        jobs.notifications_service,
+        "deliver_due_notifications",
+        lambda now, *, startup=False: seen.append((now, startup)) or 4,
+    )
+    assert jobs.run_deliver_notifications() is True
+    assert jobs.run_deliver_notifications(startup=True) is True
+    assert [startup for _, startup in seen] == [
+        False,
+        True,
+    ]  # the scheduler calls it with no argument
+    assert all(now.tzinfo is not None for now, _ in seen)  # aware UTC (IO-31)
+
+
+def test_the_notification_job_reads_the_clock_at_run_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A frozen clock must reach the job: ``now`` is not captured when the job is registered."""
+    seen: list[object] = []
+    monkeypatch.setattr(
+        jobs.notifications_service,
+        "deliver_due_notifications",
+        lambda now, *, startup=False: seen.append(now) or 0,
+    )
+    frozen = jobs.timeutil.now() + timedelta(days=1000)
+    monkeypatch.setattr(jobs.timeutil, "now", lambda: frozen)
+    jobs.register_jobs(FakeScheduler())  # registering must not read the clock for the job
+    jobs.run_deliver_notifications()
+    assert seen == [frozen]
+
+
+def test_a_failing_notification_job_never_raises_and_logs_only_the_class(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def boom(now: object, *, startup: bool = False) -> int:
+        raise RuntimeError("secret user data in the message")
+
+    monkeypatch.setattr(jobs.notifications_service, "deliver_due_notifications", boom)
+    with caplog.at_level("ERROR", logger="app.jobs"):
+        assert jobs.run_deliver_notifications() is False
+    assert "RuntimeError" in caplog.text
+    assert "secret user data" not in caplog.text
+
+
+def test_startup_jobs_run_each_job_once_notifications_last_with_startup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     calls: list[str] = []
     monkeypatch.setattr(jobs, "run_drl_sweep", lambda: calls.append("sweep") or True)
     monkeypatch.setattr(jobs, "run_expire_tasks", lambda: calls.append("expire") or True)
+    monkeypatch.setattr(
+        jobs,
+        "run_deliver_notifications",
+        lambda *, startup=False: calls.append(f"notifications:{startup}") or True,
+    )
     jobs.run_startup_jobs()
-    assert calls == ["sweep", "expire"]
+    assert calls == ["sweep", "expire", "notifications:True"]
 
 
-def test_one_failing_startup_job_does_not_stop_the_other(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_one_failing_startup_job_does_not_stop_the_others(monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(now: object) -> int:
         raise RuntimeError("x")
 
     ran: list[object] = []
+    delivered: list[bool] = []
     monkeypatch.setattr(jobs.drl_jobs, "sweep_unevaluated", boom)
-    monkeypatch.setattr(jobs.verification_jobs, "expire_tasks", lambda now: ran.append(now) or 0)
+    monkeypatch.setattr(jobs.verification_jobs, "expire_tasks", boom)
+    monkeypatch.setattr(
+        jobs.notifications_service,
+        "deliver_due_notifications",
+        lambda now, *, startup=False: delivered.append(startup) or ran.append(now) or 0,
+    )
     jobs.run_startup_jobs()
+    assert delivered == [True]
     assert len(ran) == 1
 
 
@@ -137,7 +201,7 @@ def test_lifespan_starts_and_stops_the_scheduler(monkeypatch: pytest.MonkeyPatch
         async with jobs.lifespan(_app_with("s" * 32)):
             assert scheduler.started
             assert scheduler.shutdown_args is None
-            assert len(scheduler.added) == 2
+            assert len(scheduler.added) == 3
 
     asyncio.run(run())
     assert started == [True]
