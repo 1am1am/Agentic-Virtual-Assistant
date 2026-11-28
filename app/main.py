@@ -1,6 +1,6 @@
 """App factory create_app(): routers, static files, middleware, event handler and job registration.
 
-Owner: M1 | Layer: edge | Status: partial (T1.5 chunks B+C: middleware, error handlers, CSRF, static files, no API docs, auth router; T1.6: /health llm field, /dev/llm-logs router; T1.7 chunk B: template filters and the regulation footer global; T1.4 part 1: profile + tracker routers; T1.4 part 2: catalog read/source/mutation binding, drl router + handlers, scheduler lifespan; bug bash #13: TEMPORARY ``/`` stopgap (delete when M7 delivers the home page); bug bash #2: M9 ingestion + verification and M6 catalog routers, catalog upsert binding (bug bash #1, M6 re-exports load_dedup_config), optional change-summary hook; still waiting for the owners: notifications, calendar, recommendation routers)
+Owner: M1 | Layer: edge | Status: partial (T1.5 chunks B+C: middleware, error handlers, CSRF, static files, no API docs, auth router; T1.6: /health llm field, /dev/llm-logs router; T1.7 chunk B: template filters and the regulation footer global; T1.4 part 1: profile + tracker routers; T1.4 part 2: catalog read/source/mutation binding, drl router + handlers, scheduler lifespan; bug bash #13: TEMPORARY ``/`` stopgap (delete when M7 delivers the home page); bug bash #2: M9 ingestion + verification and M6 catalog routers, catalog upsert binding (bug bash #1, M6 re-exports load_dedup_config), optional change-summary hook; T1.4 part 3: M4 notifications router (/notifications, /partials/bell, mark-read); still waiting for the owners: calendar, recommendation routers)
 Composition root / edge code.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 
@@ -73,6 +73,7 @@ from app.modules.drl import handlers as drl_handlers
 from app.modules.drl import regulation as drl_regulation
 from app.modules.drl import web as drl_web
 from app.modules.ingestion import web as ingestion_web
+from app.modules.notifications import web as notifications_web
 from app.modules.profile import service as profile_service
 from app.modules.profile import web as profile_web
 from app.modules.tracker import handlers as tracker_handlers
@@ -233,6 +234,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # (/regulation of M4 is not in this router yet: decisions.md.)
     app.include_router(drl_web.router, dependencies=[Depends(require_user)])
     drl_handlers.register()
+    # M4 (notifications): /notifications, /partials/bell (polled by the bell slot of base.html) and the two
+    # mark-read POSTs. M4 has no handlers.py: nothing to register. Paths do not overlap with any other router.
+    app.include_router(notifications_web.router, dependencies=[Depends(require_user)])
     # M9 (ingestion + verification): /submit*, /submissions/*, /activities/new, /confirm/*, /tasks, /reports/*,
     # /activities/{id}/edit|refetch|feedback and their partials. Ingestion first: /activities/new must come
     # before any future /activities/{id} route (M6).

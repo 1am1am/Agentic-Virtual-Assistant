@@ -1,4 +1,4 @@
-"""Wiring of create_app() (T1.4 part 2): catalog runtime, drl router and handlers, scheduler lifespan.
+"""Wiring of create_app() (T1.4 parts 2-3): catalog runtime, drl and notifications routers, scheduler lifespan.
 
 Owner: M1 | Layer: test
 No database is needed: create_app() must not touch it. The catalog bindings are module globals of
@@ -6,7 +6,7 @@ M6's service, so each test starts from an unbound catalog (monkeypatch restores 
 """
 
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -17,13 +17,24 @@ from fastapi.testclient import TestClient
 from app import jobs
 from app.config import Settings
 from app.contracts.common import CurrentUser
+from app.contracts.enums import NotificationType
+from app.contracts.notifications import NotificationDTO, NotificationPayload
 from app.core import events, timeutil
 from app.core.deps import get_db, require_user
+from app.core.errors import NotFoundError
+from app.core.security import (
+    CSRF_HEADER_NAME,
+    SESSION_COOKIE_NAME,
+    SessionData,
+    csrf_token,
+    encode_session,
+)
 from app.core.templating import templates
 from app.main import create_app
 from app.modules.catalog import service as catalog_service
 from app.modules.drl import web as drl_web
 from app.modules.ingestion import web as ingestion_web
+from app.modules.notifications import web as notifications_web
 from app.modules.profile import service as profile_service
 from app.modules.profile import web as profile_web
 from app.modules.tracker import web as tracker_web
@@ -242,6 +253,7 @@ def test_module_routers_define_no_route_twice() -> None:
         "profile": profile_web.router,
         "tracker": tracker_web.router,
         "drl": drl_web.router,
+        "notifications": notifications_web.router,
         "ingestion": ingestion_web.router,
         "verification": verification_web.router,
     }
@@ -258,3 +270,148 @@ def test_module_routers_define_no_route_twice() -> None:
 def test_activities_new_is_matched_before_a_future_activity_id_route() -> None:
     """``/activities/new`` (M9) must stay reachable when M6 adds ``/activities/{id}`` (include order)."""
     assert ("GET", "/activities/new") in _routes(ingestion_web.router)
+
+
+# --- M4 notifications router (T1.4 part 3) ---------------------------------------------------------
+
+SECRET = "s" * 32
+HTMX_HEADERS = {"HX-Request": "true"}
+
+
+def test_create_app_includes_every_notifications_route(build: Callable[[], FastAPI]) -> None:
+    paths = build().openapi()["paths"]
+    wanted = _routes(notifications_web.router)
+    assert wanted == {
+        ("GET", "/notifications"),
+        ("GET", "/partials/bell"),
+        ("POST", "/notifications/{notification_id}/read"),
+        ("POST", "/notifications/read-all"),
+    }
+    for method, path in wanted:
+        assert method.lower() in paths.get(path, {}), f"{method} {path} is not wired"
+
+
+@pytest.mark.parametrize("path", ["/notifications", "/partials/bell"])
+def test_notification_pages_need_a_login(build: Callable[[], FastAPI], path: str) -> None:
+    response = TestClient(build(), follow_redirects=False).get(path)
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/login")
+
+
+def test_the_bell_partial_of_an_anonymous_htmx_request_is_hx_redirect(
+    build: Callable[[], FastAPI],
+) -> None:
+    """The bell polls every 60 s: an expired session must not swap a login page into the navbar."""
+    response = TestClient(build(), follow_redirects=False).get(
+        "/partials/bell", headers=HTMX_HEADERS
+    )
+    assert response.status_code == 200
+    assert response.headers["HX-Redirect"].startswith("/login")
+
+
+def test_mark_read_posts_need_a_session(build: Callable[[], FastAPI]) -> None:
+    client = TestClient(build(), follow_redirects=False)
+    for path in (f"/notifications/{uuid4()}/read", "/notifications/read-all"):
+        response = client.post(path)
+        assert response.status_code == 303, path
+        assert response.headers["location"].startswith("/login"), path
+
+
+def _notification(read: bool = False) -> NotificationDTO:
+    return NotificationDTO(
+        id=uuid4(),
+        type=NotificationType.ACTIVITY_CHANGED,
+        activity_id=uuid4(),
+        title_vi="Hoạt động đã đổi địa điểm",
+        message_vi="Địa điểm mới: Hội trường B.",
+        payload=NotificationPayload(),
+        due_at=datetime(2026, 11, 28, 3, 0, tzinfo=UTC),
+        read=read,
+    )
+
+
+def _logged_in(
+    build: Callable[[], FastAPI], monkeypatch: pytest.MonkeyPatch
+) -> tuple[TestClient, str]:
+    """A client with a really signed session cookie and no database.
+
+    ``require_user`` is replaced (it would open a DB session); the signed cookie is still real, so
+    ``base.html`` sees ``is_authenticated`` (it draws the bell slot) and ``csrf_protect`` runs for real.
+    """
+    app = build()
+    app.dependency_overrides[require_user] = lambda: USER
+    app.dependency_overrides[get_db] = lambda: None
+    monkeypatch.setitem(templates.env.globals, "regulation_footer", lambda: None)
+    session = SessionData(csrf="c" * 43, user_id=USER.id)
+    client = TestClient(app, follow_redirects=False)
+    client.cookies.set(SESSION_COOKIE_NAME, encode_session(session, SECRET))
+    return client, csrf_token(session)
+
+
+def test_the_notifications_page_renders_with_the_bell_slot(
+    build: Callable[[], FastAPI], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _ = _logged_in(build, monkeypatch)
+    item = _notification()
+    monkeypatch.setattr(notifications_web, "list_notifications", lambda db, uid, **kw: [item])
+    monkeypatch.setattr(notifications_web, "unread_count", lambda db, uid: 1)
+    response = client.get("/notifications")
+    assert response.status_code == 200
+    assert "Hoạt động đã đổi địa điểm" in response.text
+    # This page passes ``unread_count`` to the layout, so the bell slot of base.html is drawn with the
+    # count already (no ``load``) and still polls and listens to notificationsChanged (IO §14.2).
+    assert 'id="notification-bell"' in response.text
+    assert 'hx-get="/partials/bell"' in response.text
+    assert 'data-unread-count="1"' in response.text
+    assert 'hx-trigger="every 60s, notificationsChanged from:body"' in response.text
+
+
+def test_every_other_page_loads_the_bell_through_its_slot(
+    build: Callable[[], FastAPI], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A page without ``unread_count`` (here the home stopgap): the slot fetches /partials/bell on load."""
+    client, _ = _logged_in(build, monkeypatch)
+    monkeypatch.setattr(
+        profile_service,
+        "get_profile",
+        lambda db, user_id: SimpleNamespace(onboarding_completed=True),
+    )
+    response = client.get("/")
+    assert response.status_code == 200
+    assert 'id="notification-bell"' in response.text
+    assert 'hx-get="/partials/bell"' in response.text
+    assert 'hx-trigger="load, every 60s, notificationsChanged from:body"' in response.text
+
+
+def test_the_bell_partial_shows_the_unread_count_and_does_not_load_twice(
+    build: Callable[[], FastAPI], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _ = _logged_in(build, monkeypatch)
+    monkeypatch.setattr(notifications_web, "unread_count", lambda db, uid: 3)
+    response = client.get("/partials/bell", headers=HTMX_HEADERS)
+    assert response.status_code == 200
+    assert 'data-unread-count="3"' in response.text
+    assert 'hx-trigger="every 60s, notificationsChanged from:body"' in response.text  # no "load"
+    assert "<html" not in response.text  # a fragment, not a page (IO-63)
+
+
+def test_mark_read_of_a_foreign_notification_is_a_404(
+    build: Callable[[], FastAPI], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, token = _logged_in(build, monkeypatch)
+
+    def foreign(db: object, user_id: object, notification_id: object) -> None:
+        raise NotFoundError("Không tìm thấy thông báo.")
+
+    monkeypatch.setattr(notifications_web, "mark_read", foreign)
+    response = client.post(f"/notifications/{uuid4()}/read", headers={CSRF_HEADER_NAME: token})
+    assert response.status_code == 404
+
+
+def test_mark_read_without_a_csrf_token_is_a_422(
+    build: Callable[[], FastAPI], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _ = _logged_in(build, monkeypatch)
+    monkeypatch.setattr(notifications_web, "mark_read", lambda *a: pytest.fail("must not run"))
+    assert client.post(f"/notifications/{uuid4()}/read").status_code == 422
+    assert client.post("/notifications/read-all").status_code == 422

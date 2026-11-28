@@ -160,9 +160,8 @@ PENDING = [
         "step6-recommendations-with-calendar-conflict",
         waiting("M7", "/recommendations"),
     ),
-    pending(
-        "/notifications", "step7-report-and-change-notification", waiting("M4", "/notifications")
-    ),
+    # /notifications is wired (M4 router included, T1.4 part 3): no xfail. The real step 7 is still to be written.
+    pytest.param("/notifications", id="step7-report-and-change-notification"),
 ]
 
 
