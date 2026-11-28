@@ -21,7 +21,7 @@ from app.modules.quality.guardrails import wrap_untrusted
 
 logger = logging.getLogger(__name__)
 
-PROMPT_VERSION = "drl_tagger/v1"
+PROMPT_VERSION = "drl_tagger/v2"
 
 # Deterministic fallback when M4's regulation_mod.tag_feature_fallback is unavailable.
 # Filtered against regulation.features so unknown features are never emitted.
