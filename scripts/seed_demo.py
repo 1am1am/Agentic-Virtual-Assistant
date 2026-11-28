@@ -1,6 +1,6 @@
 """Seed: --base (term, accounts sv1-sv4), --activities, --reset-demo. Owners M3 + M4 (base seed by M1).
 
-Owner: M3 | Layer: edge | Status: --base implemented (T1.8, M1); --activities and --reset-demo: skeleton (M3 + M4)
+Owner: M3 | Layer: edge | Status: --base implemented (T1.8, M1); --activities implemented (M3); --reset-demo: skeleton (M3 + M4)
 Composition root / edge code.
 Module doc: docs/modules/M03_AI_Quality_and_Safety.md
 
@@ -14,6 +14,13 @@ Run from the repository root: ``python -m scripts.seed_demo --base`` (docs/plann
 It is idempotent: an existing account is left untouched (its password is never changed). The shared
 password is NEVER stored in the repository: it comes from the environment variable
 DEMO_SEED_PASSWORD or from a hidden prompt, and is never printed or logged.
+
+``--activities`` (needs ``--base`` first) publishes the demo activities of
+``data/demo/seed_activities.yaml``: content of real public announcements (golden set), dates counted
+from the day of the run so they are upcoming during the demo. Each one is a manual activity
+submitted by ``sv2`` through ``catalog.create_manual_activity`` (USER-sourced values, no Gemini
+extraction); M5's evaluation then estimates its ĐRL from the active regulation. Idempotent: an
+activity whose title is already in the catalog is skipped.
 """
 
 import argparse
@@ -22,19 +29,32 @@ import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
 
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.contracts.activity import ActivityEdit, ActivitySearchQuery
+from app.contracts.enums import ActivityFormat, ActivityStatus, ActivityTag, ParticipantRole
+from app.contracts.extraction import ExplicitDRLClaim
+from app.core import timeutil
 from app.core.errors import AppError, ValidationError
 from app.core.security import hash_password, password_error
 from app.db import get_session_factory
 from app.models.platform import User
+from app.modules.catalog import service as catalog_service
 from app.modules.profile import service as profile_service
 
 PASSWORD_ENV = "DEMO_SEED_PASSWORD"
 MIN_SEED_PASSWORD_LENGTH = 12
+SEED_ACTIVITIES_PATH = (
+    Path(__file__).resolve().parents[1] / "data" / "demo" / "seed_activities.yaml"
+)
+SUBMITTER_KEY = "sv2"  # docs/planning/04 §6: sv2 is the submitter of the seeded activities
 
 
 @dataclass(frozen=True)
@@ -144,6 +164,166 @@ def seed_base(db: Session, password: str) -> SeedReport:
     return SeedReport(term.code, tuple(created), tuple(existing), pending)
 
 
+# --- --activities ------------------------------------------------------------------------------
+
+
+class SeedClaim(BaseModel):
+    """An explicit ĐRL promise copied from the announcement (``excerpt`` is its exact sentence)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    points_text: str = Field(min_length=1)
+    excerpt: str = Field(min_length=1)
+    points_min: float | None = None
+    points_max: float | None = None
+    category_text: str | None = None
+
+
+class SeedActivity(BaseModel):
+    """One demo activity of ``data/demo/seed_activities.yaml`` (see the file's header)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(min_length=1)
+    golden: str = Field(pattern=r"^G\d{3}$")
+    source_url: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    summary: str | None = None
+    organizer: str | None = None
+    format: ActivityFormat
+    location_text: str | None = None
+    campus_code: str | None = None
+    online_platform: str | None = None
+    tags: list[ActivityTag] = Field(default_factory=list)
+    day_offset: int = Field(ge=1, le=60)
+    start: time
+    end: time | None = None
+    explicit_drl: list[SeedClaim] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _end_after_start(self) -> "SeedActivity":
+        if self.end is not None and self.end <= self.start:
+            raise ValueError(f"{self.key}: end must be after start")
+        return self
+
+
+class SeedActivitiesFile(BaseModel):
+    """The whole file: unique keys and titles (a title is how a second run recognises an activity)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    activities: list[SeedActivity] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _unique(self) -> "SeedActivitiesFile":
+        for field in ("key", "title"):
+            values = [getattr(a, field) for a in self.activities]
+            if len(values) != len(set(values)):
+                raise ValueError(f"activity {field}s must be unique")
+        return self
+
+
+def load_seed_activities(path: Path | None = None) -> list[SeedActivity]:
+    """Read and validate ``data/demo/seed_activities.yaml``."""
+    with (path or SEED_ACTIVITIES_PATH).open("r", encoding="utf-8") as f:
+        raw = yaml.safe_load(f) or {}
+    return SeedActivitiesFile.model_validate(raw).activities
+
+
+def local_moment(day: date, at: time) -> datetime:
+    """[pure] ``day`` at ``at`` in Asia/Ho_Chi_Minh, as an aware UTC datetime (stored in UTC).
+
+    >>> local_moment(date(2026, 12, 3), time(14, 0)).isoformat()
+    '2026-12-03T07:00:00+00:00'
+    """
+    return datetime.combine(day, at, tzinfo=timeutil.LOCAL_TZ).astimezone(UTC)
+
+
+def activity_edit(item: SeedActivity, today: date) -> ActivityEdit:
+    """[pure] The manual-activity values of ``item``, dated ``day_offset`` days after ``today``."""
+    day = today + timedelta(days=item.day_offset)
+    return ActivityEdit(
+        title=item.title,
+        summary=item.summary,
+        organizer=item.organizer,
+        format=item.format,
+        location_text=item.location_text,
+        campus_code=item.campus_code,
+        online_platform=item.online_platform,
+        start_at=local_moment(day, item.start),
+        start_has_time=True,
+        end_at=local_moment(day, item.end) if item.end is not None else None,
+        roles_offered=[ParticipantRole.PARTICIPANT],
+        tags=list(item.tags),
+        explicit_drl=[
+            ExplicitDRLClaim(
+                category_text=c.category_text,
+                points_text=c.points_text,
+                points_min=c.points_min,
+                points_max=c.points_max,
+                applies_to_role=None,
+                combination_hint=None,
+                excerpt=c.excerpt,
+            )
+            for c in item.explicit_drl
+        ],
+    )
+
+
+@dataclass(frozen=True)
+class ActivitiesReport:
+    """What ``seed_activities`` did (activity keys), for the message printed at the end."""
+
+    created: tuple[str, ...]
+    existing: tuple[str, ...]
+    pending: tuple[str, ...]  # the catalog asked sv2 to confirm (e.g. a possible duplicate)
+
+
+def _title_in_catalog(db: Session, title: str) -> bool:
+    page = catalog_service.search_activities(
+        db,
+        ActivitySearchQuery(text=title, include_past=True, include_cancelled=True, page_size=50),
+    )
+    return any(summary.title == title for summary in page.items)
+
+
+def seed_activities(db: Session, items: Sequence[SeedActivity], *, today: date) -> ActivitiesReport:
+    """[script] Publish the missing demo activities as ``sv2``'s manual activities. Idempotent.
+
+    Does not commit (IO-06). Needs the catalog runtime bound (``create_app()``) and ``--base``.
+    """
+    submitter_email = next(a.email for a in DEMO_ACCOUNTS if a.key == SUBMITTER_KEY)
+    submitter = _find_user(db, submitter_email)
+    if submitter is None:
+        raise ValidationError(
+            f"Chưa có tài khoản {SUBMITTER_KEY}: chạy 'python -m scripts.seed_demo --base' trước."
+        )
+    created: list[str] = []
+    existing: list[str] = []
+    pending: list[str] = []
+    for item in items:
+        if _title_in_catalog(db, item.title):
+            existing.append(item.key)
+            continue
+        outcome = catalog_service.create_manual_activity(
+            db, submitter.id, None, activity_edit(item, today)
+        )
+        (created if outcome.status == ActivityStatus.PUBLISHED else pending).append(item.key)
+    return ActivitiesReport(tuple(created), tuple(existing), tuple(pending))
+
+
+def _run_activities() -> ActivitiesReport:
+    """[script] Bind the app runtime, seed the activities and commit (events run after the commit)."""
+    from app.main import create_app  # composition root: binds the catalog runtime and handlers
+
+    create_app()
+    today = timeutil.to_local(timeutil.now()).date()
+    with get_session_factory()() as db:
+        report = seed_activities(db, load_seed_activities(), today=today)
+        db.commit()
+    return report
+
+
 def build_parser() -> argparse.ArgumentParser:
     """[pure] The command line: at least one of --base, --activities, --reset-demo."""
     parser = argparse.ArgumentParser(description="Dữ liệu mẫu cho bản demo CampusQuest.")
@@ -151,7 +331,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--base", action="store_true", help="Học kỳ hiện tại và tài khoản sv1–sv4 (idempotent)"
     )
     parser.add_argument(
-        "--activities", action="store_true", help="Hoạt động mẫu (M3 + M4, chưa triển khai)"
+        "--activities",
+        action="store_true",
+        help="Hoạt động mẫu từ data/demo/seed_activities.yaml, do sv2 gửi (chạy sau --base)",
     )
     parser.add_argument(
         "--reset-demo", action="store_true", help="Đặt lại dữ liệu demo (M3 + M4, chưa triển khai)"
@@ -169,19 +351,23 @@ def main(
     args = parser.parse_args(argv)
     if not (args.base or args.activities or args.reset_demo):
         parser.error("Chọn ít nhất một tùy chọn: --base, --activities hoặc --reset-demo.")
-    if args.activities or args.reset_demo:
+    if args.reset_demo:
         print(
-            "--activities và --reset-demo chưa được triển khai (M3 + M4). "
-            "Chạy riêng --base nếu chỉ cần học kỳ và tài khoản.",
+            "--reset-demo chưa được triển khai (M3 + M4). "
+            "Dùng 'make db-reset' rồi chạy lại --base và --activities.",
             file=sys.stderr,
         )
         return 2
 
     try:
-        password = resolve_password(os.environ if environ is None else environ, prompt)
-        with get_session_factory()() as db:
-            report = seed_base(db, password)
-            db.commit()
+        if args.base:
+            password = resolve_password(os.environ if environ is None else environ, prompt)
+            with get_session_factory()() as db:
+                report = seed_base(db, password)
+                db.commit()
+            _print_base_report(report)
+        if args.activities:
+            _print_activities_report(_run_activities())
     except AppError as error:
         print(error.message_vi, file=sys.stderr)
         return 1
@@ -193,6 +379,10 @@ def main(
         )
         return 1
 
+    return 0
+
+
+def _print_base_report(report: SeedReport) -> None:
     print(f"Học kỳ hiện tại: {report.term_code}")
     print(f"Tài khoản mới: {', '.join(report.created) or 'không'}")
     print(f"Tài khoản đã có (giữ nguyên): {', '.join(report.existing) or 'không'}")
@@ -202,7 +392,17 @@ def main(
             "(chờ M8 xuất complete_onboarding trong profile/service.py).",
             file=sys.stderr,
         )
-    return 0
+
+
+def _print_activities_report(report: ActivitiesReport) -> None:
+    print(f"Hoạt động mới đã đăng: {len(report.created)} ({', '.join(report.created) or 'không'})")
+    print(f"Hoạt động đã có (bỏ qua): {', '.join(report.existing) or 'không'}")
+    if report.pending:
+        print(
+            f"Cần sv2 xác nhận (nghi trùng): {', '.join(report.pending)}. "
+            "Đăng nhập sv2 và mở /tasks.",
+            file=sys.stderr,
+        )
 
 
 if __name__ == "__main__":

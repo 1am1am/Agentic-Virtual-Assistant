@@ -1,0 +1,202 @@
+# Demo activities for `python -m scripts.seed_demo --activities` (owners M3 + M4; docs/planning/04 §5).
+#
+# Content comes from REAL public announcements of the golden set (`golden` = data/golden/items/<id>.json,
+# `source_url` = where it was published): title, organizer, place, format, times of day and any ĐRL
+# promise are copied from the announcement. Summaries are short neutral descriptions of that text.
+#
+# Only the DATE is not the real one: `day_offset` is counted from the day the seed runs, so the catalog
+# always has upcoming activities during rehearsals and the demo (the real events are past or too close).
+# Times are local (Asia/Ho_Chi_Minh). `end: null` = the announcement gives no end time.
+#
+# The activities are created as manual activities submitted by `sv2` (USER-sourced values, published
+# at once, no Gemini call). ĐRL estimates are computed afterwards by M5's evaluation (tagger + rules of
+# the ACTIVE regulation); `explicit_drl` only repeats a promise written in the announcement.
+#
+# M4: replace or extend this list with the activities of the demo script (T4.8). Keep `key` unique and
+# stable: a second run skips activities whose title is already in the catalog.
+
+activities:
+  - key: geocomply
+    golden: G001
+    source_url: https://www.fit.hcmus.edu.vn/tin-tuc/d/dang-ky-tham-quan-cong-ty-geocomply-ngay-3-12
+    title: Tham quan công ty GeoComply
+    summary: Giới thiệu công ty và sản phẩm, văn hóa, quy trình phỏng vấn, gặp gỡ chuyên gia và tham quan văn phòng GeoComply. Dành cho sinh viên từ năm 2.
+    organizer: Khoa Công nghệ Thông tin
+    format: offline
+    location_text: 37 Tôn Đức Thắng, Phường Sài Gòn, Thành phố Hồ Chí Minh
+    campus_code: other
+    tags: [career]
+    day_offset: 3
+    start: "14:00"
+    end: "16:00"
+    explicit_drl:
+      - points_text: được cộng ĐRL
+        excerpt: Sinh viên tham gia tham quan công ty sẽ được cộng ĐRL
+
+  - key: cv-phong-van
+    golden: G005
+    source_url: https://www.fit.hcmus.edu.vn/tin-tuc/d/dang-ky-tham-du-hoi-thao-xay-dung-cv-noi-bat-va-chinh-phuc-phong-van-ky-thuat-ngay-18-11
+    title: "Hội thảo: Xây dựng CV nổi bật và chinh phục phỏng vấn kỹ thuật"
+    summary: Cách chọn thông tin, xây dựng CV và chuẩn bị cho phỏng vấn kỹ thuật khi ứng tuyển vào doanh nghiệp.
+    organizer: Khoa Công nghệ Thông tin
+    format: offline
+    location_text: Phòng I.23, cơ sở Nguyễn Văn Cừ
+    campus_code: nvc
+    tags: [career, workshop_skills]
+    day_offset: 2
+    start: "14:00"
+    end: "16:00"
+    explicit_drl:
+      - points_text: được cộng ĐRL
+        excerpt: Sinh viên tham gia sẽ được cộng ĐRL
+
+  - key: toa-dam-bosch
+    golden: G010
+    source_url: https://www.fit.hcmus.edu.vn/tin-tuc/d/toa-dam-chuyen-de-giai-quyet-van-de-trong-moi-truong-cong-nghiep
+    title: "Tọa đàm chuyên đề: Giải quyết vấn đề trong môi trường công nghiệp"
+    summary: Technical Talk "Problem Solving in Industry" do Trường phối hợp Tập đoàn Bosch tổ chức, chia sẻ kinh nghiệm thực tiễn trong môi trường công nghiệp.
+    organizer: Trường Đại học Khoa học tự nhiên và Tập đoàn Bosch
+    format: offline
+    location_text: Giảng đường 1, 227 Nguyễn Văn Cừ, phường Chợ Quán, TP.HCM
+    campus_code: nvc
+    tags: [academic_seminar, career]
+    day_offset: 4
+    start: "09:00"
+    end: "11:45"
+
+  - key: innovate-your-future
+    golden: G011
+    source_url: https://www.fit.hcmus.edu.vn/tin-tuc/d/talkshow-innovate-your-future-doi-moi-tu-duy-kien-tao-gia-tri-dan-loi-tuong-lai
+    title: Talkshow Innovate Your Future
+    summary: "Talkshow về ba định hướng: Innovation Mindset, Product Thinking và Career Growth dành cho sinh viên công nghệ."
+    organizer: Khoa Công nghệ Thông tin
+    format: offline
+    location_text: Hội trường I, cơ sở 227 Nguyễn Văn Cừ, Phường Chợ Quán
+    campus_code: nvc
+    tags: [academic_seminar, career]
+    day_offset: 6
+    start: "09:00"
+    end: "12:00"
+
+  - key: phd-singapore
+    golden: G012
+    source_url: https://www.fit.hcmus.edu.vn/tin-tuc/d/su-kien-postgraduate-phd-pathways-in-singapore-co-hoi-tim-hieu-chuong-trinh-tien-si-va-thac-si-nghien-cuu-tai-singapore
+    title: PostGraduate PhD Pathways in Singapore
+    summary: Tư vấn chương trình Tiến sĩ và Thạc sĩ nghiên cứu tại Singapore do NUS, NTU, SUTD, SIT và A*STAR tổ chức.
+    organizer: Đại học Quốc gia Singapore (NUS) và các đơn vị phối hợp
+    format: offline
+    location_text: Hội trường Văn Khoa, Trường Đại học Khoa học Xã hội và Nhân văn, ĐHQG-HCM
+    campus_code: other
+    tags: [academic_seminar]
+    day_offset: 5
+    start: "14:00"
+    end: "18:00"
+
+  - key: bishops-msc-online
+    golden: G013
+    source_url: https://www.fit.hcmus.edu.vn/tin-tuc/d/thong-tin-buoi-gioi-thieu-truc-tuyen-chuong-trinh-thac-si-khoa-hoc-may-tinh-tai-bishops-university-canada-ngay-19-11-2026
+    title: Buổi giới thiệu trực tuyến chương trình Thạc sĩ Khoa học Máy tính của Bishop’s University
+    summary: Giới thiệu chương trình MSc in Computer Science của Bishop’s University (Canada) cho sinh viên năm cuối và cựu sinh viên mới tốt nghiệp.
+    organizer: Bishop’s University
+    format: online
+    online_platform: Microsoft Teams
+    campus_code: online
+    tags: [academic_seminar]
+    day_offset: 3
+    start: "20:00"
+    end: null
+
+  - key: ai-builder-webinar
+    golden: G014
+    source_url: https://www.fit.hcmus.edu.vn/tin-tuc/d/lang-nghe-chuyen-nghe-kham-pha-tat-tan-tat-ve-ai-engineer-cung-cac-chuyen-gia-tai-webinar-from-ai-learner-to-ai-engineer-build-your-career-with-ai-builder-residency
+    title: "Webinar: From AI Learner to AI Engineer"
+    summary: Webinar chia sẻ chuyện nghề AI Engineer và giới thiệu chương trình AI Builder Residency 2026.
+    organizer: VNG
+    format: online
+    online_platform: Zoom
+    campus_code: online
+    tags: [career, workshop_skills]
+    day_offset: 7
+    start: "09:00"
+    end: null
+
+  - key: my-jobs-viii
+    golden: G023
+    source_url: https://fbb.hcmus.edu.vn/ngay-hoi-viec-lam-my-jobs-lan-viii-nam-2026.html
+    title: Ngày hội việc làm My Jobs – Lần VIII
+    summary: Ngày hội kết nối sinh viên với doanh nghiệp trong lĩnh vực Khoa học sự sống, Sinh học và Công nghệ sinh học; cơ hội thực tập và việc làm.
+    organizer: Khoa Sinh học – Công nghệ Sinh học
+    format: offline
+    location_text: Trường Đại học Khoa học tự nhiên, Khu đô thị ĐHQG-HCM, Phường Đông Hoà
+    campus_code: linh_trung
+    tags: [career]
+    day_offset: 9
+    start: "07:30"
+    end: "11:00"
+
+  - key: bosch-visit
+    golden: G030
+    source_url: https://www.fit.hcmus.edu.vn/tin-tuc/d/dang-ky-tham-quan-cong-ty-bosch-ngay-3-11
+    title: Tham quan công ty Bosch
+    summary: Tham quan Bosch Global Software Technologies (BGSW Vietnam), tìm hiểu công ty và cơ hội việc làm.
+    organizer: Khoa Công nghệ Thông tin
+    format: offline
+    location_text: Etown, 364 Cộng Hòa, Phường Tân Bình, TP.HCM
+    campus_code: other
+    tags: [career]
+    day_offset: 8
+    start: "09:00"
+    end: "11:00"
+    explicit_drl:
+      - points_text: được cộng ĐRL
+        excerpt: Sinh viên tham gia tham quan công ty sẽ được cộng ĐRL
+
+  - key: ai-doanh-nghiep
+    golden: G031
+    source_url: https://www.fit.hcmus.edu.vn/tin-tuc/d/dang-ky-tham-du-hoi-thao-ai-trong-doanh-nghiep-tu-xu-huong-den-thuc-te
+    title: "Hội thảo: AI trong doanh nghiệp – Từ xu hướng đến thực tế"
+    summary: Khoa Công nghệ thông tin phối hợp NashTech chia sẻ xu hướng ứng dụng AI và thay đổi trong cách làm việc tại doanh nghiệp.
+    organizer: Khoa Công nghệ Thông tin và công ty NashTech
+    format: offline
+    location_text: Phòng B.11A, tòa B, cơ sở Nguyễn Văn Cừ
+    campus_code: nvc
+    tags: [academic_seminar, career]
+    day_offset: 10
+    start: "14:00"
+    end: "16:00"
+    explicit_drl:
+      - points_text: được cộng ĐRL
+        excerpt: Sinh viên tham gia sẽ được cộng ĐRL
+
+  - key: hien-mau
+    golden: G048
+    source_url: https://www.itec.hcmus.edu.vn/edu/index.php/thong-bao/thongbaochung/2717-ngay-hi-hin-mau-tinh-nguyn.html
+    title: Ngày hội hiến máu tình nguyện
+    summary: Hội sinh viên trường tổ chức ngày hội hiến máu tình nguyện.
+    organizer: Hội sinh viên Trường ĐH Khoa học tự nhiên
+    format: offline
+    location_text: Sân trường, khu vực cạnh tòa nhà I, cơ sở Nguyễn Văn Cừ
+    campus_code: nvc
+    tags: [blood_donation, volunteer]
+    day_offset: 12
+    start: "07:30"
+    end: null
+    explicit_drl:
+      - points_text: 5 điểm rèn luyện
+        points_min: 5
+        points_max: 5
+        excerpt: Được cộng 5 điểm rèn luyện (nếu là sinh viên Đại học KHTN TPHCM)
+
+  - key: tech-talk-info-day
+    golden: G053
+    source_url: https://www.fit.hcmus.edu.vn/news/d/registration-for-tech-talk-and-information-day
+    title: Tech-Talk & Information Day
+    summary: Talk about AI and the "New Technology Pioneer Solution Ideas" competition, by the Faculty of Information Technology with Bosch Global Software Technologies.
+    organizer: Faculty of Information Technology and Bosch Global Software Technologies
+    format: offline
+    location_text: Hall I, VNUHCM - University of Science, 227 Nguyễn Văn Cừ
+    campus_code: nvc
+    tags: [academic_seminar, competition_academic]
+    day_offset: 14
+    start: "08:00"
+    end: "11:00"

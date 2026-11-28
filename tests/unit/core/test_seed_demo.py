@@ -120,6 +120,6 @@ def test_no_option_is_a_usage_error() -> None:
     assert caught.value.code == 2
 
 
-@pytest.mark.parametrize("flag", ["--activities", "--reset-demo"])
-def test_other_steps_are_not_implemented_and_touch_no_database(flag: str) -> None:
-    assert seed_demo.main([flag]) == 2
+def test_reset_demo_is_not_implemented_and_touches_no_database() -> None:
+    """--activities is implemented (M3, tests/integration/test_seed_demo_activities.py)."""
+    assert seed_demo.main(["--reset-demo"]) == 2
