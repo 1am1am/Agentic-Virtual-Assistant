@@ -1,6 +1,7 @@
 import hashlib
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -180,3 +181,21 @@ def test_review_checklist_matches_the_exact_file_and_never_signs_it(
         assert line.endswith("| [ ] | [ ] |")
     assert load_regulation.main() == 1
     assert output.read_text(encoding="utf-8") == checklist
+
+
+def test_official_regulation_yaml_is_signed_verified_and_valid() -> None:
+    official = REPO_ROOT / "data/regulation/hcmus_drl_tt40_2026.yaml"
+    content = official.read_bytes()
+    assert b"# VERIFY" not in content
+    with warnings.catch_warnings(record=True) as notices:
+        warnings.simplefilter("always", UserWarning)
+        regulation = read_regulation_file(official)
+    assert notices == []
+    assert regulation.is_test_fixture is False
+    assert (
+        regulation.approved_by is not None
+        and "M4" in regulation.approved_by
+        and "M5" in regulation.approved_by
+    )
+    assert len(regulation.categories) == 5
+    assert len(regulation.rules) == 29
