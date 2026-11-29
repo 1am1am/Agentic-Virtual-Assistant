@@ -69,6 +69,31 @@ def test_catalogue_wiring_saves_an_activity_and_protects_pending(
     assert owner.get(f"/activities/{uuid4()}").status_code == 404
 
 
+def test_reversed_catalogue_dates_mark_only_the_start_field(login_as):
+    client = login_as("catalogue-owner@example.test")
+    params = {
+        "date_from": "2026-12-10",
+        "date_to": "2026-12-05",
+        "text": "hoi thao",
+        "formats": "offline",
+    }
+
+    invalid = client.get("/activities", params=params)
+    assert invalid.status_code == 422
+    assert 'id="catalog-filter-form"' in invalid.text
+    assert 'name="date_from" value="2026-12-10" aria-invalid="true"' in invalid.text
+    assert 'name="date_to" value="2026-12-05"' in invalid.text
+    assert 'name="text" value="hoi thao"' in invalid.text
+    assert 'name="formats" value="offline" checked' in invalid.text
+    assert 'aria-label="Danh sách kết quả"' not in invalid.text
+    assert "date_from &gt; date_to" not in invalid.text
+
+    corrected = client.get("/activities", params={**params, "date_to": params["date_from"]})
+    assert corrected.status_code == 200
+    assert 'name="date_from" value="2026-12-10" aria-invalid="true"' not in corrected.text
+    assert 'aria-label="Danh sách kết quả"' in corrected.text
+
+
 def test_regulation_recheck_reaches_published_activity_without_end(
     app, session_factory, monkeypatch
 ):

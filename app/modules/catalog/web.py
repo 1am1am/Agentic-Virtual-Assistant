@@ -216,6 +216,7 @@ def build_catalog_list_context(
     basis_options: Sequence[tuple[str, str]] | None = None,
     m5_available: bool = False,
     status_filter: CatalogStatusFilter | None = None,
+    invalid_date_range: bool = False,
 ) -> dict[str, Any]:
     """Pure context helper for catalog list page (catalog/list.html).
 
@@ -265,6 +266,7 @@ def build_catalog_list_context(
     return {
         "page_data": page_data,
         "query": query,
+        "invalid_date_range": invalid_date_range,
         "status_filter": status_filter or ("all" if query.include_cancelled else "published"),
         "items": list(page_data.items),
         "total": total,
@@ -390,9 +392,13 @@ def catalog_list(
         page=page,
         page_size=page_size,
     )
-    result = service._search_activities(
-        db, query, cancelled_only=status == "cancelled", group_by_status=True
-    )
+    invalid_date_range = date_from is not None and date_to is not None and date_from > date_to
+    if invalid_date_range:
+        result = Page[ActivitySummaryDTO](items=[], total=0, page=page, page_size=page_size)
+    else:
+        result = service._search_activities(
+            db, query, cancelled_only=status == "cancelled", group_by_status=True
+        )
     active = get_active_regulation(db)
     context = build_catalog_list_context(
         result,
@@ -402,8 +408,11 @@ def catalog_list(
         category_options=[(item.code, item.name) for item in active.categories] if active else (),
         m5_available=active is not None,
         status_filter=status,
+        invalid_date_range=invalid_date_range,
     )
-    return templates.TemplateResponse(request, "catalog/list.html", context)
+    return templates.TemplateResponse(
+        request, "catalog/list.html", context, status_code=422 if invalid_date_range else 200
+    )
 
 
 @router.get("/activities/{activity_id:uuid}", response_class=HTMLResponse)
