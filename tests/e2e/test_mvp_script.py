@@ -8,19 +8,22 @@ milestones"), §11 (green on main from Day 7).
 Runs on a throwaway PostgreSQL database with the real create_app(), real /register and the real
 CSRF check (fixtures from tests/integration/conftest.py). Nothing calls Gemini or Google.
 
-State on 27/11/2026 (M1 T1.9 wired the M9 and M6 routers and the catalog upsert):
+State on 28/11/2026 (M1 T1.9 wired the M9 and M6 routers and the catalog upsert):
 - step 1 (register, onboarding, manual weekly slot) runs for real; after /register a new student
   lands on /onboarding (bug bash #13, fixed);
 - step 1, ĐRL part (26/11, M3): two category scores and the target 80 through /scores, /target and
   /dashboard (M5), on M4's synthetic TEST regulation;
+- step 4 (28/11, M3): the same activity pasted by a second student from another channel is
+  merged (one catalogue row); the same title on another day asks "same or different?" and both
+  answers work ("same" keeps the existing day, "different" publishes a second activity);
 - steps 2, 3 and 5 (27/11, M3): /submit/text -> background pipeline (fake Gemini answers) ->
   published activity with a ĐRL panel; an announcement without year or time -> pending ->
   /tasks -> /confirm -> published as "Người dùng xác nhận"; a Facebook URL is refused;
 - every other part has a "route is wired" check marked strict xfail that names the OWNER who has
   not delivered the router yet (app/main.py includes a router as soon as its owner delivers one).
   When a route lands, its check XPASSes and fails the run: replace it with the real step
-  (the docstring of each check says what the step must do). Step 2 by URL and step 4 (duplicate
-  from a second source) are still to be written.
+  (the docstring of each check says what the step must do). Step 2 by URL is still to be
+  written.
 """
 
 import re
@@ -41,8 +44,11 @@ from app.contracts.enums import (
     LLMPurpose,
     PipelineOutcomeKind,
     RawStatus,
+    VerificationTaskType,
 )
+from app.core import timeutil
 from app.llm.fake import FakeLLM
+from app.models.catalog import Activity
 from app.models.platform import User
 from app.modules.catalog import service as catalog_service
 from app.modules.drl import handlers as drl_handlers
@@ -512,6 +518,169 @@ def test_step3_uncertain_announcement_is_confirmed_by_the_submitter(
     assert "Người dùng xác nhận" in student.get(f"/activities/{activity_id}").text
 
 
+SECOND_SOURCE_TEXT = (
+    "[Đoàn khoa CNTT] Nhắc lại: Hội thảo Kỹ năng phỏng vấn E2E diễn ra sáng 10/12/2026, 8h-11h, "
+    "Hội trường I cơ sở Nguyễn Văn Cừ. Các bạn nhớ đến đúng giờ."
+)
+OTHER_DAY_TEXT = (
+    "[CLB Kỹ năng] Hội thảo Kỹ năng phỏng vấn E2E (nguồn thứ hai) sáng 11/12/2026, 8h-11h, "
+    "Hội trường I cơ sở Nguyễn Văn Cừ."
+)
+OTHER_DAY_ANSWER = {
+    **COMPLETE_ANSWER,
+    "activities": [
+        {
+            **COMPLETE_ANSWER["activities"][0],  # type: ignore[index]
+            "overall_start": "2026-12-11T08:00",
+            "overall_end": "2026-12-11T11:00",
+            "field_evidence": {
+                "title": "Hội thảo Kỹ năng phỏng vấn E2E",
+                "overall_start": "sáng 11/12/2026, 8h-11h",
+                "location_text": "Hội trường I cơ sở Nguyễn Văn Cừ",
+            },
+        }
+    ],
+}
+SECOND_STUDENT = "sv.second@example.com"
+
+
+def activity_ids_titled(session_factory: sessionmaker[Session], title: str) -> list[UUID]:
+    """Every catalog row with this title, whatever its status (merged rows included)."""
+    with session_factory() as db:
+        return list(db.scalars(select(Activity.id).where(Activity.title == title)))
+
+
+def published_ids_titled(session_factory: sessionmaker[Session], title: str) -> list[UUID]:
+    with session_factory() as db:
+        return list(
+            db.scalars(
+                select(Activity.id).where(
+                    Activity.title == title, Activity.status == ActivityStatus.PUBLISHED
+                )
+            )
+        )
+
+
+def test_step4_same_activity_from_a_second_source_is_merged(
+    pipeline_on_test_db: None,  # first: the clock is frozen before the student registers
+    student: TestClient,
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+    make_user: Callable[..., UUID],
+    login_as: Callable[..., TestClient],
+    active_test_regulation: None,
+) -> None:
+    """Spec step 4, first branch: another student pastes the same activity from another channel
+    (other wording, same facts) -> SAME -> merged; the catalogue still has one activity."""
+    first_raw = submit_text(student, csrf_for, COMPLETE_TEXT)
+    with session_factory() as db:
+        first = ingestion_service.get_submission(
+            db, user_id(session_factory, "sv.e2e@example.com"), UUID(first_raw)
+        )
+    original_id = first.outcomes[0].activity_id
+    assert original_id is not None
+
+    second_uid = make_user(SECOND_STUDENT)
+    second = login_as(SECOND_STUDENT)
+    second_raw = submit_text(second, csrf_for, SECOND_SOURCE_TEXT)
+
+    with session_factory() as db:
+        submission = ingestion_service.get_submission(db, second_uid, UUID(second_raw))
+        tasks = verification_service.list_open_tasks(db, second_uid)
+    assert [o.kind for o in submission.outcomes] == [PipelineOutcomeKind.MERGED], submission
+    assert submission.outcomes[0].activity_id == original_id
+    assert tasks == []  # nothing to ask: same facts
+    assert activity_ids_titled(session_factory, "Hội thảo Kỹ năng phỏng vấn E2E") == [original_id]
+
+    listing = second.get(
+        "/activities", params={"text": "Kỹ năng phỏng vấn E2E", "date_from": "", "date_to": ""}
+    )
+    assert listing.status_code == 200
+    assert listing.text.count(f'href="/activities/{original_id}"') >= 1
+    assert second.get(f"/submissions/{second_raw}").status_code == 200
+
+
+@pytest.mark.parametrize("choice", ["same", "different"])
+def test_step4_possible_duplicate_asks_same_or_different(
+    pipeline_on_test_db: None,  # first: the clock is frozen before the student registers
+    student: TestClient,
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+    make_user: Callable[..., UUID],
+    login_as: Callable[..., TestClient],
+    active_test_regulation: None,
+    choice: str,
+) -> None:
+    """Spec step 4, second branch: same title, organizer and place but another day -> POSSIBLE
+    (dates never auto-merge) -> pending with a "same or different?" question for the submitter.
+    "same" merges it into the existing activity; "different" publishes a second activity."""
+    FakeLLM.register(
+        LLMPurpose.EXTRACTION, lambda r: "nguồn thứ hai" in r.user_content, OTHER_DAY_ANSWER
+    )
+    title = "Hội thảo Kỹ năng phỏng vấn E2E"
+    first_raw = submit_text(student, csrf_for, COMPLETE_TEXT)
+    with session_factory() as db:
+        first = ingestion_service.get_submission(
+            db, user_id(session_factory, "sv.e2e@example.com"), UUID(first_raw)
+        )
+    original_id = first.outcomes[0].activity_id
+    assert original_id is not None
+
+    second_uid = make_user(SECOND_STUDENT)
+    second = login_as(SECOND_STUDENT)
+    second_raw = submit_text(second, csrf_for, OTHER_DAY_TEXT)
+
+    with session_factory() as db:
+        submission = ingestion_service.get_submission(db, second_uid, UUID(second_raw))
+        tasks = verification_service.list_open_tasks(db, second_uid)
+    assert [o.kind for o in submission.outcomes] == [PipelineOutcomeKind.NEEDS_CONFIRMATION]
+    pending_id = submission.outcomes[0].activity_id
+    assert pending_id is not None and pending_id != original_id
+    duplicate_tasks = [t for t in tasks if t.type == VerificationTaskType.POSSIBLE_DUPLICATE]
+    assert [(t.activity_id, t.candidate_activity_id) for t in duplicate_tasks] == [
+        (pending_id, original_id)
+    ]
+    # Until answered: only the original is public, and only the second student sees the question.
+    assert published_ids_titled(session_factory, title) == [original_id]
+    assert student.get(f"/confirm/{pending_id}").status_code == 404
+
+    confirm = second.get(f"/confirm/{pending_id}")
+    assert confirm.status_code == 200
+    assert "Hai thông báo này có phải cùng một hoạt động không?" in confirm.text
+    assert 'name="duplicate_choice" value="same"' in confirm.text
+    assert 'name="duplicate_choice" value="different"' in confirm.text
+
+    response = second.post(
+        f"/confirm/{pending_id}",
+        data={
+            "csrf_token": csrf_for(second),
+            "is_activity": "true",
+            "duplicate_choice": choice,
+            "title": title,
+            "location_text": "Hội trường I, cơ sở Nguyễn Văn Cừ",
+            "start_at": "2026-12-11T08:00",
+            "end_at": "2026-12-11T11:00",
+            "confirmed_fields": ["title", "location_text", "start_at", "end_at"],
+        },
+    )
+    assert response.status_code == 303, response.text
+
+    with session_factory() as db:
+        assert verification_service.list_open_tasks(db, second_uid) == []
+    if choice == "same":
+        assert response.headers["location"] == f"/activities/{original_id}"
+        assert published_ids_titled(session_factory, title) == [original_id]
+        with session_factory() as db:
+            kept = catalog_service.get_activity(db, original_id, viewer_user_id=second_uid)
+        assert kept.start_at is not None  # merging never moves the existing activity's day
+        assert timeutil.to_local(kept.start_at).date().isoformat() == "2026-12-10"
+    else:
+        assert response.headers["location"] == f"/activities/{pending_id}"
+        assert sorted(published_ids_titled(session_factory, title)) == sorted(
+            [original_id, pending_id]
+        )
+
+
 def test_step5_facebook_url_is_refused_and_the_text_form_is_offered(
     student: TestClient, csrf_for: Callable[[TestClient], str]
 ) -> None:
@@ -539,9 +708,8 @@ def pending(path: str, step: str, reason: str) -> object:
 
 PENDING = [
     pending("/calendar", "step1-google-calendar-connect", waiting("M7", "/calendar")),
-    # /submit, /tasks (M9) and /activities (M6) are wired since T1.9: steps 2 and 3 run for real
-    # below; the step 4 duplicate flow is still to be written.
-    pytest.param("/activities", id="step4-catalogue-route"),
+    # /submit, /tasks (M9) and /activities (M6) are wired since T1.9: steps 2, 3 and 4 run for
+    # real above.
     pending(
         "/recommendations",
         "step6-recommendations-with-calendar-conflict",
@@ -560,8 +728,6 @@ def test_route_of_the_step_is_wired(student: TestClient, path: str) -> None:
     - step1-google-calendar-connect: POST /calendar/connect (fake Google), preview shows imported
       busy blocks (busy intervals only, never titles).
     - step2 by URL (still to write): POST /submit/url with a fake fetcher.
-    - step4-duplicate-from-second-source (still to write; /activities is wired): the same activity from a second source is merged or the
-      user is asked "same or different?".
     - step6-recommendations-with-calendar-conflict: ranked list with reasons; one activity is
       marked as conflicting with a (fake) Google busy block.
     - step7-report-and-change-notification: plan an activity, "Thêm vào Google Calendar" link;
