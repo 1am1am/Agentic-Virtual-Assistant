@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+import pytest
+from bs4 import BeautifulSoup
 from fastapi import Depends, FastAPI
 from fastapi.responses import HTMLResponse
 from fastapi.testclient import TestClient
@@ -33,6 +35,7 @@ from app.contracts.enums import (
 )
 from app.contracts.extraction import EligibilityConstraints
 from app.contracts.ingestion import PipelineOutcome, SubmissionDTO
+from app.contracts.verification import ConfirmationView
 from app.models.ingestion import RawAnnouncement
 from app.models.verification import VerificationTask
 from app.modules.ingestion import web as ingestion_web
@@ -425,6 +428,53 @@ def test_confirmation_report_and_xss_escaping_and_authz_404(
     assert other_client.get(f"/submissions/{raw_id}").status_code == 404
 
 
+@pytest.mark.parametrize(
+    ("start_iso", "has_time", "expected"),
+    [
+        ("2026-12-11T02:00:00Z", True, "11/12/2026 · 09:00–12:00"),
+        ("2026-12-10T17:00:00Z", False, "11/12/2026 · Chưa rõ giờ"),
+        (None, False, "Chưa rõ thời gian"),
+    ],
+)
+def test_duplicate_comparison_shows_both_schedules(
+    fixture_activities: dict[str, ActivityDTO],
+    start_iso: str | None,
+    has_time: bool,
+    expected: str,
+) -> None:
+    original = fixture_activities["single_offline"].model_copy(
+        update={
+            "start_at": datetime(2026, 12, 10, 1, tzinfo=UTC),
+            "end_at": datetime(2026, 12, 10, 4, tzinfo=UTC),
+        }
+    )
+    start_at = datetime.fromisoformat(start_iso) if start_iso else None
+    submitted = original.model_copy(
+        update={
+            "id": uuid4(),
+            "status": ActivityStatus.PENDING_CONFIRMATION,
+            "start_at": start_at,
+            "start_has_time": has_time,
+            "end_at": start_at + timedelta(hours=3) if start_at and has_time else None,
+        }
+    )
+    view = ConfirmationView(
+        activity=submitted, source_text=None, source_url=None, tasks=[], candidate=original
+    )
+    page = verification_web.render_template("verification/confirm.html", {"view": view})
+    comparison = BeautifulSoup(page.body, "html.parser").select_one(".duplicate-side-by-side")
+    assert comparison is not None
+    existing_card = comparison.select_one(".candidate-card")
+    submitted_card = comparison.select_one(".pending-card")
+    assert existing_card is not None and submitted_card is not None
+    assert original.title in existing_card.get_text(" ", strip=True)
+    assert original.title in submitted_card.get_text(" ", strip=True)
+    assert "10/12/2026 · 08:00–11:00" in existing_card.get_text(" ", strip=True)
+    assert expected in submitted_card.get_text(" ", strip=True)
+    if not has_time:
+        assert "00:00" not in submitted_card.get_text(" ", strip=True)
+
+
 def test_conflict_template_renders_existing_vs_new_options() -> None:
     now = datetime(2026, 11, 19, 8, 0, tzinfo=UTC)
     aid = uuid4()
@@ -468,7 +518,6 @@ def test_conflict_template_renders_existing_vs_new_options() -> None:
         updated_at=now,
     )
     from app.contracts.verification import (
-        ConfirmationView,
         VerificationPayload,
         VerificationTaskDTO,
     )

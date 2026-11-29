@@ -2,6 +2,14 @@
 {% extends "base.html" %}
 {% from "components/field_source_label.html" import field_source %}
 
+{% macro comparison_schedule(activity) %}
+  <p>
+    Thời gian
+    {{ activity.start_at|vn_datetime(activity.end_at, has_time=activity.start_has_time, year_inferred=activity.year_inferred) or 'Chưa rõ thời gian' }}
+    {%- if activity.start_at and not activity.start_has_time %} · Chưa rõ giờ{% endif %}
+  </p>
+{% endmacro %}
+
 {% block title %}Kiểm tra và xác nhận hoạt động - CampusQuest{% endblock %}
 
 {% block content %}
@@ -48,12 +56,14 @@
                 <h3>Hoạt động đã có trong danh mục</h3>
                 <p><strong>{{ view.candidate.title }}</strong></p>
                 <p>Đơn vị: {{ view.candidate.organizer or 'Chưa rõ' }}</p>
+                {{ comparison_schedule(view.candidate) }}
                 <p>Địa điểm: {{ view.candidate.location_text or view.candidate.campus_code or 'Chưa rõ' }}</p>
               </div>
               <div class="pending-card">
                 <h3>Thông báo vừa gửi</h3>
                 <p><strong>{{ view.activity.title }}</strong></p>
                 <p>Đơn vị: {{ view.activity.organizer or 'Chưa rõ' }}</p>
+                {{ comparison_schedule(view.activity) }}
                 <p>Địa điểm: {{ view.activity.location_text or view.activity.campus_code or 'Chưa rõ' }}</p>
               </div>
             </div>
