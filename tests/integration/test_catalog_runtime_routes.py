@@ -1,10 +1,12 @@
 """Test the M6 router against the production app factory and PostgreSQL."""
 
 from datetime import timedelta
+from unittest.mock import Mock
 from uuid import uuid4
 
 from app.contracts.activity import ActivityEdit
 from app.contracts.enums import ActivityStatus, RevisionReason
+from app.contracts.events import RegulationActivated
 from app.core import timeutil
 from app.models.catalog import Activity
 from app.modules.catalog import service
@@ -65,3 +67,51 @@ def test_catalogue_wiring_saves_an_activity_and_protects_pending(
     assert other.get(f"/activities/{pending_id}").status_code == 404
     assert owner.get(f"/partials/revisions/{pending_id}").status_code == 404
     assert owner.get(f"/activities/{uuid4()}").status_code == 404
+
+
+def test_regulation_recheck_reaches_published_activity_without_end(
+    app, session_factory, monkeypatch
+):
+    now = timeutil.now()
+    monkeypatch.setattr(drl_handlers, "now", lambda: now)
+    monkeypatch.setattr(drl_handlers, "get_session_factory", lambda: session_factory)
+    evaluate = Mock()
+    monkeypatch.setattr(drl_handlers, "evaluate_activity", evaluate)
+
+    with session_factory.begin() as db:
+        unknown_id, active_id = uuid4(), uuid4()
+        db.add_all(
+            [
+                Activity(
+                    id=activity_id,
+                    title=title,
+                    start_at=now + delta,
+                    start_has_time=True,
+                    end_at=end,
+                    status=status.value,
+                    confidence_level="high",
+                )
+                for activity_id, title, delta, end, status in (
+                    (unknown_id, "Unknown end", -timedelta(days=1), None, ActivityStatus.PUBLISHED),
+                    (
+                        active_id,
+                        "Known end",
+                        timedelta(0),
+                        now + timedelta(days=1),
+                        ActivityStatus.PUBLISHED,
+                    ),
+                    (uuid4(), "Ended now", -timedelta(days=1), now, ActivityStatus.PUBLISHED),
+                    (uuid4(), "Cancelled", timedelta(days=1), None, ActivityStatus.CANCELLED),
+                )
+            ]
+        )
+
+    with session_factory() as db:
+        activities = service.list_recommendable_activities(db, now)
+    assert [(item.id, item.end_at) for item in activities] == [
+        (unknown_id, None),
+        (active_id, now + timedelta(days=1)),
+    ]
+    drl_handlers.on_regulation_activated(RegulationActivated(regulation_version_id=uuid4()))
+    assert [entry.args[1] for entry in evaluate.call_args_list] == [unknown_id, active_id]
+    assert [entry.kwargs for entry in evaluate.call_args_list] == [{"force": True}, {"force": True}]

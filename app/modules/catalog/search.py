@@ -197,7 +197,6 @@ def _build_activity_search_predicates(
       Guarded against date.max overflow.
     - Past activities: when include_past=False, requires end_at IS NULL OR end_at > now.
       Known ended (end_at <= now) is excluded; unknown end stays eligible.
-      Does NOT resolve P06 recommendation missing-end semantics.
     - Registration: when registration_open_only=True, requires registration_deadline IS NOT NULL
       AND registration_deadline >= now. Unknown deadline is excluded.
     - M5 View: correlated EXISTS on _DRL_FILTER_VIEW for category_codes and bases.
