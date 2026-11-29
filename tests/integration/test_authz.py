@@ -201,6 +201,12 @@ AUTHZ_CASES: list[AuthzCase] = [
         method="POST",
         missing_path=f"/notifications/{uuid.uuid4()}/read",
     ),
+    AuthzCase(
+        name="calendar-add-to-calendar-partial",
+        setup=lambda db, owner_id: f"/partials/add-to-calendar/{_participation(db, owner_id)}",
+        htmx=True,
+        missing_path=f"/partials/add-to-calendar/{uuid.uuid4()}",
+    ),
 ]
 
 

@@ -57,6 +57,7 @@ from typing import Any, NoReturn
 from uuid import UUID
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
@@ -295,8 +296,16 @@ def session_factory(integration_engine: Engine) -> sessionmaker[Session]:
 
 
 @pytest.fixture
-def app_settings() -> Settings:
-    return Settings(_env_file=None, secret_key=SECRET_KEY)
+def app_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[Settings]:
+    key = os.environ.get("CALENDAR_TOKEN_KEY", "").strip()
+    if not key:
+        key = Fernet.generate_key().decode()
+        monkeypatch.setenv("CALENDAR_TOKEN_KEY", key)
+    get_settings.cache_clear()
+    try:
+        yield Settings(_env_file=None, secret_key=SECRET_KEY, calendar_token_key=key)
+    finally:
+        get_settings.cache_clear()
 
 
 @pytest.fixture

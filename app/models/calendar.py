@@ -8,15 +8,21 @@ Module doc: docs/modules/M07_Recommendation_and_Google_Calendar.md
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, LargeBinary, Text, func, text
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, LargeBinary, Text, func, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.types import TypeEngine
 
 from app.contracts.enums import CalendarStatus
 from app.models.base import EMPTY_TEXT_ARRAY, Base, UUIDPrimaryKeyMixin, enum_check, values_check
 
 # docs/02 §4.7: `provider` is checked against ('google'); there is no enum for it (E1).
 CALENDAR_PROVIDERS: tuple[str, ...] = ("google",)
+
+
+def _text_array() -> TypeEngine[list[str]]:
+    """`text[]` on PostgreSQL (unchanged schema); JSON on SQLite for unit tests only."""
+    return ARRAY(Text).with_variant(JSON(), "sqlite")
 
 
 class CalendarConnection(Base):
@@ -34,11 +40,11 @@ class CalendarConnection(Base):
     provider: Mapped[str]
     encrypted_refresh_token: Mapped[bytes] = mapped_column(LargeBinary)  # Fernet ciphertext
     scopes: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default=text(EMPTY_TEXT_ARRAY)
+        _text_array(), nullable=False, server_default=text(EMPTY_TEXT_ARRAY)
     )  # granted scopes
     # Selected calendars; the primary calendar is stored as the literal `primary`.
     calendar_ids: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default=text(EMPTY_TEXT_ARRAY)
+        _text_array(), nullable=False, server_default=text(EMPTY_TEXT_ARRAY)
     )
     status: Mapped[str]
     last_synced_at: Mapped[datetime | None]

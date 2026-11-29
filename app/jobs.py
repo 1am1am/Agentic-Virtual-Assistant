@@ -34,6 +34,7 @@ from fastapi import FastAPI
 from app.config import Settings, get_settings
 from app.core import timeutil
 from app.core.security import MIN_SECRET_KEY_LENGTH
+from app.modules.calendar import jobs as calendar_jobs
 from app.modules.drl import jobs as drl_jobs
 from app.modules.ingestion import jobs as ingestion_jobs
 from app.modules.notifications import service as notifications_service
@@ -43,6 +44,7 @@ logger = logging.getLogger(__name__)
 
 DRL_SWEEP_JOB_ID = "drl-sweep-unevaluated"
 SOURCE_LINKS_JOB_ID = "ingestion-source-links"
+CALENDAR_SYNC_JOB_ID = "calendar-sync-stale"
 VERIFICATION_EXPIRE_JOB_ID = "verification-expire-tasks"
 NOTIFICATIONS_DELIVER_JOB_ID = "notifications-deliver-due"
 
@@ -103,6 +105,13 @@ def run_source_links() -> bool:
     )
 
 
+def run_calendar_sync() -> bool:
+    """[background] Sync stale active Google Calendar connections at start-up (M7)."""
+    return _run_safely(
+        CALENDAR_SYNC_JOB_ID, lambda: calendar_jobs.sync_stale_connections(timeutil.now())
+    )
+
+
 def build_scheduler() -> BackgroundScheduler:
     """A scheduler in UTC (times are stored in UTC, IO-31). Not started and without jobs."""
     return BackgroundScheduler(timezone=UTC)
@@ -158,6 +167,7 @@ def run_startup_jobs() -> None:
     run_expire_tasks()
     # The links live in memory only: read the listing pages again after every start.
     run_source_links()
+    run_calendar_sync()
     run_deliver_notifications(startup=True)
 
 

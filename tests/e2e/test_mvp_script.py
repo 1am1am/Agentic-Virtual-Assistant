@@ -40,6 +40,7 @@ import re
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
 import httpx
@@ -62,6 +63,7 @@ from app.contracts.enums import (
 )
 from app.core import timeutil
 from app.llm.fake import FakeLLM
+from app.models.calendar import CalendarBusyInterval, CalendarConnection
 from app.models.catalog import Activity
 from app.models.platform import User
 from app.models.tracker import Participation
@@ -957,11 +959,6 @@ def test_step7_two_reports_the_submitter_corrects_the_planner_is_notified(
     ]
 
 
-@pytest.mark.xfail(
-    reason=waiting("M7", "the 'Thêm vào Google Calendar' button (add_to_calendar partial)"),
-    strict=True,
-    raises=AssertionError,
-)
 def test_step7_planned_activity_offers_add_to_google_calendar(
     pipeline_on_test_db: None,  # first: the clock is frozen before the student registers
     student: TestClient,
@@ -970,8 +967,7 @@ def test_step7_planned_activity_offers_add_to_google_calendar(
     active_test_regulation: None,
 ) -> None:
     """Spec step 7, first part: a planned activity shows "Thêm vào Google Calendar", which opens a
-    pre-filled event. When this XPASSes (M7 delivered), also check the link: calendar.google.com
-    with the title, the time in UTC and the location, and no personal data."""
+    pre-filled event with title, UTC time, location, .ics download and no personal data."""
     uid = user_id(session_factory, "sv.e2e@example.com")
     raw_id = submit_text(student, csrf_for, COMPLETE_TEXT)
     with session_factory() as db:
@@ -990,6 +986,28 @@ def test_step7_planned_activity_offers_add_to_google_calendar(
         data={"csrf_token": csrf_for(student), "to_status": ParticipationStatus.PLANNED.value},
     )
     assert f"/partials/add-to-calendar/{participation_id}" in student.get("/tracker").text
+
+    partial = student.get(
+        f"/partials/add-to-calendar/{participation_id}", headers={"HX-Request": "true"}
+    )
+    assert partial.status_code == 200
+    assert "Thêm vào Google Calendar" in partial.text
+    match = re.search(
+        r'href="(https://calendar\.google\.com/calendar/render\?[^"]+)"', partial.text
+    )
+    assert match is not None, partial.text
+    gcal_url = match.group(1).replace("&amp;", "&")
+    qs = parse_qs(urlsplit(gcal_url).query)
+    assert qs["text"] == ["Hội thảo Kỹ năng phỏng vấn E2E"]
+    assert qs["dates"] == ["20261210T010000Z/20261210T040000Z"]
+    assert "Hội trường I" in qs["location"][0]
+    assert "sv.e2e@example.com" not in partial.text
+    assert "Sinh viên E2E" not in partial.text
+
+    ics_resp = student.get(f"/activities/{activity_id}/calendar.ics")
+    assert ics_resp.status_code == 200
+    assert "text/calendar" in ics_resp.headers["content-type"]
+    assert "Hội thảo Kỹ năng phỏng vấn E2E" in ics_resp.text
 
 
 ATTEND_TEXT = (
@@ -1134,17 +1152,61 @@ def pending(path: str, step: str, reason: str) -> object:
     )
 
 
+def test_step1_google_calendar_connect(
+    freeze_now: Callable[..., datetime],
+    make_client: Callable[..., TestClient],
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+) -> None:
+    """Spec step 1 (Google Calendar, M7): connect (fake), preview shows busy times only, disconnect clears rows."""
+    freeze_now()
+    client = make_client()
+    register(client, csrf_for, "sv.cal.e2e@example.com")
+    uid = user_id(session_factory, "sv.cal.e2e@example.com")
+    connect_resp = client.post(
+        "/calendar/connect", data={"csrf_token": csrf_for(client), "next": "/calendar"}
+    )
+    assert connect_resp.status_code == 303
+    assert "/calendar/oauth/callback" in connect_resp.headers["location"]
+    callback_url = urlsplit(connect_resp.headers["location"])
+    cb_resp = client.get(f"{callback_url.path}?{callback_url.query}")
+    assert cb_resp.status_code == 303
+    assert cb_resp.headers["location"].startswith("/calendar")
+
+    page = client.get("/calendar")
+    assert page.status_code == 200
+    assert "Đang hoạt động" in page.text
+    assert "Lịch Google" in page.text
+
+    with session_factory() as db:
+        conn = db.get(CalendarConnection, uid)
+        intervals = db.scalars(
+            select(CalendarBusyInterval).where(CalendarBusyInterval.user_id == uid)
+        ).all()
+        assert conn is not None
+        assert b"fake-refresh-token" not in conn.encrypted_refresh_token
+        assert len(intervals) > 0
+
+    disc = client.post("/calendar/disconnect", data={"csrf_token": csrf_for(client)})
+    assert disc.status_code == 303
+    with session_factory() as db:
+        assert db.get(CalendarConnection, uid) is None
+        assert (
+            db.scalars(
+                select(CalendarBusyInterval).where(CalendarBusyInterval.user_id == uid)
+            ).all()
+            == []
+        )
+
+
 PENDING = [
-    pending("/calendar", "step1-google-calendar-connect", waiting("M7", "/calendar")),
-    # /submit, /tasks (M9) and /activities (M6) are wired since T1.9: steps 2, 3 and 4 run for
-    # real above.
+    # /calendar, /submit, /tasks (M9) and /activities (M6) are wired: steps 1, 2, 3, 4 and 7 run
+    # for real above.
     pending(
         "/recommendations",
         "step6-recommendations-with-calendar-conflict",
         waiting("M7", "/recommendations"),
     ),
-    # /notifications is wired (M4 router included, T1.4 part 3): step 7 runs for real above; only
-    # its Google Calendar button waits for M7 (test_step7_planned_activity_offers_add_to_google_calendar).
 ]
 
 
