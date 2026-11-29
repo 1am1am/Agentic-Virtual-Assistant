@@ -1,7 +1,7 @@
 """Unit tests for public list_recommendable_activities (M6-027).
 
 Contract: docs/03 §4.4 | Module: M06 §7 | Database: docs/02 §4.4
-IO-06 (no commits), IO-31 (aware UTC), IO-44 (transaction boundaries), P06 integration gate.
+IO-06 (no commits), IO-31 (aware UTC), IO-44 (transaction boundaries).
 
 Covers:
 1. Public contract & signature:
@@ -16,11 +16,9 @@ Covers:
    - Generic AST evaluator with 3-valued SQL logic and operator.gt with NULL propagation.
    - Truth table: all statuses x (future, None, equal, past) where only published future/None is True.
    - Mutation witnesses: detecting in-memory outer OR, missing status, and missing end predicates.
-4. P06 Integration Gate:
-   - Otherwise-visible published activity with end_at IS NULL raises RuntimeError
-     describing P06 missing-end consumer policy pending before any child/view queries.
-   - Error message does not leak UUIDs or titles.
-   - Invisible non-published rows with end_at IS NULL do NOT trigger the gate.
+4. Unknown end time:
+   - Published rows with unknown end times are returned unchanged alongside rows with known ends.
+   - Non-published rows are excluded even when their end time is missing.
 5. Identity-map & stale state filtering:
    - Rows mutated to non-published status in identity-map are filtered out.
    - Rows mutated to definitely-ended (end_at <= now) in identity-map are filtered out.
@@ -643,41 +641,39 @@ def test_list_recommendable_activities_empty_results_executes_one_query(models: 
     assert len(db.calls) == 1  # 0 child/view queries
 
 
-# --- Part 5: P06 Integration Gate (Unknown end_at) -------------------------------------------
+# --- Part 5: Unknown end time ---------------------------------------------------------------
 
 
-def test_p06_gate_raises_runtime_error_for_unknown_end_before_child_queries(models: Any) -> None:
+def test_published_missing_end_is_returned_with_known_end(models: Any) -> None:
     bind(models, view=True)
-
-    aid = uuid4()
-    row = fixtures._make_valid_orm_activity(
+    unknown_end = fixtures._make_valid_orm_activity(
         models,
-        id=aid,
-        title="Secret Activity Title",
-        start_at=FIXED_NOW + timedelta(days=1),
+        start_at=FIXED_NOW - timedelta(days=1),
+        start_has_time=True,
         end_at=None,
         status="published",
     )
+    known_end = fixtures._make_valid_orm_activity(
+        models,
+        start_at=FIXED_NOW + timedelta(days=1),
+        start_has_time=True,
+        end_at=FIXED_NOW + timedelta(days=2),
+        status="published",
+    )
+    db = ScriptedSession(
+        [("scalars", [unknown_end, known_end]), ("scalars", []), ("execute", []), ("execute", [])]
+    )
 
-    db = ScriptedSession([("scalars", [row])])
+    results = service.list_recommendable_activities(db, FIXED_NOW)
 
-    with pytest.raises(RuntimeError) as exc_info:
-        service.list_recommendable_activities(db, FIXED_NOW)
-
-    err_msg = str(exc_info.value)
-    # Check that error describes P06 unresolved consumer policy
-    assert "P06 unresolved consumer semantics" in err_msg
-    assert "unknown end_at" in err_msg
-
-    # Crucial: Error message must NEVER leak row id or text
-    assert str(aid) not in err_msg
-    assert "Secret Activity Title" not in err_msg
-
-    # Crucial: Exactly 1 statement executed; child/view queries were NOT initiated!
-    assert len(db.calls) == 1
+    assert [(row.id, row.end_at) for row in results] == [
+        (unknown_end.id, None),
+        (known_end.id, known_end.end_at),
+    ]
+    assert len(db.calls) == 4
 
 
-def test_p06_gate_not_triggered_by_invisible_missing_end(models: Any) -> None:
+def test_cancelled_missing_end_is_excluded(models: Any) -> None:
     bind(models, view=False)
 
     aid_cancelled = uuid4()
@@ -712,7 +708,6 @@ def test_p06_gate_not_triggered_by_invisible_missing_end(models: Any) -> None:
 
     results = service.list_recommendable_activities(db, FIXED_NOW)
 
-    # Cancelled row was filtered out, and did NOT trigger P06 RuntimeError!
     assert len(results) == 1
     assert results[0].id == aid_eligible
 

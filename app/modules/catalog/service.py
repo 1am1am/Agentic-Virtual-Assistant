@@ -644,9 +644,8 @@ def list_recommendable_activities(db: Session, now: datetime) -> list[ActivityDT
     - Excludes cancelled, draft, rejected, and pending activities.
     - Excludes definitely ended activities (end_at <= now).
     - Defers embedding; loads full ActivityDTOs with batched sessions, source URLs, and M5 view.
-    - P06 Integration Gate: If any otherwise-visible published row has end_at None, raises
-      RuntimeError describing P06 missing-end consumer policy pending before loading children or view.
-    - Filter stale identity-map rows (mutated status or definitely ended) before gate evaluation.
+    - Preserves unknown end times as None so consumers can apply their own schedule policy.
+    - Filters stale identity-map rows with a changed status or a known end at or before now.
     - At most 3 SQL queries without M5 view, 4 with M5 view.
     - Empty results return [] immediately with zero children/view queries.
     """
@@ -670,7 +669,6 @@ def list_recommendable_activities(db: Session, now: datetime) -> list[ActivityDT
     # Validate loaded snapshots, UUID uniqueness, and filter stale identity-map state
     seen_ids: set[UUID] = set()
     surviving_rows: list[tuple[Any, UUID]] = []
-    has_unknown_end = False
 
     for row in rows:
         snapshot = _snapshot_fields(row, ("id", "status", "end_at"))
@@ -681,8 +679,7 @@ def list_recommendable_activities(db: Session, now: datetime) -> list[ActivityDT
             raise ValueError("Duplicate activity ID in result")
         seen_ids.add(row_id)
 
-        # Stale identity-map check: non-published status is filtered out
-        # (does not trigger P06 missing-end gate)
+        # Stale identity-map check: the row may no longer be published.
         if snapshot["status"] != ActivityStatus.PUBLISHED:
             continue
 
@@ -703,17 +700,7 @@ def list_recommendable_activities(db: Session, now: datetime) -> list[ActivityDT
                 # Stale identity-map check: definitely ended, filtered out
                 continue
 
-        # Check unknown end_at on otherwise-visible published row
-        if end_at is None:
-            has_unknown_end = True
-        else:
-            surviving_rows.append((row, row_id))
-
-    if has_unknown_end:
-        raise RuntimeError(
-            "P06 unresolved consumer semantics: activities with unknown end_at cannot be "
-            "safely filtered for recommendation without an agreed consumer policy"
-        )
+        surviving_rows.append((row, row_id))
 
     if not surviving_rows:
         return []
