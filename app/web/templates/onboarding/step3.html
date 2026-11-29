@@ -1,9 +1,11 @@
 {# Onboarding step 3: schedule (Google Calendar button + manual slots) | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
-   Context: layout, steps, step, calendar_configured, google_connected, slots, weekdays, intervals, term.
+   Context: steps, step, calendar_configured, google_connected, slots, weekdays, intervals, term.
    The connect button is M7's normal form POST (full redirect, not HTMX), returning to /onboarding via `next`. #}
-{% extends layout %}
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/css/m8.css">{% endblock %}
 {% block title %}Làm quen — Lịch bận{% endblock %}
 {% block content %}
+<main class="container">
 <h1>Lịch bận của bạn</h1>
 {% include "onboarding/_progress.html" %}
 <p>Hệ thống dùng lịch bận để cảnh báo hoạt động trùng giờ. Chỉ khoảng thời gian bận được dùng — không đọc tiêu đề hay nội dung sự kiện.</p>
@@ -40,4 +42,5 @@
     <button type="submit" name="action" value="skip" class="secondary">Bỏ qua</button>
   </div>
 </form>
+</main>
 {% endblock %}

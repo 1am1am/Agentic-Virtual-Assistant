@@ -1,8 +1,10 @@
 {# Onboarding step 1: profile | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
-   Context: layout, steps, step, profile, faculties, campuses, formats, tags, errors. Skippable. #}
-{% extends layout %}
+   Context: steps, step, profile, faculties, campuses, formats, tags, errors. Skippable. #}
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/css/m8.css">{% endblock %}
 {% block title %}Làm quen — Hồ sơ{% endblock %}
 {% block content %}
+<main class="container">
 <h1>Chào mừng bạn đến CampusQuest</h1>
 {% include "onboarding/_progress.html" %}
 <p>Cho chúng tôi biết một chút về bạn để gợi ý hoạt động phù hợp. Bạn có thể bỏ qua và sửa sau ở trang Hồ sơ.</p>
@@ -16,4 +18,5 @@
     <button type="submit" name="action" value="skip" class="secondary" formnovalidate>Bỏ qua</button>
   </div>
 </form>
+</main>
 {% endblock %}

@@ -90,6 +90,25 @@ def test_busy_slot_htmx_flow_and_authz(setup) -> None:
     assert client.post(f"/profile/busy-slots/{slot_id}/delete", headers=HX).status_code == 200
 
 
+@pytest.mark.parametrize(
+    "path",
+    ["/profile", "/onboarding?step=1", "/onboarding?step=2", "/onboarding?step=3", "/tracker"],
+)
+def test_m8_pages_are_wrapped_in_main_container(setup, path: str) -> None:
+    client, _, _ = setup
+    page = client.get(path)
+    assert page.status_code == 200
+    assert page.text.count('<main class="container">') == 1  # bug #18: content not flush left
+    assert '<link rel="stylesheet" href="/static/css/m8.css">' in page.text
+
+
+def test_m8_stylesheet_is_served_and_the_fallback_layout_is_gone(setup) -> None:
+    client, _, _ = setup
+    css = client.get("/static/css/m8.css")
+    assert css.status_code == 200 and ".cq-conflict" in css.text
+    assert "CampusQuest</strong>" not in client.get("/profile").text  # old fallback header
+
+
 def test_busy_slot_in_the_past_is_422_but_ongoing_and_future_are_saved(setup) -> None:
     client, _, _ = setup  # frozen clock: 2026-11-18 09:00 (Vietnam time)
 

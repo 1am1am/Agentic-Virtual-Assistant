@@ -1,9 +1,11 @@
 {# Onboarding step 2: current ĐRL scores = M5's score form partial | Owner: M8 (shell) + M5 (form) | Status: implemented
-   Context: layout, steps, step. The form itself is M5's /partials/score-form (loaded by HTMX); until M5 ships it
+   Context: steps, step. The form itself is M5's /partials/score-form (loaded by HTMX); until M5 ships it
    the placeholder below stays. The "Tiếp tục" button listens to scoresSaved (IO §14.2). #}
-{% extends layout %}
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/css/m8.css">{% endblock %}
 {% block title %}Làm quen — Điểm rèn luyện{% endblock %}
 {% block content %}
+<main class="container">
 <h1>Điểm rèn luyện hiện có</h1>
 {% include "onboarding/_progress.html" %}
 <p>Nhập điểm bạn đã có trong học kỳ này (nếu biết) để hệ thống tính phần điểm còn thiếu.</p>
@@ -19,4 +21,5 @@
     <button type="submit" name="action" value="skip" class="secondary">Bỏ qua</button>
   </div>
 </form>
+</main>
 {% endblock %}

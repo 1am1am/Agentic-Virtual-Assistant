@@ -1,9 +1,11 @@
 {# /profile form | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
-   Context: layout, profile, faculties, campuses, formats, tags, terms, term, errors, saved, slots, weekdays,
+   Context: profile, faculties, campuses, formats, tags, terms, term, errors, saved, slots, weekdays,
    intervals, google_connected, privacy_warning, developing. Private page (PRO-01). #}
-{% extends layout %}
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/css/m8.css">{% endblock %}
 {% block title %}Hồ sơ{% endblock %}
 {% block content %}
+<main class="container">
 <h1>Hồ sơ của bạn</h1>
 <p class="cq-muted">Thông tin này chỉ bạn thấy và không bao giờ được gửi cho AI.</p>
 
@@ -23,4 +25,5 @@
 {% include "profile/busy_preview.html" %}
 {% set slots = None %}{% set message = None %}
 {% include "profile/timetable.html" %}
+</main>
 {% endblock %}
