@@ -39,20 +39,20 @@ TOKEN_RE = re.compile(r'name="csrf_token" value="([^"]*)"')
 def pages(app: FastAPI) -> FastAPI:
     """The real app plus stand-in protected pages for modules that have no page yet.
 
-    A stand-in must use a path that no module router serves: a real page (M8 /tracker) is
-    registered first and would win. M7 owns /calendar and /recommendations; when M7 ships them,
-    pick another path from ``_NEXT_SEGMENT_PREFIXES`` or drop the stand-in.
+    A stand-in must use a path that no module router serves: a real page (M8 /tracker, M7 /calendar
+    and /recommendations) is registered first and would win. Using sub-paths under ``_NEXT_SEGMENT_PREFIXES``
+    avoids colliding with real module pages while still exercising ``safe_next``.
     """
 
     @app.get("/me")
     def me(user: CurrentUser = Depends(require_user)) -> dict[str, str]:
         return {"email": user.email}
 
-    @app.get("/calendar")
+    @app.get("/calendar/_auth_standin")
     def calendar(user: CurrentUser = Depends(require_user)) -> dict[str, str]:
         return {"page": "calendar", "email": user.email}
 
-    @app.get("/recommendations")
+    @app.get("/recommendations/_auth_standin")
     def recommendations(user: CurrentUser = Depends(require_user)) -> dict[str, str]:
         return {"page": "recommendations"}
 
@@ -84,26 +84,29 @@ def test_the_whole_journey_register_logout_login(
     browser = make_client()
 
     # 1. An anonymous visitor is sent to the login page and the page they wanted is remembered.
-    first = browser.get("/calendar")
+    first = browser.get("/calendar/_auth_standin")
     assert first.status_code == 303
-    assert first.headers["location"] == "/login?next=%2Fcalendar"
+    assert first.headers["location"] == "/login?next=%2Fcalendar%2F_auth_standin"
     form = browser.get(first.headers["location"])
     assert form.status_code == 200
-    assert 'name="next" value="/calendar"' in form.text
+    assert 'name="next" value="/calendar/_auth_standin"' in form.text
 
     # 2. They register (with the same next): logged in at once, landed on the page they wanted.
-    registered = _register(browser, next="/calendar")
-    assert (registered.status_code, registered.headers["location"]) == (303, "/calendar")
-    assert browser.get("/calendar").json() == {"page": "calendar", "email": EMAIL}
+    registered = _register(browser, next="/calendar/_auth_standin")
+    assert (registered.status_code, registered.headers["location"]) == (
+        303,
+        "/calendar/_auth_standin",
+    )
+    assert browser.get("/calendar/_auth_standin").json() == {"page": "calendar", "email": EMAIL}
 
     # 3. Logout: the session stops working at once.
     out = browser.post("/logout", data={"csrf_token": _token(browser)})
     assert (out.status_code, out.headers["location"]) == (303, "/login")
-    assert browser.get("/calendar").status_code == 303
+    assert browser.get("/calendar/_auth_standin").status_code == 303
 
     # 4. Login again, with next: back on the page, with the same account.
-    back = _login(browser, next="/calendar")
-    assert (back.status_code, back.headers["location"]) == (303, "/calendar")
+    back = _login(browser, next="/calendar/_auth_standin")
+    assert (back.status_code, back.headers["location"]) == (303, "/calendar/_auth_standin")
     assert browser.get("/me").json() == {"email": EMAIL}
 
 
@@ -222,15 +225,17 @@ def test_htmx_session_expiry_redirects_through_hx_redirect_and_comes_back(
 ) -> None:
     make_user(EMAIL, PASSWORD)
     browser = make_client()
-    headers = {**HTMX, "HX-Current-URL": "http://localhost:8000/recommendations"}
-    expired = browser.get("/recommendations", headers=headers)
+    headers = {**HTMX, "HX-Current-URL": "http://localhost:8000/recommendations/_auth_standin"}
+    expired = browser.get("/recommendations/_auth_standin", headers=headers)
     assert expired.status_code == 200
-    assert expired.headers["hx-redirect"] == "/login?next=%2Frecommendations"
+    assert expired.headers["hx-redirect"] == "/login?next=%2Frecommendations%2F_auth_standin"
     assert expired.text == ""
 
-    login = _login(browser, next="/recommendations")
-    assert login.headers["location"] == "/recommendations"
-    assert browser.get("/recommendations", headers=headers).json() == {"page": "recommendations"}
+    login = _login(browser, next="/recommendations/_auth_standin")
+    assert login.headers["location"] == "/recommendations/_auth_standin"
+    assert browser.get("/recommendations/_auth_standin", headers=headers).json() == {
+        "page": "recommendations"
+    }
 
 
 def test_htmx_post_without_a_session_is_redirected_not_a_csrf_error(

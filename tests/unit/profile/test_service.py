@@ -1,6 +1,6 @@
 """profile.service on SQLite: terms, profile CRUD, busy slots (authz), busy-interval merge, check_conflict."""
 
-from datetime import date, time
+from datetime import date, datetime, time
 
 import pytest
 
@@ -16,9 +16,9 @@ from app.contracts.events import UserContextChanged
 from app.contracts.profile import BusySlotCreate, ProfileUpdate
 from app.core import events
 from app.core.errors import NotFoundError, ValidationError
-from app.models.profile import Term
+from app.models.profile import StudentProfile, Term
 from app.models.tracker import Participation
-from app.modules.profile import integrations, onboarding, service
+from app.modules.profile import integrations, service
 from tests.m8_support import make_activity, make_session, queued_events, register, vn
 
 
@@ -96,6 +96,22 @@ def test_busy_slot_crud_and_authorization(env, db, clock) -> None:
         service.delete_busy_slot(db, bob, slot.id)  # someone else's slot -> 404
     service.delete_busy_slot(db, alice, slot.id)
     assert service.list_busy_slots(db, alice, term.id) == []
+
+
+def test_add_busy_slot_rejects_one_off_that_ended_but_keeps_ongoing(env, db, clock) -> None:
+    user = env.user()
+    term = service.get_current_term(db)  # frozen clock: 2026-11-18 09:00 (Vietnam time)
+
+    def one_off(start: datetime, end: datetime) -> BusySlotCreate:
+        return BusySlotCreate(kind=BusySlotKind.ONE_OFF, start_at=start, end_at=end)
+
+    with pytest.raises(ValidationError) as err:
+        service.add_busy_slot(db, user, term.id, one_off(vn(2026, 11, 17, 8), vn(2026, 11, 17, 10)))
+    assert err.value.message_vi == "Lịch bận này đã kết thúc."
+    assert service.list_busy_slots(db, user, term.id) == []
+    service.add_busy_slot(db, user, term.id, one_off(vn(2026, 11, 18, 8), vn(2026, 11, 18, 10)))
+    service.add_busy_slot(db, user, term.id, one_off(vn(2026, 11, 19, 8), vn(2026, 11, 19, 10)))
+    assert len(service.list_busy_slots(db, user, term.id)) == 2
 
 
 def test_busy_intervals_merge_all_sources(env, db, clock) -> None:
@@ -188,8 +204,21 @@ def test_check_conflict_unknown_time_skips_db(env, db, clock) -> None:
 
 def test_onboarding_completion_is_idempotent(env, db, clock) -> None:
     user = env.user()
-    assert onboarding.complete_onboarding(db, user).onboarding_completed
-    assert onboarding.complete_onboarding(db, user).onboarding_completed
+    assert service.complete_onboarding(db, user).onboarding_completed
+    assert service.complete_onboarding(db, user).onboarding_completed
+
+
+def test_complete_onboarding_creates_profile_and_publishes_once(env, db, clock) -> None:
+    user = env.user()
+    assert db.get(StudentProfile, user) is None  # no profile row yet
+    first = service.complete_onboarding(db, user)
+    assert first.onboarding_completed and first.faculty_code is None
+    published = [e for e in queued_events(db) if isinstance(e, UserContextChanged)]
+    assert [(e.user_id, e.reason) for e in published] == [(user, "profile")]
+    service.complete_onboarding(db, user)  # second call: nothing new queued
+    again = [e for e in queued_events(db) if isinstance(e, UserContextChanged)]
+    assert len(again) == 1
+    assert service.get_profile(db, user).onboarding_completed
 
 
 def test_events_dispatched_after_commit_only(env, clock) -> None:

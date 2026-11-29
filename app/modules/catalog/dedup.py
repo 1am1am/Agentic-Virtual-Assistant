@@ -569,10 +569,6 @@ def _decide_with_policy(
     if not isinstance(config, DedupConfig):
         raise TypeError(f"config must be a DedupConfig instance, got {type(config).__name__}")
 
-    scored = _similarity_with_config(a, b, config)
-    breakdown = scored.breakdown
-    semantic_available = scored.semantic_available
-
     raw_same_url = bool(a.canonical_url and b.canonical_url and a.canonical_url == b.canonical_url)
 
     url_shortcut_eligible = (
@@ -583,45 +579,37 @@ def _decide_with_policy(
         and not context.dates_disjoint
     )
 
-    if semantic_available:
-        decision = _decide_with_thresholds(
-            breakdown,
-            same_url=url_shortcut_eligible,
-            dates_disjoint=context.dates_disjoint,
-            thresholds=config.thresholds,
-        )
-        url_shortcut_used = url_shortcut_eligible and (decision is DuplicateDecision.SAME)
-        return _DedupPolicyResult(
-            decision=decision,
-            similarity=breakdown,
-            semantic_available=True,
-            url_shortcut_used=url_shortcut_used,
-        )
-
-    # Semantic is unavailable (B02 fallback):
-    # Recalculate total using non-semantic weights (semantic=0.0)
-    scores = {comp: getattr(breakdown, comp) for comp in _SIMILARITY_COMPONENTS[:-1]}
-    nonsemantic_weights = replace(config.weights, semantic=0.0)
-    recalculated_total = _weighted_score(scores, nonsemantic_weights)
-    breakdown = breakdown.model_copy(update={"total": recalculated_total})
-
-    # The URL exception still passes through the shared validator: a shortcut
-    # must not turn an invalid injected configuration into an accepted match.
-    decision = _decide_with_thresholds(
-        breakdown,
+    return _decide_scored_pair(
+        _similarity_with_config(a, b, config),
         same_url=url_shortcut_eligible,
         dates_disjoint=context.dates_disjoint,
+        config=config,
+    )
+
+
+def _decide_scored_pair(
+    scored: _ScoredPair, *, same_url: bool, dates_disjoint: bool, config: DedupConfig
+) -> _DedupPolicyResult:
+    """Apply the missing-embedding fallback with the caller's URL eligibility."""
+    breakdown = scored.breakdown
+    if not scored.semantic_available:
+        scores = {name: getattr(breakdown, name) for name in _SIMILARITY_COMPONENTS[:-1]}
+        weights = replace(config.weights, semantic=0.0)
+        breakdown = breakdown.model_copy(update={"total": _weighted_score(scores, weights)})
+    decision = _decide_with_thresholds(
+        breakdown,
+        same_url=same_url,
+        dates_disjoint=dates_disjoint,
         thresholds=config.thresholds,
     )
-    if decision is DuplicateDecision.SAME and not url_shortcut_eligible:
+    if not scored.semantic_available and decision is DuplicateDecision.SAME and not same_url:
         decision = DuplicateDecision.POSSIBLE
-    url_shortcut_used = url_shortcut_eligible and decision is DuplicateDecision.SAME
 
     return _DedupPolicyResult(
         decision=decision,
         similarity=breakdown,
-        semantic_available=False,
-        url_shortcut_used=url_shortcut_used,
+        semantic_available=scored.semantic_available,
+        url_shortcut_used=same_url and decision is DuplicateDecision.SAME,
     )
 
 

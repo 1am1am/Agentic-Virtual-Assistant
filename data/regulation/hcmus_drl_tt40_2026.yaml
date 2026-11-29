@@ -1,0 +1,407 @@
+# Quy chế ĐRL HCMUS: Khung 5 nhóm năm 2026 kết hợp Biểu điểm chi tiết QĐ 1028/2020 & QĐ 2139/2023
+# Nguồn văn bản: Điều 17 TT 40/2026/TT-BGDĐT & Phụ lục QĐ 1028/QĐ-KHTN (04/09/2020), QĐ 2139/QĐ-KHTN (12/12/2023)
+code: HCMUS-DRL-2026-COMBINED
+name: "Quy chế Đánh giá kết quả rèn luyện sinh viên HCMUS (Khung 2026 kết hợp Biểu điểm chi tiết QĐ 1028/2139)"
+is_test_fixture: false
+document_reference: "Thông tư 40/2026/TT-BGDĐT; QĐ 1028/QĐ-KHTN (2020) và QĐ 2139/QĐ-KHTN (2023) HCMUS"
+term_scope: semester
+effective_from: 2026-09-01
+approved_by: "M4 (Khôi Trịnh), M5 — 2026-11-29"
+
+features:
+  - legal_compliance_education
+  - academic_exam_compliance
+  - university_regulations_compliance
+  - course_evaluation_participation
+  - academic_and_scientific_research
+  - academic_seminar_workshop
+  - competition_participation
+  - academic_hardship_overcoming
+  - political_cultural_sports_activity
+  - sports_festival_fitness
+  - university_mobilization_activity
+  - volunteer_activity
+  - blood_donation_activity
+  - donation_and_charity
+  - social_survey_activity
+  - crime_and_social_evils_prevention
+  - community_legal_advocacy
+  - career_and_admission_consulting
+  - university_history_traditional_event
+  - student_class_union_leadership
+  - university_common_activities_support
+  - university_media_project
+  - international_exchange_delegate
+  - competition_award_or_recognition
+  - scientific_paper_publication
+  - special_merit_recognition
+
+categories:
+  - code: C1
+    name: "Trách nhiệm chấp hành pháp luật và nội quy, quy chế của nhà trường"
+    max_points: 25
+    aliases: ["tiêu chí 1", "mục 1", "tc1", "c1"]
+  - code: C2
+    name: "Trách nhiệm, tinh thần và thái độ trong học tập"
+    max_points: 20
+    aliases: ["tiêu chí 2", "mục 2", "tc2", "c2"]
+  - code: C3
+    name: "Trách nhiệm tham gia các hoạt động chính trị - xã hội, văn hóa, văn nghệ, thể thao, phòng chống tội phạm, tệ nạn xã hội"
+    max_points: 20
+    aliases: ["tiêu chí 3", "mục 3", "tc3", "c3"]
+  - code: C4
+    name: "Trách nhiệm công dân trong quan hệ cộng đồng"
+    max_points: 15
+    aliases: ["tiêu chí 4", "mục 4", "tc4", "c4"]
+  - code: C5
+    name: "Trách nhiệm và kết quả tham gia công tác cán bộ lớp, đoàn thể hoặc có thành tích xuất sắc được khen thưởng"
+    max_points: 20
+    aliases: ["tiêu chí 5", "mục 5", "tc5", "c5"]
+
+rules:
+  # ===================== NHÓM C1 (Tối đa 25đ) =====================
+  - code: C1.REGULATION_ACADEMIC
+    category: C1
+    description: "Không vi phạm quy chế đào tạo, quy định về học vụ và thi cử"
+    conditions:
+      features_any: [academic_exam_compliance]
+      roles_any: [participant]
+    points_min: 15
+    points_max: 15
+    citation: "Khoản 1.1 Mục 1 Phụ lục QĐ 2139/QĐ-KHTN; Điều 17 khoản 1 điểm b"
+    source_text: "Không vi phạm Quy chế đào tạo, Quy định về trách nhiệm của cán bộ và người học trong các kỳ thi của Trường (+15 điểm/học kỳ)."
+
+  - code: C1.REGULATION_GENERAL
+    category: C1
+    description: "Không vi phạm nội quy, quy chế chung áp dụng trong trường"
+    conditions:
+      features_any: [university_regulations_compliance]
+      roles_any: [participant]
+    points_min: 15
+    points_max: 15
+    citation: "Khoản 2.1 Mục 2 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 1 điểm b"
+    source_text: "Không vi phạm nội quy, quy chế, quy định của Nhà trường (+15 điểm)."
+
+  - code: C1.COURSE_EVALUATION
+    category: C1
+    description: "Tham gia đánh giá trên 50% số môn học đã đăng ký trong học kỳ"
+    conditions:
+      features_any: [course_evaluation_participation]
+      roles_any: [participant]
+    points_min: 5
+    points_max: 5
+    citation: "Khoản 2.2 Mục 2 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 1 điểm b"
+    source_text: "Tham gia đánh giá trên 50% số môn đã đăng ký trong học kỳ được đánh giá (+5 điểm)."
+
+  - code: C1.LEGAL_COMPLIANCE
+    category: C1
+    description: "Chấp hành pháp luật đối với công dân"
+    conditions:
+      features_any: [legal_compliance_education]
+      roles_any: [participant]
+    points_min: 10
+    points_max: 10
+    citation: "Khoản 4.1 Mục 4 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 1 điểm a"
+    source_text: "Không vi phạm pháp luật và chấp hành tốt các văn bản quy phạm pháp luật (+10 điểm)."
+
+  # ===================== NHÓM C2 (Tối đa 20đ) =====================
+  - code: C2.SEMINAR_WORKSHOP
+    category: C2
+    description: "Tham gia hội thảo, seminar học thuật, workshop kỹ năng, tư vấn hướng nghiệp"
+    conditions:
+      features_any: [academic_seminar_workshop]
+      roles_any: [participant]
+    points_min: 5
+    points_max: 5
+    citation: "Khoản 1.9 Mục 1 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 2 điểm a"
+    source_text: "Tham gia hoặc tổ chức các buổi sinh hoạt, hội thảo chuyên đề học thuật, kỹ năng, nghiên cứu khoa học, tư vấn hướng nghiệp (+5 điểm/hoạt động)."
+
+  - code: C2.COMPETITION_PARTICIPATION
+    category: C2
+    description: "Tham gia cuộc thi học thuật từ cấp khoa trở lên (hoàn tất vòng đầu)"
+    conditions:
+      features_any: [competition_participation]
+      roles_any: [competitor, participant]
+      organizer_levels_any: [university, faculty]
+    points_min: 5
+    points_max: 5
+    citation: "Khoản 1.6 Mục 1 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 2 điểm b"
+    source_text: "Tham gia cuộc thi học thuật từ cấp khoa trở lên, hoàn tất vòng đầu tiên của cuộc thi (+5 điểm/cuộc thi)."
+
+  - code: C2.COMPETITION_ORGANIZER
+    category: C2
+    description: "Thành viên Ban tổ chức, cộng tác viên cuộc thi học thuật cấp khoa trở lên"
+    conditions:
+      features_any: [competition_participation]
+      roles_any: [organizer, volunteer]
+      organizer_levels_any: [university, faculty]
+    points_min: 5
+    points_max: 10
+    citation: "Khoản 1.7 Mục 1 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 2 điểm a"
+    source_text: "Là thành viên trong Ban tổ chức cuộc thi học thuật cấp khoa trở lên (BTC: +10 điểm, CTV: +5 điểm)."
+
+  - code: C2.RESEARCH_AUTHOR
+    category: C2
+    description: "Là tác giả đề tài nghiên cứu khoa học, khóa luận/tiểu luận tốt nghiệp"
+    conditions:
+      features_any: [academic_and_scientific_research]
+      roles_any: [participant]
+    points_min: 15
+    points_max: 15
+    citation: "Khoản 1.5 Mục 1 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 2 điểm a"
+    source_text: "Là tác giả của đề tài nghiên cứu khoa học, tham gia Chương trình, Cuộc thi nghiên cứu khoa học từ cấp Khoa trở lên (+15 điểm/đề tài)."
+
+  - code: C2.ACADEMIC_HARDSHIP
+    category: C2
+    description: "Có tinh thần vượt khó, phấn đấu vươn lên trong học tập (học bổng vượt khó)"
+    conditions:
+      features_any: [academic_hardship_overcoming]
+      roles_any: [participant]
+    points_min: 10
+    points_max: 10
+    citation: "Khoản 5.7 Mục 5 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 2 điểm c"
+    source_text: "Nhận được học bổng do các tổ chức trao tặng vì tinh thần vượt khó, phấn đấu vươn lên trong học tập (+10 điểm/học kỳ)."
+
+  # ===================== NHÓM C3 (Tối đa 20đ) =====================
+  - code: C3.POLITICAL_CULTURAL_SPORTS
+    category: C3
+    description: "Tham gia cuộc thi chính trị, lịch sử, văn hóa văn nghệ, thể dục thể thao"
+    conditions:
+      features_any: [political_cultural_sports_activity]
+      roles_any: [competitor, participant]
+    points_min: 5
+    points_max: 10
+    citation: "Khoản 3.1 Mục 3 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 3 điểm a"
+    source_text: "Tham gia cuộc thi về khoa học chính trị, lịch sử, văn hóa - văn nghệ, thể dục - thể thao cấp trường (+10 điểm), cấp khoa (+5 điểm)."
+
+  - code: C3.SPORTS_FESTIVAL_FITNESS
+    category: C3
+    description: "Tham gia ngày hội thể thao, giải chạy hoặc nhận chứng nhận sức khỏe thể chất"
+    conditions:
+      features_any: [sports_festival_fitness]
+      roles_any: [participant]
+    points_min: 5
+    points_max: 5
+    citation: "Khoản 3.2 Mục 3 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 3 điểm a"
+    source_text: "Nhận được giấy chứng nhận danh hiệu về sức khỏe thể chất trong các ngày hội thể dục thể thao (các giải chạy bộ, thử thách sức khỏe, danh hiệu Thanh niên khỏe) (+5 điểm)."
+
+  - code: C3.UNIVERSITY_MOBILIZATION
+    category: C3
+    description: "Tham gia các đợt huy động lực lượng cấp trường, khoa"
+    conditions:
+      features_any: [university_mobilization_activity]
+      roles_any: [participant]
+      organizer_levels_any: [university, faculty]
+    points_min: 5
+    points_max: 5
+    citation: "Khoản 3.3 Mục 3 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 3 điểm a"
+    source_text: "Tham gia các đợt huy động lực lượng cấp Trường, cấp Khoa (+5 điểm/hoạt động)."
+
+  - code: C3.CAREER_ADMISSION_EVENT
+    category: C3
+    description: "Tham gia hoạt động tư vấn tuyển sinh, Ngày hội việc làm từ cấp khoa trở lên"
+    conditions:
+      features_any: [career_and_admission_consulting]
+      roles_any: [participant]
+      organizer_levels_any: [university, faculty]
+    points_min: 5
+    points_max: 5
+    citation: "Khoản 3.8 Mục 3 Phụ lục QĐ 2139/QĐ-KHTN; Điều 17 khoản 3 điểm a"
+    source_text: "Tham gia các đợt hoạt động tư vấn tuyển sinh, Ngày hội việc làm từ cấp Khoa trở lên (+5 điểm/đợt hoạt động)."
+
+  - code: C3.TRADITIONAL_EVENT
+    category: C3
+    description: "Tham gia cuộc thi, chương trình tìm hiểu lịch sử phát triển trường, đoàn thể"
+    conditions:
+      features_any: [university_history_traditional_event]
+      roles_any: [participant]
+    points_min: 5
+    points_max: 5
+    citation: "Khoản 3.9 Mục 3 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 3 điểm a"
+    source_text: "Tham gia các cuộc thi, chương trình tìm hiểu về lịch sử phát triển Nhà trường, các tổ chức đoàn thể (+5 điểm/hoạt động)."
+
+  - code: C3.EVENT_ORGANIZER
+    category: C3
+    description: "Thành viên Ban tổ chức, cộng tác viên hoạt động chính trị, văn hóa, thể thao"
+    conditions:
+      features_any: [political_cultural_sports_activity, sports_festival_fitness, career_and_admission_consulting]
+      roles_any: [organizer, volunteer]
+    points_min: 3
+    points_max: 10
+    citation: "Khoản 3.14 Mục 3 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 3 điểm a"
+    source_text: "Là thành viên trong Ban tổ chức (cấp trường: +10đ, cấp khoa: +5đ), Cộng tác viên (cấp trường: +5đ, cấp khoa: +3đ)."
+
+  - code: C3.CRIME_PREVENTION
+    category: C3
+    description: "Tham gia tuyên truyền, phòng chống tội phạm và tệ nạn xã hội"
+    conditions:
+      features_any: [crime_and_social_evils_prevention]
+      roles_any: [participant]
+    points_min: 10
+    points_max: 10
+    citation: "Khoản 3.7 Mục 3 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 3 điểm c"
+    source_text: "Tham gia phòng chống tội phạm và các tệ nạn xã hội, không có hành vi vi phạm hoặc che giấu (+10 điểm)."
+
+  # ===================== NHÓM C4 (Tối đa 15đ) =====================
+  - code: C4.BLOOD_DONATION
+    category: C4
+    description: "Tham gia hiến máu tình nguyện (có giấy chứng nhận)"
+    conditions:
+      features_any: [blood_donation_activity]
+      roles_any: [participant, volunteer]
+    points_min: 10
+    points_max: 10
+    citation: "Khoản 4.2 Mục 4 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 4 điểm b"
+    source_text: "Tham gia hiến máu tình nguyện có giấy chứng nhận (+10 điểm)."
+
+  - code: C4.VOLUNTEER_CAMPAIGN
+    category: C4
+    description: "Tình nguyện viên tham gia chiến dịch, hoạt động vì cộng đồng"
+    conditions:
+      features_any: [volunteer_activity]
+      roles_any: [participant, volunteer]
+    points_min: 5
+    points_max: 15
+    citation: "Khoản 4.3 Mục 4 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 4 điểm b"
+    source_text: "Là tình nguyện viên hoạt động vì cộng đồng: dưới 24 giờ (+5 điểm), từ 24 giờ đến dưới 1 tuần (+10 điểm), từ 1 tuần trở lên (+15 điểm)."
+
+  - code: C4.VOLUNTEER_ORGANIZER
+    category: C4
+    description: "Thành viên Ban tổ chức, cộng tác viên hoạt động tình nguyện"
+    conditions:
+      features_any: [volunteer_activity, blood_donation_activity]
+      roles_any: [organizer]
+    points_min: 5
+    points_max: 10
+    citation: "Khoản 4.4 Mục 4 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 4 điểm b"
+    source_text: "Là thành viên Ban tổ chức hoạt động tình nguyện (BTC cấp trường: +10đ, cấp khoa: +5đ, CTV: +3đ đến +5đ)."
+
+  - code: C4.DONATION_CHARITY
+    category: C4
+    description: "Tham gia hoạt động quyên góp, cứu trợ do trường, đoàn thể phát động"
+    conditions:
+      features_any: [donation_and_charity]
+      roles_any: [participant]
+    points_min: 3
+    points_max: 3
+    citation: "Khoản 4.5 Mục 4 Phụ lục QĐ 2139/QĐ-KHTN; Điều 17 khoản 4 điểm b"
+    source_text: "Tham gia các hoạt động quyên góp do các tổ chức, đơn vị trong Nhà trường phát động (+3 điểm/đợt)."
+
+  - code: C4.SOCIAL_SURVEY
+    category: C4
+    description: "Tham gia các đợt khảo sát, điều tra xã hội"
+    conditions:
+      features_any: [social_survey_activity]
+      roles_any: [participant]
+    points_min: 5
+    points_max: 5
+    citation: "Khoản 2.3 Mục 2 Phụ lục QĐ 2139/QĐ-KHTN; Điều 17 khoản 4 điểm a"
+    source_text: "Tham gia các đợt khảo sát, điều tra xã hội (+5 điểm/đợt)."
+
+  - code: C4.COMMUNITY_LEGAL_ADVOCACY
+    category: C4
+    description: "Tham gia chương trình, cuộc thi tuyên truyền pháp luật trong cộng đồng"
+    conditions:
+      features_any: [community_legal_advocacy]
+      roles_any: [participant, volunteer]
+    points_min: 10
+    points_max: 10
+    citation: "Khoản 4.6 Mục 4 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 4 điểm a"
+    source_text: "Tham gia các cuộc thi, chương trình tuyên truyền về Hiến pháp và các văn bản luật, phòng chống dịch bệnh (+10 điểm/hoạt động)."
+
+  # ===================== NHÓM C5 (Tối đa 20đ) =====================
+  - code: C5.CLASS_UNION_LEADER
+    category: C5
+    description: "Ban cán sự lớp, Ban chấp hành Đoàn - Hội hoàn thành tốt nhiệm vụ"
+    conditions:
+      features_any: [student_class_union_leadership]
+      roles_any: [organizer]
+      organizer_levels_any: [university, faculty, class]
+    points_min: 10
+    points_max: 10
+    citation: "Khoản 4.7 và 4.8 Mục 4 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 5 điểm a"
+    source_text: "Được đánh giá hoàn thành tốt nhiệm vụ trở lên đối với vai trò là thành viên Ban cán sự lớp, đoàn viên xuất sắc, đảng viên (+10 điểm)."
+
+  - code: C5.COMMON_ACTIVITY_SUPPORT
+    category: C5
+    description: "Đóng góp ý kiến văn bản, đối thoại với lãnh đạo nhà trường"
+    conditions:
+      features_any: [university_common_activities_support]
+      roles_any: [participant]
+    points_min: 5
+    points_max: 5
+    citation: "Khoản 3.10 Mục 3 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 5 điểm b"
+    source_text: "Tham gia đóng góp cho các đợt lấy ý kiến về văn bản quy phạm pháp luật, đối thoại với lãnh đạo (+5 điểm/đợt)."
+
+  - code: C5.MEDIA_PROJECT
+    category: C5
+    description: "Tác giả sản phẩm, dự án truyền thông quảng bá hình ảnh trường được công bố"
+    conditions:
+      features_any: [university_media_project]
+      roles_any: [participant]
+    points_min: 15
+    points_max: 15
+    citation: "Khoản 3.11 Mục 3 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 5 điểm c"
+    source_text: "Là tác giả, đồng tác giả của sản phẩm/dự án truyền thông nhằm giới thiệu, quảng bá hình ảnh về Trường, Đại học Quốc gia (+15 điểm/dự án)."
+
+  - code: C5.INTERNATIONAL_EXCHANGE
+    category: C5
+    description: "Đại biểu chính thức chương trình giao lưu, trao đổi văn hóa, học thuật quốc tế"
+    conditions:
+      features_any: [international_exchange_delegate]
+      roles_any: [participant]
+    points_min: 10
+    points_max: 15
+    citation: "Khoản 3.12 và 3.13 Mục 3 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 5 điểm c"
+    source_text: "Được tuyển chọn hoặc tự ứng tuyển là đại biểu chính thức tham gia các chương trình giao lưu, trao đổi văn hóa, học thuật quốc tế (+10 đến +15 điểm)."
+
+  - code: C5.COMPETITION_AWARD
+    category: C5
+    description: "Đạt giải thưởng cuộc thi học thuật, chuyên môn từ cấp khoa trở lên"
+    conditions:
+      features_any: [competition_award_or_recognition]
+      roles_any: [competitor]
+      organizer_levels_any: [university, faculty]
+    points_min: 3
+    points_max: 5
+    citation: "Khoản 5.2 Mục 5 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 5 điểm c"
+    source_text: "Đạt một trong các giải thưởng trong các cuộc thi, sân chơi từ cấp khoa trở lên: Giải Vô địch/Nhất (+5 điểm), Giải Nhì/Ba/Khuyến khích (+3 điểm)."
+
+  - code: C5.SPECIAL_MERIT_AWARD
+    category: C5
+    description: "Nhận Giấy khen Hiệu trưởng, Bằng khen ĐHQG, Ủy ban nhân dân tỉnh/thành phố"
+    conditions:
+      features_any: [special_merit_recognition]
+      roles_any: [participant]
+    points_min: 10
+    points_max: 15
+    citation: "Khoản 5.1 Mục 5 Phụ lục QĐ 1028/QĐ-KHTN; Điều 17 khoản 5 điểm c"
+    source_text: "Có thành tích đặc biệt nhận Giấy khen Hiệu trưởng (+10 điểm), Bằng khen Giám đốc ĐHQG hoặc Chủ tịch UBND tỉnh/thành (+15 điểm)."
+
+  - code: C5.SCIENTIFIC_PAPER
+    category: C5
+    description: "Tác giả bài báo khoa học đăng trên tạp chí, hội thảo khoa học uy tín (tối đa theo trần nhóm C5 = 20đ)"
+    conditions:
+      features_any: [scientific_paper_publication]
+      roles_any: [participant]
+    points_min: 15
+    points_max: 20  # Giới hạn theo trần nhóm C5 = 20 điểm của TT 40/2026 (QĐ 2139 ghi +25 điểm cho tạp chí quốc tế)
+    citation: "Khoản 5.4 và 5.5 Mục 5 Phụ lục QĐ 2139/QĐ-KHTN; Điều 17 khoản 5 điểm c"
+    source_text: "Là tác giả bài báo khoa học đăng trên tạp chí quốc tế (+25 điểm), tạp chí trong nước hoặc kỷ yếu hội thảo quốc gia (+15 điểm)."
+
+tag_feature_fallback:
+  volunteer: [volunteer_activity]
+  community_service: [volunteer_activity, donation_and_charity]
+  blood_donation: [blood_donation_activity, volunteer_activity]
+  environment: [volunteer_activity]
+  academic_seminar: [academic_seminar_workshop, academic_and_scientific_research]
+  workshop_skills: [academic_seminar_workshop, academic_and_scientific_research]
+  competition_academic: [competition_participation]
+  competition_sports: [competition_participation]
+  sports: [political_cultural_sports_activity, sports_festival_fitness]
+  arts_culture: [political_cultural_sports_activity]
+  political_education: [political_cultural_sports_activity, legal_compliance_education]
+  youth_union: [student_class_union_leadership, university_common_activities_support]
+  club_activity: [university_common_activities_support, academic_seminar_workshop]
+  survey_or_online_test: [social_survey_activity]
+  career: [career_and_admission_consulting]

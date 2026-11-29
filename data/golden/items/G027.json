@@ -21,6 +21,9 @@
         "end_date": "2025-09-18",
         "format": "hybrid",
         "attendance_requirement": "all_sessions",
+        "expected_category_codes": [
+          "C1"
+        ],
         "null_fields": [
           "explicit_drl"
         ]

@@ -12,7 +12,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 from starlette.requests import Request as StarletteRequest
 
@@ -22,6 +22,7 @@ from app.contracts.common import CurrentUser
 from app.contracts.enums import (
     DuplicateDecision,
     FetchStatus,
+    InputType,
     RawStatus,
     VerificationTaskType,
 )
@@ -37,10 +38,18 @@ from app.modules.ingestion.content import (
     ValidationError,
     parse_activity_edit_from_form,
 )
+from app.modules.ingestion.sources import (
+    latest_snapshots,
+    link_states,
+    load_sources_config,
+)
 from app.modules.ingestion.ssrf import BlockedUrlError, UnsupportedSourceError
 from app.web.filters import register_filters
 
 router = APIRouter()
+# /sources (ING-03 option C) is a router of its own: app/main.py includes it while the M9 routes
+# above wait for the catalog upsert binding (docs/notes/decisions.md, T1.4 part 2).
+sources_router = APIRouter(tags=["sources"])
 
 register_filters(templates.env)
 
@@ -310,6 +319,29 @@ def post_retry_submission(
     return _redirect_or_hx(request, f"/submissions/{raw_id}")
 
 
+def _manual_source_text(db: Session, user_id: UUID, raw_id: UUID | None) -> str | None:
+    """Load a source owned by the user or an ownerless, publicly fetched article."""
+    if raw_id is None:
+        return None
+    source = db.scalars(
+        select(RawAnnouncement).where(
+            RawAnnouncement.id == raw_id,
+            or_(
+                RawAnnouncement.submitted_by == user_id,
+                and_(
+                    RawAnnouncement.submitted_by.is_(None),
+                    RawAnnouncement.input_type == InputType.URL.value,
+                    RawAnnouncement.fetch_status == FetchStatus.OK.value,
+                    RawAnnouncement.url.is_not(None),
+                ),
+            ),
+        )
+    ).one_or_none()
+    if source is None:
+        raise NotFoundError(message_vi="Không tìm thấy thông báo đã gửi.")
+    return source.raw_text
+
+
 @router.get("/activities/new", response_class=HTMLResponse)
 def get_manual_activity_form(
     request: Request,
@@ -317,9 +349,7 @@ def get_manual_activity_form(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
-    source_text: str | None = None
-    if from_raw_id is not None:
-        source_text = ingestion_service.get_raw_text(db, from_raw_id)
+    source_text = _manual_source_text(db, user.id, from_raw_id)
     return render_template(
         "ingestion/manual_form.html",
         {
@@ -341,11 +371,9 @@ async def post_manual_activity_form(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> Response:
+    source_text = _manual_source_text(db, user.id, from_raw_id)
     form = await request.form()
     form_dict = {k: form.get(k) for k in form}
-    source_text = (
-        ingestion_service.get_raw_text(db, from_raw_id) if from_raw_id is not None else None
-    )
 
     try:
         edit = parse_activity_edit_from_form(form_dict)
@@ -397,3 +425,30 @@ async def post_manual_activity_form(
         return _redirect_or_hx(request, f"/confirm/{outcome.activity_id}")
 
     return _redirect_or_hx(request, f"/activities/{outcome.activity_id}")
+
+
+@sources_router.get("/sources", response_class=HTMLResponse)
+def get_sources_page(
+    request: Request,
+    db: Session = Depends(get_db_dep),
+    user: CurrentUser = Depends(require_user_dep),
+) -> HTMLResponse:
+    """Newest article links of the public HCMUS listing pages (ING-03, options C and B).
+
+    A link the app published itself links to the activity; a link a student sent is marked (who
+    sent it is never shown); any other link has the normal URL submission form (`POST /submit/url`),
+    with the reason when the app read it but did not publish it.
+    """
+    snapshots = latest_snapshots()
+    urls = [link.url for snap in snapshots for link in snap.links]
+    config = load_sources_config()
+    return templates.TemplateResponse(
+        request,
+        "ingestion/sources.html",
+        {
+            "snapshots": snapshots,
+            "states": link_states(db, urls),
+            "interval_hours": config.interval_hours,
+            "auto_publish": config.auto_publish.enabled,
+        },
+    )

@@ -6,6 +6,7 @@ S1, S2, S3, S4, S8 and M02 §8.
 """
 
 import doctest
+import json
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -107,6 +108,120 @@ def utc(text: str) -> datetime:
 
 def uncertain_pairs(a: NormalizedActivity) -> list[tuple[ActivityField, UncertaintyCode]]:
     return [(u.field, u.code) for u in a.uncertain_fields]
+
+
+@pytest.mark.parametrize(
+    "sports_end",
+    ["2025-07-05T17:30", "2025-06-21T17:30"],
+)
+def test_g024_keeps_independent_agenda_dates_and_uses_shared_campus(sports_end: str) -> None:
+    golden_path = Path(__file__).resolve().parents[3] / "data/golden/items/G024.json"
+    source = json.loads(golden_path.read_text(encoding="utf-8"))["text"]
+    location = next(row.split(": ", 1)[1] for row in source.splitlines() if "3. Địa điểm: " in row)
+    no_registration_or_points = {
+        "explicit_drl": [],
+        "registration_url": None,
+        "registration_deadline": None,
+    }
+    main = llm_activity(
+        **no_registration_or_points,
+        title="Ngày Truyền Thống Khoa Sinh học – Công nghệ Sinh học năm 2025",
+        overall_start="2025-07-05T08:00",
+        overall_end="2025-07-05T20:30",
+        location_text=location,
+        campus_hint=None,
+        field_evidence={"title": None, "overall_start": None, "location_text": location},
+    )
+    sports = llm_activity(
+        **no_registration_or_points,
+        title="Hội thao FBBGAMES",
+        overall_start="2025-06-21",
+        overall_end=sports_end,
+        location_text=None,
+        campus_hint=None,
+        field_evidence={
+            "title": "Hội thao FBBGAMES",
+            "overall_start": "Ngày 21/6/2025",
+            "location_text": None,
+        },
+    )
+    fair = llm_activity(
+        **no_registration_or_points,
+        title="NGÀY HỘI VIỆC LÀM MY JOBS, LẦN 7 - NĂM 2025",
+        overall_start="2025-07-05T07:30",
+        overall_end="2025-07-05T11:30",
+        location_text=None,
+        campus_hint=None,
+        field_evidence={"title": None, "overall_start": "07:30", "location_text": None},
+    )
+    parent, tournament, job_fair = service.normalize(
+        output(main, sports, fair), source, date(2025, 5, 20), None
+    )
+    assert (parent.start_at, parent.end_at) == (utc("2025-07-05 01:00"), utc("2025-07-05 13:30"))
+    assert tournament.start_at == utc("2025-06-20 17:00")
+    assert not tournament.start_has_time
+    assert tournament.end_at is None
+    assert tournament.location_text is None and tournament.campus_code is None
+    assert (ActivityField.END, UncertaintyCode.CONTRADICTORY_VALUES) in uncertain_pairs(tournament)
+    assert tournament.needs_user_confirmation
+    assert (job_fair.start_at, job_fair.end_at) == (
+        utc("2025-07-05 00:30"),
+        utc("2025-07-05 04:30"),
+    )
+    assert job_fair.campus_code == "nvc"
+    assert job_fair.location_text is None
+
+
+@pytest.mark.parametrize(
+    ("heading_suffix", "detail", "venue", "campus"),
+    [
+        ("", "08:30–11:30 | Mở gian hàng", "cơ sở Nguyễn Văn Cừ", "nvc"),
+        (" tại Nhà văn hóa Thanh niên", "08:30–11:30 | Mở gian hàng", "cơ sở Nguyễn Văn Cừ", None),
+        ("", "08:30–11:30 | Mở gian hàng tại Nhà văn hóa Thanh niên", "cơ sở Nguyễn Văn Cừ", None),
+        (
+            "",
+            "Địa điểm: Nhà văn hóa Thanh niên\n08:30–11:30 | Mở gian hàng",
+            "cơ sở Nguyễn Văn Cừ",
+            None,
+        ),
+        ("", "08:30–11:30 | Mở gian hàng", "cơ sở Nguyễn Văn Cừ và cơ sở Linh Trung", None),
+    ],
+)
+def test_shared_campus_does_not_override_agenda_venue(
+    heading_suffix: str, detail: str, venue: str, campus: str | None
+) -> None:
+    source = (
+        f"Ngày hội Sinh viên\nThời gian: ngày 21/11/2026\nĐịa điểm: {venue}\n"
+        "Chương trình\nNgày 20/11/2026\nGiải thể thao\n"
+        f"Ngày 21/11/2026\nHội chợ Việc làm{heading_suffix}\n{detail}\n"
+    )
+    parent = llm_activity(title="Ngày hội Sinh viên")
+    child = llm_activity(
+        title="Hội chợ Việc làm",
+        overall_start="2026-11-21T08:30",
+        overall_end="2026-11-21T11:30",
+        location_text=None,
+        campus_hint=None,
+        field_evidence={"title": None, "overall_start": None, "location_text": None},
+    )
+    _, fair = run(parent, child, source=source)
+    assert fair.campus_code == campus
+
+
+def test_agenda_keeps_a_child_end_stated_for_that_child() -> None:
+    source = (
+        "Ngày 21/11/2026\nGiải thể thao\n"
+        "Giải thể thao kết thúc lúc 17:30 ngày 22/11/2026.\n"
+        "Ngày 22/11/2026\nHội chợ Việc làm\n08:30–17:30 | Mở gian hàng"
+    )
+    sports = llm_activity(
+        title="Giải thể thao",
+        overall_start="2026-11-21",
+        overall_end="2026-11-22T17:30",
+        field_evidence={"title": None, "overall_start": None, "location_text": None},
+    )
+    tournament, _ = run(sports, llm_activity(title="Hội chợ Việc làm"), source=source)
+    assert tournament.end_at == utc("2026-11-22 10:30")
 
 
 @pytest.mark.parametrize("assigned", [True, False])

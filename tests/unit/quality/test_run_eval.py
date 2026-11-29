@@ -373,7 +373,9 @@ def test_drl_suite_scores_the_tagged_categories(
     assert by_item[("G019", 0)]["extracted"] is False  # read as a non-activity: not scored
     assert data["metrics"]["category_present"]["numerator"] == 1
     assert data["metrics"]["category_present"]["denominator"] == 1
-    assert data["tagger_prompt"] == "drl_tagger/v1" and data["regulation"] == "TEST-DRL"
+    from app.modules.drl import tagger as drl_tagger
+
+    assert data["tagger_prompt"] == drl_tagger.PROMPT_VERSION and data["regulation"] == "TEST-DRL"
     report = (tmp_path / "out" / "2026-11-24_drl.md").read_text(encoding="utf-8")
     assert "TEST fixture" in report
     regulation_session.commit.assert_not_called()

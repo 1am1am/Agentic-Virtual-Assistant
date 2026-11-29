@@ -7,6 +7,19 @@ app.llm.gateway.install_memory_stores() -> app.llm.gateway.MemoryStores
 app.llm.gateway.llm_status(settings: app.config.Settings | None = None) -> Literal['ok', 'misconfigured', 'fake', 'replay']
 app.llm.gateway.reset_gateway() -> None
 app.llm.gateway.set_gateway(gateway: app.llm.gateway.Gateway | None) -> None
+app.modules.calendar.jobs.sync_stale_connections(now: 'datetime') -> 'int'
+app.modules.calendar.service.build_ics(activity: 'ActivityDTO', sessions: 'list[SessionDTO]', activity_url: 'str') -> 'str'
+app.modules.calendar.service.disconnect(db: 'Session', user_id: 'UUID') -> 'None'
+app.modules.calendar.service.finish_oauth(db: 'Session', user_id: 'UUID', code: 'str', state: 'str', expected_state: 'str', code_verifier: 'str') -> 'CalendarConnectionDTO'
+app.modules.calendar.service.get_connection(db: 'Session', user_id: 'UUID') -> 'CalendarConnectionDTO | None'
+app.modules.calendar.service.google_calendar_link(activity: 'ActivityDTO', session: 'SessionDTO | None', activity_url: 'str') -> 'str | None'
+app.modules.calendar.service.is_configured() -> 'bool'
+app.modules.calendar.service.list_busy_intervals(db: 'Session', user_id: 'UUID', start: 'datetime', end: 'datetime') -> 'list[Interval]'
+app.modules.calendar.service.list_calendars(db: 'Session', user_id: 'UUID') -> 'list[CalendarInfo]'
+app.modules.calendar.service.select_calendars(db: 'Session', user_id: 'UUID', calendar_ids: 'list[str]') -> 'CalendarConnectionDTO'
+app.modules.calendar.service.start_oauth(user_id: 'UUID') -> 'tuple[str, str, str]'
+app.modules.calendar.service.sync_busy_intervals(db: 'Session', user_id: 'UUID') -> 'CalendarSyncResult'
+app.modules.calendar.service.sync_stale_connections(now: 'datetime') -> 'int'
 app.modules.catalog.service.apply_user_changes(db: 'Session', actor_user_id: 'UUID | None', activity_id: 'UUID', edit: 'ActivityEdit', reason: 'RevisionReason') -> 'RevisionDTO | None'
 app.modules.catalog.service.create_manual_activity(db: 'Session', submitter_user_id: 'UUID', raw_announcement_id: 'UUID | None', edit: 'ActivityEdit') -> 'UpsertOutcome'
 app.modules.catalog.service.find_by_canonical_url(db: 'Session', url: 'str', *, viewer_user_id: 'UUID | None') -> 'UUID | None'
@@ -20,7 +33,7 @@ app.modules.catalog.service.publish_activity(db: 'Session', actor_user_id: 'UUID
 app.modules.catalog.service.reject_activity(db: 'Session', actor_user_id: 'UUID | None', activity_id: 'UUID', reason: 'RejectReason') -> 'None'
 app.modules.catalog.service.search_activities(db: 'Session', query: 'ActivitySearchQuery') -> 'Page[ActivitySummaryDTO]'
 app.modules.catalog.service.set_cancelled(db: 'Session', actor_user_id: 'UUID | None', activity_id: 'UUID', source_raw_announcement_id: 'UUID | None') -> 'RevisionDTO'
-app.modules.catalog.service.upsert_from_extraction(db: 'Session', raw_announcement_id: 'UUID', activity: 'NormalizedActivity', submitter_user_id: 'UUID | None', source_url: 'str | None') -> 'UpsertOutcome'
+app.modules.catalog.service.upsert_from_extraction(db: 'Session', raw_announcement_id: 'UUID', activity: 'NormalizedActivity', submitter_user_id: 'UUID | None', source_url: 'str | None', *, batch_activity_count: 'int | None' = None) -> 'UpsertOutcome'
 app.modules.drl.jobs.sweep_unevaluated(now: 'datetime') -> 'int'
 app.modules.drl.regulation.check_explicit_claims(regulation: 'RegulationDTO', claims: 'list[ExplicitDRLClaim]') -> 'list[UncertainField]'
 app.modules.drl.regulation.map_category_alias(regulation: 'RegulationDTO', text: 'str | None') -> 'str | None'
@@ -30,6 +43,8 @@ app.modules.extraction.service.extract(db: sqlalchemy.orm.session.Session, raw: 
 app.modules.extraction.service.normalize(output: app.contracts.extraction.ExtractionOutputLLM, source_text: str, reference_date: datetime.date, regulation: app.contracts.drl.RegulationDTO | None) -> list[app.contracts.extraction.NormalizedActivity]
 app.modules.extraction.service.parse_local_datetime(value: str, reference_date: datetime.date) -> tuple[datetime.datetime | None, bool, bool]
 app.modules.extraction.service.uncertainty(a: app.contracts.extraction.NormalizedActivity) -> tuple[list[app.contracts.common.UncertainField], bool]
+app.modules.ingestion.jobs.refresh_source_links(now: 'datetime') -> 'int'
+app.modules.ingestion.jobs.source_links_interval_hours() -> 'int'
 app.modules.ingestion.service.fetch_url(url: 'str') -> 'FetchResult'
 app.modules.ingestion.service.get_raw_text(db: 'Session', raw_announcement_id: 'UUID') -> 'str | None'
 app.modules.ingestion.service.get_submission(db: 'Session', user_id: 'UUID', raw_announcement_id: 'UUID') -> 'SubmissionDTO'
@@ -46,6 +61,7 @@ app.modules.notifications.service.notify(db: 'Session', user_id: 'UUID', type: '
 app.modules.notifications.service.unread_count(db: 'Session', user_id: 'UUID') -> 'int'
 app.modules.profile.service.add_busy_slot(db: 'Session', user_id: 'UUID', term_id: 'UUID', slot: 'BusySlotCreate') -> 'BusySlotDTO'
 app.modules.profile.service.check_conflict(db: 'Session', user_id: 'UUID', activity: 'ActivityDTO', selected_session_ids: 'list[UUID] | None' = None) -> 'ConflictResult'
+app.modules.profile.service.complete_onboarding(db: 'Session', user_id: 'UUID') -> 'ProfileDTO'
 app.modules.profile.service.delete_busy_slot(db: 'Session', user_id: 'UUID', slot_id: 'UUID') -> 'None'
 app.modules.profile.service.detect_conflict(busy: 'list[Interval]', activity: 'ActivityDTO', selected_session_ids: 'list[UUID] | None' = None) -> 'ConflictResult'
 app.modules.profile.service.get_busy_intervals(db: 'Session', user_id: 'UUID', start: 'datetime', end: 'datetime', exclude_activity: 'ActivityDTO | None' = None) -> 'list[Interval]'
@@ -60,6 +76,11 @@ app.modules.quality.guardrails.contains_injected_value(output: dict, injected_ma
 app.modules.quality.guardrails.excerpt_in_source(excerpt: str, source_text: str, threshold: int = 90) -> bool
 app.modules.quality.guardrails.prepare_untrusted_text(text: str, max_chars: int = 20000) -> str
 app.modules.quality.guardrails.wrap_untrusted(text: str) -> str
+app.modules.recommendation.service.check_eligibility(profile: 'ProfileDTO', constraints: 'EligibilityConstraints') -> 'EligibilityResult'
+app.modules.recommendation.service.explain_for_user(db: 'Session', user_id: 'UUID', activity_id: 'UUID') -> 'RecommendationItem | None'
+app.modules.recommendation.service.get_recommendations(db: 'Session', user_id: 'UUID', filters: 'RecommendationFilters | None' = None) -> 'RecommendationList'
+app.modules.recommendation.service.hide_activity(db: 'Session', user_id: 'UUID', activity_id: 'UUID') -> 'None'
+app.modules.recommendation.service.mark_not_interested(db: 'Session', user_id: 'UUID', tag: 'ActivityTag') -> 'ProfileDTO'
 app.modules.tracker.service.add_evidence_note(db: 'Session', user_id: 'UUID', participation_id: 'UUID', kind: 'EvidenceKind', text: 'str') -> 'None'
 app.modules.tracker.service.get_participation(db: 'Session', user_id: 'UUID', participation_id: 'UUID') -> 'ParticipationDTO'
 app.modules.tracker.service.get_participation_for_activity(db: 'Session', user_id: 'UUID', activity_id: 'UUID') -> 'ParticipationDTO | None'

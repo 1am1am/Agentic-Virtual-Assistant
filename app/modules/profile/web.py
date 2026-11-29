@@ -24,9 +24,9 @@ from app.contracts.enums import ActivityFormat, ActivityTag, BusySlotKind
 from app.contracts.profile import BusySlotCreate, ProfileDTO, ProfileUpdate
 from app.core.deps import get_db, require_user
 from app.core.errors import ValidationError
-from app.core.templating import TEMPLATES_DIR, templates
+from app.core.templating import templates
 from app.core.timeutil import LOCAL_TZ
-from app.modules.profile import integrations, onboarding, pages, service, timetable
+from app.modules.profile import integrations, onboarding, pages, schedule, service, timetable
 from app.web.filters import register_filters, tag_label, weekday_label
 
 logger = logging.getLogger(__name__)
@@ -37,18 +37,6 @@ router = APIRouter()
 register_filters(templates.env)
 _VOCAB = Path(__file__).resolve().parents[3] / "data" / "vocab"
 
-
-def _pick_layout() -> str:
-    """Use M1's base.html once it has a content block; until then the M8 fallback layout."""
-    # TODO: Future update - M1 base layout: once app/web/templates/base.html is implemented this
-    # always returns "base.html"; then delete this helper and profile/_fallback_base.html.
-    base = TEMPLATES_DIR / "base.html"
-    if base.is_file() and "block content" in base.read_text(encoding="utf-8"):
-        return "base.html"
-    return "profile/_fallback_base.html"
-
-
-LAYOUT = _pick_layout()
 FORMAT_LABELS = [
     (ActivityFormat.OFFLINE.value, "Trực tiếp"),
     (ActivityFormat.ONLINE.value, "Trực tuyến"),
@@ -87,7 +75,6 @@ def _render(
     status: int = 200,
     trigger: str | None = None,
 ) -> HTMLResponse:
-    context.setdefault("layout", LAYOUT)
     response = templates.TemplateResponse(request, name, context, status_code=status)
     if trigger:
         response.headers["HX-Trigger"] = trigger
@@ -210,7 +197,7 @@ def onboarding_submit(
         trigger = "profileSaved"
     following = onboarding.next_step(step)
     if following is None:
-        onboarding.complete_onboarding(db, user.id)
+        service.complete_onboarding(db, user.id)
         return _redirect(request, "/", trigger=trigger)
     return _redirect(request, f"/onboarding?step={following}", trigger=trigger)
 
@@ -286,6 +273,8 @@ def _parse_slot(
     label: str,
 ) -> BusySlotCreate:
     """Form → BusySlotCreate. Local wall-clock input; one-off datetimes become aware (VN time)."""
+    if kind not in {BusySlotKind.WEEKLY.value, BusySlotKind.ONE_OFF.value}:
+        raise schedule.invalid_kind_error()  # bug #15: do not fall through to "one-off"
     try:
         if kind == BusySlotKind.WEEKLY:
             return BusySlotCreate(

@@ -12,6 +12,7 @@ import socket
 import subprocess
 import sys
 import unicodedata
+from collections.abc import Mapping
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -98,6 +99,18 @@ class RecordingSession:
             raise self.error
         return write.Rows(self.candidates if step == 2 else self.sessions if step == 3 else [])
 
+    def scalar(self, statement):
+        assert "count(" in str(statement).lower()
+        assert [table.name for table in statement.get_final_froms()] == ["activities"]
+        count = 0
+        for candidate in self.candidates:
+            row = getattr(candidate, "_mapping", candidate)
+            canonical_url = (
+                row.get("canonical_url") if isinstance(row, Mapping) else row.canonical_url
+            )
+            count += canonical_url == URL
+        return count
+
     def add(self, row):
         assert isinstance(row, self.env.models.Activity)
         self.env.trace.append("stage")
@@ -181,8 +194,8 @@ def normalized(env, **changes):
     return NormalizedActivity.model_validate(payload)
 
 
-def upsert(db, activity, *, actor=ACTOR, raw=RAW, url=URL):
-    return service.upsert_from_extraction(db, raw, activity, actor, url)
+def upsert(db, activity, *, actor=ACTOR, raw=RAW, url=URL, batch=1):
+    return service.upsert_from_extraction(db, raw, activity, actor, url, batch_activity_count=batch)
 
 
 def assert_no_write(env, db):
@@ -198,17 +211,21 @@ def test_exact_signature_and_export():
         "activity",
         "submitter_user_id",
         "source_url",
+        "batch_activity_count",
     ]
     assert all(
         p.kind == inspect.Parameter.POSITIONAL_OR_KEYWORD and p.default is inspect.Parameter.empty
-        for p in sig.parameters.values()
+        for p in list(sig.parameters.values())[:-1]
     )
+    assert sig.parameters["batch_activity_count"].kind == inspect.Parameter.KEYWORD_ONLY
+    assert sig.parameters["batch_activity_count"].default is None
     assert inspect.get_annotations(service.upsert_from_extraction, eval_str=True) == {
         "db": Session,
         "raw_announcement_id": UUID,
         "activity": NormalizedActivity,
         "submitter_user_id": UUID | None,
         "source_url": str | None,
+        "batch_activity_count": int | None,
         "return": UpsertOutcome,
     }
     assert "upsert_from_extraction" in service.__all__
@@ -256,8 +273,8 @@ def test_no_candidate_creates_faithful_rows_and_outcome(env, pending, actor, url
         "sessions",
         "is_past_event",
         "is_cancellation_notice",
-        "needs_user_confirmation",
         "notice",
+        "needs_user_confirmation",
     }:
         assert getattr(projected, name) == getattr(activity, name), name
     assert len(row.sessions) == 2
@@ -374,12 +391,17 @@ def test_invalid_embedding_never_reaches_db(env, output):
         ("pending_confirmation", ACTOR, ACTOR),
     ],
 )
-def test_same_visible_candidate_gates_before_owned_writes(env, status, creator, actor):
+@pytest.mark.parametrize("gateway_unavailable", [False, True])
+def test_same_visible_candidate_gates_before_owned_writes(
+    env, status, creator, actor, gateway_unavailable
+):
     from tests.unit.catalog.test_upsert_same import gated_session
 
     candidate = fixtures._make_valid_orm_activity(
         env.models, status=status, created_by=creator, canonical_url=URL
     )
+    if gateway_unavailable:
+        env.gateway.side_effect = GatewayUnavailable("test outage")
     db = gated_session(env, [candidate])
     deleted_rows = []
     added_sessions = []
@@ -444,12 +466,17 @@ def test_expired_candidate_snapshot_does_not_lazy_load(env):
         assert_no_write(env, db)
 
 
-def test_notice_gate_precedes_all_io(env):
-    db = RecordingSession(env)
-    with pytest.raises(RuntimeError, match="Legacy notice provenance/action"):
+def test_legacy_notice_without_target_never_embeds_or_writes(env):
+    class EmptyNoticeSession(RecordingSession):
+        def scalars(self, statement):
+            self.statements.append(statement)
+            return write.Rows([])
+
+    db = EmptyNoticeSession(env)
+    with pytest.raises(service.NoticeTargetNotFoundError):
         upsert(db, normalized(env, is_cancellation_notice=True))
-    assert env.trace == [] and db.statements == []
-    env.canonicalizer.assert_not_called()
+    assert env.trace == ["clock"]
+    assert len(db.statements) == 1
     env.gateway.assert_not_called()
     assert_no_write(env, db)
 

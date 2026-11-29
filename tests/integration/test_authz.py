@@ -52,8 +52,10 @@ from app.contracts.enums import (
     ConfidenceLevel,
     FetchStatus,
     InputType,
+    NotificationType,
     RawStatus,
 )
+from app.contracts.notifications import NotificationPayload
 from app.contracts.profile import BusySlotCreate
 from app.core import timeutil
 from app.core.deps import require_user
@@ -61,6 +63,7 @@ from app.core.errors import NotFoundError, NotSubmitterError, UnauthenticatedErr
 from app.main import create_app
 from app.models.catalog import Activity
 from app.models.ingestion import RawAnnouncement
+from app.modules.notifications import service as notifications_service
 from app.modules.profile import service as profile_service
 from app.modules.tracker import service as tracker_service
 
@@ -142,6 +145,24 @@ def _raw_announcement(db: Session, owner_id: UUID) -> UUID:
     return row.id
 
 
+def _notification(db: Session, owner_id: UUID) -> UUID:
+    """M4 notifications: a delivered notification of the owner (``due_at=None`` delivers at once).
+
+    ``verification_needed`` needs only a task id in the payload (no activity row), and the service builds
+    the dedupe key itself (ADR-16).
+    """
+    notifications_service.notify(
+        db,
+        owner_id,
+        NotificationType.VERIFICATION_NEEDED,
+        None,
+        "Cần xác nhận thông tin (authz)",
+        "Thông báo dùng cho kiểm thử quyền truy cập.",
+        payload=NotificationPayload(task_id=uuid.uuid4()),
+    )
+    return notifications_service.list_notifications(db, owner_id)[0].id
+
+
 # Module owners: add your cases here (see the module docstring).
 AUTHZ_CASES: list[AuthzCase] = [
     AuthzCase(
@@ -173,6 +194,18 @@ AUTHZ_CASES: list[AuthzCase] = [
         name="ingestion-submission-status",
         setup=lambda db, owner_id: f"/partials/submission-status/{_raw_announcement(db, owner_id)}",
         missing_path=f"/partials/submission-status/{uuid.uuid4()}",
+    ),
+    AuthzCase(
+        name="notifications-mark-read",
+        setup=lambda db, owner_id: f"/notifications/{_notification(db, owner_id)}/read",
+        method="POST",
+        missing_path=f"/notifications/{uuid.uuid4()}/read",
+    ),
+    AuthzCase(
+        name="calendar-add-to-calendar-partial",
+        setup=lambda db, owner_id: f"/partials/add-to-calendar/{_participation(db, owner_id)}",
+        htmx=True,
+        missing_path=f"/partials/add-to-calendar/{uuid.uuid4()}",
     ),
 ]
 

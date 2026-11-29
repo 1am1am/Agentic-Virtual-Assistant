@@ -1,4 +1,35 @@
 {
   "note": "Fake busy intervals relative to next Monday (owner M7). Never real calendar data.",
-  "intervals": []
+  "calendars": [
+    {
+      "id": "primary",
+      "name": "Lịch chính",
+      "primary": true
+    },
+    {
+      "id": "hoc-tap@group.calendar.google.com",
+      "name": "Lịch học cá nhân",
+      "primary": false
+    }
+  ],
+  "intervals": [
+    {
+      "calendar_id": "primary",
+      "weekday_offset": 0,
+      "start_time": "08:00",
+      "end_time": "10:00"
+    },
+    {
+      "calendar_id": "primary",
+      "weekday_offset": 5,
+      "start_time": "07:00",
+      "end_time": "12:00"
+    },
+    {
+      "calendar_id": "hoc-tap@group.calendar.google.com",
+      "weekday_offset": 1,
+      "start_time": "18:00",
+      "end_time": "19:30"
+    }
+  ]
 }

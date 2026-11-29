@@ -20,6 +20,17 @@ from app.contracts.notifications import NotificationDTO, NotificationPayload
 from app.core import timeutil
 from app.core.errors import NotFoundError, ValidationError
 from app.models.notifications import Notification
+from app.modules.notifications.delivery import deliver_due_notifications
+
+__all__ = [
+    "cancel_pending",
+    "deliver_due_notifications",
+    "list_notifications",
+    "mark_all_read",
+    "mark_read",
+    "notify",
+    "unread_count",
+]
 
 
 def _ensure_utc(dt: datetime, *, field_name: str) -> datetime:

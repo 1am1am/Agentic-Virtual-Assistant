@@ -1,0 +1,67 @@
+{# /sources: newest article links of public HCMUS pages (ING-03 options C and B) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% extends "base.html" %}
+
+{% block title %}Nguồn mới - CampusQuest{% endblock %}
+
+{% block content %}
+<main class="container sources-page">
+  <header>
+    <h1>Thông báo mới từ trang của Trường và Khoa</h1>
+    <p>
+      Hệ thống đọc các trang tin công khai mỗi {{ interval_hours }} giờ và liệt kê bài mới nhất.
+      {% if auto_publish %}
+        Bài mới được hệ thống tự trích xuất và tự đăng khi AI đủ tự tin. Với bài chưa được đăng, bấm
+        "Gửi thông báo này" để gửi; bạn sẽ là người kiểm tra các thông tin AI chưa chắc chắn.
+      {% else %}
+        Bấm "Gửi thông báo này" để hệ thống trích xuất hoạt động; bạn sẽ là người kiểm tra các thông
+        tin AI chưa chắc chắn trước khi hoạt động được đăng.
+      {% endif %}
+    </p>
+  </header>
+
+  {% if not snapshots %}
+    <article>
+      <p>Chưa đọc được trang nguồn nào. Danh sách sẽ có sau lần kiểm tra đầu tiên (vài phút sau khi mở ứng dụng).</p>
+    </article>
+  {% endif %}
+
+  {% for snap in snapshots %}
+    <section aria-labelledby="source-{{ snap.code }}">
+      <h2 id="source-{{ snap.code }}">{{ snap.name }}</h2>
+      <p>
+        <small>
+          Kiểm tra lúc {{ snap.checked_at|vn_datetime }} ·
+          <a href="{{ snap.listing_url }}" target="_blank" rel="noopener noreferrer">Mở trang nguồn</a>
+        </small>
+      </p>
+      {% if snap.error_vi %}
+        <p role="status"><small>⚠ {{ snap.error_vi }}</small></p>
+      {% endif %}
+      {% if snap.links %}
+        <ul class="source-links">
+          {% for link in snap.links %}
+            <li>
+              <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
+              {% set state = states.get(link.url) %}
+              {% if state and state.kind == 'auto_published' %}
+                <small>· <a href="/activities/{{ state.activity_id }}">Đã tự đăng</a></small>
+              {% elif state and state.kind == 'sent' %}
+                <small>· Đã có người gửi</small>
+              {% else %}
+                {% if state and state.reason_vi %}
+                  <small>· {{ state.reason_vi }}</small>
+                {% endif %}
+                <form method="post" action="/submit/url" class="inline-form">
+                  <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+                  <input type="hidden" name="url" value="{{ link.url }}">
+                  <button type="submit" class="secondary outline">Gửi thông báo này</button>
+                </form>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+  {% endfor %}
+</main>
+{% endblock %}

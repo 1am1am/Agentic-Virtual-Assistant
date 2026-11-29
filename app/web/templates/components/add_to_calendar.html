@@ -1,1 +1,22 @@
-{# 'Thêm vào Google Calendar' buttons | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# 'Thêm vào Google Calendar' buttons | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (T7.7) #}
+<div class="cq-add-to-calendar">
+  {% if not has_any_link %}
+    <button type="button" class="secondary outline" disabled>Thêm vào Google Calendar</button>
+    <p class="cq-muted"><small>Chưa rõ thời gian nên chưa thể thêm vào lịch.</small></p>
+  {% else %}
+    <div class="cq-add-to-calendar-actions">
+      {% for entry in entries %}
+        {% if entry.link %}
+          <p>
+            <a role="button" class="outline" href="{{ entry.link }}" target="_blank" rel="noopener noreferrer nofollow">
+              Thêm vào Google Calendar{% if entries|length > 1 %} ({{ entry.label }}){% endif %}
+            </a>
+            <a href="{{ entry.ics_url }}">Tải .ics</a>
+          </p>
+        {% else %}
+          <p class="cq-muted"><small>{{ entry.label }}: Chưa rõ thời gian nên chưa thể thêm vào lịch.</small></p>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>

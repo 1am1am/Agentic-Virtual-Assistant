@@ -28,6 +28,24 @@ SELF_CONFLICT_TOLERANCE = timedelta(minutes=5)
 MAX_LABEL_LENGTH = 80
 
 
+def invalid_kind_error() -> ValidationError:
+    """[pure] Lỗi chuẩn cho loại lịch bận không hợp lệ (dùng chung form và validate_slot).
+
+    Đầu vào: không có.
+    Đầu ra: ValidationError (tiếng Việt, details theo trường "kind").
+    Cam kết: cùng một thông báo ở route và ở service (bug #15).
+    Lỗi: không có.
+    Tác dụng: không có.
+
+    >>> invalid_kind_error().details["kind"]
+    'Chỉ chọn lịch hằng tuần hoặc lịch bận một lần.'
+    """
+    return ValidationError(
+        "Loại lịch bận không hợp lệ.",
+        details={"kind": "Chỉ chọn lịch hằng tuần hoặc lịch bận một lần."},
+    )
+
+
 @dataclass(frozen=True)
 class TimedRange:
     """One timed piece of an activity (a session or the overall range). Internal value type."""
@@ -71,14 +89,18 @@ def overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datet
     return a_start < b_end and b_start < a_end
 
 
-def validate_slot(slot: BusySlotCreate) -> BusySlotCreate:
+def validate_slot(slot: BusySlotCreate, *, now: datetime) -> BusySlotCreate:
     """[pure] Kiểm tra và chuẩn hóa một lịch bận trước khi lưu.
 
-    Đầu vào: BusySlotCreate từ form hoặc từ timetable import.
+    Đầu vào: BusySlotCreate từ form hoặc từ timetable import; now = thời điểm hiện tại (aware,
+             do người gọi truyền vào, hàm không đọc đồng hồ).
     Đầu ra: BusySlotCreate mới: nhãn đã trim (rỗng → None), start_at/end_at đổi về UTC.
     Cam kết: weekly có weekday 0–6 và start_time < end_time (không qua nửa đêm, M08 §8);
              one_off có start_at < end_at aware; hai dạng không trộn lẫn (CHECK kind_fields).
-    Lỗi: ValidationError với details theo tên trường.
+             one_off đã kết thúc (end_at <= now) bị từ chối; đang diễn ra hoặc ở tương lai thì nhận
+             (#17); lịch hằng tuần không bị ảnh hưởng.
+             Loại khác weekly/one_off bị từ chối với "Loại lịch bận không hợp lệ.".
+    Lỗi: ValidationError với details theo tên trường (end_at khi lịch đã kết thúc).
     Tác dụng: không có.
     """
     label = (slot.label or "").strip() or None
@@ -114,6 +136,8 @@ def validate_slot(slot: BusySlotCreate) -> BusySlotCreate:
             end_time=slot.end_time,
             label=label,
         )
+    if slot.kind != BusySlotKind.ONE_OFF:  # defensive: only weekly / one_off exist (#15)
+        raise invalid_kind_error()
     if slot.start_at is None:
         errors["start_at"] = "Hãy nhập thời điểm bắt đầu."
     if slot.end_at is None:
@@ -130,6 +154,11 @@ def validate_slot(slot: BusySlotCreate) -> BusySlotCreate:
         raise ValidationError(
             "Lịch bận một lần chưa hợp lệ.",
             details={"end_at": "Thời điểm kết thúc phải sau thời điểm bắt đầu."},
+        )
+    if slot.end_at <= now:
+        raise ValidationError(
+            "Lịch bận này đã kết thúc.",
+            details={"end_at": "Chỉ nhập lịch bận chưa diễn ra hoặc đang diễn ra."},
         )
     return BusySlotCreate(
         kind=BusySlotKind.ONE_OFF,

@@ -1,9 +1,11 @@
 {# /tracker grouped by status | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
-   Context: layout, groups ([(status, label, [ParticipationDTO])]), activities (id -> ActivityDTO), evidence (pid -> items),
+   Context: groups ([(status, label, [ParticipationDTO])]), activities (id -> ActivityDTO), evidence (pid -> items),
    status_labels, role_labels, show_add_to_calendar. #}
-{% extends layout %}
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/css/m8.css">{% endblock %}
 {% block title %}Theo dõi hoạt động{% endblock %}
 {% block content %}
+<main class="container">
 <h1>Hoạt động bạn đang theo dõi</h1>
 <p class="cq-muted"><small>“Đã tham gia” là bạn tự ghi nhận; điểm chỉ “Đã xác nhận” khi bạn nhập kết quả chính thức.</small></p>
 {% set any_items = groups | map(attribute=2) | map("length") | sum %}
@@ -21,4 +23,5 @@
     {% endfor %}
   </section>
 {% endfor %}
+</main>
 {% endblock %}

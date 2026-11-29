@@ -284,6 +284,25 @@ def update_profile(db: Session, user_id: UUID, update: ProfileUpdate) -> Profile
     return _profile_dto(row)
 
 
+def complete_onboarding(db: Session, user_id: UUID) -> ProfileDTO:
+    """[service][write] Đánh dấu user đã hoàn tất (hoặc bỏ qua) onboarding.
+
+    Đầu vào: db, user_id (người đang đăng nhập hoặc tài khoản demo do script seed).
+    Đầu ra: ProfileDTO với onboarding_completed=True.
+    Cam kết: idempotent; tạo hồ sơ rỗng nếu chưa có (giá trị trung tính, PRO-01); chỉ khi đổi
+             từ False sang True mới publish UserContextChanged (gọi lần 2 không phát lại).
+    Lỗi: không có.
+    Tác dụng: UPDATE student_profiles (flush, không commit), xếp hàng event reason="profile".
+    """
+    row = _profile_row(db, user_id)
+    if not row.onboarding_completed:
+        row.onboarding_completed = True
+        row.updated_at = timeutil.now()
+        db.flush()
+        events.publish(db, UserContextChanged(user_id=user_id, reason="profile"))
+    return _profile_dto(row)
+
+
 # --- busy slots ---------------------------------------------------------------------------------
 
 
@@ -317,14 +336,15 @@ def add_busy_slot(db: Session, user_id: UUID, term_id: UUID, slot: BusySlotCreat
 
     Đầu vào: db, user_id, term_id, BusySlotCreate.
     Đầu ra: BusySlotDTO vừa tạo (source=manual).
-    Cam kết: kiểm tra bằng schedule.validate_slot (lịch qua đêm bị từ chối); publish
+    Cam kết: kiểm tra bằng schedule.validate_slot (lịch qua đêm và lịch một lần đã kết thúc bị
+             từ chối); publish
              UserContextChanged(reason="busy_slots"). Dữ liệu này không bao giờ gửi cho LLM.
     Lỗi: ValidationError (dữ liệu sai / học kỳ không tồn tại).
     Tác dụng: INSERT busy_slots (flush), xếp hàng event.
     """
     if db.get(Term, term_id) is None:
         raise ValidationError("Học kỳ không tồn tại.", details={"term_id": "Học kỳ không tồn tại."})
-    clean = schedule.validate_slot(slot)
+    clean = schedule.validate_slot(slot, now=timeutil.now())
     row = BusySlot(
         user_id=user_id,
         term_id=term_id,

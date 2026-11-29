@@ -1,6 +1,6 @@
 """APScheduler registry: every module's jobs are registered here and run once at start-up when required.
 
-Owner: M1 | Layer: edge | Status: partial (T1.4 part 2: scheduler lifespan, hourly ``drl.jobs.sweep_unevaluated`` and its start-up run; bug bash #12: start-up check of SECRET_KEY; bug bash #2: hourly ``verification.jobs.expire_tasks`` and its start-up run; the jobs of calendar, notifications and verification are added when their owners implement them)
+Owner: M1 | Layer: edge | Status: partial (T1.4 part 2: scheduler lifespan, hourly ``drl.jobs.sweep_unevaluated`` and its start-up run; bug bash #12: start-up check of SECRET_KEY; bug bash #2: hourly ``verification.jobs.expire_tasks`` and its start-up run; T1.4 part 3: ``notifications.service.deliver_due_notifications`` every 15 minutes and at start-up (``startup=True``); ING-03: ``ingestion.jobs.refresh_source_links`` every 3 hours and at start-up; the jobs of calendar and recommendation are added when their owners implement them)
 Composition root / edge code.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 
@@ -10,7 +10,11 @@ Rules
   scheduler and no thread (M01 §7: start-up jobs must not block the first page).
 - Every scheduled function goes through ``_run_safely``: a job never raises to the scheduler (IO-19)
   and only the exception class is logged (no message, it may hold user data).
-- Start-up jobs run once in a daemon thread, after the scheduler has started.
+- Start-up jobs run once in a daemon thread, after the scheduler has started, in this order: drl sweep, verification
+  expiry, notification delivery (the last one with ``startup=True``: it first cancels reminders of activities that
+  already ended, M04 §7).
+- The notification job is imported from M4's ``service.py`` (a re-export of ``delivery.deliver_due_notifications``), the only
+  file of the package ``test_layering`` lets the composition root import for a job.
 - Fail fast (bug bash #12): the lifespan first calls ``check_startup_config``. A missing or too short
   ``SECRET_KEY`` stops uvicorn with one clear error instead of a 500 on every page with a form. It
   lives here because the lifespan runs under uvicorn only: ``TestClient(app)`` without ``with`` and
@@ -30,13 +34,19 @@ from fastapi import FastAPI
 from app.config import Settings, get_settings
 from app.core import timeutil
 from app.core.security import MIN_SECRET_KEY_LENGTH
+from app.modules.calendar import jobs as calendar_jobs
 from app.modules.drl import jobs as drl_jobs
+from app.modules.ingestion import jobs as ingestion_jobs
+from app.modules.notifications import service as notifications_service
 from app.modules.verification import jobs as verification_jobs
 
 logger = logging.getLogger(__name__)
 
 DRL_SWEEP_JOB_ID = "drl-sweep-unevaluated"
+SOURCE_LINKS_JOB_ID = "ingestion-source-links"
+CALENDAR_SYNC_JOB_ID = "calendar-sync-stale"
 VERIFICATION_EXPIRE_JOB_ID = "verification-expire-tasks"
+NOTIFICATIONS_DELIVER_JOB_ID = "notifications-deliver-due"
 
 
 def check_startup_config(settings: Settings) -> None:
@@ -76,6 +86,32 @@ def run_expire_tasks() -> bool:
     )
 
 
+def run_deliver_notifications(*, startup: bool = False) -> bool:
+    """[background] Deliver due notifications (M4, every 15 minutes; ``startup=True`` once at start-up).
+
+    ``now`` is read at each run, never at registration (IO-19, IO-32). The scheduler calls this with no
+    arguments, so ``startup`` stays ``False`` there.
+    """
+    return _run_safely(
+        NOTIFICATIONS_DELIVER_JOB_ID,
+        lambda: notifications_service.deliver_due_notifications(timeutil.now(), startup=startup),
+    )
+
+
+def run_source_links() -> bool:
+    """[background] Read the public HCMUS listing pages and keep the newest article links (M9, ING-03)."""
+    return _run_safely(
+        SOURCE_LINKS_JOB_ID, lambda: ingestion_jobs.refresh_source_links(timeutil.now())
+    )
+
+
+def run_calendar_sync() -> bool:
+    """[background] Sync stale active Google Calendar connections at start-up (M7)."""
+    return _run_safely(
+        CALENDAR_SYNC_JOB_ID, lambda: calendar_jobs.sync_stale_connections(timeutil.now())
+    )
+
+
 def build_scheduler() -> BackgroundScheduler:
     """A scheduler in UTC (times are stored in UTC, IO-31). Not started and without jobs."""
     return BackgroundScheduler(timezone=UTC)
@@ -105,12 +141,34 @@ def register_jobs(scheduler: Any) -> None:
         max_instances=1,
         coalesce=True,
     )
+    scheduler.add_job(
+        run_deliver_notifications,
+        "interval",
+        minutes=15,
+        id=NOTIFICATIONS_DELIVER_JOB_ID,
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        run_source_links,
+        "interval",
+        hours=ingestion_jobs.source_links_interval_hours(),
+        id=SOURCE_LINKS_JOB_ID,
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
 
 
 def run_startup_jobs() -> None:
     """[background] Jobs that must also run once at start-up (M01 §7). Never raises."""
     run_drl_sweep()
     run_expire_tasks()
+    # The links live in memory only: read the listing pages again after every start.
+    run_source_links()
+    run_calendar_sync()
+    run_deliver_notifications(startup=True)
 
 
 def start_startup_jobs() -> threading.Thread:
