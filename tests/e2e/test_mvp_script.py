@@ -8,7 +8,7 @@ milestones"), §11 (green on main from Day 7).
 Runs on a throwaway PostgreSQL database with the real create_app(), real /register and the real
 CSRF check (fixtures from tests/integration/conftest.py). Nothing calls Gemini or Google.
 
-State on 28/11/2026 (M1 T1.9 wired the M9 and M6 routers and the catalog upsert):
+State on 29/11/2026 (M1 T1.9 wired the M9 and M6 routers and the catalog upsert):
 - step 1 (register, onboarding, manual weekly slot) runs for real; after /register a new student
   lands on /onboarding (bug bash #13, fixed);
 - step 1, ĐRL part (26/11, M3): two category scores and the target 80 through /scores, /target and
@@ -16,14 +16,16 @@ State on 28/11/2026 (M1 T1.9 wired the M9 and M6 routers and the catalog upsert)
 - step 4 (28/11, M3): the same activity pasted by a second student from another channel is
   merged (one catalogue row); the same title on another day asks "same or different?" and both
   answers work ("same" keeps the existing day, "different" publishes a second activity);
+- step 2 by URL (29/11, M3): a school article served in memory goes through the REAL fetcher
+  (SSRF guard, robots.txt first, main-content extraction drops menu and footer) -> published with
+  its source link; the same URL again shows the existing activity without a new fetch;
 - steps 2, 3 and 5 (27/11, M3): /submit/text -> background pipeline (fake Gemini answers) ->
   published activity with a ĐRL panel; an announcement without year or time -> pending ->
   /tasks -> /confirm -> published as "Người dùng xác nhận"; a Facebook URL is refused;
 - every other part has a "route is wired" check marked strict xfail that names the OWNER who has
   not delivered the router yet (app/main.py includes a router as soon as its owner delivers one).
   When a route lands, its check XPASSes and fails the run: replace it with the real step
-  (the docstring of each check says what the step must do). Step 2 by URL is still to be
-  written.
+  (the docstring of each check says what the step must do).
 """
 
 import re
@@ -32,6 +34,7 @@ from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -54,6 +57,7 @@ from app.modules.catalog import service as catalog_service
 from app.modules.drl import handlers as drl_handlers
 from app.modules.drl import regulation as regulation_service
 from app.modules.drl import service as drl_service
+from app.modules.ingestion import fetcher as fetcher_mod
 from app.modules.ingestion import pipeline as pipeline_mod
 from app.modules.ingestion import service as ingestion_service
 from app.modules.profile import service as profile_service
@@ -455,6 +459,142 @@ def test_step2_submitted_text_becomes_a_published_activity(
     assert panel.status_code == 200
 
 
+ARTICLE_URL = "https://www.fit.hcmus.edu.vn/tin-tuc/d/workshop-git-cho-nguoi-moi-e2e"
+ARTICLE_TITLE = "Workshop Git cho người mới E2E"
+ARTICLE_HTML = """<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <title>Workshop Git cho người mới E2E - Khoa Công nghệ Thông tin</title>
+    <meta property="article:published_time" content="2026-11-25">
+  </head>
+  <body>
+    <nav><a href="/">Trang chủ</a> | <a href="/tin-tuc">Tin tức</a> | <a href="/lien-he">Liên hệ</a></nav>
+    <main>
+      <article>
+        <h1>Workshop Git cho người mới E2E</h1>
+        <p>Khoa Công nghệ Thông tin tổ chức Workshop Git cho người mới E2E từ 14:00 đến 16:00
+        ngày 15/12/2026 tại phòng I.23, cơ sở Nguyễn Văn Cừ. Sinh viên mang theo máy tính cá nhân
+        để thực hành tạo kho mã, nhánh và pull request.</p>
+      </article>
+    </main>
+    <footer>Bản quyền thuộc Khoa Công nghệ Thông tin</footer>
+  </body>
+</html>
+"""
+URL_ANSWER = {
+    "is_activity": True,
+    "detection_reason": "Bài viết thông báo workshop có ngày, giờ và phòng.",
+    "activities": [
+        llm_activity(
+            title=ARTICLE_TITLE,
+            summary="Workshop thực hành Git: kho mã, nhánh và pull request.",
+            organizer="Khoa Công nghệ Thông tin",
+            format="offline",
+            location_text="Phòng I.23, cơ sở Nguyễn Văn Cừ",
+            campus_hint="Nguyễn Văn Cừ",
+            overall_start="2026-12-15T14:00",
+            overall_end="2026-12-15T16:00",
+            activity_tags=["workshop_skills"],
+            field_evidence={
+                "title": ARTICLE_TITLE,
+                "overall_start": "từ 14:00 đến 16:00 ngày 15/12/2026",
+                "location_text": "phòng I.23, cơ sở Nguyễn Văn Cừ",
+            },
+        )
+    ],
+}
+
+
+@pytest.fixture
+def school_site(monkeypatch: pytest.MonkeyPatch) -> list[httpx.Request]:
+    """The school's news site, served in memory: the REAL fetcher runs (SSRF guard, robots.txt,
+    content type, main-content extraction); only DNS and HTTP are replaced. Returns every request
+    the fetcher sent, so a test can check what was read."""
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+        if str(request.url) == ARTICLE_URL:
+            return httpx.Response(
+                200, text=ARTICLE_HTML, headers={"Content-Type": "text/html; charset=utf-8"}
+            )
+        return httpx.Response(404)
+
+    real_fetch = fetcher_mod.fetch_url
+    monkeypatch.setattr(
+        fetcher_mod,
+        "fetch_url",
+        lambda url: real_fetch(
+            url, resolver=lambda host: ["203.162.4.190"], transport=httpx.MockTransport(handler)
+        ),
+    )
+    FakeLLM.register(LLMPurpose.EXTRACTION, lambda r: ARTICLE_TITLE in r.user_content, URL_ANSWER)
+    return seen
+
+
+def test_step2_submitted_url_becomes_a_published_activity(
+    pipeline_on_test_db: None,  # first: the clock is frozen before the student registers
+    school_site: list[httpx.Request],
+    student: TestClient,
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+    active_test_regulation: None,
+) -> None:
+    """Spec step 2, URL part: a public school article is read (robots.txt first), its main text
+    is extracted and published with a ĐRL panel and its source link. The same URL a second time
+    shows the existing activity without reading the site again."""
+    uid = user_id(session_factory, "sv.e2e@example.com")
+    response = student.post(
+        "/submit/url", data={"csrf_token": csrf_for(student), "url": ARTICLE_URL}
+    )
+    assert response.status_code == 303, response.text
+    found = SUBMISSION_RE.match(response.headers["location"])
+    assert found, response.headers["location"]
+    raw_id = UUID(found.group(1))
+
+    paths = [r.url.path for r in school_site]
+    assert paths[0] == "/robots.txt" and paths[-1].endswith("workshop-git-cho-nguoi-moi-e2e")
+    assert all(r.method == "GET" for r in school_site)
+
+    with session_factory() as db:
+        submission = ingestion_service.get_submission(db, uid, raw_id)
+        raw_text = ingestion_service.get_raw_text(db, raw_id)
+    assert submission.status == RawStatus.DONE, submission
+    assert [o.kind for o in submission.outcomes] == [PipelineOutcomeKind.CREATED_PUBLISHED]
+    activity_id = submission.outcomes[0].activity_id
+    assert activity_id is not None
+    assert raw_text is not None and "phòng I.23" in raw_text  # the article body was extracted
+    assert "Liên hệ" not in raw_text and "Bản quyền" not in raw_text  # menu and footer dropped
+
+    with session_factory() as db:
+        activity = catalog_service.get_activity(db, activity_id, viewer_user_id=uid)
+    assert activity.status == ActivityStatus.PUBLISHED
+    assert activity.title == ARTICLE_TITLE
+    assert ARTICLE_URL in [activity.canonical_url, *activity.source_urls]
+
+    detail = student.get(f"/activities/{activity_id}")
+    assert detail.status_code == 200
+    assert f"/partials/drl-panel/{activity_id}" in detail.text
+    assert ARTICLE_URL in detail.text  # the student can open the original article
+    panel = student.get(f"/partials/drl-panel/{activity_id}", headers={"HX-Request": "true"})
+    assert panel.status_code == 200
+
+    # Same link again (another student shares it): no new fetch, the existing activity is shown.
+    requests_before = len(school_site)
+    again = student.post("/submit/url", data={"csrf_token": csrf_for(student), "url": ARTICLE_URL})
+    assert again.status_code == 303, again.text
+    again_id = UUID(again.headers["location"].rsplit("/", 1)[1])
+    with session_factory() as db:
+        repeat = ingestion_service.get_submission(db, uid, again_id)
+    assert [(o.kind, o.activity_id) for o in repeat.outcomes] == [
+        (PipelineOutcomeKind.MERGED, activity_id)
+    ]
+    assert len(school_site) == requests_before
+
+
 def test_step3_uncertain_announcement_is_confirmed_by_the_submitter(
     pipeline_on_test_db: None,  # first: the clock is frozen before the student registers
     student: TestClient,
@@ -726,7 +866,6 @@ def test_route_of_the_step_is_wired(student: TestClient, path: str) -> None:
 
     - step1-google-calendar-connect: POST /calendar/connect (fake Google), preview shows imported
       busy blocks (busy intervals only, never titles).
-    - step2 by URL (still to write): POST /submit/url with a fake fetcher.
     - step6-recommendations-with-calendar-conflict: ranked list with reasons; one activity is
       marked as conflicting with a (fake) Google busy block.
     - step7-report-and-change-notification: plan an activity, "Thêm vào Google Calendar" link;
