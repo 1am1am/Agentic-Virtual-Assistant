@@ -17,6 +17,7 @@ from app.contracts.common import FieldWarning, UncertainField
 from app.contracts.drl import RegulationDTO
 from app.contracts.enums import (
     ActivityField,
+    ActivityFormat,
     ActivityTag,
     AttendanceRequirement,
     NoticeKind,
@@ -37,6 +38,7 @@ from app.contracts.extraction import (
 )
 from app.modules.drl import regulation as drl_regulation
 from app.modules.extraction import validate
+from app.modules.extraction.agenda import find_agenda_day
 from app.modules.extraction.confidence import ActivityFacts, confidence_level
 from app.modules.extraction.dates import (
     ParsedTime,
@@ -382,6 +384,17 @@ def normalize_activity(
     start, end, current_sessions = _current_schedule(
         llm, notice, source_text, reference_date, warnings
     )
+    parsed_start = parse_value(start, reference_date)
+    agenda_day = (
+        find_agenda_day(title, parsed_start, source_text)
+        if sibling_titles and notice.kind == NoticeKind.NONE and parsed_start is not None
+        else None
+    )
+    if agenda_day and parsed_start and not parsed_start.has_time and not current_sessions and end:
+        parsed_end = parse_value(end, reference_date, end_of_day=True)
+        if parsed_end and not agenda_day.supports_end(parsed_start, parsed_end, end):
+            end = None
+            warnings.append(warning(ActivityField.END, WarningCode.CONTRADICTORY_VALUES))
     times = normalize_times(
         start,
         end,
@@ -416,6 +429,16 @@ def normalize_activity(
         llm.campus_hint, location_text, llm.format, vocab
     )
     warnings.extend(campus_warnings)
+    location_evidence = llm.field_evidence.location_text
+    if (
+        agenda_day
+        and parsed_start
+        and llm.format == ActivityFormat.OFFLINE
+        and not current_sessions
+        and not (campus_code or location_text or validate.clean_text(llm.campus_hint))
+        and (shared_campus := agenda_day.shared_campus(parsed_start, vocab))
+    ):
+        campus_code, location_evidence = shared_campus
 
     registration_url, url_warnings = validate.registration_link(
         llm.registration_url, source_text, url_directive
@@ -448,7 +471,7 @@ def normalize_activity(
             ActivityField.START: llm.field_evidence.overall_start
             if notice.kind == NoticeKind.NONE or times.start_at is not None
             else None,
-            ActivityField.LOCATION: llm.field_evidence.location_text,
+            ActivityField.LOCATION: location_evidence,
         },
         source_text,
     )
