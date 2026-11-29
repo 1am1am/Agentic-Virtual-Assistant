@@ -14,7 +14,7 @@
     <form method="post" action="/tracker/track/{{ activity_id }}"
           hx-post="/tracker/track/{{ activity_id }}" hx-target="#track-button-{{ activity_id }}" hx-swap="outerHTML">
       {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-      <button type="submit">☆ Theo dõi hoạt động</button>
+      <button type="submit">Theo dõi hoạt động</button>
     </form>
   {% endif %}
 </div>

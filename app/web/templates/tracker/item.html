@@ -4,11 +4,14 @@
    Only the allowed transitions are shown (M08 §11). "Đã tham gia" ≠ "Đã xác nhận". #}
 {% from "components/conflict_badge.html" import conflict_badge %}
 <article id="p-{{ p.id }}" class="cq-participation">
-  <header>
+  <header class="cq-agenda__row">
+    <div class="cq-agenda__time">{{ p.activity.start_at | vn_datetime(has_time=p.activity.start_has_time) or "Chưa rõ lịch" }}</div>
+    <div class="cq-agenda__body">
     <a href="/activities/{{ p.activity.id }}"><strong>{{ p.activity.title }}</strong></a>
-    <br><small>{{ p.activity.start_at | vn_datetime(has_time=p.activity.start_has_time) }}{% if p.activity.status == "cancelled" %} · <strong>⚠ Hoạt động đã bị hủy</strong>{% endif %}</small>
+    {% if p.activity.status == "cancelled" %}<div><span class="badge badge-status-cancelled">Hoạt động đã bị hủy</span></div>{% endif %}
     <br>Trạng thái: <strong>{{ status_labels[p.status] }}</strong>{% if p.role != "participant" %} · Vai trò: {{ role_labels[p.role] }}{% endif %}
-    {% if p.has_evidence %} · <span>📎 Có minh chứng</span>{% endif %}
+    {% if p.has_evidence %} · <span>Có minh chứng</span>{% endif %}
+    </div>
   </header>
 
   {% if error %}<p class="cq-error" role="alert">{{ error }}</p>{% endif %}
@@ -48,7 +51,7 @@
         {% endfor %}
       </fieldset>
     {% endif %}
-    <div class="grid">
+    <div class="form-actions">
       {% if p.status in ("planned", "registered") %}
         <button type="submit" name="to_status" value="{{ p.status }}" class="secondary">Lưu buổi / vai trò</button>
       {% endif %}

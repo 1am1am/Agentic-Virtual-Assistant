@@ -1,10 +1,7 @@
-/* Styles of the M8 pages (profile, onboarding, tracker, conflict badge). Owner: M8.
-   Loaded by those pages through {% block head %}; app.css and base.html stay M1's.
-   Status is never shown by colour alone: the templates also print an icon and a text label. */
-.cq-conflict { border-left: 4px solid #b00020; padding-left: .5rem; }
-.cq-partial { border-left: 4px solid #b26a00; padding-left: .5rem; }
-.cq-free { border-left: 4px solid #1b7f3b; padding-left: .5rem; }
-.cq-unknown { border-left: 4px dashed #777; padding-left: .5rem; }
-.cq-error { border: 2px solid #b00020; padding: .5rem; }
-.cq-muted { color: #555; }
-button, .button { min-height: 40px; }
+/* M8 pages use shared conflict and error treatments so HTMX fragments match full pages. */
+.cq-profile :is(#profile-form, fieldset), .cq-onboarding fieldset { margin-block-end: 1rem; }
+.cq-profile fieldset legend, .cq-onboarding fieldset legend { color: var(--cq-ink); font-weight: 600; }
+.tracker-page > section + section { border-block-start: 1px solid var(--cq-rule); padding-block-start: 1rem; }
+.cq-participation .cq-conflict { margin-block: .55rem; }
+.cq-participation details { margin-block: .85rem 0; }
+.cq-participation details > summary { min-block-size: var(--app-tap); padding-block: .5rem; }

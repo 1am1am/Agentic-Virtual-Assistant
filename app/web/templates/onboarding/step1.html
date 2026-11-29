@@ -5,6 +5,7 @@
 {% block title %}Làm quen — Hồ sơ{% endblock %}
 {% block content %}
 <main class="container">
+<div class="cq-page-narrow cq-onboarding">
 <h1>Chào mừng bạn đến CampusQuest</h1>
 {% include "onboarding/_progress.html" %}
 <p>Cho chúng tôi biết một chút về bạn để gợi ý hoạt động phù hợp. Bạn có thể bỏ qua và sửa sau ở trang Hồ sơ.</p>
@@ -18,5 +19,6 @@
     <button type="submit" name="action" value="skip" class="secondary" formnovalidate>Bỏ qua</button>
   </div>
 </form>
+</div>
 </main>
 {% endblock %}
