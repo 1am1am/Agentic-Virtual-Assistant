@@ -1,6 +1,6 @@
 """Seed: --base (term, accounts sv1-sv4), --activities, --reset-demo. Owners M3 + M4 (base seed by M1).
 
-Owner: M3 | Layer: edge | Status: --base implemented (T1.8, M1); --activities implemented (M3); --reset-demo: skeleton (M3 + M4)
+Owner: M3 | Layer: edge | Status: --base implemented (T1.8, M1); --activities and --reset-demo implemented (M3)
 Composition root / edge code.
 Module doc: docs/modules/M03_AI_Quality_and_Safety.md
 
@@ -20,7 +20,17 @@ DEMO_SEED_PASSWORD or from a hidden prompt, and is never printed or logged.
 from the day of the run so they are upcoming during the demo. Each one is a manual activity
 submitted by ``sv2`` through ``catalog.create_manual_activity`` (USER-sourced values, no Gemini
 extraction); M5's evaluation then estimates its ĐRL from the active regulation. Idempotent: an
-activity whose title is already in the catalog is skipped.
+activity whose title is already in the catalog is skipped. An item with ``planned_by`` (one activity
+that happened yesterday) is put on that account's tracker as "planned", for demo part 8.
+
+``--reset-demo`` (asks to type RESET, or ``--yes``) brings the demo back to its start between
+rehearsals: it deletes the activities and submissions that sv1–sv4 created (the database cascades
+to their sources, revisions, tasks, reports, evaluations, participations and notifications), then
+everything personal of sv1–sv4 (profile, busy slots, scores, targets, tracker, notifications; the
+Google connection through M7's ``calendar.service.disconnect``, which revokes the token first). The
+accounts come back with the SAME id and password hash, so nobody types a password again; sv1 is
+marked onboarded again like ``--base`` does. The term, the regulations, the LLM cache (replay) and
+everything of other users are kept. Combine: ``--reset-demo --activities``.
 """
 
 import argparse
@@ -31,23 +41,35 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from uuid import UUID
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.contracts.activity import ActivityEdit, ActivitySearchQuery
-from app.contracts.enums import ActivityFormat, ActivityStatus, ActivityTag, ParticipantRole
+from app.contracts.enums import (
+    ActivityFormat,
+    ActivityStatus,
+    ActivityTag,
+    ParticipantRole,
+    ParticipationStatus,
+)
 from app.contracts.extraction import ExplicitDRLClaim
+from app.contracts.tracker import TransitionRequest
 from app.core import timeutil
 from app.core.errors import AppError, ValidationError
 from app.core.security import hash_password, password_error
 from app.db import get_session_factory
+from app.models.catalog import Activity
+from app.models.ingestion import RawAnnouncement
 from app.models.platform import User
+from app.modules.calendar import service as calendar_service
 from app.modules.catalog import service as catalog_service
 from app.modules.profile import service as profile_service
+from app.modules.tracker import service as tracker_service
 
 PASSWORD_ENV = "DEMO_SEED_PASSWORD"
 MIN_SEED_PASSWORD_LENGTH = 12
@@ -195,15 +217,18 @@ class SeedActivity(BaseModel):
     campus_code: str | None = None
     online_platform: str | None = None
     tags: list[ActivityTag] = Field(default_factory=list)
-    day_offset: int = Field(ge=1, le=60)
+    day_offset: int = Field(ge=-7, le=60)  # negative = already happened (demo part 8)
     start: time
     end: time | None = None
+    planned_by: str | None = None  # a DEMO_ACCOUNTS key: put on that account's tracker as planned
     explicit_drl: list[SeedClaim] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _end_after_start(self) -> "SeedActivity":
         if self.end is not None and self.end <= self.start:
             raise ValueError(f"{self.key}: end must be after start")
+        if self.planned_by is not None and self.planned_by not in {a.key for a in DEMO_ACCOUNTS}:
+            raise ValueError(f"{self.key}: planned_by must be one of sv1–sv4")
         return self
 
 
@@ -277,14 +302,28 @@ class ActivitiesReport:
     created: tuple[str, ...]
     existing: tuple[str, ...]
     pending: tuple[str, ...]  # the catalog asked sv2 to confirm (e.g. a possible duplicate)
+    planned: tuple[str, ...] = ()  # "<activity key> (<account key>)" put on a tracker as planned
 
 
-def _title_in_catalog(db: Session, title: str) -> bool:
+def _catalog_id(db: Session, title: str) -> UUID | None:
+    """The id of the published or cancelled activity titled ``title`` (past ones included)."""
     page = catalog_service.search_activities(
         db,
         ActivitySearchQuery(text=title, include_past=True, include_cancelled=True, page_size=50),
     )
-    return any(summary.title == title for summary in page.items)
+    return next((summary.id for summary in page.items if summary.title == title), None)
+
+
+def _plan(db: Session, user_id: UUID, activity_id: UUID) -> None:
+    """Track the activity and move it to "planned" (M8's tracker; no-op when already further)."""
+    participation = tracker_service.track(db, user_id, activity_id)
+    if participation.status == ParticipationStatus.INTERESTED:
+        tracker_service.transition(
+            db,
+            user_id,
+            participation.id,
+            TransitionRequest(to_status=ParticipationStatus.PLANNED),
+        )
 
 
 def seed_activities(db: Session, items: Sequence[SeedActivity], *, today: date) -> ActivitiesReport:
@@ -301,15 +340,104 @@ def seed_activities(db: Session, items: Sequence[SeedActivity], *, today: date) 
     created: list[str] = []
     existing: list[str] = []
     pending: list[str] = []
+    planned: list[str] = []
     for item in items:
-        if _title_in_catalog(db, item.title):
+        activity_id = _catalog_id(db, item.title)
+        if activity_id is not None:
             existing.append(item.key)
+        else:
+            outcome = catalog_service.create_manual_activity(
+                db, submitter.id, None, activity_edit(item, today)
+            )
+            if outcome.status != ActivityStatus.PUBLISHED:
+                pending.append(item.key)
+                continue
+            created.append(item.key)
+            activity_id = outcome.activity_id
+        if item.planned_by is not None:
+            email = next(a.email for a in DEMO_ACCOUNTS if a.key == item.planned_by)
+            planner = _find_user(db, email)
+            if planner is not None:
+                _plan(db, planner.id, activity_id)
+                planned.append(f"{item.key} ({item.planned_by})")
+    return ActivitiesReport(tuple(created), tuple(existing), tuple(pending), tuple(planned))
+
+
+# --- --reset-demo ------------------------------------------------------------------------------
+
+RESET_WORD = "RESET"
+
+
+@dataclass(frozen=True)
+class ResetReport:
+    """What ``reset_demo`` did (counts only: no email, no title)."""
+
+    accounts: tuple[str, ...]  # keys of the accounts that were reset
+    missing: tuple[str, ...]  # keys with no account (run --base)
+    activities: int  # activities created by sv1–sv4, deleted with what hangs on them
+    submissions: int  # raw announcements submitted by sv1–sv4
+
+
+def reset_demo(db: Session, *, calendar: object = calendar_service) -> ResetReport:
+    """[script] Delete what sv1–sv4 created and everything personal of them; keep the accounts.
+
+    Does not commit (IO-06). Each account comes back with its id, email, display name and
+    password hash; failed logins and locks are cleared. ``calendar.disconnect`` (M7) revokes a
+    Google token before the rows go, as ``scripts/delete_user.py`` does.
+    """
+    disconnect = getattr(calendar, "disconnect", None)
+    accounts: list[str] = []
+    missing: list[str] = []
+    activities = submissions = 0
+    for account in DEMO_ACCOUNTS:
+        user = _find_user(db, account.email)
+        if user is None:
+            missing.append(account.key)
             continue
-        outcome = catalog_service.create_manual_activity(
-            db, submitter.id, None, activity_edit(item, today)
+        if disconnect is not None:
+            disconnect(db, user.id)
+        activities += db.execute(
+            delete(Activity)
+            .where(Activity.created_by == user.id)
+            .execution_options(synchronize_session=False)
+        ).rowcount
+        submissions += db.execute(
+            delete(RawAnnouncement)
+            .where(RawAnnouncement.submitted_by == user.id)
+            .execution_options(synchronize_session=False)
+        ).rowcount
+        kept = {
+            "id": user.id,
+            "email": user.email,
+            "password_hash": user.password_hash,
+            "display_name": user.display_name,
+            "is_active": user.is_active,
+        }
+        db.expunge(user)
+        # The database cascades to the profile, busy slots, scores, targets, tracker,
+        # notifications, tasks and reports of this account (docs/02 §6).
+        db.execute(
+            delete(User).where(User.id == kept["id"]).execution_options(synchronize_session=False)
         )
-        (created if outcome.status == ActivityStatus.PUBLISHED else pending).append(item.key)
-    return ActivitiesReport(tuple(created), tuple(existing), tuple(pending))
+        db.add(User(**kept))
+        db.flush()
+        accounts.append(account.key)
+
+    complete = getattr(profile_service, "complete_onboarding", None)
+    if complete is not None:
+        for account in DEMO_ACCOUNTS:
+            if account.onboarded and account.key in accounts:
+                user = _find_user(db, account.email)
+                if user is not None:
+                    complete(db, user.id)
+    return ResetReport(tuple(accounts), tuple(missing), activities, submissions)
+
+
+def _run_reset() -> ResetReport:
+    with get_session_factory()() as db:
+        report = reset_demo(db)
+        db.commit()
+    return report
 
 
 def _run_activities() -> ActivitiesReport:
@@ -336,7 +464,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Hoạt động mẫu từ data/demo/seed_activities.yaml, do sv2 gửi (chạy sau --base)",
     )
     parser.add_argument(
-        "--reset-demo", action="store_true", help="Đặt lại dữ liệu demo (M3 + M4, chưa triển khai)"
+        "--reset-demo",
+        action="store_true",
+        help="Xoá những gì sv1–sv4 đã tạo và dữ liệu cá nhân của họ, giữ tài khoản và mật khẩu",
+    )
+    parser.add_argument(
+        "--yes", action="store_true", help="Không hỏi xác nhận khi --reset-demo (dùng trong script)"
     )
     return parser
 
@@ -345,21 +478,25 @@ def main(
     argv: Sequence[str] | None = None,
     environ: Mapping[str, str] | None = None,
     prompt: Callable[[str], str] = getpass.getpass,
+    confirm: Callable[[str], str] = input,
 ) -> int:
     """[script] Run the requested seed steps. Returns the process exit code (0 ok, 1 error, 2 usage)."""
     parser = build_parser()
     args = parser.parse_args(argv)
     if not (args.base or args.activities or args.reset_demo):
         parser.error("Chọn ít nhất một tùy chọn: --base, --activities hoặc --reset-demo.")
-    if args.reset_demo:
-        print(
-            "--reset-demo chưa được triển khai (M3 + M4). "
-            "Dùng 'make db-reset' rồi chạy lại --base và --activities.",
-            file=sys.stderr,
+    if args.reset_demo and not args.yes:
+        answer = confirm(
+            "Xoá mọi hoạt động, thông báo và dữ liệu cá nhân của sv1–sv4 (giữ tài khoản). "
+            f"Gõ {RESET_WORD} để tiếp tục: "
         )
-        return 2
+        if answer.strip() != RESET_WORD:
+            print("Đã huỷ, không xoá gì.", file=sys.stderr)
+            return 1
 
     try:
+        if args.reset_demo:
+            _print_reset_report(_run_reset())
         if args.base:
             password = resolve_password(os.environ if environ is None else environ, prompt)
             with get_session_factory()() as db:
@@ -394,9 +531,21 @@ def _print_base_report(report: SeedReport) -> None:
         )
 
 
+def _print_reset_report(report: ResetReport) -> None:
+    print(f"Tài khoản đã đặt lại (giữ mật khẩu): {', '.join(report.accounts) or 'không'}")
+    print(f"Hoạt động đã xoá: {report.activities}; thông báo đã gửi đã xoá: {report.submissions}")
+    if report.missing:
+        print(
+            f"Chưa có tài khoản: {', '.join(report.missing)} (chạy --base).",
+            file=sys.stderr,
+        )
+
+
 def _print_activities_report(report: ActivitiesReport) -> None:
     print(f"Hoạt động mới đã đăng: {len(report.created)} ({', '.join(report.created) or 'không'})")
     print(f"Hoạt động đã có (bỏ qua): {', '.join(report.existing) or 'không'}")
+    if report.planned:
+        print(f"Đã thêm vào trang Theo dõi (Dự định tham gia): {', '.join(report.planned)}")
     if report.pending:
         print(
             f"Cần sv2 xác nhận (nghi trùng): {', '.join(report.pending)}. "

@@ -8,7 +8,7 @@ LLM_MODE=fake: embeddings are the gateway's fake vectors; no Gemini call.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from uuid import UUID
 
 import pytest
@@ -17,12 +17,19 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.contracts.enums import ActivityStatus
+from app.contracts.activity import ActivityEdit
+from app.contracts.enums import ActivityStatus, ParticipationStatus
+from app.contracts.tracker import TransitionRequest
 from app.core import timeutil
 from app.core.errors import ValidationError
 from app.models.catalog import Activity
+from app.models.platform import User
+from app.models.tracker import Participation
+from app.modules.catalog import service as catalog_service
 from app.modules.drl import handlers as drl_handlers
+from app.modules.profile import service as profile_service
 from app.modules.tracker import handlers as tracker_handlers
+from app.modules.tracker import service as tracker_service
 from app.modules.verification import handlers as verification_handlers
 from scripts import seed_demo
 
@@ -124,3 +131,121 @@ def test_the_command_line_binds_the_app_and_prints_the_report(
     assert f"Hoạt động mới đã đăng: {len(seed_demo.load_seed_activities())}" in out
     assert seed_demo.main(["--activities"]) == 0
     assert "Hoạt động mới đã đăng: 0" in capsys.readouterr().out
+
+
+# --- demo part 8: an activity that happened yesterday, planned by sv1 ---------------------------
+
+SV1 = "sv1@campusquest.test"
+VNG = "Tham quan công ty VNG"
+
+
+def activity_id_titled(session_factory: sessionmaker[Session], title: str) -> UUID:
+    with session_factory() as db:
+        found = db.scalar(select(Activity.id).where(Activity.title == title))
+    assert found is not None
+    return found
+
+
+def test_the_past_activity_is_planned_for_sv1_and_can_be_marked_attended(
+    seeded_env: FastAPI,
+    make_user: Callable[..., UUID],
+    session_factory: sessionmaker[Session],
+    freeze_now: Callable[..., datetime],
+) -> None:
+    """Demo part 8 needs an activity whose start has passed on sv1's tracker as "planned"."""
+    make_user(SV2)
+    sv1 = make_user(SV1)
+    report = run_seed(session_factory)
+    assert report.planned == ("vng-visit-yesterday (sv1)",)
+
+    vng = activity_id_titled(session_factory, VNG)
+    with session_factory() as db:
+        row = db.get(Activity, vng)
+        participation = tracker_service.get_participation_for_activity(db, sv1, vng)
+    assert row is not None and timeutil.to_local(row.start_at).date() == TODAY - timedelta(days=1)
+    assert participation is not None and participation.status == ParticipationStatus.PLANNED
+
+    # On the demo day (the seed day) the start has passed: "Đã tham gia" is allowed.
+    freeze_now("2026-12-01T10:00:00+07:00")
+    with session_factory() as db:
+        attended = tracker_service.transition(
+            db, sv1, participation.id, TransitionRequest(to_status=ParticipationStatus.ATTENDED)
+        )
+        db.commit()
+    assert attended.status == ParticipationStatus.ATTENDED
+
+    # A second run plans nothing twice and keeps sv1's progress.
+    again = run_seed(session_factory)
+    assert again.created == () and again.planned == ("vng-visit-yesterday (sv1)",)
+    with session_factory() as db:
+        kept = tracker_service.get_participation_for_activity(db, sv1, vng)
+    assert kept is not None and kept.status == ParticipationStatus.ATTENDED
+
+
+# --- --reset-demo -----------------------------------------------------------------------------
+
+
+def test_reset_demo_removes_what_the_demo_accounts_made_and_keeps_the_accounts(
+    seeded_env: FastAPI,
+    make_user: Callable[..., UUID],
+    login_as: Callable[..., TestClient],
+    session_factory: sessionmaker[Session],
+) -> None:
+    """Between rehearsals: demo content and personal data go, accounts and passwords stay, other
+    users' activities stay, and seeding again gives the same start."""
+    ids = {key: make_user(f"{key}@campusquest.test") for key in ("sv1", "sv2", "sv3", "sv4")}
+    outsider = make_user("someone.else@example.com")
+    with session_factory() as db:
+        catalog_service.create_manual_activity(
+            db,
+            outsider,
+            None,
+            ActivityEdit(
+                title="Hoạt động của người khác",
+                format="offline",
+                start_at=seed_demo.local_moment(TODAY + timedelta(days=5), time(8, 0)),
+                start_has_time=True,
+            ),
+        )
+        db.commit()
+    first = run_seed(session_factory)
+    items = seed_demo.load_seed_activities()
+    assert len(first.created) == len(items)
+
+    with session_factory() as db:
+        report = seed_demo.reset_demo(db)
+        db.commit()
+    assert report.accounts == ("sv1", "sv2", "sv3", "sv4") and report.missing == ()
+    assert report.activities == len(items)
+
+    with session_factory() as db:
+        titles = set(db.scalars(select(Activity.title)))
+        participations = list(db.scalars(select(Participation.id)))
+        users = {u.email: u.id for u in db.scalars(select(User))}
+        sv1_profile = profile_service.get_profile(db, ids["sv1"])
+    assert titles == {"Hoạt động của người khác"}
+    assert participations == []
+    for key, user_id in ids.items():
+        assert users[f"{key}@campusquest.test"] == user_id  # same id: old links keep working
+    assert sv1_profile.onboarding_completed  # like --base: sv1 is the onboarded persona
+    assert login_as(SV1).get("/tracker").status_code == 200  # same password
+
+    again = run_seed(session_factory)
+    assert len(again.created) == len(items) and again.existing == ()
+
+
+def test_reset_demo_on_the_command_line_needs_the_word_or_yes(
+    fake_llm: None,
+    handlers_on_test_db: None,
+    make_user: Callable[..., UUID],
+    session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(seed_demo, "get_session_factory", lambda: session_factory)
+    make_user(SV2)
+    assert seed_demo.main(["--reset-demo"], confirm=lambda _: "no") == 1
+    assert seed_demo.main(["--reset-demo"], confirm=lambda _: "RESET") == 0
+    out = capsys.readouterr().out
+    assert "Tài khoản đã đặt lại (giữ mật khẩu): sv2" in out
+    assert seed_demo.main(["--reset-demo", "--yes"]) == 0

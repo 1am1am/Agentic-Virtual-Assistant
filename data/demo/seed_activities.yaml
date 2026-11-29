@@ -6,11 +6,17 @@
 #
 # Only the DATE is not the real one: `day_offset` is counted from the day the seed runs, so the catalog
 # always has upcoming activities during rehearsals and the demo (the real events are past or too close).
+# One activity has a NEGATIVE offset (it happened yesterday) and `planned_by: sv1`: the seed puts it on
+# sv1's tracker as "Dự định tham gia", so demo part 8 can mark it "Đã tham gia" (only allowed after the
+# start) and then enter the official result.
 # Times are local (Asia/Ho_Chi_Minh). `end: null` = the announcement gives no end time.
 #
 # The activities are created as manual activities submitted by `sv2` (USER-sourced values, published
 # at once, no Gemini call). ĐRL estimates are computed afterwards by M5's evaluation (tagger + rules of
 # the ACTIVE regulation); `explicit_drl` only repeats a promise written in the announcement.
+#
+# `python -m scripts.seed_demo --reset-demo` deletes what sv1–sv4 created (these activities included)
+# and their personal data, keeping the accounts; run --activities again after it.
 #
 # M4: replace or extend this list with the activities of the demo script (T4.8). Keep `key` unique and
 # stable: a second run skips activities whose title is already in the catalog.
@@ -200,3 +206,21 @@ activities:
     day_offset: 14
     start: "08:00"
     end: "11:00"
+
+  - key: vng-visit-yesterday
+    golden: G004
+    source_url: https://www.fit.hcmus.edu.vn/tin-tuc/d/danh-sach-sinh-vien-tham-quan-cong-ty-vng-ngay-26-11
+    title: Tham quan công ty VNG
+    summary: Tham quan VNG Campus, tìm hiểu các lĩnh vực hoạt động, công việc và kỹ năng cần thiết trong ngành công nghệ, cách AI được ứng dụng trong môi trường làm việc.
+    organizer: Khoa Công nghệ Thông tin
+    format: offline
+    location_text: VNG Campus – Lô Z06, Đường số 13, phường Tân Thuận, TP.HCM
+    campus_code: other
+    tags: [career]
+    day_offset: -1
+    start: "09:00"
+    end: "11:30"
+    planned_by: sv1
+    explicit_drl:
+      - points_text: được cộng ĐRL
+        excerpt: Sinh viên tham gia tham quan công ty sẽ được cộng ĐRL

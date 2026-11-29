@@ -120,6 +120,10 @@ def test_no_option_is_a_usage_error() -> None:
     assert caught.value.code == 2
 
 
-def test_reset_demo_is_not_implemented_and_touches_no_database() -> None:
-    """--activities is implemented (M3, tests/integration/test_seed_demo_activities.py)."""
-    assert seed_demo.main(["--reset-demo"]) == 2
+@pytest.mark.parametrize("answer", ["", "reset", "yes", "RESET please"])
+def test_reset_demo_without_the_exact_word_is_cancelled_and_touches_no_database(
+    answer: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """--reset-demo asks to type RESET; anything else stops before opening a session (M3)."""
+    assert seed_demo.main(["--reset-demo"], confirm=lambda _: answer) == 1
+    assert "Đã huỷ" in capsys.readouterr().err
