@@ -192,13 +192,34 @@ def test_startup_jobs_run_each_job_once_notifications_last_with_startup(
     monkeypatch.setattr(jobs, "run_drl_sweep", lambda: calls.append("sweep") or True)
     monkeypatch.setattr(jobs, "run_expire_tasks", lambda: calls.append("expire") or True)
     monkeypatch.setattr(jobs, "run_source_links", lambda: calls.append("sources") or True)
+    monkeypatch.setattr(jobs, "run_calendar_sync", lambda: calls.append("calendar") or True)
     monkeypatch.setattr(
         jobs,
         "run_deliver_notifications",
         lambda *, startup=False: calls.append(f"notifications:{startup}") or True,
     )
     jobs.run_startup_jobs()
-    assert calls == ["sweep", "expire", "sources", "notifications:True"]
+    assert calls == ["sweep", "expire", "sources", "calendar", "notifications:True"]
+
+
+def test_the_calendar_sync_job_gets_the_clock_and_never_raises(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    seen: list[object] = []
+    monkeypatch.setattr(
+        jobs.calendar_jobs, "sync_stale_connections", lambda now: seen.append(now) or 1
+    )
+    assert jobs.run_calendar_sync() is True
+    assert len(seen) == 1
+    assert seen[0].tzinfo is not None
+
+    def boom(now: object) -> int:
+        raise RuntimeError("refresh token leaked")
+
+    monkeypatch.setattr(jobs.calendar_jobs, "sync_stale_connections", boom)
+    with caplog.at_level("ERROR", logger="app.jobs"):
+        assert jobs.run_calendar_sync() is False
+    assert "RuntimeError" in caplog.text and "refresh token leaked" not in caplog.text
 
 
 def test_one_failing_startup_job_does_not_stop_the_others(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -209,6 +230,7 @@ def test_one_failing_startup_job_does_not_stop_the_others(monkeypatch: pytest.Mo
     delivered: list[bool] = []
     monkeypatch.setattr(jobs.drl_jobs, "sweep_unevaluated", boom)
     monkeypatch.setattr(jobs.verification_jobs, "expire_tasks", boom)
+    monkeypatch.setattr(jobs.calendar_jobs, "sync_stale_connections", boom)
     monkeypatch.setattr(
         jobs.notifications_service,
         "deliver_due_notifications",

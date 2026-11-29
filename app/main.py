@@ -67,6 +67,7 @@ from app.core.urls import canonicalize_url
 from app.db import get_session_factory, ping_db
 from app.jobs import lifespan
 from app.llm.gateway import embed_texts, llm_status
+from app.modules.calendar import web as calendar_web
 from app.modules.catalog import service as catalog_service
 from app.modules.catalog import web as catalog_web
 from app.modules.drl import handlers as drl_handlers
@@ -237,6 +238,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # M4 (notifications): /notifications, /partials/bell (polled by the bell slot of base.html) and the two
     # mark-read POSTs. M4 has no handlers.py: nothing to register. Paths do not overlap with any other router.
     app.include_router(notifications_web.router, dependencies=[Depends(require_user)])
+    # M7 (calendar): /calendar*, /partials/add-to-calendar/{participation_id}, /activities/{id}/calendar.ics.
+    app.include_router(calendar_web.router, dependencies=[Depends(require_user)])
     # M9 (ingestion + verification): /submit*, /submissions/*, /activities/new, /confirm/*, /tasks, /reports/*,
     # /activities/{id}/edit|refetch|feedback and their partials. Ingestion first: /activities/new must come
     # before any future /activities/{id} route (M6).

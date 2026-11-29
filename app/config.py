@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     public_base_url: str = "http://localhost:8000"
     llm_mode: LLMMode = "fake"
     google_calendar_mode: CalendarMode = "fake"
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: SecretStr = SecretStr("")
+    google_oauth_redirect_uri: str = "http://localhost:8000/calendar/oauth/callback"
+    feature_google_calendar: bool = True
     # Fernet key for Google refresh tokens (core.crypto). SecretStr: never shown by repr()/logs.
     # Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     calendar_token_key: SecretStr = SecretStr("")
