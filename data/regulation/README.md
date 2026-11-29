@@ -26,8 +26,13 @@ needs a new code. Activation archives the previous version and dispatches
 `RegulationActivated` after commit. Demo activation of TEST requires an
 explicit `ALLOW_TEST_REGULATION=true` setting.
 
-For the current combined draft, see the [29-rule checklist](tt40_2026_rule_checklist.md).
-Generate a new unsigned checklist after changing the file:
+For the signed official regulation (co-signed by M4 and M5), see `hcmus_drl_tt40_2026.yaml` and the [29-rule checklist](tt40_2026_rule_checklist.md). Activate the official version on PostgreSQL with:
+
+```powershell
+python -m scripts.load_regulation data/regulation/hcmus_drl_tt40_2026.yaml --activate --approved-by "M4 (Khôi Trịnh), M5 — 2026-11-29"
+```
+
+Generate a new unsigned checklist after changing the draft file:
 
 ```powershell
 python -m scripts.load_regulation data/regulation/hcmus_drl_tt40_2026_draft.yaml --check --review-output review_new.md
