@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.contracts.enums import BusySlotKind, BusySlotSource
 from app.contracts.events import UserContextChanged
 from app.contracts.profile import BusySlotCreate
-from app.core import events
+from app.core import events, timeutil
 from app.core.errors import ValidationError
 from app.models.profile import BusySlot
 from app.modules.profile import schedule
@@ -164,7 +164,8 @@ def save_imported_slots(
     Lỗi: ValidationError nếu một slot không hợp lệ (không lưu dòng nào — caller rollback).
     Tác dụng: INSERT busy_slots (flush, không commit).
     """
-    clean = [schedule.validate_slot(s) for s in slots]
+    now = timeutil.now()
+    clean = [schedule.validate_slot(s, now=now) for s in slots]
     for slot in clean:
         db.add(
             BusySlot(

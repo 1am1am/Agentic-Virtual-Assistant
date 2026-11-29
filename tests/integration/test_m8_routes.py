@@ -90,6 +90,55 @@ def test_busy_slot_htmx_flow_and_authz(setup) -> None:
     assert client.post(f"/profile/busy-slots/{slot_id}/delete", headers=HX).status_code == 200
 
 
+@pytest.mark.parametrize(
+    "path",
+    ["/profile", "/onboarding?step=1", "/onboarding?step=2", "/onboarding?step=3", "/tracker"],
+)
+def test_m8_pages_are_wrapped_in_main_container(setup, path: str) -> None:
+    client, _, _ = setup
+    page = client.get(path)
+    assert page.status_code == 200
+    assert page.text.count('<main class="container">') == 1  # bug #18: content not flush left
+    assert '<link rel="stylesheet" href="/static/css/m8.css">' in page.text
+
+
+def test_m8_stylesheet_is_served_and_the_fallback_layout_is_gone(setup) -> None:
+    client, _, _ = setup
+    css = client.get("/static/css/m8.css")
+    assert css.status_code == 200 and ".cq-conflict" in css.text
+    assert "CampusQuest</strong>" not in client.get("/profile").text  # old fallback header
+
+
+def test_busy_slot_in_the_past_is_422_but_ongoing_and_future_are_saved(setup) -> None:
+    client, _, _ = setup  # frozen clock: 2026-11-18 09:00 (Vietnam time)
+
+    def post(start: str, end: str):
+        return client.post(
+            "/profile/busy-slots",
+            headers=HX,
+            data={"kind": "one_off", "start_at": start, "end_at": end, "label": "Thi"},
+        )
+
+    old = post("2020-01-01T08:00", "2020-01-01T10:00")
+    assert old.status_code == 422 and "Lịch bận này đã kết thúc." in old.text
+    yesterday = post("2026-11-17T08:00", "2026-11-17T10:00")
+    assert yesterday.status_code == 422
+    assert post("2026-11-18T08:00", "2026-11-18T10:00").status_code == 200  # ongoing
+    assert post("2026-11-20T08:00", "2026-11-20T10:00").status_code == 200  # future
+
+
+def test_busy_slot_unknown_kind_is_422_with_the_right_message(setup) -> None:
+    client, _, _ = setup
+    r = client.post(
+        "/profile/busy-slots",
+        headers=HX,
+        data={"kind": "monthly", "weekday": "1", "start_time": "07:00", "end_time": "09:00"},
+    )
+    assert r.status_code == 422
+    assert "Loại lịch bận không hợp lệ." in r.text
+    assert "một lần chưa hợp lệ" not in r.text
+
+
 def test_onboarding_three_steps(setup) -> None:
     client, _, _ = setup
     assert "Bước 1" in client.get("/onboarding").text

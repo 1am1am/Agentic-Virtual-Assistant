@@ -317,14 +317,15 @@ def add_busy_slot(db: Session, user_id: UUID, term_id: UUID, slot: BusySlotCreat
 
     Đầu vào: db, user_id, term_id, BusySlotCreate.
     Đầu ra: BusySlotDTO vừa tạo (source=manual).
-    Cam kết: kiểm tra bằng schedule.validate_slot (lịch qua đêm bị từ chối); publish
+    Cam kết: kiểm tra bằng schedule.validate_slot (lịch qua đêm và lịch một lần đã kết thúc bị
+             từ chối); publish
              UserContextChanged(reason="busy_slots"). Dữ liệu này không bao giờ gửi cho LLM.
     Lỗi: ValidationError (dữ liệu sai / học kỳ không tồn tại).
     Tác dụng: INSERT busy_slots (flush), xếp hàng event.
     """
     if db.get(Term, term_id) is None:
         raise ValidationError("Học kỳ không tồn tại.", details={"term_id": "Học kỳ không tồn tại."})
-    clean = schedule.validate_slot(slot)
+    clean = schedule.validate_slot(slot, now=timeutil.now())
     row = BusySlot(
         user_id=user_id,
         term_id=term_id,

@@ -21,7 +21,7 @@ from app.contracts.enums import EvidenceKind, ParticipantRole, ParticipationStat
 from app.contracts.tracker import ParticipationDTO, TransitionRequest
 from app.core.deps import get_db, require_user
 from app.core.errors import AppError, ValidationError
-from app.core.templating import TEMPLATES_DIR, templates
+from app.core.templating import templates
 from app.modules.calendar import service as calendar_service
 from app.modules.tracker import evidence, integrations, service, state_machine
 from app.web.filters import register_filters
@@ -32,16 +32,6 @@ router = APIRouter()
 # M1's shared environment (CSRF token in every context); filters registered idempotently.
 register_filters(templates.env)
 
-
-def _pick_layout() -> str:
-    # TODO: Future update - M1 base layout: same switch as app/modules/profile/web.py::_pick_layout.
-    base = TEMPLATES_DIR / "base.html"
-    if base.is_file() and "block content" in base.read_text(encoding="utf-8"):
-        return "base.html"
-    return "profile/_fallback_base.html"
-
-
-LAYOUT = _pick_layout()
 STATUS_LABELS = {s.value: label for s, label in state_machine.STATUS_LABELS_VI.items()}
 ROLE_LABELS = {
     ParticipantRole.PARTICIPANT.value: "Người tham gia",
@@ -82,7 +72,6 @@ def _render(
     status: int = 200,
     trigger: str | None = None,
 ) -> HTMLResponse:
-    context.setdefault("layout", LAYOUT)
     context.setdefault("status_labels", STATUS_LABELS)
     context.setdefault("role_labels", ROLE_LABELS)
     context.setdefault("show_add_to_calendar", _add_to_calendar_ready())

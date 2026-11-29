@@ -1,6 +1,6 @@
 """profile.service on SQLite: terms, profile CRUD, busy slots (authz), busy-interval merge, check_conflict."""
 
-from datetime import date, time
+from datetime import date, datetime, time
 
 import pytest
 
@@ -96,6 +96,22 @@ def test_busy_slot_crud_and_authorization(env, db, clock) -> None:
         service.delete_busy_slot(db, bob, slot.id)  # someone else's slot -> 404
     service.delete_busy_slot(db, alice, slot.id)
     assert service.list_busy_slots(db, alice, term.id) == []
+
+
+def test_add_busy_slot_rejects_one_off_that_ended_but_keeps_ongoing(env, db, clock) -> None:
+    user = env.user()
+    term = service.get_current_term(db)  # frozen clock: 2026-11-18 09:00 (Vietnam time)
+
+    def one_off(start: datetime, end: datetime) -> BusySlotCreate:
+        return BusySlotCreate(kind=BusySlotKind.ONE_OFF, start_at=start, end_at=end)
+
+    with pytest.raises(ValidationError) as err:
+        service.add_busy_slot(db, user, term.id, one_off(vn(2026, 11, 17, 8), vn(2026, 11, 17, 10)))
+    assert err.value.message_vi == "Lịch bận này đã kết thúc."
+    assert service.list_busy_slots(db, user, term.id) == []
+    service.add_busy_slot(db, user, term.id, one_off(vn(2026, 11, 18, 8), vn(2026, 11, 18, 10)))
+    service.add_busy_slot(db, user, term.id, one_off(vn(2026, 11, 19, 8), vn(2026, 11, 19, 10)))
+    assert len(service.list_busy_slots(db, user, term.id)) == 2
 
 
 def test_busy_intervals_merge_all_sources(env, db, clock) -> None:
