@@ -109,3 +109,11 @@ def test_timetable_parse_text_dedupes() -> None:
         "Thứ 2 7:30-9:30 CTDL\nThứ 2 7:30-9:30 CTDL\nThứ 3 13:00-15:00 OOP"
     )
     assert len(slots) == 2
+
+
+def test_unknown_kind_is_rejected_with_the_right_message() -> None:
+    slot = BusySlotCreate.model_construct(kind="monthly", label=None)  # bypasses enum validation
+    with pytest.raises(ValidationError) as err:
+        schedule.validate_slot(slot)
+    assert err.value.message_vi == "Loại lịch bận không hợp lệ."
+    assert "kind" in (err.value.details or {})

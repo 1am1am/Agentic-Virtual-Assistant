@@ -90,6 +90,18 @@ def test_busy_slot_htmx_flow_and_authz(setup) -> None:
     assert client.post(f"/profile/busy-slots/{slot_id}/delete", headers=HX).status_code == 200
 
 
+def test_busy_slot_unknown_kind_is_422_with_the_right_message(setup) -> None:
+    client, _, _ = setup
+    r = client.post(
+        "/profile/busy-slots",
+        headers=HX,
+        data={"kind": "monthly", "weekday": "1", "start_time": "07:00", "end_time": "09:00"},
+    )
+    assert r.status_code == 422
+    assert "Loại lịch bận không hợp lệ." in r.text
+    assert "một lần chưa hợp lệ" not in r.text
+
+
 def test_onboarding_three_steps(setup) -> None:
     client, _, _ = setup
     assert "Bước 1" in client.get("/onboarding").text

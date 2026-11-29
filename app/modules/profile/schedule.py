@@ -28,6 +28,24 @@ SELF_CONFLICT_TOLERANCE = timedelta(minutes=5)
 MAX_LABEL_LENGTH = 80
 
 
+def invalid_kind_error() -> ValidationError:
+    """[pure] Lỗi chuẩn cho loại lịch bận không hợp lệ (dùng chung form và validate_slot).
+
+    Đầu vào: không có.
+    Đầu ra: ValidationError (tiếng Việt, details theo trường "kind").
+    Cam kết: cùng một thông báo ở route và ở service (bug #15).
+    Lỗi: không có.
+    Tác dụng: không có.
+
+    >>> invalid_kind_error().details["kind"]
+    'Chỉ chọn lịch hằng tuần hoặc lịch bận một lần.'
+    """
+    return ValidationError(
+        "Loại lịch bận không hợp lệ.",
+        details={"kind": "Chỉ chọn lịch hằng tuần hoặc lịch bận một lần."},
+    )
+
+
 @dataclass(frozen=True)
 class TimedRange:
     """One timed piece of an activity (a session or the overall range). Internal value type."""
@@ -78,6 +96,7 @@ def validate_slot(slot: BusySlotCreate) -> BusySlotCreate:
     Đầu ra: BusySlotCreate mới: nhãn đã trim (rỗng → None), start_at/end_at đổi về UTC.
     Cam kết: weekly có weekday 0–6 và start_time < end_time (không qua nửa đêm, M08 §8);
              one_off có start_at < end_at aware; hai dạng không trộn lẫn (CHECK kind_fields).
+             Loại khác weekly/one_off bị từ chối với "Loại lịch bận không hợp lệ.".
     Lỗi: ValidationError với details theo tên trường.
     Tác dụng: không có.
     """
@@ -114,6 +133,8 @@ def validate_slot(slot: BusySlotCreate) -> BusySlotCreate:
             end_time=slot.end_time,
             label=label,
         )
+    if slot.kind != BusySlotKind.ONE_OFF:  # defensive: only weekly / one_off exist (#15)
+        raise invalid_kind_error()
     if slot.start_at is None:
         errors["start_at"] = "Hãy nhập thời điểm bắt đầu."
     if slot.end_at is None:

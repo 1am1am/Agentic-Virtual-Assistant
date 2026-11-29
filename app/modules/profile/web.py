@@ -26,7 +26,7 @@ from app.core.deps import get_db, require_user
 from app.core.errors import ValidationError
 from app.core.templating import TEMPLATES_DIR, templates
 from app.core.timeutil import LOCAL_TZ
-from app.modules.profile import integrations, onboarding, pages, service, timetable
+from app.modules.profile import integrations, onboarding, pages, schedule, service, timetable
 from app.web.filters import register_filters, tag_label, weekday_label
 
 logger = logging.getLogger(__name__)
@@ -286,6 +286,8 @@ def _parse_slot(
     label: str,
 ) -> BusySlotCreate:
     """Form → BusySlotCreate. Local wall-clock input; one-off datetimes become aware (VN time)."""
+    if kind not in {BusySlotKind.WEEKLY.value, BusySlotKind.ONE_OFF.value}:
+        raise schedule.invalid_kind_error()  # bug #15: do not fall through to "one-off"
     try:
         if kind == BusySlotKind.WEEKLY:
             return BusySlotCreate(
