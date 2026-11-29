@@ -7,7 +7,7 @@
 
   {% if error_message_vi is defined and error_message_vi %}
     <article role="alert" class="form-error-banner">
-      <strong>⚠️ {{ error_message_vi }}</strong>
+      <strong>{{ error_message_vi }}</strong>
     </article>
   {% endif %}
 
@@ -22,7 +22,7 @@
     </label>
     {% if title_uncertain %}
       <div class="uncertain-alert" role="note">
-        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span class="badge badge-uncertain">Cần kiểm tra</span>
         <span>{{ title_uncertain.message_vi }}</span>
       </div>
     {% endif %}
@@ -55,7 +55,7 @@
     </label>
     {% if summary_uncertain %}
       <div class="uncertain-alert" role="note">
-        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span class="badge badge-uncertain">Cần kiểm tra</span>
         <span>{{ summary_uncertain.message_vi }}</span>
       </div>
     {% endif %}
@@ -79,7 +79,7 @@
     </label>
     {% if org_uncertain %}
       <div class="uncertain-alert" role="note">
-        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span class="badge badge-uncertain">Cần kiểm tra</span>
         <span>{{ org_uncertain.message_vi }}</span>
       </div>
     {% endif %}
@@ -108,7 +108,7 @@
     </label>
     {% if start_uncertain %}
       <div class="uncertain-alert" role="note">
-        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span class="badge badge-uncertain">Cần kiểm tra</span>
         <span>{{ start_uncertain.message_vi }}</span>
       </div>
     {% endif %}
@@ -116,9 +116,12 @@
       type="text"
       id="field-start-at"
       name="start_at"
-      placeholder="YYYY-MM-DDTHH:MM"
+      aria-describedby="field-start-at-help"
+      placeholder="YYYY-MM-DDTHH:MM+07:00"
       value="{{ (activity.start_at.isoformat() if activity is defined and activity and activity.start_at else '') }}"
     >
+    {% if activity is defined and activity and activity.start_at %}<small class="cq-saved-time">Đang lưu: {{ activity.start_at | vn_datetime(has_time=activity.start_has_time) }} (giờ Việt Nam)</small>{% endif %}
+    <small id="field-start-at-help" class="cq-hint">Khi nhập giờ Việt Nam, thêm +07:00 ở cuối, ví dụ 2026-12-01T08:00+07:00.</small>
     {% if field_errors is defined and field_errors.get('start') %}
       <small class="field-error-text">{{ field_errors.get('start') }}</small>
     {% endif %}
@@ -140,7 +143,7 @@
     </label>
     {% if end_uncertain %}
       <div class="uncertain-alert" role="note">
-        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span class="badge badge-uncertain">Cần kiểm tra</span>
         <span>{{ end_uncertain.message_vi }}</span>
       </div>
     {% endif %}
@@ -148,9 +151,12 @@
       type="text"
       id="field-end-at"
       name="end_at"
-      placeholder="YYYY-MM-DDTHH:MM"
+      aria-describedby="field-end-at-help"
+      placeholder="YYYY-MM-DDTHH:MM+07:00"
       value="{{ (activity.end_at.isoformat() if activity is defined and activity and activity.end_at else '') }}"
     >
+    {% if activity is defined and activity and activity.end_at %}<small class="cq-saved-time">Đang lưu: {{ activity.end_at | vn_datetime(has_time=true) }} (giờ Việt Nam)</small>{% endif %}
+    <small id="field-end-at-help" class="cq-hint">Khi nhập giờ Việt Nam, thêm +07:00 ở cuối, ví dụ 2026-12-01T08:00+07:00.</small>
     {% if show_confirm_checkboxes and end_uncertain %}
       <label class="confirm-checkbox-label">
         <input type="checkbox" name="confirmed_fields" value="end">
@@ -170,7 +176,7 @@
     </label>
     {% if format_uncertain %}
       <div class="uncertain-alert" role="note">
-        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span class="badge badge-uncertain">Cần kiểm tra</span>
         <span>{{ format_uncertain.message_vi }}</span>
       </div>
     {% endif %}
@@ -199,7 +205,7 @@
     </label>
     {% if loc_uncertain %}
       <div class="uncertain-alert" role="note">
-        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span class="badge badge-uncertain">Cần kiểm tra</span>
         <span>{{ loc_uncertain.message_vi }}</span>
       </div>
     {% endif %}
@@ -240,7 +246,7 @@
     </label>
     {% if reg_dl_uncertain %}
       <div class="uncertain-alert" role="note">
-        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span class="badge badge-uncertain">Cần kiểm tra</span>
         <span>{{ reg_dl_uncertain.message_vi }}</span>
       </div>
     {% endif %}
@@ -248,9 +254,12 @@
       type="text"
       id="field-registration-deadline"
       name="registration_deadline"
-      placeholder="YYYY-MM-DDTHH:MM"
+      aria-describedby="field-registration-deadline-help"
+      placeholder="YYYY-MM-DDTHH:MM+07:00"
       value="{{ (activity.registration_deadline.isoformat() if activity is defined and activity and activity.registration_deadline else '') }}"
     >
+    {% if activity is defined and activity and activity.registration_deadline %}<small class="cq-saved-time">Đang lưu: {{ activity.registration_deadline | vn_datetime(has_time=true) }} (giờ Việt Nam)</small>{% endif %}
+    <small id="field-registration-deadline-help" class="cq-hint">Khi nhập giờ Việt Nam, thêm +07:00 ở cuối, ví dụ 2026-12-01T08:00+07:00.</small>
     {% if show_confirm_checkboxes and reg_dl_uncertain %}
       <label class="confirm-checkbox-label">
         <input type="checkbox" name="confirmed_fields" value="registration_deadline">
@@ -266,7 +275,7 @@
     </label>
     {% if reg_url_uncertain %}
       <div class="uncertain-alert" role="note">
-        <span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>
+        <span class="badge badge-uncertain">Cần kiểm tra</span>
         <span>{{ reg_url_uncertain.message_vi }}</span>
       </div>
     {% endif %}
@@ -291,13 +300,13 @@
       {% if f_key not in ('title', 'summary', 'organizer', 'start', 'end', 'format', 'location', 'registration_deadline', 'registration_url') %}
         <div class="form-field-box field-uncertain-highlight" data-field="{{ f_key }}">
           <div class="uncertain-alert" role="note">
-            <span class="badge badge-uncertain">⚠️ Cần kiểm tra ({{ f_key }})</span>
+            <span class="badge badge-uncertain">Cần kiểm tra ({{ field_labels.get(f_key, "Thông tin hoạt động") if field_labels is defined else "Thông tin hoạt động" }})</span>
             <span>{{ uf_obj.message_vi }}</span>
           </div>
           {% if show_confirm_checkboxes %}
             <label class="confirm-checkbox-label">
               <input type="checkbox" name="confirmed_fields" value="{{ f_key }}">
-              <span>Đúng (Xác nhận mục {{ f_key }})</span>
+              <span>Đúng (Xác nhận mục {{ field_labels.get(f_key, "Thông tin hoạt động") if field_labels is defined else "Thông tin hoạt động" }})</span>
             </label>
           {% endif %}
         </div>

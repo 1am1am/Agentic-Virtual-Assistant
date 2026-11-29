@@ -4,7 +4,7 @@
 {% block title %}Xác nhận cập nhật hoạt động - CampusQuest{% endblock %}
 
 {% block content %}
-<main class="container conflict-resolution-page" data-activity-id="{{ view.activity.id }}">
+<main class="container cq-page-narrow conflict-resolution-page" data-activity-id="{{ view.activity.id }}">
   <header>
     <h1>Kiểm tra thông tin cập nhật xung đột</h1>
     <p>Thông báo mới có một số thông tin khác với hoạt động <strong>{{ view.activity.title }}</strong> đã công bố. Vui lòng chọn giữ thông tin hiện tại hay cập nhật theo thông báo mới.</p>
@@ -41,7 +41,7 @@
             {% if target %}<p><strong>Lịch hiện tại</strong> {{ target.start_at|vn_datetime(target.end_at, has_time=target.start_has_time) or 'Chưa rõ' }}</p>{% endif %}
           {% endif %}
           {% if kind != 'cancelled' %}
-            <p><strong>Lịch mới</strong> {% if edit and edit.start_at %}{{ edit.start_at|vn_datetime(edit.end_at, has_time=edit.start_has_time) }}{% elif not edit or not edit.sessions %}Chưa có lịch mới{% endif %}</p>
+            <p><strong>Lịch mới</strong> {% if edit and edit.start_at %}{{ edit.start_at|vn_datetime(edit.end_at, has_time=edit.start_has_time) }}{% elif edit and edit.sessions %}Xem các buổi bên dưới.{% else %}Chưa có lịch mới{% endif %}</p>
             {% for session in (edit.sessions or [] if edit else []) %}
               <p>{{ session.label or 'Buổi' }} · {{ session.start_at|vn_datetime(session.end_at, has_time=session.start_has_time) or 'Chưa rõ' }}</p>
             {% endfor %}
