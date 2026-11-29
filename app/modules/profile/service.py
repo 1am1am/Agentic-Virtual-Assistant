@@ -284,6 +284,25 @@ def update_profile(db: Session, user_id: UUID, update: ProfileUpdate) -> Profile
     return _profile_dto(row)
 
 
+def complete_onboarding(db: Session, user_id: UUID) -> ProfileDTO:
+    """[service][write] Đánh dấu user đã hoàn tất (hoặc bỏ qua) onboarding.
+
+    Đầu vào: db, user_id (người đang đăng nhập hoặc tài khoản demo do script seed).
+    Đầu ra: ProfileDTO với onboarding_completed=True.
+    Cam kết: idempotent; tạo hồ sơ rỗng nếu chưa có (giá trị trung tính, PRO-01); chỉ khi đổi
+             từ False sang True mới publish UserContextChanged (gọi lần 2 không phát lại).
+    Lỗi: không có.
+    Tác dụng: UPDATE student_profiles (flush, không commit), xếp hàng event reason="profile".
+    """
+    row = _profile_row(db, user_id)
+    if not row.onboarding_completed:
+        row.onboarding_completed = True
+        row.updated_at = timeutil.now()
+        db.flush()
+        events.publish(db, UserContextChanged(user_id=user_id, reason="profile"))
+    return _profile_dto(row)
+
+
 # --- busy slots ---------------------------------------------------------------------------------
 
 

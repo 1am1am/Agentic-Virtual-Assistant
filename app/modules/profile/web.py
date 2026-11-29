@@ -210,7 +210,7 @@ def onboarding_submit(
         trigger = "profileSaved"
     following = onboarding.next_step(step)
     if following is None:
-        onboarding.complete_onboarding(db, user.id)
+        service.complete_onboarding(db, user.id)
         return _redirect(request, "/", trigger=trigger)
     return _redirect(request, f"/onboarding?step={following}", trigger=trigger)
 
