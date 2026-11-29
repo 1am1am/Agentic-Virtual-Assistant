@@ -16,6 +16,11 @@ State on 29/11/2026 (M1 T1.9 wired the M9 and M6 routers and the catalog upsert)
 - step 4 (28/11, M3): the same activity pasted by a second student from another channel is
   merged (one catalogue row); the same title on another day asks "same or different?" and both
   answers work ("same" keeps the existing day, "different" publishes a second activity);
+- step 7 (29/11, M3): a student plans the activity; two other accounts report a wrong location
+  (the submitter cannot report their own, one report opens nothing); the submitter gets a
+  notification and /reports/{task}, accepts the correction; the planner gets a change notification
+  with the new location, the submitter none. The "Thêm vào Google Calendar" button is a strict
+  xfail waiting for M7;
 - step 2 by URL (29/11, M3): a school article served in memory goes through the REAL fetcher
   (SSRF guard, robots.txt first, main-content extraction drops menu and footer) -> published with
   its source link; the same URL again shows the existing activity without a new fetch;
@@ -44,7 +49,10 @@ from app.contracts.enums import (
     ActivityField,
     ActivityStatus,
     ActivityTag,
+    FeedbackKind,
     LLMPurpose,
+    NotificationType,
+    ParticipationStatus,
     PipelineOutcomeKind,
     RawStatus,
     VerificationTaskType,
@@ -53,6 +61,7 @@ from app.core import timeutil
 from app.llm.fake import FakeLLM
 from app.models.catalog import Activity
 from app.models.platform import User
+from app.models.tracker import Participation
 from app.modules.catalog import service as catalog_service
 from app.modules.drl import handlers as drl_handlers
 from app.modules.drl import regulation as regulation_service
@@ -60,6 +69,7 @@ from app.modules.drl import service as drl_service
 from app.modules.ingestion import fetcher as fetcher_mod
 from app.modules.ingestion import pipeline as pipeline_mod
 from app.modules.ingestion import service as ingestion_service
+from app.modules.notifications import service as notifications_service
 from app.modules.profile import service as profile_service
 from app.modules.tracker import handlers as tracker_handlers
 from app.modules.verification import handlers as verification_handlers
@@ -821,6 +831,164 @@ def test_step4_possible_duplicate_asks_same_or_different(
         )
 
 
+CORRECT_LOCATION = "Hội trường II, cơ sở Nguyễn Văn Cừ"
+
+
+def notifications_of(
+    session_factory: sessionmaker[Session], uid: UUID
+) -> list[tuple[NotificationType, str | None]]:
+    """(type, link) of every delivered notification of `uid`, newest first."""
+    with session_factory() as db:
+        return [
+            (n.type, n.payload.link)
+            for n in notifications_service.list_notifications(db, uid, limit=50)
+        ]
+
+
+def test_step7_two_reports_the_submitter_corrects_the_planner_is_notified(
+    pipeline_on_test_db: None,  # first: the clock is frozen before the student registers
+    student: TestClient,
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+    make_user: Callable[..., UUID],
+    login_as: Callable[..., TestClient],
+    active_test_regulation: None,
+) -> None:
+    """Spec step 7 (without the Google Calendar button, M7): a student plans the activity; two
+    other accounts report a wrong location; the submitter gets a notification and a report page,
+    accepts the correction; the planner receives a change notification with old -> new values.
+
+    The submitter is `student`; planner and reporters are three other accounts."""
+    submitter_uid = user_id(session_factory, "sv.e2e@example.com")
+    raw_id = submit_text(student, csrf_for, COMPLETE_TEXT)
+    with session_factory() as db:
+        submission = ingestion_service.get_submission(db, submitter_uid, UUID(raw_id))
+    activity_id = submission.outcomes[0].activity_id
+    assert activity_id is not None
+
+    # The planner: "Theo dõi hoạt động", then "planned".
+    planner_uid = make_user("sv.planner@example.com")
+    planner = login_as("sv.planner@example.com")
+    tracked = planner.post(f"/tracker/track/{activity_id}", data={"csrf_token": csrf_for(planner)})
+    assert tracked.status_code == 303, tracked.text
+    with session_factory() as db:
+        participation_id = db.scalar(
+            select(Participation.id).where(
+                Participation.user_id == planner_uid, Participation.activity_id == activity_id
+            )
+        )
+    assert participation_id is not None
+    planned = planner.post(
+        f"/tracker/{participation_id}/transition",
+        data={"csrf_token": csrf_for(planner), "to_status": ParticipationStatus.PLANNED.value},
+    )
+    assert planned.status_code == 303, planned.text
+
+    # The submitter cannot report their own activity; one report alone opens nothing.
+    own = student.post(
+        f"/activities/{activity_id}/feedback",
+        data={
+            "csrf_token": csrf_for(student),
+            "kind": FeedbackKind.WRONG.value,
+            "field": ActivityField.LOCATION.value,
+            "suggested_value": CORRECT_LOCATION,
+        },
+    )
+    assert own.status_code == 403
+    for number, email in enumerate(("sv.report1@example.com", "sv.report2@example.com")):
+        make_user(email)
+        reporter = login_as(email)
+        reported = reporter.post(
+            f"/activities/{activity_id}/feedback",
+            data={
+                "csrf_token": csrf_for(reporter),
+                "kind": FeedbackKind.WRONG.value,
+                "field": ActivityField.LOCATION.value,
+                "suggested_value": CORRECT_LOCATION,
+            },
+        )
+        assert reported.status_code == 200, reported.text
+        with session_factory() as db:
+            open_reports = [
+                t
+                for t in verification_service.list_open_tasks(db, submitter_uid)
+                if t.type == VerificationTaskType.REPORT_RESOLUTION
+            ]
+        assert len(open_reports) == number  # the 2nd distinct reporter reaches the threshold
+
+    task = open_reports[0]
+    assert task.activity_id == activity_id
+    received = notifications_of(session_factory, submitter_uid)
+    assert (NotificationType.REPORT_RECEIVED, f"/reports/{task.id}") in received
+    assert "Có người báo sai thông tin" in student.get("/notifications").text
+    # Nobody else can open the submitter's report page.
+    assert planner.get(f"/reports/{task.id}").status_code == 404
+
+    page = student.get(f"/reports/{task.id}")
+    assert page.status_code == 200 and CORRECT_LOCATION in page.text  # the suggestion is shown
+    accepted = student.post(
+        f"/reports/{task.id}",
+        data={
+            "csrf_token": csrf_for(student),
+            "decision": "accept",
+            "corrected_value": CORRECT_LOCATION,
+        },
+    )
+    assert accepted.status_code == 303, accepted.text
+    assert accepted.headers["location"] == f"/activities/{activity_id}"
+
+    with session_factory() as db:
+        activity = catalog_service.get_activity(db, activity_id, viewer_user_id=planner_uid)
+        still_open = verification_service.list_open_tasks(db, submitter_uid)
+    assert activity.location_text == CORRECT_LOCATION
+    assert still_open == []
+
+    changed = [n for n in notifications_of(session_factory, planner_uid)]
+    assert (NotificationType.ACTIVITY_CHANGED, f"/activities/{activity_id}") in changed
+    bell_page = planner.get("/notifications").text
+    assert "Hội thảo Kỹ năng phỏng vấn E2E" in bell_page
+    assert CORRECT_LOCATION in bell_page  # the new value is in the notice
+    # The submitter made the change: no change notice to themself (TRK-04).
+    assert NotificationType.ACTIVITY_CHANGED not in [
+        kind for kind, _ in notifications_of(session_factory, submitter_uid)
+    ]
+
+
+@pytest.mark.xfail(
+    reason=waiting("M7", "the 'Thêm vào Google Calendar' button (add_to_calendar partial)"),
+    strict=True,
+    raises=AssertionError,
+)
+def test_step7_planned_activity_offers_add_to_google_calendar(
+    pipeline_on_test_db: None,  # first: the clock is frozen before the student registers
+    student: TestClient,
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+    active_test_regulation: None,
+) -> None:
+    """Spec step 7, first part: a planned activity shows "Thêm vào Google Calendar", which opens a
+    pre-filled event. When this XPASSes (M7 delivered), also check the link: calendar.google.com
+    with the title, the time in UTC and the location, and no personal data."""
+    uid = user_id(session_factory, "sv.e2e@example.com")
+    raw_id = submit_text(student, csrf_for, COMPLETE_TEXT)
+    with session_factory() as db:
+        activity_id = (
+            ingestion_service.get_submission(db, uid, UUID(raw_id)).outcomes[0].activity_id
+        )
+    student.post(f"/tracker/track/{activity_id}", data={"csrf_token": csrf_for(student)})
+    with session_factory() as db:
+        participation_id = db.scalar(
+            select(Participation.id).where(
+                Participation.user_id == uid, Participation.activity_id == activity_id
+            )
+        )
+    student.post(
+        f"/tracker/{participation_id}/transition",
+        data={"csrf_token": csrf_for(student), "to_status": ParticipationStatus.PLANNED.value},
+    )
+    assert f"/partials/add-to-calendar/{participation_id}" in student.get("/tracker").text
+
+
 def test_step5_facebook_url_is_refused_and_the_text_form_is_offered(
     student: TestClient, csrf_for: Callable[[TestClient], str]
 ) -> None:
@@ -855,8 +1023,8 @@ PENDING = [
         "step6-recommendations-with-calendar-conflict",
         waiting("M7", "/recommendations"),
     ),
-    # /notifications is wired (M4 router included, T1.4 part 3): no xfail. The real step 7 is still to be written.
-    pytest.param("/notifications", id="step7-report-and-change-notification"),
+    # /notifications is wired (M4 router included, T1.4 part 3): step 7 runs for real above; only
+    # its Google Calendar button waits for M7 (test_step7_planned_activity_offers_add_to_google_calendar).
 ]
 
 
@@ -868,9 +1036,6 @@ def test_route_of_the_step_is_wired(student: TestClient, path: str) -> None:
       busy blocks (busy intervals only, never titles).
     - step6-recommendations-with-calendar-conflict: ranked list with reasons; one activity is
       marked as conflicting with a (fake) Google busy block.
-    - step7-report-and-change-notification: plan an activity, "Thêm vào Google Calendar" link;
-      two other accounts report a wrong location, the submitter accepts the correction and the
-      planner gets a change notification.
     """
     assert student.get(path).status_code != 404, f"{path} is not wired"
 
