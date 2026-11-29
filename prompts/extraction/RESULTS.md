@@ -13,6 +13,7 @@ One row per prompt version, from `scripts/run_eval.py --suite extraction`.
 | `extraction/v6` | 2026-11-26 | [T2.7 golden report](2026-11-26_extraction_v6.md) | 57/57 valid responses. Nine thresholds pass. Uncertainty recall 2/4, attendance 5/6, injection 4/4. |
 | `extraction/v7` | 2026-11-26 | [T2.7 final replay](2026-11-26_extraction_v7.md) | 57/57 valid responses and 10/10 thresholds. Uncertainty recall 3/3, attendance 5/6, injection 4/4. |
 | `extraction/v7` | 2026-11-28 | [T2.7 rollout verification](2026-11-28_extraction_v7_rollout.md) | 57/57 golden responses and 10/10 thresholds on the integration base. All four notice cases passed through M2, M9 and M6. |
+| `extraction/v7` | 2026-11-29 | [G024 regression verification](2026-11-29_extraction_v7_g024.md) | 57/57 replay responses and 10/10 thresholds. G024 matched 3/3 without field errors in replay and with a fresh Gemini response. |
 
 ## v2 candidate verification
 
