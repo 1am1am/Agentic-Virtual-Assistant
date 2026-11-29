@@ -30,7 +30,8 @@
         <p>Mục tiêu học kỳ: <strong>{{ summary.target_total | points }}</strong> · Còn thiếu: <strong>{{ "%g"|format(summary.gap) }} điểm</strong></p>
       </section>
 
-      <section aria-label="Chi tiết theo tiêu chí">
+      <section aria-labelledby="drl-category-title">
+        <h2 id="drl-category-title">Chi tiết theo tiêu chí</h2>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Bảng chi tiết theo tiêu chí ĐRL">
         <table>
           <thead>
@@ -46,7 +47,16 @@
           <tbody>
             {% for cat in summary.categories %}
               <tr>
-                <td>{{ cat.name }}</td>
+                <th scope="row">
+                  {{ cat.name }}
+                  {% if cat.max_points > 0 %}
+                    <div class="cq-progress-layers" aria-hidden="true">
+                      <meter class="cq-progress-potential" min="0" max="{{ cat.max_points }}" value="{{ [cat.potential_max, cat.max_points] | min }}"></meter>
+                      <meter class="cq-progress-expected" min="0" max="{{ cat.max_points }}" value="{{ [cat.expected_min, cat.max_points] | min }}"></meter>
+                      <meter class="cq-progress-confirmed" min="0" max="{{ cat.max_points }}" value="{{ [cat.confirmed, cat.max_points] | min }}"></meter>
+                    </div>
+                  {% endif %}
+                </th>
                 <td>{{ cat.confirmed | points }}</td>
                 <td>{{ cat.current | points }}</td>
                 <td>{{ cat.expected_min | points }}–{{ cat.expected_max | points }}</td>
