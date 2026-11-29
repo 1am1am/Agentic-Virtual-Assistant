@@ -1153,24 +1153,27 @@ def pending(path: str, step: str, reason: str) -> object:
 
 
 def test_step1_google_calendar_connect(
-    student: TestClient,
+    freeze_now: Callable[..., datetime],
+    make_client: Callable[..., TestClient],
     csrf_for: Callable[[TestClient], str],
     session_factory: sessionmaker[Session],
-    freeze_now: Callable[..., datetime],
 ) -> None:
     """Spec step 1 (Google Calendar, M7): connect (fake), preview shows busy times only, disconnect clears rows."""
     freeze_now()
-    uid = user_id(session_factory, "sv.e2e@example.com")
-    connect_resp = student.post(
-        "/calendar/connect", data={"csrf_token": csrf_for(student), "next": "/calendar"}
+    client = make_client()
+    register(client, csrf_for, "sv.cal.e2e@example.com")
+    uid = user_id(session_factory, "sv.cal.e2e@example.com")
+    connect_resp = client.post(
+        "/calendar/connect", data={"csrf_token": csrf_for(client), "next": "/calendar"}
     )
     assert connect_resp.status_code == 303
+    assert "/calendar/oauth/callback" in connect_resp.headers["location"]
     callback_url = urlsplit(connect_resp.headers["location"])
-    cb_resp = student.get(f"{callback_url.path}?{callback_url.query}")
+    cb_resp = client.get(f"{callback_url.path}?{callback_url.query}")
     assert cb_resp.status_code == 303
     assert cb_resp.headers["location"].startswith("/calendar")
 
-    page = student.get("/calendar")
+    page = client.get("/calendar")
     assert page.status_code == 200
     assert "Đang hoạt động" in page.text
     assert "Lịch Google" in page.text
@@ -1184,7 +1187,7 @@ def test_step1_google_calendar_connect(
         assert b"fake-refresh-token" not in conn.encrypted_refresh_token
         assert len(intervals) > 0
 
-    disc = student.post("/calendar/disconnect", data={"csrf_token": csrf_for(student)})
+    disc = client.post("/calendar/disconnect", data={"csrf_token": csrf_for(client)})
     assert disc.status_code == 303
     with session_factory() as db:
         assert db.get(CalendarConnection, uid) is None
