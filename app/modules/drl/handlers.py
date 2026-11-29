@@ -1,6 +1,6 @@
 """Domain event subscribers for ĐRL re-evaluation.
 
-Owner: M5 | Layer: L4 | Status: skeleton (ready; waiting for M1 app/main.py handler wiring)
+Owner: M5 | Layer: L4 | Status: implemented (T5.4; wired in app/main.py)
 Private to this module: other modules must not import it.
 Module doc: docs/modules/M05_DRL_Evaluation_and_Scores.md
 """

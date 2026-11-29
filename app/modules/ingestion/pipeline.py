@@ -11,6 +11,7 @@ import inspect
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -25,6 +26,7 @@ from app.contracts.activity import ActivityEdit, SessionEdit, UpsertOutcome
 from app.contracts.common import UncertainField
 from app.contracts.enums import (
     ActivityStatus,
+    ConfidenceLevel,
     DuplicateDecision,
     ExtractionStatus,
     FetchStatus,
@@ -37,6 +39,7 @@ from app.contracts.enums import (
 from app.contracts.extraction import ExtractionResult, NormalizedActivity
 from app.contracts.ingestion import PipelineOutcome, RawAnnouncementDTO
 from app.contracts.verification import VerificationPayload
+from app.core import timeutil
 from app.db import get_session_factory
 from app.models.ingestion import RawAnnouncement
 
@@ -300,11 +303,72 @@ def _call_upsert_from_extraction(
     )
 
 
+# --- auto-publish of articles fetched from the school's pages (ING-03 option B) ----------------
+
+_CONFIDENCE_RANK = {ConfidenceLevel.LOW: 0, ConfidenceLevel.MEDIUM: 1, ConfidenceLevel.HIGH: 2}
+_CONFIDENCE_VI = {
+    ConfidenceLevel.LOW: "thấp",
+    ConfidenceLevel.MEDIUM: "trung bình",
+    ConfidenceLevel.HIGH: "cao",
+}
+AUTO_SKIP_PREFIX_VI = "Không tự đăng: "
+
+
+@dataclass(frozen=True)
+class AutoPublishPolicy:
+    """Rule for an article the app fetched itself (no submitter): publish from `min_confidence`."""
+
+    min_confidence: ConfidenceLevel = ConfidenceLevel.MEDIUM
+
+
+def auto_publish_refusal_vi(
+    norm: NormalizedActivity, policy: AutoPublishPolicy, now: datetime
+) -> str | None:
+    """[pure] Why an activity without a submitter is NOT published (Vietnamese), or None to publish.
+
+    Python decides from the extraction output (AGENTS.md §4.1): the confidence level computed by
+    M2, the notice kind and the dates. A past event is refused when the LLM says so or when its end
+    (or start) is before `now`.
+
+    >>> from datetime import UTC, datetime
+    >>> from app.contracts.extraction import NormalizedActivity
+    >>> base = dict(title="Hội thảo", summary=None, organizer=None, format=None,
+    ...     location_text=None, campus_code=None, online_platform=None, start_at=None,
+    ...     start_has_time=False, end_at=None, sessions=[], attendance_requirement="unknown",
+    ...     registration_url=None, registration_deadline=None, eligibility={}, roles_offered=[],
+    ...     required_evidence=None, tags=[], explicit_drl=[], is_past_event=False,
+    ...     is_cancellation_notice=False, year_inferred=False, missing_fields=[], warnings=[],
+    ...     uncertain_fields=[], needs_user_confirmation=True, field_evidence={})
+    >>> now = datetime(2026, 11, 27, tzinfo=UTC)
+    >>> medium = NormalizedActivity(confidence_level="medium", **base)
+    >>> auto_publish_refusal_vi(medium, AutoPublishPolicy(), now) is None
+    True
+    >>> low = NormalizedActivity(confidence_level="low", **base)
+    >>> auto_publish_refusal_vi(low, AutoPublishPolicy(), now)
+    'AI chưa đủ tự tin (mức thấp).'
+    """
+    if norm.notice.kind != NoticeKind.NONE or norm.is_cancellation_notice:
+        return "Thông báo hủy hoặc dời lịch cần người xác nhận."
+    last_moment = norm.end_at or norm.start_at
+    if norm.is_past_event or (last_moment is not None and last_moment < now):
+        return "Hoạt động đã diễn ra."
+    if _CONFIDENCE_RANK[norm.confidence_level] < _CONFIDENCE_RANK[policy.min_confidence]:
+        return f"AI chưa đủ tự tin (mức {_CONFIDENCE_VI[norm.confidence_level]})."
+    return None
+
+
 def process_raw_announcement_in_session(
     db: Session,
     raw_announcement_id: UUID,
+    *,
+    auto_publish: AutoPublishPolicy | None = None,
 ) -> None:
-    """Execute pipeline logic for `raw_announcement_id` inside `db` with per-activity SAVEPOINTs."""
+    """Execute pipeline logic for `raw_announcement_id` inside `db` with per-activity SAVEPOINTs.
+
+    `auto_publish` is given only for an article the app fetched itself (ING-03 option B, no
+    submitter): each activity is either refused (outcome FAILED with a "Không tự đăng: …" reason,
+    nothing stored) or sent to the catalog with `needs_user_confirmation=False`.
+    """
     row = db.scalars(
         select(RawAnnouncement).where(RawAnnouncement.id == raw_announcement_id)
     ).first()
@@ -397,6 +461,19 @@ def process_raw_announcement_in_session(
     batch_activity_count = len(extraction_res.activities)
 
     for norm_activity in extraction_res.activities:
+        if auto_publish is not None:
+            refusal = auto_publish_refusal_vi(norm_activity, auto_publish, timeutil.now())
+            if refusal is not None:
+                outcomes.append(
+                    PipelineOutcome(
+                        kind=PipelineOutcomeKind.FAILED,
+                        activity_id=None,
+                        message_vi=AUTO_SKIP_PREFIX_VI + refusal,
+                    )
+                )
+                handled_count += 1
+                continue
+            norm_activity = norm_activity.model_copy(update={"needs_user_confirmation": False})
         try:
             with db.begin_nested():
                 upsert_outcome = _call_upsert_from_extraction(

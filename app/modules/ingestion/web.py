@@ -37,10 +37,18 @@ from app.modules.ingestion.content import (
     ValidationError,
     parse_activity_edit_from_form,
 )
+from app.modules.ingestion.sources import (
+    latest_snapshots,
+    link_states,
+    load_sources_config,
+)
 from app.modules.ingestion.ssrf import BlockedUrlError, UnsupportedSourceError
 from app.web.filters import register_filters
 
 router = APIRouter()
+# /sources (ING-03 option C) is a router of its own: app/main.py includes it while the M9 routes
+# above wait for the catalog upsert binding (docs/notes/decisions.md, T1.4 part 2).
+sources_router = APIRouter(tags=["sources"])
 
 register_filters(templates.env)
 
@@ -397,3 +405,30 @@ async def post_manual_activity_form(
         return _redirect_or_hx(request, f"/confirm/{outcome.activity_id}")
 
     return _redirect_or_hx(request, f"/activities/{outcome.activity_id}")
+
+
+@sources_router.get("/sources", response_class=HTMLResponse)
+def get_sources_page(
+    request: Request,
+    db: Session = Depends(get_db_dep),
+    user: CurrentUser = Depends(require_user_dep),
+) -> HTMLResponse:
+    """Newest article links of the public HCMUS listing pages (ING-03, options C and B).
+
+    A link the app published itself links to the activity; a link a student sent is marked (who
+    sent it is never shown); any other link has the normal URL submission form (`POST /submit/url`),
+    with the reason when the app read it but did not publish it.
+    """
+    snapshots = latest_snapshots()
+    urls = [link.url for snap in snapshots for link in snap.links]
+    config = load_sources_config()
+    return templates.TemplateResponse(
+        request,
+        "ingestion/sources.html",
+        {
+            "snapshots": snapshots,
+            "states": link_states(db, urls),
+            "interval_hours": config.interval_hours,
+            "auto_publish": config.auto_publish.enabled,
+        },
+    )

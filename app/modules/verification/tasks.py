@@ -151,6 +151,7 @@ class VerificationConfig:
 
     task_expiry_days: int = 14
     report_threshold_users: int = 2
+    report_threshold_users_no_submitter: int = 20
     auto_apply_when_submitter_deleted: bool = True
     auto_apply_fields: tuple[ActivityField, ...] = (
         ActivityField.TITLE,
@@ -158,6 +159,20 @@ class VerificationConfig:
         ActivityField.LOCATION,
         ActivityField.REGISTRATION_URL,
     )
+
+
+def report_threshold_for(cfg: VerificationConfig, submitter_user_id: UUID | None) -> int:
+    """[pure] Distinct reporters of one field needed for the banner: higher without a submitter.
+
+    >>> report_threshold_for(VerificationConfig(), None)
+    20
+    >>> from uuid import uuid4
+    >>> report_threshold_for(VerificationConfig(), uuid4())
+    2
+    """
+    if submitter_user_id is None:
+        return cfg.report_threshold_users_no_submitter
+    return cfg.report_threshold_users
 
 
 @lru_cache(maxsize=1)
@@ -172,6 +187,7 @@ def load_verification_config(path: Path | None = None) -> VerificationConfig:
     return VerificationConfig(
         task_expiry_days=int(raw.get("task_expiry_days", 14)),
         report_threshold_users=int(raw.get("report_threshold_users", 2)),
+        report_threshold_users_no_submitter=int(raw.get("report_threshold_users_no_submitter", 20)),
         auto_apply_when_submitter_deleted=bool(raw.get("auto_apply_when_submitter_deleted", True)),
         auto_apply_fields=auto_fields,
     )
