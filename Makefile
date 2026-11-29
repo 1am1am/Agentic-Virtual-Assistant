@@ -5,6 +5,13 @@ COMPOSE ?= docker compose
 DB_USER := campusquest
 DB_NAME := campusquest
 DUMP_DIR := backups
+# One timestamp per run (evaluated once), so every line of `backup` uses the same file name.
+DUMP_FILE := campusquest_$(shell date +%Y%m%d_%H%M%S).dump
+# A real CampusQuest dump has the users table. Checking for it rejects empty, truncated-at-the-start
+# and wrong-database dumps before anything is overwritten (T1.11).
+DUMP_CHECK := pg_restore -l DUMPPATH | grep -q 'TABLE DATA public users '
+# Counts and the migration version only: no emails, no names, no tokens in the output.
+VERIFY_SQL := SELECT 'users=' || (SELECT count(*) FROM users) || ', activities=' || (SELECT count(*) FROM activities) || ', llm_cache=' || (SELECT count(*) FROM llm_cache) || ', alembic=' || coalesce((SELECT max(version_num) FROM alembic_version), 'none')
 
 .PHONY: dev up down test lint db-reset demo-seed backup restore
 
@@ -49,21 +56,36 @@ db-reset:
 demo-seed:
 	$(COMPOSE) exec -e DEMO_SEED_PASSWORD app python -m scripts.seed_demo --base
 
-# Custom-format dump copied out of the container (no shell redirect: safe on Windows).
+# Custom-format dump copied out of the container (no shell redirect: safe on Windows). The dump is
+# checked inside the container before it is copied out; a failed check removes the temp file and stops.
+# The dump holds personal data of the demo accounts (password hashes, encrypted Google tokens): keep
+# backups/ out of git and off shared drives.
 backup:
 	mkdir -p $(DUMP_DIR)
 	$(COMPOSE) exec -T db pg_dump -U $(DB_USER) -Fc -f /tmp/campusquest.dump $(DB_NAME)
-	$(COMPOSE) cp db:/tmp/campusquest.dump $(DUMP_DIR)/campusquest_$(shell date +%Y%m%d_%H%M%S).dump
+	$(COMPOSE) exec -T db sh -c "$(subst DUMPPATH,/tmp/campusquest.dump,$(DUMP_CHECK))" \
+		|| { $(COMPOSE) exec -T db rm -f /tmp/campusquest.dump; echo "Backup failed: the dump is not a valid CampusQuest dump."; exit 1; }
+	$(COMPOSE) cp db:/tmp/campusquest.dump $(DUMP_DIR)/$(DUMP_FILE)
 	$(COMPOSE) exec -T db rm -f /tmp/campusquest.dump
+	@test -s $(DUMP_DIR)/$(DUMP_FILE) || (echo "Backup failed: $(DUMP_DIR)/$(DUMP_FILE) is empty." && exit 1)
 	@echo "Backup written to $(DUMP_DIR)/. Latest:" && ls -1t $(DUMP_DIR)/*.dump | head -1
 
 # Usage: make restore FILE=backups/campusquest_<date>.dump (stop uvicorn on the host first).
+# The file is checked first. The restore runs in ONE transaction (--single-transaction): it either
+# completes or leaves the database as it was. Afterwards the row counts and the migration version are
+# printed (counts only) so a good restore is visible at a glance.
 restore:
 	@test -n "$(FILE)" || (echo "Usage: make restore FILE=backups/<file>.dump" && exit 1)
 	@test -f "$(FILE)" || (echo "File not found: $(FILE)" && exit 1)
+	@test -s "$(FILE)" || (echo "File is empty: $(FILE)" && exit 1)
 	$(COMPOSE) up -d --wait db
-	-$(COMPOSE) stop app
 	$(COMPOSE) cp "$(FILE)" db:/tmp/restore.dump
-	$(COMPOSE) exec -T db pg_restore -U $(DB_USER) -d $(DB_NAME) --clean --if-exists --no-owner /tmp/restore.dump
+	$(COMPOSE) exec -T db sh -c "$(subst DUMPPATH,/tmp/restore.dump,$(DUMP_CHECK))" \
+		|| { $(COMPOSE) exec -T db rm -f /tmp/restore.dump; echo "Restore refused: $(FILE) is not a valid CampusQuest dump. Nothing was changed."; exit 1; }
+	-$(COMPOSE) stop app
+	$(COMPOSE) exec -T db pg_restore -U $(DB_USER) -d $(DB_NAME) --clean --if-exists --no-owner --single-transaction /tmp/restore.dump \
+		|| { $(COMPOSE) exec -T db rm -f /tmp/restore.dump; echo "Restore failed and was rolled back: the database is as it was before."; exit 1; }
 	$(COMPOSE) exec -T db rm -f /tmp/restore.dump
-	@echo "Restored from $(FILE). Run 'make up' (or 'make dev') to start the app again."
+	@echo "Restored from $(FILE). Row counts after the restore:"
+	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d $(DB_NAME) -tA -c "$(VERIFY_SQL)"
+	@echo "Run 'make up' (or 'make dev') to start the app again."
