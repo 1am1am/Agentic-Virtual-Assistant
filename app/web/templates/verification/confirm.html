@@ -128,7 +128,7 @@
             {% endif %}
             <input type="text" id="confirm-start" name="start_at" aria-describedby="confirm-start-help{% if start_uf %} confirm-start-reason{% endif %}" value="{{ view.activity.start_at.isoformat() if view.activity.start_at else '' }}">
             {% if view.activity.start_at %}<small class="cq-saved-time">Đang lưu: {{ view.activity.start_at | vn_datetime(has_time=view.activity.start_has_time) }} (giờ Việt Nam)</small>{% endif %}
-            <small id="confirm-start-help" class="cq-hint">Khi nhập giờ Việt Nam, thêm +07:00 ở cuối, ví dụ 2026-12-01T08:00+07:00.</small>
+            <small id="confirm-start-help" class="cq-hint">Ô này nhận giờ UTC. Ví dụ 08:00 giờ Việt Nam ngày 01/12/2026 thì nhập 2026-12-01T01:00Z.</small>
             <label class="confirm-check">
               <input type="checkbox" name="confirmed_fields" value="start">
               <span>Đúng</span>
@@ -146,7 +146,7 @@
             {% endif %}
             <input type="text" id="confirm-end" name="end_at" aria-describedby="confirm-end-help{% if end_uf %} confirm-end-reason{% endif %}" value="{{ view.activity.end_at.isoformat() if view.activity.end_at else '' }}">
             {% if view.activity.end_at %}<small class="cq-saved-time">Đang lưu: {{ view.activity.end_at | vn_datetime(has_time=true) }} (giờ Việt Nam)</small>{% endif %}
-            <small id="confirm-end-help" class="cq-hint">Khi nhập giờ Việt Nam, thêm +07:00 ở cuối, ví dụ 2026-12-01T08:00+07:00.</small>
+            <small id="confirm-end-help" class="cq-hint">Ô này nhận giờ UTC. Ví dụ 08:00 giờ Việt Nam ngày 01/12/2026 thì nhập 2026-12-01T01:00Z.</small>
             <label class="confirm-check">
               <input type="checkbox" name="confirmed_fields" value="end">
               <span>Đúng</span>

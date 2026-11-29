@@ -117,11 +117,11 @@
       id="field-start-at"
       name="start_at"
       aria-describedby="field-start-at-help"
-      placeholder="YYYY-MM-DDTHH:MM+07:00"
+      placeholder="YYYY-MM-DDTHH:MMZ"
       value="{{ (activity.start_at.isoformat() if activity is defined and activity and activity.start_at else '') }}"
     >
     {% if activity is defined and activity and activity.start_at %}<small class="cq-saved-time">Đang lưu: {{ activity.start_at | vn_datetime(has_time=activity.start_has_time) }} (giờ Việt Nam)</small>{% endif %}
-    <small id="field-start-at-help" class="cq-hint">Khi nhập giờ Việt Nam, thêm +07:00 ở cuối, ví dụ 2026-12-01T08:00+07:00.</small>
+    <small id="field-start-at-help" class="cq-hint">Ô này nhận giờ UTC. Ví dụ 08:00 giờ Việt Nam ngày 01/12/2026 thì nhập 2026-12-01T01:00Z.</small>
     {% if field_errors is defined and field_errors.get('start') %}
       <small class="field-error-text">{{ field_errors.get('start') }}</small>
     {% endif %}
@@ -152,11 +152,11 @@
       id="field-end-at"
       name="end_at"
       aria-describedby="field-end-at-help"
-      placeholder="YYYY-MM-DDTHH:MM+07:00"
+      placeholder="YYYY-MM-DDTHH:MMZ"
       value="{{ (activity.end_at.isoformat() if activity is defined and activity and activity.end_at else '') }}"
     >
     {% if activity is defined and activity and activity.end_at %}<small class="cq-saved-time">Đang lưu: {{ activity.end_at | vn_datetime(has_time=true) }} (giờ Việt Nam)</small>{% endif %}
-    <small id="field-end-at-help" class="cq-hint">Khi nhập giờ Việt Nam, thêm +07:00 ở cuối, ví dụ 2026-12-01T08:00+07:00.</small>
+    <small id="field-end-at-help" class="cq-hint">Ô này nhận giờ UTC. Ví dụ 08:00 giờ Việt Nam ngày 01/12/2026 thì nhập 2026-12-01T01:00Z.</small>
     {% if show_confirm_checkboxes and end_uncertain %}
       <label class="confirm-checkbox-label">
         <input type="checkbox" name="confirmed_fields" value="end">
@@ -255,11 +255,11 @@
       id="field-registration-deadline"
       name="registration_deadline"
       aria-describedby="field-registration-deadline-help"
-      placeholder="YYYY-MM-DDTHH:MM+07:00"
+      placeholder="YYYY-MM-DDTHH:MMZ"
       value="{{ (activity.registration_deadline.isoformat() if activity is defined and activity and activity.registration_deadline else '') }}"
     >
     {% if activity is defined and activity and activity.registration_deadline %}<small class="cq-saved-time">Đang lưu: {{ activity.registration_deadline | vn_datetime(has_time=true) }} (giờ Việt Nam)</small>{% endif %}
-    <small id="field-registration-deadline-help" class="cq-hint">Khi nhập giờ Việt Nam, thêm +07:00 ở cuối, ví dụ 2026-12-01T08:00+07:00.</small>
+    <small id="field-registration-deadline-help" class="cq-hint">Ô này nhận giờ UTC. Ví dụ 08:00 giờ Việt Nam ngày 01/12/2026 thì nhập 2026-12-01T01:00Z.</small>
     {% if show_confirm_checkboxes and reg_dl_uncertain %}
       <label class="confirm-checkbox-label">
         <input type="checkbox" name="confirmed_fields" value="registration_deadline">
