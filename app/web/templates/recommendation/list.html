@@ -36,9 +36,10 @@
     </div>
   {% endif %}
 
+  <div class="cq-recommendation-layout">
   <section aria-label="Bộ lọc gợi ý">
-    <details>
-      <summary role="button" class="secondary outline">Lọc hoạt động gợi ý</summary>
+    <details class="cq-panel" data-collapse-mobile open>
+      <summary>Lọc hoạt động gợi ý</summary>
       <form method="get" action="/recommendations">
         <div class="grid">
           <div>
@@ -98,5 +99,6 @@
       </div>
     {% endif %}
   </section>
+  </div>
 </main>
 {% endblock %}

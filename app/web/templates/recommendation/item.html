@@ -1,12 +1,12 @@
 {# One ranked recommendation card with explanations, warnings, conflict badge & actions | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented #}
 {% from "components/activity_card.html" import activity_card %}
 {% from "components/conflict_badge.html" import conflict_badge %}
-<article class="recommendation-item" data-activity-id="{{ rec.activity.id }}">
+<article class="recommendation-item{% if compact|default(false) %} recommendation-item-compact{% endif %}" data-activity-id="{{ rec.activity.id }}">
   {{ activity_card(rec.activity, extras={
     "useful_gain": rec.useful_gain,
     "conflict": none,
-    "reasons_vi": rec.reasons_vi,
-    "warnings_vi": rec.warnings_vi,
+    "reasons_vi": [] if compact|default(false) else rec.reasons_vi,
+    "warnings_vi": [] if compact|default(false) else rec.warnings_vi,
   }) }}
 
   <div class="recommendation-item-meta">
@@ -17,7 +17,17 @@
     <p><small>Điểm phù hợp: {{ (rec.rank_score * 100) | round | int }}%</small></p>
   </div>
 
-  <div class="recommendation-item-actions grid">
+  {% if compact|default(false) %}
+    <details class="cq-rec-options">
+      <summary>Lý do và tùy chọn</summary>
+      {% if rec.reasons_vi or rec.warnings_vi %}
+        <ul class="extras-reasons">
+          {% for reason in rec.reasons_vi %}<li>{{ reason }}</li>{% endfor %}
+          {% for warning in rec.warnings_vi %}<li class="extras-warnings">{{ warning }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+  {% endif %}
+  <div class="recommendation-item-actions">
     <a href="/activities/{{ rec.activity.id }}" role="button" class="outline">Xem chi tiết</a>
 
     <form method="post"
@@ -52,4 +62,5 @@
       {% endif %}
     {% endif %}
   </div>
+  {% if compact|default(false) %}</details>{% endif %}
 </article>
