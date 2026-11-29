@@ -192,9 +192,9 @@ Báo cáo: `2026-11-26_dedup.md`, đủ **14 cặp**, embedding thật `gemini-e
 | 7. Hai tài khoản báo sai → người gửi sửa → người lên kế hoạch được báo | Chạy; nút "Thêm vào Google Calendar" chờ M7 |
 | 8. Đã tham gia → ước lượng riêng → điểm chính thức → xác nhận | Chạy; "Dự kiến" 2 rồi "Đã xác nhận" 3 |
 
-- **Bug bash** (`reports/bugbash/`): buổi 0 (25/11), phần trước của buổi 1 do M3 chạy (26/11)
-  **[thêm buổi 2 D12–D13]**.
-  - Nhật ký có **25 lỗi**. Buổi 26/11: xác thực, CSRF, XSS, quyền truy cập giữa hai tài khoản và giới
+- **Bug bash** (`reports/bugbash/`): buổi 0 (25/11), phần trước của buổi 1 (26/11) và của buổi 2 (29/11,
+  trên `main` mới nhất với `LLM_MODE=replay`) do M3 chạy **[thêm buổi 2 đầy đủ D12–D13]**.
+  - Nhật ký có **27 lỗi**. Buổi 26/11: xác thực, CSRF, XSS, quyền truy cập giữa hai tài khoản và giới
     hạn điểm đều đạt.
   - **Đã đóng hoặc đã sửa: 16.** Nối catalog và upsert (#1); prompt injection G056 (#3); lời hứa ĐRL
     (#4); bịa giờ đạt ngưỡng (#5); tóm tắt thay đổi bọc `wrap_untrusted` (#6); tagger fallback (#7);
@@ -203,7 +203,11 @@ Báo cáo: `2026-11-26_dedup.md`, đủ **14 cặp**, embedding thật `gemini-e
     form điểm ở onboarding (#14); form điểm giữ giá trị (#19); test dùng `fake_llm` (#20); #16 không
     phải lỗi.
   - **Còn mở, quan trọng:**
-    - #2 (Blocker): router của M7 (`/calendar`, `/recommendations`) chưa có.
+    - **#26 (Blocker, M9):** form "Nhập hoạt động thủ công" luôn bị từ chối CSRF, nên khi AI lỗi người
+      dùng không có đường dự phòng. Sửa một dòng.
+    - #2 (Blocker): router của M7 (`/calendar`, `/recommendations`) chưa có, trong khi menu đã có link.
+    - **#27 (Major, rủi ro demo):** khóa cache `replay` có ngày gửi, nên cache làm nóng hôm trước không
+      trúng hôm demo.
     - **#23 (Major):** `list_recommendable_activities` báo lỗi khi danh mục có hoạt động không có giờ
       kết thúc. Kích hoạt quy chế mới không đánh giá lại ĐRL, và gợi ý của M7 sẽ hỏng (seed demo có 3
       hoạt động như vậy). Cần M6 và M7 chốt cách xử lý trước D13.

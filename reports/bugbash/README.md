@@ -10,6 +10,7 @@ buổi, D10–D14, mọi lỗi Blocker phải đóng trước D14). Quy tắc m�
 |---|---|---|---|
 | Buổi 0 (chạy thử, M3) | 25/11 | Thử bộ tài liệu này trên các phần đã nối vào ứng dụng; ghi các lỗi đầu tiên | Không cần điều kiện gì |
 | Buổi 1 phần trước (M3) | 26/11 | Thử trước mọi phần đã nối (đăng ký, onboarding, hồ sơ, tracker, dashboard ĐRL); kiểm tra lại lỗi buổi 0 (`2026-11-26_session1.md`) | `main` có T1.4 và T1.8 |
+| Buổi 2 phần trước (M3) | 29/11 | Thử trên `main` mới nhất các phần nối sau buổi 1 (`/notifications`, `/sources`, quy chế chính thức, form nhập tay); kiểm tra lại lỗi còn mở (`2026-11-29_session2_prerun.md`) | `main` có #35, #36, #39 |
 | **Buổi 1** | D10 | Chạy toàn bộ kịch bản demo (spec §6.8.1) và checklist trên máy demo | MS4: các router đã được nối vào `create_app()` và catalog đã nối (M1 T1.4) |
 | Phân loại 1 | D10, ngay sau buổi | Gắn mức độ, người sửa, hạn sửa cho từng lỗi | — |
 | **Buổi 2** | D12–D13 | Kiểm tra lại lỗi đã sửa, chạy lại kịch bản, thử với dữ liệu demo đã seed | Lỗi Blocker của buổi 1 đã sửa |
