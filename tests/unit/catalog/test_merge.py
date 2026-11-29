@@ -37,6 +37,7 @@ from app.contracts.extraction import (
 )
 from app.modules.catalog.merge import (
     MissingFieldProvenanceError,
+    _format_conflict_display,
     _merge_plan_sandbox,
 )
 from app.modules.catalog.summary import (
@@ -47,6 +48,33 @@ from app.modules.catalog.summary import (
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VOCAB_PATH = REPO_ROOT / "data" / "vocab" / "activity_fields.yaml"
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+@pytest.mark.parametrize(
+    ("start_at", "has_time", "expected"),
+    [
+        ("2026-12-11T17:00:00+00:00", False, "12/12/2026 (cả ngày)"),
+        ("2026-12-11T18:30:00+00:00", True, "01:30 12/12/2026"),
+        (None, False, "Chưa có"),
+    ],
+    ids=["date-only", "timed-next-day-in-vietnam", "missing"],
+)
+def test_start_conflict_display_with_ascii_strftime(
+    monkeypatch: pytest.MonkeyPatch, start_at: str | None, has_time: bool, expected: str
+) -> None:
+    class AsciiOnlyDateTime(datetime):
+        def strftime(self, format: str) -> str:
+            # Reproduce the encoding restriction reported for the Windows locale.
+            format.encode("ascii")
+            return super().strftime(format)
+
+    monkeypatch.setattr("app.modules.catalog.merge.datetime", AsciiOnlyDateTime)
+    payload = {"start_at": start_at, "start_has_time": has_time}
+
+    assert (
+        _format_conflict_display(ActivityField.START, payload, {ActivityField.START: "Bắt đầu"})
+        == expected
+    )
 
 
 @pytest.fixture(scope="module")
