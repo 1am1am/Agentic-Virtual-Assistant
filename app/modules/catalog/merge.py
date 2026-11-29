@@ -196,7 +196,9 @@ def _format_conflict_display(
             return "Chưa có"
         has_time = bool(payload.get("start_has_time", False))
         dt = datetime.fromisoformat(str(start_iso)).astimezone(VN_TZ)
-        return dt.strftime("%H:%M %d/%m/%Y") if has_time else dt.strftime("%d/%m/%Y (cả ngày)")
+        if has_time:
+            return dt.strftime("%H:%M %d/%m/%Y")
+        return dt.strftime("%d/%m/%Y") + " (cả ngày)"
 
     if field == ActivityField.SESSIONS:
         sessions_list = payload.get("sessions")
