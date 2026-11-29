@@ -16,6 +16,9 @@ State on 29/11/2026 (M1 T1.9 wired the M9 and M6 routers and the catalog upsert)
 - step 4 (28/11, M3): the same activity pasted by a second student from another channel is
   merged (one catalogue row); the same title on another day asks "same or different?" and both
   answers work ("same" keeps the existing day, "different" publishes a second activity);
+- step 8 (29/11, M3): planned -> the estimate (TEST rule C2.TEST1, 2 points) is only "Tiềm năng";
+  "Đã tham gia" is refused before the start, accepted on the day -> "Dự kiến", 0 confirmed; confirming
+  without the official result is refused; with C2 = 3 -> "Đã xác nhận" 3 replaces the estimate;
 - step 7 (29/11, M3): a student plans the activity; two other accounts report a wrong location
   (the submitter cannot report their own, one report opens nothing); the submitter gets a
   notification and /reports/{task}, accepts the correction; the planner gets a change notification
@@ -987,6 +990,123 @@ def test_step7_planned_activity_offers_add_to_google_calendar(
         data={"csrf_token": csrf_for(student), "to_status": ParticipationStatus.PLANNED.value},
     )
     assert f"/partials/add-to-calendar/{participation_id}" in student.get("/tracker").text
+
+
+ATTEND_TEXT = (
+    "Đoàn khoa tổ chức Buổi sinh hoạt công dân E2E lúc 08:00 đến 10:00 ngày 10/12/2026 tại Hội "
+    "trường I, cơ sở Nguyễn Văn Cừ. Sinh viên tham dự điểm danh tại chỗ."
+)
+ATTEND_ANSWER = {
+    **COMPLETE_ANSWER,
+    "activities": [
+        llm_activity(
+            title="Buổi sinh hoạt công dân E2E",
+            organizer="Đoàn khoa",
+            format="offline",
+            location_text="Hội trường I, cơ sở Nguyễn Văn Cừ",
+            campus_hint="Nguyễn Văn Cừ",
+            overall_start="2026-12-10T08:00",
+            overall_end="2026-12-10T10:00",
+            field_evidence={
+                "title": "Buổi sinh hoạt công dân E2E",
+                "overall_start": "lúc 08:00 đến 10:00 ngày 10/12/2026",
+                "location_text": "Hội trường I, cơ sở Nguyễn Văn Cừ",
+            },
+        )
+    ],
+}
+# TEST regulation rule C2.TEST1: feature test_attendance, role participant -> 2 points of C2.
+ATTEND_TAGGER_ANSWER = {
+    "evidence": ["Buổi sinh hoạt công dân E2E, sinh viên tham dự điểm danh tại chỗ"],
+    "features": ["test_attendance"],
+    "organizer_level": "faculty",
+}
+
+
+def test_step8_attended_estimate_then_official_result_confirms(
+    pipeline_on_test_db: None,  # first: the clock is frozen before the student registers
+    make_user: Callable[..., UUID],
+    login_as: Callable[..., TestClient],
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+    freeze_now: Callable[..., datetime],
+    active_test_regulation: None,
+) -> None:
+    """Spec step 8: planned -> the ĐRL estimate is only "Tiềm năng"; marked attended (after the
+    start) -> "Dự kiến", still 0 confirmed; the official result is entered -> "Đã xác nhận" with
+    the official points, and the estimate of that activity is no longer counted."""
+    FakeLLM.register(
+        LLMPurpose.EXTRACTION,
+        lambda r: "Buổi sinh hoạt công dân E2E" in r.user_content,
+        ATTEND_ANSWER,
+    )
+    FakeLLM.register(
+        LLMPurpose.DRL_TAGGER,
+        lambda r: "Buổi sinh hoạt công dân E2E" in r.user_content,
+        ATTEND_TAGGER_ANSWER,
+    )
+    email = "sv.step8@example.com"
+    uid = make_user(email)
+    client = login_as(email)
+    raw_id = submit_text(client, csrf_for, ATTEND_TEXT)
+    with session_factory() as db:
+        activity_id = (
+            ingestion_service.get_submission(db, uid, UUID(raw_id)).outcomes[0].activity_id
+        )
+    assert activity_id is not None
+    term_id = UUID(dashboard_term_id(client))
+
+    def totals() -> tuple[float, tuple[float, float], tuple[float, float], float]:
+        """(confirmed, expected min-max, potential min-max, C2 confirmed) of the dashboard."""
+        with session_factory() as db:
+            s = drl_service.get_score_summary(db, uid, term_id)
+        c2 = next(c.confirmed for c in s.categories if c.code == "C2")
+        return (
+            s.total_confirmed,
+            (s.total_expected_min, s.total_expected_max),
+            (s.total_potential_min, s.total_potential_max),
+            c2,
+        )
+
+    def move(to_status: ParticipationStatus, **extra: object) -> httpx.Response:
+        return client.post(
+            f"/tracker/{participation_id}/transition",
+            headers={"HX-Request": "true"},  # errors are shown in place only for HTMX requests
+            data={"csrf_token": csrf_for(client), "to_status": to_status.value, **extra},
+        )
+
+    client.post(f"/tracker/track/{activity_id}", data={"csrf_token": csrf_for(client)})
+    with session_factory() as db:
+        participation_id = db.scalar(
+            select(Participation.id).where(
+                Participation.user_id == uid, Participation.activity_id == activity_id
+            )
+        )
+    assert participation_id is not None
+    assert move(ParticipationStatus.PLANNED).status_code == 200
+    assert totals() == (0, (0, 0), (2, 2), 0)  # planned: only the potential counts it
+
+    early = move(ParticipationStatus.ATTENDED)
+    assert early.status_code == 409
+    assert "sau khi buổi hoạt động bắt đầu" in early.text
+
+    # The activity day; the session cookie does not live that long, so log in again.
+    freeze_now("2026-12-10T08:30:00+07:00")
+    client = login_as(email)
+    assert move(ParticipationStatus.ATTENDED).status_code == 200
+    assert totals() == (0, (2, 2), (2, 2), 0)  # attended: an estimate, never "confirmed"
+    dashboard = client.get("/dashboard").text
+    assert "Đã xác nhận" in dashboard and "Dự kiến (gồm hoạt động đã tham gia)" in dashboard
+
+    no_points = move(ParticipationStatus.CONFIRMED)
+    assert no_points.status_code == 422  # the official result is required
+    confirmed = move(ParticipationStatus.CONFIRMED, official_category="C2", official_points="3")
+    assert confirmed.status_code == 200, confirmed.text
+    with session_factory() as db:
+        status = db.scalar(select(Participation.status).where(Participation.id == participation_id))
+    assert status == ParticipationStatus.CONFIRMED
+    assert totals() == (3, (3, 3), (3, 3), 3)  # the official 3 replaces the estimate 2
+    assert "3 / 100" in client.get("/dashboard").text
 
 
 def test_step5_facebook_url_is_refused_and_the_text_form_is_offered(
