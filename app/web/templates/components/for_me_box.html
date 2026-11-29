@@ -1,1 +1,58 @@
-{# 'Dành cho bạn' box (hx-get /partials/for-me/{id}) | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# 'Dành cho bạn' box (hx-get /partials/for-me/{id}) | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented #}
+{% from "components/conflict_badge.html" import conflict_badge %}
+<section
+  id="for-me-box-{{ activity_id }}"
+  class="for-me-box"
+  hx-get="/partials/for-me/{{ activity_id }}"
+  hx-trigger="profileSaved from:body, busySlotsChanged from:body, participationChanged from:body, calendarChanged from:body, scoresSaved from:body, targetSaved from:body"
+  hx-swap="outerHTML"
+  aria-label="Phù hợp với bạn"
+>
+  <article>
+    <header style="display:flex; justify-content:space-between; align-items:center; gap:.5rem;">
+      <strong>Dành cho bạn</strong>
+      <span>
+        {% if item.eligibility.status == "eligible" %}
+          <span class="badge badge-status-published">Đủ điều kiện</span>
+        {% elif item.eligibility.status == "unknown" %}
+          <span class="badge badge-status-pending">Cần kiểm tra điều kiện</span>
+        {% else %}
+          <span class="badge badge-status-rejected">Không thuộc đối tượng</span>
+        {% endif %}
+      </span>
+    </header>
+
+    <div class="for-me-conflict">
+      {{ conflict_badge(item.conflict) }}
+    </div>
+
+    <p class="for-me-gain">
+      <strong>Điểm ĐRL hữu ích:</strong>
+      {% if item.useful_gain.min == item.useful_gain.max %}
+        +{{ item.useful_gain.min | points }}
+      {% else %}
+        +{{ item.useful_gain.min | points }}–{{ item.useful_gain.max | points }}
+      {% endif %}
+      điểm
+      {% if item.useful_gain.uncertain %}
+        <small>(Ước tính / cần kiểm tra)</small>
+      {% endif %}
+    </p>
+
+    {% if item.reasons_vi %}
+      <ul class="extras-reasons">
+        {% for reason in item.reasons_vi %}
+          <li>{{ reason }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+
+    {% if item.warnings_vi %}
+      <ul class="extras-warnings">
+        {% for warning in item.warnings_vi %}
+          <li>{{ warning }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </article>
+</section>

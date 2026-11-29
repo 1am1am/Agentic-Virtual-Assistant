@@ -76,6 +76,11 @@ app.modules.quality.guardrails.contains_injected_value(output: dict, injected_ma
 app.modules.quality.guardrails.excerpt_in_source(excerpt: str, source_text: str, threshold: int = 90) -> bool
 app.modules.quality.guardrails.prepare_untrusted_text(text: str, max_chars: int = 20000) -> str
 app.modules.quality.guardrails.wrap_untrusted(text: str) -> str
+app.modules.recommendation.service.check_eligibility(profile: 'ProfileDTO', constraints: 'EligibilityConstraints') -> 'EligibilityResult'
+app.modules.recommendation.service.explain_for_user(db: 'Session', user_id: 'UUID', activity_id: 'UUID') -> 'RecommendationItem | None'
+app.modules.recommendation.service.get_recommendations(db: 'Session', user_id: 'UUID', filters: 'RecommendationFilters | None' = None) -> 'RecommendationList'
+app.modules.recommendation.service.hide_activity(db: 'Session', user_id: 'UUID', activity_id: 'UUID') -> 'None'
+app.modules.recommendation.service.mark_not_interested(db: 'Session', user_id: 'UUID', tag: 'ActivityTag') -> 'ProfileDTO'
 app.modules.tracker.service.add_evidence_note(db: 'Session', user_id: 'UUID', participation_id: 'UUID', kind: 'EvidenceKind', text: 'str') -> 'None'
 app.modules.tracker.service.get_participation(db: 'Session', user_id: 'UUID', participation_id: 'UUID') -> 'ParticipationDTO'
 app.modules.tracker.service.get_participation_for_activity(db: 'Session', user_id: 'UUID', activity_id: 'UUID') -> 'ParticipationDTO | None'

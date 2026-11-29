@@ -1,1 +1,102 @@
-{# /recommendations | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# /recommendations | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented #}
+{% extends "base.html" %}
+{% block title %}Gợi ý cho bạn - CampusQuest{% endblock %}
+{% block content %}
+<main class="container recommendation-list-page">
+  <header>
+    <h1>Hoạt động gợi ý cho bạn</h1>
+    <p>Xếp hạng minh bạch theo nhu cầu Điểm Rèn Luyện, sở thích, địa điểm, thời hạn và độ trùng lịch.</p>
+  </header>
+
+  {% if profile_incomplete %}
+    <div class="flash flash-info" role="status">
+      <span class="flash-icon" aria-hidden="true">i</span>
+      <span class="flash-text">Hoàn thành hồ sơ để có gợi ý chính xác hơn. <a href="/profile">Cập nhật hồ sơ</a></span>
+    </div>
+  {% endif %}
+
+  {% if not recommendations.calendar_connected %}
+    <div class="flash flash-info" role="status">
+      <span class="flash-icon" aria-hidden="true">i</span>
+      <span class="flash-text">Kết nối Google Calendar để kiểm tra trùng lịch chính xác hơn. <a href="/calendar">Kết nối Google Calendar</a></span>
+    </div>
+  {% endif %}
+
+  {% if recommendations.target_reached %}
+    <div class="flash flash-success" role="status">
+      <span class="flash-icon" aria-hidden="true">✓</span>
+      <span class="flash-text">Bạn đã đạt mục tiêu ĐRL học kỳ — gợi ý đang ưu tiên theo sở thích và lịch rảnh.</span>
+    </div>
+  {% endif %}
+
+  {% if filter_error_vi %}
+    <div class="flash flash-warning" role="alert">
+      <span class="flash-icon" aria-hidden="true">!</span>
+      <span class="flash-text">{{ filter_error_vi }}</span>
+    </div>
+  {% endif %}
+
+  <section aria-label="Bộ lọc gợi ý">
+    <details>
+      <summary role="button" class="secondary outline">Lọc hoạt động gợi ý</summary>
+      <form method="get" action="/recommendations">
+        <div class="grid">
+          <div>
+            <label for="rec-date-from">Từ ngày</label>
+            <input type="date" id="rec-date-from" name="date_from" value="{{ date_from }}">
+          </div>
+          <div>
+            <label for="rec-date-to">Đến ngày</label>
+            <input type="date" id="rec-date-to" name="date_to" value="{{ date_to }}">
+          </div>
+        </div>
+
+        {% if categories %}
+          <fieldset>
+            <legend>Tiêu chí ĐRL</legend>
+            {% for cat in categories %}
+              <label>
+                <input type="checkbox" name="category_codes" value="{{ cat.code }}" {% if cat.code in selected_categories %}checked{% endif %}>
+                {{ cat.code }} — {{ cat.name }}
+              </label>
+            {% endfor %}
+          </fieldset>
+        {% endif %}
+
+        <fieldset>
+          <legend>Hình thức</legend>
+          {% for fmt_val, fmt_label in format_options %}
+            <label>
+              <input type="checkbox" name="formats" value="{{ fmt_val }}" {% if fmt_val in selected_formats %}checked{% endif %}>
+              {{ fmt_label }}
+            </label>
+          {% endfor %}
+        </fieldset>
+
+        <div class="grid">
+          <button type="submit">Áp dụng bộ lọc</button>
+          <a href="/recommendations" role="button" class="secondary outline">Xóa bộ lọc</a>
+        </div>
+      </form>
+    </details>
+  </section>
+
+  <section id="recommendation-list" aria-label="Danh sách gợi ý">
+    {% if recommendations.items %}
+      {% set return_to = "/recommendations" %}
+      {% for rec in recommendations.items %}
+        {% include "recommendation/item.html" %}
+      {% endfor %}
+    {% else %}
+      <div class="empty-state">
+        <strong class="empty-state-title">Chưa có hoạt động gợi ý phù hợp</strong>
+        <p class="empty-state-hint">Hãy nới lỏng bộ lọc, gửi thêm thông báo hoạt động mới hoặc xem toàn bộ danh mục.</p>
+        <div class="grid">
+          <a href="/activities" role="button" class="outline">Xem tất cả hoạt động</a>
+          <a href="/submit" role="button">Gửi thông báo mới</a>
+        </div>
+      </div>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}
