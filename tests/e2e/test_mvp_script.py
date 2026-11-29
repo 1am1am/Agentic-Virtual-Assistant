@@ -76,6 +76,7 @@ from app.modules.ingestion import pipeline as pipeline_mod
 from app.modules.ingestion import service as ingestion_service
 from app.modules.notifications import service as notifications_service
 from app.modules.profile import service as profile_service
+from app.modules.recommendation import handlers as recommendation_handlers
 from app.modules.tracker import handlers as tracker_handlers
 from app.modules.verification import handlers as verification_handlers
 from app.modules.verification import service as verification_service
@@ -417,7 +418,13 @@ def pipeline_on_test_db(
 ) -> None:
     """The background pipeline and the after-commit handlers use the throwaway database, the
     clock is frozen on 27/11/2026 and Gemini is replaced by registered fake answers."""
-    for module in (pipeline_mod, drl_handlers, verification_handlers, tracker_handlers):
+    for module in (
+        pipeline_mod,
+        drl_handlers,
+        verification_handlers,
+        tracker_handlers,
+        recommendation_handlers,
+    ):
         monkeypatch.setattr(module, "get_session_factory", lambda: session_factory)
     freeze_now(SUBMIT_NOW)
     FakeLLM.register(
@@ -1140,16 +1147,34 @@ def test_step5_facebook_url_is_refused_and_the_text_form_is_offered(
     assert "facebook.com/fit.hcmus/posts/1" in response.text  # the URL is kept for the student
 
 
-# --- steps that wait for routes ---------------------------------------------------------------
+# --- step 6: recommendations + Google Calendar conflict (M7) -----------------------------------
 
-
-def pending(path: str, step: str, reason: str) -> object:
-    """A route check expected to fail with an assertion (a 404) until the router is wired."""
-    return pytest.param(
-        path,
-        id=step,
-        marks=pytest.mark.xfail(reason=reason, strict=True, raises=AssertionError),
-    )
+SATURDAY_TEXT = (
+    "Đoàn trường tổ chức Ngày hội Hiến máu Thứ Bảy E2E lúc 08:00 đến 10:30 ngày "
+    "05/12/2026 tại sân trường cơ sở Nguyễn Văn Cừ."
+)
+SATURDAY_ANSWER = {
+    "is_activity": True,
+    "detection_reason": "Thông báo ngày hội hiến máu có ngày, giờ và địa điểm.",
+    "activities": [
+        llm_activity(
+            title="Ngày hội Hiến máu Thứ Bảy E2E",
+            summary="Hiến máu tình nguyện cuối tuần.",
+            organizer="Đoàn trường",
+            format="offline",
+            location_text="Sân trường, cơ sở Nguyễn Văn Cừ",
+            campus_hint="Nguyễn Văn Cừ",
+            overall_start="2026-12-05T08:00",
+            overall_end="2026-12-05T10:30",
+            activity_tags=["blood_donation"],
+            field_evidence={
+                "title": "Ngày hội Hiến máu Thứ Bảy E2E",
+                "overall_start": "lúc 08:00 đến 10:30 ngày 05/12/2026",
+                "location_text": "Sân trường, cơ sở Nguyễn Văn Cừ",
+            },
+        )
+    ],
+}
 
 
 def test_step1_google_calendar_connect(
@@ -1199,27 +1224,89 @@ def test_step1_google_calendar_connect(
         )
 
 
-PENDING = [
-    # /calendar, /submit, /tasks (M9) and /activities (M6) are wired: steps 1, 2, 3, 4 and 7 run
-    # for real above.
-    pending(
-        "/recommendations",
-        "step6-recommendations-with-calendar-conflict",
-        waiting("M7", "/recommendations"),
-    ),
-]
+def test_step6_recommendations_with_calendar_conflict(
+    pipeline_on_test_db: None,
+    make_client: Callable[..., TestClient],
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+    active_test_regulation: None,
+) -> None:
+    """Spec step 6 (S9): ranked recommendations with reasons, Google Calendar conflict flagged, hide persists."""
+    FakeLLM.register(
+        LLMPurpose.EXTRACTION,
+        lambda r: "Hiến máu Thứ Bảy E2E" in r.user_content,
+        SATURDAY_ANSWER,
+    )
 
+    client = make_client()
+    register(client, csrf_for, "sv.rec.e2e@example.com")
+    uid = user_id(session_factory, "sv.rec.e2e@example.com")
 
-@pytest.mark.parametrize("path", PENDING)
-def test_route_of_the_step_is_wired(student: TestClient, path: str) -> None:
-    """When this XPASSes, write the real step here (spec §6.8.1):
+    # Complete onboarding so GET / shows home page cleanly too.
+    token = csrf_for(client)
+    assert (
+        client.post(
+            "/onboarding/1",
+            data={
+                "csrf_token": token,
+                "faculty_code": "cntt",
+                "preferred_campus_codes": ["nvc"],
+                "interest_tags": ["career"],
+            },
+        ).status_code
+        == 303
+    )
+    assert client.post("/onboarding/2", data={"csrf_token": token}).status_code == 303
+    assert client.post("/onboarding/3", data={"csrf_token": token}).status_code == 303
 
-    - step1-google-calendar-connect: POST /calendar/connect (fake Google), preview shows imported
-      busy blocks (busy intervals only, never titles).
-    - step6-recommendations-with-calendar-conflict: ranked list with reasons; one activity is
-      marked as conflicting with a (fake) Google busy block.
-    """
-    assert student.get(path).status_code != 404, f"{path} is not wired"
+    # Connect Google Calendar (fake fixture puts busy block every Saturday 07:00-12:00 VN).
+    connect_resp = client.post(
+        "/calendar/connect", data={"csrf_token": csrf_for(client), "next": "/calendar"}
+    )
+    assert connect_resp.status_code == 303
+    callback_url = urlsplit(connect_resp.headers["location"])
+    assert client.get(f"{callback_url.path}?{callback_url.query}").status_code == 303
+
+    # Publish one non-conflicting weekday activity and one Saturday-morning conflicting activity.
+    raw_ok = submit_text(client, csrf_for, COMPLETE_TEXT)
+    raw_conflict = submit_text(client, csrf_for, SATURDAY_TEXT)
+    with session_factory() as db:
+        ok_id = ingestion_service.get_submission(db, uid, UUID(raw_ok)).outcomes[0].activity_id
+        conflict_id = (
+            ingestion_service.get_submission(db, uid, UUID(raw_conflict)).outcomes[0].activity_id
+        )
+    assert ok_id is not None and conflict_id is not None
+
+    rec_page = client.get("/recommendations")
+    assert rec_page.status_code == 200
+    assert "Hoạt động gợi ý cho bạn" in rec_page.text
+    assert "Hội thảo Kỹ năng phỏng vấn E2E" in rec_page.text
+    assert "Ngày hội Hiến máu Thứ Bảy E2E" in rec_page.text
+    assert "Trùng lịch" in rec_page.text
+    assert "Lịch Google" in rec_page.text
+    assert rec_page.text.index("Hội thảo Kỹ năng phỏng vấn E2E") < rec_page.text.index(
+        "Ngày hội Hiến máu Thứ Bảy E2E"
+    )
+
+    partial = client.get(f"/partials/for-me/{conflict_id}", headers={"HX-Request": "true"})
+    assert partial.status_code == 200
+    assert "<html" not in partial.text
+    assert "Trùng lịch" in partial.text
+    assert "Lịch Google" in partial.text
+
+    hidden = client.post(
+        "/recommendations/hide",
+        data={"csrf_token": csrf_for(client), "activity_id": str(conflict_id)},
+    )
+    assert hidden.status_code == 303
+    after_hide = client.get("/recommendations")
+    assert after_hide.status_code == 200
+    assert "Ngày hội Hiến máu Thứ Bảy E2E" not in after_hide.text
+
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "Trang chủ" in home.text
+    assert "Hội thảo Kỹ năng phỏng vấn E2E" in home.text
 
 
 def test_step8_required_pages_are_wired(student: TestClient) -> None:

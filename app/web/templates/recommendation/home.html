@@ -1,1 +1,102 @@
-{# Home page | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# Home page (/) | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented #}
+{% extends "base.html" %}
+{% from "components/conflict_badge.html" import conflict_badge %}
+{% block title %}Trang chủ - CampusQuest{% endblock %}
+{% block content %}
+<main class="container home-page">
+  <header>
+    <h1>Trang chủ</h1>
+    <p>Theo dõi tiến độ Điểm Rèn Luyện và khám phá các hoạt động phù hợp với lịch rảnh của bạn.</p>
+  </header>
+
+  <div id="home-open-tasks" hx-get="/partials/open-tasks" hx-trigger="load" hx-swap="innerHTML"></div>
+
+  {% if profile_incomplete %}
+    <div class="flash flash-info" role="status">
+      <span class="flash-icon" aria-hidden="true">i</span>
+      <span class="flash-text">Hoàn thành hồ sơ để có gợi ý chính xác hơn. <a href="/profile">Cập nhật hồ sơ</a></span>
+    </div>
+  {% endif %}
+
+  {% if calendar_connection is none or calendar_connection.status != "active" %}
+    <div class="flash flash-info" role="status">
+      <span class="flash-icon" aria-hidden="true">i</span>
+      <span class="flash-text">Kết nối Google Calendar để kiểm tra trùng lịch chính xác hơn. <a href="/calendar">Kết nối lịch</a></span>
+    </div>
+  {% endif %}
+
+  <section aria-label="Tiến độ Điểm Rèn Luyện">
+    <h2>Tiến độ ĐRL học kỳ</h2>
+    {% if summary is not none %}
+      <article>
+        <p>
+          <strong>Đã xác nhận:</strong> {{ summary.total_confirmed | points }} ·
+          <strong>Dự kiến:</strong> {{ summary.total_expected_min | points }}–{{ summary.total_expected_max | points }} ·
+          <strong>Tiềm năng:</strong> {{ summary.total_potential_min | points }}–{{ summary.total_potential_max | points }} / mục tiêu {{ summary.target_total | points }} điểm
+        </p>
+        <progress value="{{ summary.total_expected_min }}" max="{{ summary.target_total if summary.target_total > 0 else 100 }}"></progress>
+        {% if recommendations.target_reached %}
+          <p><small>Bạn đã đạt mục tiêu ĐRL học kỳ.</small></p>
+        {% else %}
+          <p><small>Còn thiếu khoảng {{ summary.gap | points }} điểm để đạt mục tiêu.</small></p>
+        {% endif %}
+        <a href="/dashboard">Xem bảng điểm ĐRL chi tiết</a>
+      </article>
+    {% else %}
+      <article>
+        <p>Chưa có quy định ĐRL đang kích hoạt. <a href="/dashboard">ĐRL của tôi</a> · <a href="/regulation">Quy định ĐRL</a></p>
+      </article>
+    {% endif %}
+  </section>
+
+  <nav aria-label="Truy cập nhanh">
+    <ul>
+      <li><a href="/recommendations">Gợi ý cho bạn</a></li>
+      <li><a href="/dashboard">ĐRL của tôi</a></li>
+      <li><a href="/tracker">Theo dõi</a></li>
+      <li><a href="/profile">Hồ sơ</a></li>
+      <li><a href="/calendar">Google Calendar</a></li>
+      <li><a href="/submit">Gửi thông báo</a></li>
+    </ul>
+  </nav>
+
+  <section aria-label="Gợi ý hàng đầu">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; gap:.5rem;">
+      <h2>Gợi ý hàng đầu cho bạn</h2>
+      <a href="/recommendations">Xem tất cả</a>
+    </div>
+    {% if recommendations.items %}
+      {% set return_to = "/" %}
+      {% for rec in recommendations.items %}
+        {% include "recommendation/item.html" %}
+      {% endfor %}
+    {% else %}
+      <div class="empty-state">
+        <strong class="empty-state-title">Chưa có gợi ý nổi bật</strong>
+        <p class="empty-state-hint">Hãy xem toàn bộ danh mục hoạt động hoặc gửi thông báo bạn vừa nhận được.</p>
+        <a href="/activities" role="button" class="outline">Xem danh mục hoạt động</a>
+      </div>
+    {% endif %}
+  </section>
+
+  <section aria-label="Hoạt động sắp tới đang theo dõi">
+    <h2>Hoạt động sắp tới của bạn</h2>
+    {% if upcoming_tracked %}
+      <ul>
+        {% for p in upcoming_tracked %}
+          <li>
+            <a href="/activities/{{ p.activity.id }}"><strong>{{ p.activity.title }}</strong></a>
+            {% if p.activity.start_at %}
+              · {{ p.activity.start_at | vn_datetime(has_time=p.activity.start_has_time) }}
+            {% endif %}
+            · <a href="/tracker#p-{{ p.id }}">Xem trạng thái</a>
+            {{ conflict_badge(p.conflict) }}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p>Bạn chưa có hoạt động sắp tới nào trong danh sách theo dõi. <a href="/tracker">Mở trang Theo dõi</a></p>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

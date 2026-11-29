@@ -1,6 +1,277 @@
 """/, /recommendations, hide / not interested, /partials/for-me/{activity_id}.
 
-Owner: M7 | Layer: L6 | Status: skeleton (not implemented)
+Owner: M7 | Layer: L6 | Status: implemented (T7.4)
 Routes and partials of this module. Edge layer: may call any module's service.py.
 Module doc: docs/modules/M07_Recommendation_and_Google_Calendar.md
 """
+
+from __future__ import annotations
+
+import logging
+from datetime import date, timedelta
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Form, Query, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from sqlalchemy.orm import Session
+
+import app.modules.calendar.service as calendar_service
+import app.modules.drl.regulation as drl_regulation
+import app.modules.drl.service as drl_service
+import app.modules.profile.service as profile_service
+import app.modules.tracker.service as tracker_service
+from app.contracts.common import CurrentUser
+from app.contracts.drl import CategoryDTO, ScoreSummary
+from app.contracts.enums import ActivityFormat, ActivityStatus, ActivityTag, ParticipationStatus
+from app.contracts.profile import ProfileDTO
+from app.contracts.recommendation import RecommendationFilters
+from app.contracts.tracker import ParticipationDTO
+from app.core import timeutil
+from app.core.deps import get_db, require_user
+from app.core.errors import NotFoundError, ValidationError
+from app.core.templating import templates
+from app.core.urls import safe_next
+from app.modules.recommendation import service
+from app.web.filters import register_filters, tag_label
+
+logger = logging.getLogger(__name__)
+router = APIRouter(tags=["recommendation"])
+register_filters(templates.env)
+
+_UPCOMING_STATUSES = [
+    ParticipationStatus.PLANNED,
+    ParticipationStatus.REGISTERED,
+    ParticipationStatus.INTERESTED,
+]
+_FORMAT_LABELS = [
+    (ActivityFormat.OFFLINE.value, "Trực tiếp"),
+    (ActivityFormat.ONLINE.value, "Trực tuyến"),
+    (ActivityFormat.HYBRID.value, "Kết hợp"),
+]
+
+
+def _is_htmx(request: Request) -> bool:
+    return request.headers.get("HX-Request", "").lower() == "true"
+
+
+def _profile_incomplete(profile: ProfileDTO) -> bool:
+    return (
+        not profile.onboarding_completed
+        or profile.faculty_code is None
+        or not profile.interest_tags
+    )
+
+
+def _category_names(db: Session) -> list[CategoryDTO]:
+    get_active = getattr(drl_regulation, "get_active_regulation", None)
+    if not callable(get_active):
+        return []
+    reg = get_active(db)
+    if reg is None:
+        return []
+    return sorted(reg.categories, key=lambda c: c.position)
+
+
+def _safe_summary(db: Session, user_id: UUID, term_id: UUID) -> ScoreSummary | None:
+    try:
+        return drl_service.get_score_summary(db, user_id, term_id)
+    except ValidationError:
+        return None
+
+
+def _upcoming_tracked(db: Session, user_id: UUID) -> list[ParticipationDTO]:
+    now = timeutil.now()
+    today = timeutil.to_local(now).date()
+    horizon = now + timedelta(days=30)
+    participations = tracker_service.list_participations(db, user_id, statuses=_UPCOMING_STATUSES)
+    upcoming: list[ParticipationDTO] = []
+    for item in participations:
+        act = item.activity
+        if act.status == ActivityStatus.CANCELLED:
+            continue
+        if act.end_at is not None and act.end_at <= now:
+            continue
+        if (
+            act.end_at is None
+            and act.start_at is not None
+            and timeutil.to_local(act.start_at).date() < today
+        ):
+            continue
+        if act.start_at is not None and act.start_at > horizon:
+            continue
+        upcoming.append(item)
+
+    upcoming.sort(
+        key=lambda p: (
+            p.activity.start_at is None,
+            p.activity.start_at or horizon,
+            str(p.activity.id),
+        )
+    )
+    return upcoming[:5]
+
+
+def _parse_date(raw: str | None) -> tuple[date | None, bool]:
+    if not raw or not raw.strip():
+        return None, True
+    try:
+        return date.fromisoformat(raw.strip()), True
+    except ValueError:
+        return None, False
+
+
+def _parse_formats(values: list[str]) -> list[ActivityFormat]:
+    parsed: list[ActivityFormat] = []
+    for raw in values:
+        try:
+            fmt = ActivityFormat(raw)
+        except ValueError:
+            continue
+        if fmt not in parsed:
+            parsed.append(fmt)
+    return parsed
+
+
+@router.get("/", response_class=HTMLResponse, response_model=None)
+def home_page(
+    request: Request,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """GET / — home page: redirects un-onboarded students to /onboarding, shows summary + top 5."""
+    profile = profile_service.get_profile(db, user.id)
+    if not profile.onboarding_completed:
+        return RedirectResponse("/onboarding", status_code=303)
+
+    term = profile_service.resolve_term(db, user.id)
+    summary = _safe_summary(db, user.id, term.id)
+    rec_list = service.get_recommendations(db, user.id, RecommendationFilters(limit=5))
+    upcoming = _upcoming_tracked(db, user.id)
+    connection = calendar_service.get_connection(db, user.id)
+
+    return templates.TemplateResponse(
+        request,
+        "recommendation/home.html",
+        {
+            "user": user,
+            "profile": profile,
+            "summary": summary,
+            "recommendations": rec_list,
+            "upcoming_tracked": upcoming,
+            "calendar_connection": connection,
+            "profile_incomplete": _profile_incomplete(profile),
+            "user_interest_tags": [
+                t.value if hasattr(t, "value") else str(t) for t in profile.interest_tags
+            ],
+        },
+    )
+
+
+@router.get("/recommendations", response_class=HTMLResponse)
+def recommendations_page(
+    request: Request,
+    category_codes: list[str] = Query(default=[]),
+    category_code: str | None = Query(default=None),
+    date_from: str | None = Query(default=None),
+    date_to: str | None = Query(default=None),
+    formats: list[str] = Query(default=[]),
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """GET /recommendations — filtered, ranked recommendations with explanations and warnings."""
+    selected_categories = [c.strip() for c in category_codes if c.strip()]
+    if category_code and category_code.strip() and category_code.strip() not in selected_categories:
+        selected_categories.append(category_code.strip())
+
+    parsed_from, from_ok = _parse_date(date_from)
+    parsed_to, to_ok = _parse_date(date_to)
+    parsed_formats = _parse_formats(formats)
+
+    filter_error_vi: str | None = None
+    if not from_ok or not to_ok:
+        filter_error_vi = "Định dạng ngày không hợp lệ (dùng YYYY-MM-DD)."
+    elif parsed_from is not None and parsed_to is not None and parsed_from > parsed_to:
+        filter_error_vi = "Ngày bắt đầu không được sau ngày kết thúc."
+
+    filters = RecommendationFilters(
+        category_codes=selected_categories,
+        date_from=parsed_from if filter_error_vi is None else None,
+        date_to=parsed_to if filter_error_vi is None else None,
+        formats=parsed_formats,
+    )
+    profile = profile_service.get_profile(db, user.id)
+    rec_list = service.get_recommendations(db, user.id, filters)
+    categories = _category_names(db)
+
+    return templates.TemplateResponse(
+        request,
+        "recommendation/list.html",
+        {
+            "recommendations": rec_list,
+            "profile": profile,
+            "profile_incomplete": _profile_incomplete(profile),
+            "categories": categories,
+            "selected_categories": selected_categories,
+            "selected_formats": [f.value for f in parsed_formats],
+            "format_options": _FORMAT_LABELS,
+            "date_from": date_from or "",
+            "date_to": date_to or "",
+            "filter_error_vi": filter_error_vi,
+            "user_interest_tags": [t.value for t in profile.interest_tags],
+            "tag_labels": {t.value: tag_label(t.value) for t in ActivityTag},
+        },
+    )
+
+
+@router.post("/recommendations/hide", response_model=None)
+def hide_recommendation(
+    request: Request,
+    activity_id: UUID = Form(...),
+    next_path: str | None = Form(default=None, alias="next"),
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """POST /recommendations/hide — hide one activity (HTMX removes card; non-HTMX redirects 303)."""
+    service.hide_activity(db, user.id, activity_id)
+    db.commit()
+    if _is_htmx(request):
+        return HTMLResponse("", status_code=200)
+    return RedirectResponse(safe_next(next_path, "/recommendations"), status_code=303)
+
+
+@router.post("/recommendations/not-interested", response_model=None)
+def not_interested_tag(
+    request: Request,
+    tag: ActivityTag = Form(...),
+    next_path: str | None = Form(default=None, alias="next"),
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """POST /recommendations/not-interested — drop tag from interests and re-rank."""
+    service.mark_not_interested(db, user.id, tag)
+    db.commit()
+    target = safe_next(next_path, "/recommendations")
+    if _is_htmx(request):
+        return Response(status_code=200, headers={"HX-Redirect": target})
+    return RedirectResponse(target, status_code=303)
+
+
+@router.get("/partials/for-me/{activity_id}", response_class=HTMLResponse)
+def for_me_partial(
+    request: Request,
+    activity_id: UUID,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """GET /partials/for-me/{activity_id} — 'Dành cho bạn' fragment on activity detail."""
+    item = service.explain_for_user(db, user.id, activity_id)
+    if item is None:
+        raise NotFoundError("Không tìm thấy hoạt động.")
+    return templates.TemplateResponse(
+        request,
+        "components/for_me_box.html",
+        {
+            "item": item,
+            "activity_id": activity_id,
+        },
+    )

@@ -1,1 +1,55 @@
-{# One ranked item with reasons and warnings | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: skeleton #}
+{# One ranked recommendation card with explanations, warnings, conflict badge & actions | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented #}
+{% from "components/activity_card.html" import activity_card %}
+{% from "components/conflict_badge.html" import conflict_badge %}
+<article class="recommendation-item" data-activity-id="{{ rec.activity.id }}">
+  {{ activity_card(rec.activity, extras={
+    "useful_gain": rec.useful_gain,
+    "conflict": none,
+    "reasons_vi": rec.reasons_vi,
+    "warnings_vi": rec.warnings_vi,
+  }) }}
+
+  <div class="recommendation-item-meta">
+    {{ conflict_badge(rec.conflict) }}
+    {% if rec.eligibility.status == "unknown" %}
+      <p><span class="badge badge-status-pending">Cần kiểm tra điều kiện tham gia</span></p>
+    {% endif %}
+    <p><small>Điểm phù hợp: {{ (rec.rank_score * 100) | round | int }}%</small></p>
+  </div>
+
+  <div class="recommendation-item-actions grid">
+    <a href="/activities/{{ rec.activity.id }}" role="button" class="outline">Xem chi tiết</a>
+
+    <form method="post"
+          action="/recommendations/hide"
+          hx-post="/recommendations/hide"
+          hx-target="closest .recommendation-item"
+          hx-swap="outerHTML">
+      <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+      <input type="hidden" name="activity_id" value="{{ rec.activity.id }}">
+      <input type="hidden" name="next" value="{{ return_to|default('/recommendations') }}">
+      <button type="submit" class="secondary outline">Ẩn gợi ý</button>
+    </form>
+
+    {% if rec.activity.tags %}
+      {% set ns = namespace(shown_tag=none) %}
+      {% for t in rec.activity.tags %}
+        {% set tv = t.value if t.value is defined else t %}
+        {% if ns.shown_tag is none and (tv in user_interest_tags|default([]) or tv != "other") %}
+          {% set ns.shown_tag = tv %}
+        {% endif %}
+      {% endfor %}
+      {% if ns.shown_tag %}
+        <form method="post"
+              action="/recommendations/not-interested"
+              hx-post="/recommendations/not-interested"
+              hx-swap="none">
+          <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+          <input type="hidden" name="tag" value="{{ ns.shown_tag }}">
+          <input type="hidden" name="next" value="{{ return_to|default('/recommendations') }}">
+          <button type="submit" class="secondary outline">Không quan tâm loại này ({{ ns.shown_tag | tag_label }})</button>
+        </form>
+      {% endif %}
+    {% endif %}
+  </div>
+</article>

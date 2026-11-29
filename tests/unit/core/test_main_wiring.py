@@ -19,6 +19,7 @@ from app.config import Settings
 from app.contracts.common import CurrentUser
 from app.contracts.enums import NotificationType
 from app.contracts.notifications import NotificationDTO, NotificationPayload
+from app.contracts.recommendation import RecommendationList
 from app.core import events, timeutil
 from app.core.deps import get_db, require_user
 from app.core.errors import NotFoundError
@@ -31,12 +32,18 @@ from app.core.security import (
 )
 from app.core.templating import templates
 from app.main import create_app
+from app.modules.calendar import service as calendar_service
+from app.modules.calendar import web as calendar_web
 from app.modules.catalog import service as catalog_service
+from app.modules.drl import service as drl_service
 from app.modules.drl import web as drl_web
 from app.modules.ingestion import web as ingestion_web
 from app.modules.notifications import web as notifications_web
 from app.modules.profile import service as profile_service
 from app.modules.profile import web as profile_web
+from app.modules.recommendation import service as recommendation_service
+from app.modules.recommendation import web as recommendation_web
+from app.modules.tracker import service as tracker_service
 from app.modules.tracker import web as tracker_web
 from app.modules.verification import web as verification_web
 
@@ -179,10 +186,42 @@ def test_the_app_refuses_to_start_under_a_server_without_a_secret_key(
         pass  # entering the context runs the lifespan, like uvicorn does
 
 
-# --- TEMPORARY "/" (bug bash #13): delete these tests with the stopgap -----------------------------
+# --- M7 home page ("/") ---------------------------------------------------------------------------
 
 
 USER = CurrentUser(id=uuid4(), email="sv@example.com", display_name=None)
+
+
+def _stub_home_services(monkeypatch: pytest.MonkeyPatch, *, onboarded: bool) -> None:
+    monkeypatch.setattr(
+        profile_service,
+        "get_profile",
+        lambda db, user_id: SimpleNamespace(
+            onboarding_completed=onboarded,
+            faculty_code="cntt" if onboarded else None,
+            interest_tags=[],
+        ),
+    )
+    monkeypatch.setattr(
+        profile_service,
+        "resolve_term",
+        lambda db, user_id: SimpleNamespace(id=uuid4()),
+    )
+    monkeypatch.setattr(drl_service, "get_score_summary", lambda db, user_id, term_id: None)
+    monkeypatch.setattr(
+        recommendation_service,
+        "get_recommendations",
+        lambda db, user_id, filters=None: RecommendationList(
+            items=[],
+            target_reached=False,
+            calendar_connected=False,
+            generated_at=timeutil.now(),
+        ),
+    )
+    monkeypatch.setattr(
+        tracker_service, "list_participations", lambda db, user_id, statuses=None: []
+    )
+    monkeypatch.setattr(calendar_service, "get_connection", lambda db, user_id: None)
 
 
 def _home_client(
@@ -190,38 +229,49 @@ def _home_client(
 ) -> TestClient:
     app = build()
     app.dependency_overrides[require_user] = lambda: USER
-    app.dependency_overrides[get_db] = lambda: None  # get_profile is replaced below
-    monkeypatch.setattr(
-        profile_service,
-        "get_profile",
-        lambda db, user_id: SimpleNamespace(onboarding_completed=onboarded),
-    )
+    app.dependency_overrides[get_db] = lambda: None
+    _stub_home_services(monkeypatch, onboarded=onboarded)
     monkeypatch.setitem(
         templates.env.globals, "regulation_footer", lambda: None
     )  # no database here
     return TestClient(app, follow_redirects=False)
 
 
-def test_home_stopgap_sends_a_new_user_to_onboarding(
+def test_home_sends_a_new_user_to_onboarding(
     build: Callable[[], FastAPI], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     response = _home_client(build, monkeypatch, onboarded=False).get("/")
     assert (response.status_code, response.headers["location"]) == (303, "/onboarding")
 
 
-def test_home_stopgap_shows_a_page_to_an_onboarded_user(
+def test_home_shows_a_page_to_an_onboarded_user(
     build: Callable[[], FastAPI], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     response = _home_client(build, monkeypatch, onboarded=True).get("/")
     assert response.status_code == 200
     assert "Trang chủ" in response.text
     assert 'href="/dashboard"' in response.text
+    assert 'href="/recommendations"' in response.text
 
 
-def test_home_stopgap_needs_a_login(build: Callable[[], FastAPI]) -> None:
+def test_home_needs_a_login(build: Callable[[], FastAPI]) -> None:
     response = TestClient(build(), follow_redirects=False).get("/")
     assert response.status_code == 303
     assert response.headers["location"].startswith("/login")
+
+
+def test_create_app_registers_the_recommendation_handlers(build: Callable[[], FastAPI]) -> None:
+    build()
+    build()  # registering twice must not double the handlers
+    for event_name in ("UserContextChanged", "ActivityMerged"):
+        handlers = [
+            h
+            for event, hs in events._subscribers.items()
+            if event.__name__ == event_name
+            for h in hs
+            if h.__module__ == "app.modules.recommendation.handlers"
+        ]
+        assert len(handlers) == 1, event_name
 
 
 # --- M9 routers (bug bash #2) ----------------------------------------------------------------------
@@ -254,6 +304,8 @@ def test_module_routers_define_no_route_twice() -> None:
         "tracker": tracker_web.router,
         "drl": drl_web.router,
         "notifications": notifications_web.router,
+        "calendar": calendar_web.router,
+        "recommendation": recommendation_web.router,
         "ingestion": ingestion_web.router,
         "verification": verification_web.router,
     }
@@ -369,13 +421,9 @@ def test_the_notifications_page_renders_with_the_bell_slot(
 def test_every_other_page_loads_the_bell_through_its_slot(
     build: Callable[[], FastAPI], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A page without ``unread_count`` (here the home stopgap): the slot fetches /partials/bell on load."""
+    """A page without ``unread_count`` (the home page): the slot fetches /partials/bell on load."""
     client, _ = _logged_in(build, monkeypatch)
-    monkeypatch.setattr(
-        profile_service,
-        "get_profile",
-        lambda db, user_id: SimpleNamespace(onboarding_completed=True),
-    )
+    _stub_home_services(monkeypatch, onboarded=True)
     response = client.get("/")
     assert response.status_code == 200
     assert 'id="notification-bell"' in response.text

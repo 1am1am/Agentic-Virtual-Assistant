@@ -1,6 +1,6 @@
 """App factory create_app(): routers, static files, middleware, event handler and job registration.
 
-Owner: M1 | Layer: edge | Status: partial (T1.5 chunks B+C: middleware, error handlers, CSRF, static files, no API docs, auth router; T1.6: /health llm field, /dev/llm-logs router; T1.7 chunk B: template filters and the regulation footer global; T1.4 part 1: profile + tracker routers; T1.4 part 2: catalog read/source/mutation binding, drl router + handlers, scheduler lifespan; bug bash #13: TEMPORARY ``/`` stopgap (delete when M7 delivers the home page); bug bash #2: M9 ingestion + verification and M6 catalog routers, catalog upsert binding (bug bash #1, M6 re-exports load_dedup_config), optional change-summary hook; T1.4 part 3: M4 notifications router (/notifications, /partials/bell, mark-read); still waiting for the owners: calendar, recommendation routers)
+Owner: M1 | Layer: edge | Status: partial (T1.5 chunks B+C: middleware, error handlers, CSRF, static files, no API docs, auth router; T1.6: /health llm field, /dev/llm-logs router; T1.7 chunk B: template filters and the regulation footer global; T1.4 part 1: profile + tracker routers; T1.4 part 2: catalog read/source/mutation binding, drl router + handlers, scheduler lifespan; bug bash #2: M9 ingestion + verification and M6 catalog routers, catalog upsert binding, optional change-summary hook; T1.4 part 3: M4 notifications router; M7: calendar + recommendation routers & handlers)
 Composition root / edge code.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 
@@ -25,11 +25,6 @@ Wiring rules (IO-65)
   ``with`` never runs it, so tests start no thread.
 - Route order matters (first match wins): the ingestion router (``/activities/new``) is included BEFORE the
   catalogue router (``/activities/{id}``, M6): keep ``catalog_web.router`` AFTER ingestion and verification.
-- TEMPORARY ``/`` (bug bash #13, decision 2026-11-26): M7 owns ``/`` but has not delivered it, so login and the end of
-  onboarding landed on a 404. ``home_stopgap`` redirects a user who is not onboarded to ``/onboarding`` (the rule M7's
-  home route will apply) and otherwise shows ``home_stopgap.html``. Its router is included LAST in ``create_app()``: the
-  first matching route wins, so once M7's router is included above it, M7's ``/`` takes over. Then delete
-  ``home_stopgap``, ``home_stopgap_router``, the template and its tests.
 - Templates (T1.7): ``create_app`` registers the filters of ``app/web/filters.py`` and the Jinja global
   ``regulation_footer`` on the shared ``templates.env``. The footer lookup never raises: with the database
   down or no active regulation ``base.html`` simply shows "no regulation" (error pages skip it anyway).
@@ -41,19 +36,17 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from fastapi import APIRouter, Depends, FastAPI, Request, Response
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import Depends, FastAPI, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from app.contracts.common import CurrentUser
 from app.contracts.drl import RegulationDTO
 from app.contracts.events import DomainEvent
 from app.core import events, timeutil
 from app.core.auth_routes import router as auth_router
-from app.core.deps import csrf_protect, get_db, require_user
+from app.core.deps import csrf_protect, require_user
 from app.core.dev_routes import router as dev_router
 from app.core.errors import InvalidStateError, LLMUnavailableError, NotFoundError, ValidationError
 from app.core.logging import configure_logging
@@ -75,8 +68,9 @@ from app.modules.drl import regulation as drl_regulation
 from app.modules.drl import web as drl_web
 from app.modules.ingestion import web as ingestion_web
 from app.modules.notifications import web as notifications_web
-from app.modules.profile import service as profile_service
 from app.modules.profile import web as profile_web
+from app.modules.recommendation import handlers as recommendation_handlers
+from app.modules.recommendation import web as recommendation_web
 from app.modules.tracker import handlers as tracker_handlers
 from app.modules.tracker import web as tracker_web
 from app.modules.verification import handlers as verification_handlers
@@ -185,25 +179,6 @@ def _bind_platform() -> None:
     )
 
 
-home_stopgap_router = APIRouter()
-
-
-@home_stopgap_router.get("/", response_class=HTMLResponse, response_model=None)
-def home_stopgap(
-    request: Request,
-    user: CurrentUser = Depends(require_user),
-    db: Session = Depends(get_db),
-) -> Response:
-    """TEMPORARY ``/`` until M7 delivers the home page (bug bash #13). Login is required (router dependency).
-
-    A user whose profile is not onboarded goes to ``/onboarding`` (303); everybody else sees a short page.
-    ``get_profile`` may create an empty profile row; ``get_db`` commits it.
-    """
-    if not profile_service.get_profile(db, user.id).onboarding_completed:
-        return RedirectResponse("/onboarding", status_code=303)
-    return templates.TemplateResponse(request, "home_stopgap.html", {})
-
-
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the FastAPI app. `uvicorn --factory` calls it without arguments."""
     cfg = settings or get_settings()
@@ -251,8 +226,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # "Gửi thông báo này" form posts to /submit/url above.
     app.include_router(ingestion_web.sources_router, dependencies=[Depends(require_user)])
     verification_handlers.register()
-    # TEMPORARY ``/`` (bug bash #13). Keep it the LAST router: M7's ``/`` must be included above it.
-    app.include_router(home_stopgap_router, dependencies=[Depends(require_user)])
+    # M7 (recommendation): /, /recommendations, hide / not interested, /partials/for-me/{id}; handlers.
+    app.include_router(recommendation_web.router, dependencies=[Depends(require_user)])
+    recommendation_handlers.register()
 
     @app.get("/health", response_model=HealthResponse)
     def health(response: Response) -> HealthResponse:
