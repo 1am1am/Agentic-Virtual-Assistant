@@ -2,7 +2,7 @@
 {% macro field_source(source) %}
 {%- set s = source.value if source and source.value is defined else source -%}
 {%- if s == 'ai' -%}
-<span class="field-source field-source-ai">AI trích xuất</span>
+<span class="field-source field-source-ai"><small>AI trích xuất</small></span>
 {%- elif s == 'user' -%}
 <span class="field-source field-source-user">Người dùng xác nhận <span aria-hidden="true">✓</span></span>
 {%- else -%}
