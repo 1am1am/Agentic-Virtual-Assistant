@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import math
 import time
 import uuid
@@ -267,6 +268,8 @@ def test_t7_8_recommendation_1000_activities_p95_under_2s_and_no_llm_calls(
 
     timings: list[float] = []
     with rec_env.session() as db:
+        # Clear cycles left by earlier tests. Keep GC enabled during every request.
+        gc.collect()
         for _ in range(7):
             service._clear_cache()
             t0 = time.perf_counter()
@@ -275,9 +278,10 @@ def test_t7_8_recommendation_1000_activities_p95_under_2s_and_no_llm_calls(
             assert len(res.items) == 20
             timings.append(elapsed)
 
-    timings.sort()
-    p95 = _percentile(timings, 0.95)
+    p95 = _percentile(sorted(timings), 0.95)
+    sample_times = ", ".join(f"{elapsed:.3f}" for elapsed in timings)
     print(
-        f"\nT7.8 benchmark (1,000 activities, {len(timings)} cold runs): min={timings[0]:.3f}s p95={p95:.3f}s"
+        f"\nT7.8 benchmark (1,000 activities, {len(timings)} cold runs): "
+        f"p95={p95:.3f}s, samples in run order (s): [{sample_times}]"
     )
-    assert p95 <= 2.0, f"T7.8 1000-activity ranking p95 too slow: {p95:.3f}s (all={timings})"
+    assert p95 <= 2.0, f"T7.8 ranking p95 too slow: {p95:.3f}s (samples: [{sample_times}])"
