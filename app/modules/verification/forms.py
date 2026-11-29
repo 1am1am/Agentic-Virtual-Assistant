@@ -10,7 +10,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
-from uuid import UUID
 
 from app.contracts.activity import (
     ActivityDTO,
@@ -175,99 +174,37 @@ def sanitize_field_choices_for_catalog(
 def resolve_conflict_notice_decision(
     answer: ConfirmationAnswer,
     conflict_tasks: Sequence[VerificationTaskDTO],
-    *,
-    task_activity_id: UUID | None = None,
 ) -> Literal["ignore_target", "cancel", "postpone", "apply_conflicts"]:
-    """[pure] Validate target and action choices for notice/conflict tasks before calling M6 (1.3.1).
-
-    - Checks `answer.notice_target_activity_id` against `payload.notice_target_ids` (or the task's
-      `activity_id` / `candidate_activity_id`); requires target selection when multiple targets exist.
-    - Reads `answer.notice_action` (`NoticeAction.CANCEL`, `NoticeAction.POSTPONE`, `NoticeAction.KEEP`),
-      with legacy fallback for pre-1.3.1 callers/templates.
-    - Fails closed with `ValidationError` (422) on ambiguous/unconfirmed notice answers.
-    """
-    notice_action = getattr(answer, "notice_action", None)
-    explicit_target_confirmed = getattr(answer, "notice_target_confirmed", None)
-    if (
-        notice_action == NoticeAction.KEEP
-        or explicit_target_confirmed is False
-        or answer.duplicate_choice == "different"
-    ):
+    """[pure] Validate the notice action and permitted catalog target (1.3.1)."""
+    notice = next((task for task in conflict_tasks if task.payload.notice_kind), None)
+    action = answer.notice_action
+    if notice is None:
+        if action is not None:
+            raise ValidationError("Yêu cầu này không có thông báo hủy hoặc hoãn.")
+        return "apply_conflicts"
+    if action is NoticeAction.KEEP:
         return "ignore_target"
-
-    all_notice_targets: list[UUID] = []
-    for ct in conflict_tasks:
-        for tid in getattr(ct.payload, "notice_target_ids", []) or []:
-            if tid not in all_notice_targets:
-                all_notice_targets.append(tid)
-
-    chosen_target = getattr(answer, "notice_target_activity_id", None)
+    allowed_targets = notice.payload.notice_target_ids or [notice.activity_id]
+    chosen_target = answer.notice_target_activity_id
     if chosen_target is not None:
-        if all_notice_targets:
-            allowed_targets = set(all_notice_targets)
-        else:
-            allowed_targets = {ct.activity_id for ct in conflict_tasks} | {
-                ct.candidate_activity_id
-                for ct in conflict_tasks
-                if ct.candidate_activity_id is not None
-            }
-            if task_activity_id is not None:
-                allowed_targets.add(task_activity_id)
         if chosen_target not in allowed_targets:
             raise_app_error(
                 ValidationError,
                 "Hoạt động đích được chọn không nằm trong danh sách ứng viên hợp lệ của thông báo.",
                 details={"notice_target_activity_id": "Hoạt động đích không hợp lệ."},
             )
-    else:
-        has_multiple_targets = len(all_notice_targets) >= 2
-        needs_legacy_target_confirmation = any(
-            ct.candidate_activity_id is not None for ct in conflict_tasks
-        )
-        if has_multiple_targets or (
-            needs_legacy_target_confirmation
-            and explicit_target_confirmed is not True
-            and answer.duplicate_choice != "same"
-        ):
-            raise_app_error(
-                ValidationError,
-                "Vui lòng xác nhận hoạt động đích bị ảnh hưởng trước khi áp dụng thông báo hủy hoặc hoãn.",
-                details={"notice_target_activity_id": "Vui lòng chọn hoạt động bị ảnh hưởng."},
-            )
-
-    has_notice = any(
-        ct.payload.cancellation or getattr(ct.payload, "notice_kind", None) is not None
-        for ct in conflict_tasks
-    )
-    has_postponement = any(
-        bool(getattr(ct.payload, "postponement", False))
-        or getattr(ct.payload, "notice_kind", None) in (NoticeKind.POSTPONED, "postpone")
-        for ct in conflict_tasks
-    )
-
-    if notice_action == NoticeAction.CANCEL:
-        return "cancel"
-    if notice_action == NoticeAction.POSTPONE:
-        return "postpone"
-
-    legacy_status_choice = answer.field_choices.get(ActivityField.STATUS)
-    if has_postponement and not any(ct.payload.cancellation for ct in conflict_tasks):
-        return "postpone"
-
-    if has_notice:
-        if legacy_status_choice == "new":
-            return "cancel"
-        if legacy_status_choice == "existing":
-            return "postpone"
+    elif len(allowed_targets) > 1:
         raise_app_error(
             ValidationError,
-            "Vui lòng xác nhận rõ cần Hủy hoạt động hay Tạm hoãn / Giữ trạng thái đang mở.",
-            details={
-                "notice_action": "Vui lòng chọn Hủy hoạt động, Tạm hoãn hoặc Giữ trạng thái mở."
-            },
+            "Vui lòng xác nhận hoạt động đích bị ảnh hưởng trước khi áp dụng thông báo hủy hoặc hoãn.",
+            details={"notice_target_activity_id": "Vui lòng chọn hoạt động bị ảnh hưởng."},
         )
 
-    return "apply_conflicts"
+    if action == NoticeAction.CANCEL and notice.payload.notice_kind != NoticeKind.POSTPONED:
+        return "cancel"
+    if action == NoticeAction.POSTPONE and notice.payload.notice_kind != NoticeKind.CANCELLED:
+        return "postpone"
+    raise ValidationError("Vui lòng chọn hành động phù hợp với thông báo hủy hoặc hoãn.")
 
 
 def _parse_iso_dt(val: Any) -> datetime | None:

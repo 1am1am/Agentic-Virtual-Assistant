@@ -18,6 +18,7 @@ from starlette.requests import Request as StarletteRequest
 
 import app.modules.catalog.service as _catalog_service
 import app.modules.ingestion.service as _ingestion_service
+from app.contracts.activity import ActivityDTO
 from app.contracts.common import CurrentUser, UncertainField
 from app.contracts.enums import (
     ActivityField,
@@ -126,6 +127,16 @@ def _is_conflict_only_view(view: ConfirmationView) -> bool:
     )
 
 
+def _notice_targets(db: Session, view: ConfirmationView) -> dict[UUID, ActivityDTO]:
+    """Load public details for targets on the user's open notice."""
+    targets = {view.activity.id: view.activity}
+    ids = {target_id for task in view.tasks for target_id in task.payload.notice_target_ids}
+    if ids - targets.keys():
+        for activity in _catalog_service.get_activities(db, list(ids - targets.keys())):
+            targets[activity.id] = activity
+    return targets
+
+
 @router.get("/confirm/{activity_id}", response_class=HTMLResponse)
 def get_confirm_page(
     request: Request,
@@ -157,6 +168,7 @@ def get_confirm_page(
             "request": request,
             "current_user": user,
             "view": view,
+            "notice_targets": _notice_targets(db, view),
             "uncertain_map": _build_uncertain_map(view),
             "field_labels": load_activity_field_labels(),
             "error_message_vi": None,
@@ -197,7 +209,7 @@ async def post_confirm_page(
         if k.startswith("choice_"):
             f_name = k[len("choice_") :]
             choice_val = str(form.get(k) or "")
-            if choice_val in ("existing", "new"):
+            if f_name != ActivityField.STATUS.value and choice_val in ("existing", "new"):
                 try:
                     field_choices[ActivityField(f_name)] = choice_val  # type: ignore[assignment]
                 except ValueError:
@@ -252,19 +264,21 @@ async def post_confirm_page(
             form_dict["end_at"] = submitted_end or ""
 
     notice_action_raw = str(form.get("notice_action") or "").strip().lower()
-    notice_action: NoticeAction | None = None
-    if notice_action_raw in ("keep", "cancel", "postpone"):
-        notice_action = NoticeAction(notice_action_raw)
-
     notice_target_raw = str(form.get("notice_target_activity_id") or "").strip()
-    notice_target_activity_id: UUID | None = None
-    if notice_target_raw:
-        try:
-            notice_target_activity_id = UUID(notice_target_raw)
-        except ValueError:
-            notice_target_activity_id = None
 
     try:
+        try:
+            notice_action = NoticeAction(notice_action_raw) if notice_action_raw else None
+            notice_target_activity_id = UUID(notice_target_raw) if notice_target_raw else None
+        except ValueError as exc:
+            raise ValidationError("Lựa chọn hủy hoặc hoãn không hợp lệ.") from exc
+        if notice_target_activity_id and notice_action not in (
+            NoticeAction.CANCEL,
+            NoticeAction.POSTPONE,
+        ):
+            raise ValidationError("Chỉ chọn hoạt động đích khi xác nhận hủy hoặc hoãn.")
+        if notice_action is not None and not _is_conflict_only_view(view_before):
+            raise ValidationError("Yêu cầu này không có thông báo hủy hoặc hoãn.")
         edit = parse_activity_edit_from_form(form_dict, existing=act) if form_dict else None
         answer = ConfirmationAnswer(
             is_activity=is_activity,
@@ -288,6 +302,7 @@ async def post_confirm_page(
                 "request": request,
                 "current_user": user,
                 "view": view_before,
+                "notice_targets": _notice_targets(db, view_before),
                 "uncertain_map": _build_uncertain_map(view_before),
                 "field_labels": load_activity_field_labels(),
                 "error_message_vi": getattr(exc, "message_vi", str(exc)),

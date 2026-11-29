@@ -16,11 +16,12 @@ from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as _catalog_service
 import app.modules.ingestion.service as _ingestion_service
-from app.contracts.activity import ActivityDTO, ActivityEdit, FieldConflict
+from app.contracts.activity import ActivityDTO, FieldConflict
 from app.contracts.enums import (
     ActivityField,
     ActivityStatus,
     FeedbackKind,
+    NoticeKind,
     RejectReason,
     RevisionReason,
     TaskStatus,
@@ -274,9 +275,7 @@ def submit_confirmation(
         notice_decision = resolve_conflict_notice_decision(
             answer,
             conflict_tasks,
-            task_activity_id=activity_id,
         )
-        target_activity_id = getattr(answer, "notice_target_activity_id", None) or activity_id
         if notice_decision == "ignore_target":
             _mark_tasks_answered(open_rows, answer, now_dt)
             db.flush()
@@ -286,8 +285,24 @@ def submit_confirmation(
                 message_vi="Đã ghi nhận thông báo không áp dụng cho hoạt động này; giữ nguyên thông tin hiện tại.",
             )
 
+        notice_task = next((task for task in conflict_tasks if task.payload.notice_kind), None)
+        target_activity_id = activity_id
+        target = activity
+        if notice_task is not None:
+            targets = notice_task.payload.notice_target_ids or [activity_id]
+            target_activity_id = answer.notice_target_activity_id or targets[0]
+            if target_activity_id != activity_id:
+                target = _catalog_service.get_activity(
+                    db, target_activity_id, viewer_user_id=user_id
+                )
+            if target.status != ActivityStatus.PUBLISHED and not (
+                notice_decision == "cancel" and target.status == ActivityStatus.CANCELLED
+            ):
+                raise ValidationError("Hoạt động đích không còn đủ điều kiện để cập nhật.")
+
         if notice_decision == "cancel":
-            _catalog_service.set_cancelled(db, user_id, target_activity_id, raw_id_for_cancel)
+            if target.status != ActivityStatus.CANCELLED:
+                _catalog_service.set_cancelled(db, user_id, target_activity_id, raw_id_for_cancel)
             _mark_tasks_answered(open_rows, answer, now_dt)
             db.flush()
             return ConfirmationResult(
@@ -296,33 +311,14 @@ def submit_confirmation(
                 message_vi="Đã xác nhận hủy hoạt động theo thông báo cập nhật.",
             )
 
-        if notice_decision == "postpone":
-            payload_notice_edit = next(
-                (
-                    ct.payload.notice_edit
-                    for ct in conflict_tasks
-                    if ct.payload.notice_edit is not None
-                    and ct.payload.notice_edit.model_fields_set
-                ),
-                None,
-            )
-            conflict_sched_edit = build_postponement_schedule_edit(
-                all_conflicts,
-                answer.field_choices,
-                user_override_edit=answer.edit,
-            )
-            if payload_notice_edit is not None:
-                merged_kwargs = {
-                    attr: getattr(payload_notice_edit, attr)
-                    for attr in payload_notice_edit.model_fields_set
-                }
-                for attr in conflict_sched_edit.model_fields_set:
-                    merged_kwargs[attr] = getattr(conflict_sched_edit, attr)
-                postpone_edit = ActivityEdit(**merged_kwargs)
-            else:
-                postpone_edit = conflict_sched_edit
+        if notice_decision == "postpone" and notice_task is not None:
+            postpone_edit = notice_task.payload.notice_edit
+            if postpone_edit is None and notice_task.payload.notice_kind == NoticeKind.UNCLEAR:
+                postpone_edit = build_postponement_schedule_edit(
+                    notice_task.payload.conflicts, answer.field_choices
+                )
 
-            if postpone_edit.model_fields_set:
+            if postpone_edit is not None and postpone_edit.model_fields_set:
                 _catalog_service.apply_user_changes(
                     db,
                     user_id,
@@ -344,7 +340,7 @@ def submit_confirmation(
             db.flush()
             return ConfirmationResult(
                 activity_id=target_activity_id,
-                status=activity.status,
+                status=target.status,
                 message_vi="Đã ghi nhận thông báo tạm hoãn; giữ nguyên lịch hiện tại cho đến khi có lịch mới.",
             )
 
