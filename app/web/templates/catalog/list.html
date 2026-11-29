@@ -30,7 +30,7 @@
           <!-- Date range -->
           <div class="form-group">
             <label for="filter-date-from">Từ ngày</label>
-            <input type="date" id="filter-date-from" name="date_from" value="{{ query.date_from.isoformat() if query.date_from else '' }}">
+            <input type="date" id="filter-date-from" name="date_from" value="{{ query.date_from.isoformat() if query.date_from else '' }}"{% if invalid_date_range %} aria-invalid="true"{% endif %}>
           </div>
           <div class="form-group">
             <label for="filter-date-to">Đến ngày</label>
@@ -150,6 +150,7 @@
   </section>
 
   <!-- Results section -->
+  {% if not invalid_date_range %}
   <section class="catalog-results-section" aria-label="Danh sách kết quả">
     <div class="catalog-results-meta">
       <p class="results-count">
@@ -208,6 +209,7 @@
       </div>
     {% endif %}
   </section>
+  {% endif %}
   </div>
 </main>
 {% endblock %}
