@@ -9,20 +9,12 @@ Three skippable steps (Frontend doc §3):
 2. "Điểm rèn luyện" — embeds M5's score form partial (`/partials/score-form`).
 3. "Lịch bận" — M7's "Kết nối Google Calendar" button + preview of busy time, and/or manual
    weekly slots (this module).
-Finishing (or skipping) step 3 sets `onboarding_completed`; the home route (M7) stops
-redirecting to /onboarding (IO-16).
+Finishing (or skipping) step 3 sets `onboarding_completed` through
+`profile.service.complete_onboarding` (the route calls it; the home route (M7) then stops
+redirecting to /onboarding, IO-16). This file only holds the pure step helpers.
 """
 
 from dataclasses import dataclass
-from uuid import UUID
-
-from sqlalchemy.orm import Session
-
-from app.contracts.events import UserContextChanged
-from app.contracts.profile import ProfileDTO
-from app.core import events
-from app.models.profile import StudentProfile
-from app.modules.profile import service
 
 
 @dataclass(frozen=True)
@@ -70,21 +62,3 @@ def next_step(step: int) -> int | None:
     """
     step = clamp_step(step)
     return step + 1 if step < LAST_STEP else None
-
-
-def complete_onboarding(db: Session, user_id: UUID) -> ProfileDTO:
-    """[service][write] Đánh dấu user đã hoàn tất (hoặc bỏ qua) onboarding.
-
-    Đầu vào: db, user_id.
-    Đầu ra: ProfileDTO với onboarding_completed=True.
-    Cam kết: idempotent; tạo hồ sơ rỗng nếu chưa có (giá trị trung tính, PRO-01).
-    Lỗi: không có.
-    Tác dụng: UPDATE student_profiles (flush), publish UserContextChanged(reason="profile").
-    """
-    service.get_profile(db, user_id)  # creates the row if missing
-    row = db.get(StudentProfile, user_id)
-    if row is not None and not row.onboarding_completed:
-        row.onboarding_completed = True
-        db.flush()
-        events.publish(db, UserContextChanged(user_id=user_id, reason="profile"))
-    return service.get_profile(db, user_id)

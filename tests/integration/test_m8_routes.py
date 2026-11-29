@@ -9,6 +9,7 @@ from app.config import Settings
 from app.contracts.common import CurrentUser
 from app.core.deps import csrf_protect, get_db, require_user
 from app.main import create_app
+from app.models.profile import StudentProfile
 from tests.m8_support import M8Env, clock, env, make_activity, register, vn  # noqa: F401
 
 HX = {"HX-Request": "true"}
@@ -140,7 +141,7 @@ def test_busy_slot_unknown_kind_is_422_with_the_right_message(setup) -> None:
 
 
 def test_onboarding_three_steps(setup) -> None:
-    client, _, _ = setup
+    client, users, m8 = setup
     assert "Bước 1" in client.get("/onboarding").text
     r = client.post(
         "/onboarding/1", data={"action": "next", "faculty_code": "cntt"}, follow_redirects=False
@@ -149,8 +150,13 @@ def test_onboarding_three_steps(setup) -> None:
     assert "score-form" in client.get("/onboarding?step=2").text
     step3 = client.get("/onboarding?step=3")
     assert "Kết nối Google Calendar" in step3.text and "Lịch bận 7 ngày tới" in step3.text
+    with m8.session() as check:
+        row = check.get(StudentProfile, users.alice.id)
+        assert row is None or not row.onboarding_completed  # not finished before step 3
     done = client.post("/onboarding/3", data={"action": "skip"}, follow_redirects=False)
     assert done.headers["location"] == "/"
+    with m8.session() as check:  # finishing step 3 goes through profile.service.complete_onboarding
+        assert check.get(StudentProfile, users.alice.id).onboarding_completed is True
 
 
 def test_timetable_fallback_routes(setup) -> None:

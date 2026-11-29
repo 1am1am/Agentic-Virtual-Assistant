@@ -16,9 +16,9 @@ from app.contracts.events import UserContextChanged
 from app.contracts.profile import BusySlotCreate, ProfileUpdate
 from app.core import events
 from app.core.errors import NotFoundError, ValidationError
-from app.models.profile import Term
+from app.models.profile import StudentProfile, Term
 from app.models.tracker import Participation
-from app.modules.profile import integrations, onboarding, service
+from app.modules.profile import integrations, service
 from tests.m8_support import make_activity, make_session, queued_events, register, vn
 
 
@@ -204,8 +204,21 @@ def test_check_conflict_unknown_time_skips_db(env, db, clock) -> None:
 
 def test_onboarding_completion_is_idempotent(env, db, clock) -> None:
     user = env.user()
-    assert onboarding.complete_onboarding(db, user).onboarding_completed
-    assert onboarding.complete_onboarding(db, user).onboarding_completed
+    assert service.complete_onboarding(db, user).onboarding_completed
+    assert service.complete_onboarding(db, user).onboarding_completed
+
+
+def test_complete_onboarding_creates_profile_and_publishes_once(env, db, clock) -> None:
+    user = env.user()
+    assert db.get(StudentProfile, user) is None  # no profile row yet
+    first = service.complete_onboarding(db, user)
+    assert first.onboarding_completed and first.faculty_code is None
+    published = [e for e in queued_events(db) if isinstance(e, UserContextChanged)]
+    assert [(e.user_id, e.reason) for e in published] == [(user, "profile")]
+    service.complete_onboarding(db, user)  # second call: nothing new queued
+    again = [e for e in queued_events(db) if isinstance(e, UserContextChanged)]
+    assert len(again) == 1
+    assert service.get_profile(db, user).onboarding_completed
 
 
 def test_events_dispatched_after_commit_only(env, clock) -> None:
