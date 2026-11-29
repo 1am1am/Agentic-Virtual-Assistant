@@ -62,13 +62,21 @@ giá mới (§4.9), nên kiểm tra Python là cách rẻ hơn.
   nên cả 34 hoạt động có nhãn đều được chấm.
 - **Nhóm thừa** đều cùng một kiểu: ngày hội việc làm và talkshow nghề nghiệp được gắn **cả C2 (học thuật)
   và C3 (tư vấn nghề nghiệp)**: G007, G011, G019, G020, G021, G023, G024. Nhóm đúng luôn có mặt, nên sinh
-  viên vẫn thấy đúng; nhóm thêm là C2 với lý do "hội thảo". **Câu hỏi cho M5:** quy chế có tính ngày hội
-  việc làm vào C2 không? Nếu không, nên thêm ví dụ vào prompt v3 hoặc một luật lọc trong Python
-  (`evaluate_with_rules`), vì ĐRL ước lượng có thể cao hơn thật nếu cộng ở hai nhóm.
+  viên vẫn thấy đúng; nhóm thêm là C2 với lý do "hội thảo". Theo D-09, các nhóm này là **lựa chọn thay
+  thế, không cộng dồn**, nên tổng ĐRL ước lượng không bị tính hai lần. **Câu hỏi cho M5:** quy chế có cho
+  ngày hội việc làm vào C2 không? Nếu không, nên thêm ví dụ vào prompt v3 hoặc một luật lọc trong Python
+  (`evaluate_with_rules`) để sinh viên không thấy một lựa chọn sai.
+
+### Đo lại với đủ 42 nhãn (29/11, tagger v2 thật)
+
+Lần chạy ở trên dùng 34 nhãn có trên `main`. M5 đã duyệt thêm 8 nhãn (PR `m3/m5-drl-labels`, chưa merge).
+Chạy lại suite ĐRL với đủ 42 nhãn (`--llm-mode real`; 34 ca lấy từ cache, 8 ca mới gọi Gemini):
+**1.00 (42/42)**, không fallback, nhóm thừa 10/42. Cả 8 ca mới (G014, G015, G016, G027, G043, G044, G051,
+G052) đều đúng. `2026-11-29_drl.md` trên nhánh `m3/e2e-step4` là lần chạy 42 nhãn này.
 
 ## 3. Tóm tắt cho báo cáo cuối (T3.8)
 
-- Chuỗi app hiện tại (`v7` → `drl_tagger/v2`) **đạt 9/10 ngưỡng trích xuất và ngưỡng ĐRL**. Ngưỡng không
+- Chuỗi app hiện tại (`v7` → `drl_tagger/v2`) **đạt 9/10 ngưỡng trích xuất và ngưỡng ĐRL** (1.00 trên 42 nhãn). Ngưỡng không
   đạt (gắn cờ khi sai) là do 1 ca trên mẫu số 4; báo cáo cuối nên ghi cả hai lần chạy (M2 3/3, M3 3/4) và
   nói rõ mẫu số nhỏ.
 - Cập nhật `final_report.md` mục 1, 4, 5 với các số này khi PR 2 (`m3/t3-8-report`) đã merge.

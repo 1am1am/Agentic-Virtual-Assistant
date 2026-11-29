@@ -20,6 +20,9 @@
         "campus_code": "nvc",
         "location_text": "Phòng I43, tòa nhà I - cơ sở 227 Nguyễn Văn Cừ, P.4, Q.5",
         "registration_url": "https://forms.gle/aMyF4gvXYatMeP7H6",
+        "expected_category_codes": [
+          "C2"
+        ],
         "null_fields": [
           "start_at",
           "end_at",

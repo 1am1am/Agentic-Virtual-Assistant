@@ -36,29 +36,52 @@ Fixtures
   that exports it made the retrieval test return nothing. Every ``FEATURE_*`` variable is removed for the test
   (``monkeypatch`` restores it); a test that needs a flag sets it itself.
 
-Database, app and login helpers (``integration_engine``, ``app``, ``make_client``, ``make_user``,
-``login_as``) live in tests/integration/conftest.py (M1, T1.5) and are used from there.
+Database, app and login fixtures (written by M1 for T1.5, moved here by M3 so every test folder,
+including tests/e2e, gets them without re-importing):
+- ``integration_server`` / ``integration_engine`` / ``session_factory``: a throwaway PostgreSQL
+  database per test (``cq_t15_<random>``) with the extensions, every table and the view; skipped
+  locally and FAILS in CI when the server is unreachable.
+- ``app``: ``create_app()`` on that database. ``make_client(app=None)``: a client with its own
+  cookie jar. ``make_user(email, password=..., **columns)`` -> user id. ``login_as(email)`` -> a
+  logged-in client (real /login form). ``csrf_for(client)`` -> the CSRF token of that session.
 """
 
+import contextlib
 import os
+import re
+import uuid
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any, NoReturn
+from uuid import UUID
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
+from sqlalchemy import Engine, create_engine, select, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.contracts.activity import ActivityDTO
 from app.contracts.common import CurrentUser, FrozenModel
 from app.contracts.enums import FetchStatus
 from app.contracts.ingestion import FetchResult
 from app.contracts.profile import ProfileDTO
-from app.core import timeutil
+from app.core import deps, timeutil
+from app.core.security import hash_password
 from app.core.templating import templates
+from app.db import session_factory_for
 from app.llm import gateway
 from app.llm.fake import FakeLLM
 from app.llm.logging import GatewayPayload, capture_payloads
+from app.main import create_app
+from app.models import Base
+from app.models.drl_eval import ACTIVITY_DRL_FILTER_VIEW_SQL
+from app.models.platform import User
 from app.modules.catalog import service as catalog_service
 from app.modules.ingestion import sources as ingestion_sources
 
@@ -188,3 +211,159 @@ def capture_gateway_payloads() -> Iterator[list[GatewayPayload]]:
     """Every prompt sent through the gateway during the test, in order (IO §10.3)."""
     with capture_payloads() as payloads:
         yield payloads
+
+
+# --- database, app and login fixtures (M1, T1.5) ---------------------------------------
+
+SECRET_KEY = "i" * 32
+DEFAULT_PASSWORD = "correct-horse-battery"
+TOKEN_RE = re.compile(r'name="csrf_token" value="([^"]*)"')
+_EXTENSIONS = ("vector", "pgcrypto", "pg_trgm")
+_DB_PREFIX = "cq_t15_"
+
+
+def _unavailable(reason: str) -> NoReturn:
+    """Skip locally, fail in CI (GitHub Actions sets the CI variable)."""
+    if os.environ.get("CI"):
+        pytest.fail(f"CI requires PostgreSQL for the integration tests: {reason}", pytrace=False)
+    pytest.skip(f"PostgreSQL not available ({reason}). Start it with: docker compose up -d db")
+
+
+def _drop_stale_databases(engine: Engine) -> None:
+    """Drop ``cq_t15_<12 hex>`` databases left by an interrupted run (none is in use at this point)."""
+    pattern = re.compile(rf"{_DB_PREFIX}[0-9a-f]{{12}}")
+    with engine.connect() as connection:
+        names = connection.execute(
+            text("SELECT datname FROM pg_database WHERE datname LIKE :prefix"),
+            {"prefix": _DB_PREFIX.replace("_", "\\_") + "%"},
+        ).scalars()
+        for name in [n for n in names if pattern.fullmatch(n)]:
+            with contextlib.suppress(SQLAlchemyError):  # in use by another session: not stale
+                connection.execute(text(f'DROP DATABASE IF EXISTS "{name}"'))
+
+
+@pytest.fixture(scope="session")
+def integration_server() -> Iterator[Engine]:
+    """Admin engine on the server of DATABASE_URL, used only to CREATE and DROP databases."""
+    url = make_url(get_settings().database_url)
+    engine = create_engine(url, isolation_level="AUTOCOMMIT", connect_args={"connect_timeout": 3})
+    try:
+        with engine.connect() as connection:
+            allowed = connection.execute(
+                text("SELECT rolcreatedb OR rolsuper FROM pg_roles WHERE rolname = current_user")
+            ).scalar()
+    except SQLAlchemyError as exc:
+        engine.dispose()
+        _unavailable(f"{type(exc).__name__} connecting to {url.host}:{url.port}")
+    if not allowed:
+        engine.dispose()
+        _unavailable("the database role needs the CREATEDB privilege")
+    _drop_stale_databases(engine)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def integration_engine(integration_server: Engine) -> Iterator[Engine]:
+    """A throwaway database with extensions, all tables and the view; dropped after the test."""
+    name = f"{_DB_PREFIX}{uuid.uuid4().hex[:12]}"
+    with integration_server.connect() as connection:
+        connection.execute(text(f'CREATE DATABASE "{name}"'))
+    engine = create_engine(
+        integration_server.url.set(database=name), connect_args={"connect_timeout": 3}
+    )
+    try:
+        try:
+            with engine.begin() as connection:
+                for extension in _EXTENSIONS:
+                    connection.execute(text(f"CREATE EXTENSION IF NOT EXISTS {extension}"))
+        except SQLAlchemyError as exc:
+            _unavailable(f"cannot create the extensions {_EXTENSIONS}: {type(exc).__name__}")
+        Base.metadata.create_all(engine)
+        with engine.begin() as connection:
+            connection.execute(text(ACTIVITY_DRL_FILTER_VIEW_SQL))
+        yield engine
+    finally:
+        engine.dispose()
+        with integration_server.connect() as connection:
+            connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+
+
+@pytest.fixture
+def session_factory(integration_engine: Engine) -> sessionmaker[Session]:
+    return session_factory_for(integration_engine)
+
+
+@pytest.fixture
+def app_settings() -> Settings:
+    return Settings(_env_file=None, secret_key=SECRET_KEY)
+
+
+@pytest.fixture
+def app(
+    session_factory: sessionmaker[Session],
+    app_settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> FastAPI:
+    """The real app on the throwaway database. ``get_db`` and ``require_user`` both use it."""
+    monkeypatch.setattr(deps, "get_session_factory", lambda: session_factory)
+    return create_app(app_settings)
+
+
+@pytest.fixture
+def make_client(app: FastAPI) -> Callable[..., TestClient]:
+    """``make_client(app=None)``: a new client with its own cookie jar; redirects are not followed."""
+
+    def _make(other_app: FastAPI | None = None) -> TestClient:
+        return TestClient(other_app or app, follow_redirects=False, raise_server_exceptions=False)
+
+    return _make
+
+
+@pytest.fixture
+def csrf_for() -> Callable[[TestClient], str]:
+    """``csrf_for(client)``: the CSRF token of the client's session (starts one if needed)."""
+
+    def _token(client: TestClient) -> str:
+        match = TOKEN_RE.search(client.get("/login").text)
+        assert match, "the login form has no CSRF token"
+        return match.group(1)
+
+    return _token
+
+
+@pytest.fixture
+def make_user(session_factory: sessionmaker[Session]) -> Callable[..., UUID]:
+    """``make_user(email, password=DEFAULT_PASSWORD, **columns)`` -> user id (get or create)."""
+
+    def _make(email: str, password: str = DEFAULT_PASSWORD, **columns: Any) -> UUID:
+        with session_factory() as db:
+            existing = db.scalar(select(User).where(User.email == email))
+            if existing is not None:
+                return existing.id
+            user = User(email=email, password_hash=hash_password(password), **columns)
+            db.add(user)
+            db.commit()
+            return user.id
+
+    return _make
+
+
+@pytest.fixture
+def login_as(
+    make_user: Callable[..., UUID],
+    make_client: Callable[..., TestClient],
+    csrf_for: Callable[[TestClient], str],
+) -> Callable[..., TestClient]:
+    """``login_as(email, password=DEFAULT_PASSWORD)`` -> a logged-in client (real /login form)."""
+
+    def _login(email: str, password: str = DEFAULT_PASSWORD) -> TestClient:
+        make_user(email, password)
+        client = make_client()
+        response = client.post(
+            "/login", data={"csrf_token": csrf_for(client), "email": email, "password": password}
+        )
+        assert response.status_code == 303, f"login as {email} failed: {response.status_code}"
+        return client
+
+    return _login

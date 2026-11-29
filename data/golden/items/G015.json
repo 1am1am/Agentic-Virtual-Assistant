@@ -18,6 +18,9 @@
         "title": "Góc sẻ chia - We Talk 2026",
         "format": "offline",
         "registration_url": "https://link.hcmus.edu.vn/GocSeChia",
+        "expected_category_codes": [
+          "C2"
+        ],
         "null_fields": [
           "start_at",
           "end_at",
