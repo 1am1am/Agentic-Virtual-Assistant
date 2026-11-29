@@ -11,6 +11,11 @@ from app.modules.profile import schedule, timetable
 from tests.m8_support import vn
 
 TERM = (date(2026, 9, 1), date(2027, 1, 15))
+NOW = vn(2026, 11, 18, 9)  # "now" handed to the pure validate_slot (it never reads the clock)
+
+
+def validate(slot: BusySlotCreate, now: datetime = NOW) -> BusySlotCreate:
+    return schedule.validate_slot(slot, now=now)
 
 
 def test_weekly_expansion_one_interval_per_matching_day_in_utc() -> None:
@@ -33,7 +38,7 @@ def test_weekly_expansion_ignores_days_outside_term() -> None:
 
 def test_overnight_weekly_slot_rejected() -> None:
     with pytest.raises(ValidationError) as err:
-        schedule.validate_slot(
+        validate(
             BusySlotCreate(
                 kind=BusySlotKind.WEEKLY, weekday=2, start_time=time(22), end_time=time(1)
             )
@@ -43,13 +48,11 @@ def test_overnight_weekly_slot_rejected() -> None:
 
 def test_weekly_slot_requires_weekday() -> None:
     with pytest.raises(ValidationError):
-        schedule.validate_slot(
-            BusySlotCreate(kind=BusySlotKind.WEEKLY, start_time=time(7), end_time=time(9))
-        )
+        validate(BusySlotCreate(kind=BusySlotKind.WEEKLY, start_time=time(7), end_time=time(9)))
 
 
 def test_one_off_slot_converted_to_utc_and_label_trimmed() -> None:
-    clean = schedule.validate_slot(
+    clean = validate(
         BusySlotCreate(
             kind=BusySlotKind.ONE_OFF,
             start_at=vn(2026, 12, 1, 8),
@@ -63,7 +66,7 @@ def test_one_off_slot_converted_to_utc_and_label_trimmed() -> None:
 
 def test_one_off_end_before_start_rejected() -> None:
     with pytest.raises(ValidationError):
-        schedule.validate_slot(
+        validate(
             BusySlotCreate(
                 kind=BusySlotKind.ONE_OFF, start_at=vn(2026, 12, 1, 10), end_at=vn(2026, 12, 1, 8)
             )
@@ -72,7 +75,7 @@ def test_one_off_end_before_start_rejected() -> None:
 
 def test_shapes_never_mix() -> None:
     with pytest.raises(ValidationError):
-        schedule.validate_slot(
+        validate(
             BusySlotCreate(
                 kind=BusySlotKind.WEEKLY,
                 weekday=1,
@@ -114,6 +117,34 @@ def test_timetable_parse_text_dedupes() -> None:
 def test_unknown_kind_is_rejected_with_the_right_message() -> None:
     slot = BusySlotCreate.model_construct(kind="monthly", label=None)  # bypasses enum validation
     with pytest.raises(ValidationError) as err:
-        schedule.validate_slot(slot)
+        validate(slot)
     assert err.value.message_vi == "Loại lịch bận không hợp lệ."
     assert "kind" in (err.value.details or {})
+
+
+def _one_off(start: datetime, end: datetime) -> BusySlotCreate:
+    return BusySlotCreate(kind=BusySlotKind.ONE_OFF, start_at=start, end_at=end)
+
+
+def test_one_off_slot_that_already_ended_is_rejected() -> None:
+    with pytest.raises(ValidationError) as err:
+        validate(_one_off(vn(2026, 11, 17, 8), vn(2026, 11, 17, 10)))  # yesterday
+    assert err.value.message_vi == "Lịch bận này đã kết thúc."
+    assert "end_at" in (err.value.details or {})
+    with pytest.raises(ValidationError):
+        validate(_one_off(vn(2020, 1, 1, 8), vn(2020, 1, 1, 10)))
+
+
+def test_one_off_slot_ending_exactly_now_is_rejected_but_ongoing_and_future_are_kept() -> None:
+    with pytest.raises(ValidationError):
+        validate(_one_off(vn(2026, 11, 18, 8), NOW))  # end == now: already over (half-open)
+    ongoing = validate(_one_off(vn(2026, 11, 18, 8), vn(2026, 11, 18, 10)))
+    assert ongoing.end_at == datetime(2026, 11, 18, 3, tzinfo=UTC)
+    assert validate(_one_off(vn(2026, 12, 1, 8), vn(2026, 12, 1, 10))).kind == BusySlotKind.ONE_OFF
+
+
+def test_weekly_slots_are_not_affected_by_now() -> None:
+    weekly = BusySlotCreate(
+        kind=BusySlotKind.WEEKLY, weekday=0, start_time=time(7), end_time=time(9)
+    )
+    assert validate(weekly, now=vn(2030, 1, 1)).weekday == 0

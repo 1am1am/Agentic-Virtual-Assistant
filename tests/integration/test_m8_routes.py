@@ -90,6 +90,24 @@ def test_busy_slot_htmx_flow_and_authz(setup) -> None:
     assert client.post(f"/profile/busy-slots/{slot_id}/delete", headers=HX).status_code == 200
 
 
+def test_busy_slot_in_the_past_is_422_but_ongoing_and_future_are_saved(setup) -> None:
+    client, _, _ = setup  # frozen clock: 2026-11-18 09:00 (Vietnam time)
+
+    def post(start: str, end: str):
+        return client.post(
+            "/profile/busy-slots",
+            headers=HX,
+            data={"kind": "one_off", "start_at": start, "end_at": end, "label": "Thi"},
+        )
+
+    old = post("2020-01-01T08:00", "2020-01-01T10:00")
+    assert old.status_code == 422 and "Lịch bận này đã kết thúc." in old.text
+    yesterday = post("2026-11-17T08:00", "2026-11-17T10:00")
+    assert yesterday.status_code == 422
+    assert post("2026-11-18T08:00", "2026-11-18T10:00").status_code == 200  # ongoing
+    assert post("2026-11-20T08:00", "2026-11-20T10:00").status_code == 200  # future
+
+
 def test_busy_slot_unknown_kind_is_422_with_the_right_message(setup) -> None:
     client, _, _ = setup
     r = client.post(
