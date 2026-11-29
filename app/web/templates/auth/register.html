@@ -8,7 +8,13 @@
 {% block content %}
 {% from "components/form_errors.html" import form_errors %}
 <main class="container auth-page">
-  <h1>Đăng ký</h1>
+  <div class="cq-auth-layout">
+  <div class="cq-auth-lead">
+    <p>Hoạt động sinh viên HCMUS</p>
+    <strong>Lên lịch tham gia và theo dõi Điểm Rèn Luyện.</strong>
+  </div>
+  <section class="cq-panel" aria-labelledby="auth-title">
+  <h1 id="auth-title">Đăng ký</h1>
   {{ form_errors(errors, none, {"email": "Email", "display_name": "Tên hiển thị", "password": "Mật khẩu"}) }}
   <form method="post" action="/register">
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
@@ -31,5 +37,7 @@
     <button type="submit">Đăng ký</button>
   </form>
   <p>Đã có tài khoản? <a href="/login{% if next %}?next={{ next|urlencode }}{% endif %}">Đăng nhập</a></p>
+  </section>
+  </div>
 </main>
 {% endblock %}

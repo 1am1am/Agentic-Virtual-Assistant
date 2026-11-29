@@ -26,7 +26,8 @@
 </div>
 {% endblock %}
 {% block content %}
-<main class="container error-page">
+<main class="container error-page cq-page-narrow">
+  <section class="cq-panel">
   <h1>Đã xảy ra lỗi</h1>
   <p role="alert">{{ message_vi }}</p>
   {% if details %}
@@ -35,6 +36,7 @@
   </ul>
   {% endif %}
   <p><small>Mã yêu cầu: {{ request_id }}</small></p>
-  <p><a href="/">Về trang chủ</a></p>
+  <a href="/" role="button" class="outline">Về trang chủ</a>
+  </section>
 </main>
 {% endblock %}

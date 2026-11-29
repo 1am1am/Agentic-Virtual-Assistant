@@ -12,6 +12,7 @@
   <p><small>Chỉ hiển thị mục đích, mô hình, phiên bản prompt, cache, độ trễ, trạng thái và mã lỗi. Không có nội dung prompt và không có dữ liệu cá nhân.</small></p>
   {% if rows %}
   <div class="table-scroll">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Nhật ký yêu cầu AI">
     <table>
       <thead>
         <tr>
@@ -40,6 +41,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   </div>
   {% else %}
   {{ empty_state("Chưa có lượt gọi LLM nào.") }}

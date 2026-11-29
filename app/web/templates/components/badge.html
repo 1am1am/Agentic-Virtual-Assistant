@@ -17,6 +17,7 @@
     confidence_badge(level)  "Độ tin cậy: Cao / Trung bình / Thấp"; renders nothing for None or an unknown value
     uncertain_badge(reason_vi=none)  highlighted box (border + icon): "Cần kiểm tra" and, when given, ": <reason>"
                           (the reason is Vietnamese text from the pipeline; it is escaped like everything else) -#}
+{% from "components/icon.html" import icon %}
 {% macro basis_badge(basis) -%}
 {%- set key = basis.value if (basis is not none and basis.value is defined) else basis -%}
 {%- if key == "explicit" -%}
@@ -63,7 +64,7 @@
 
 {% macro uncertain_badge(reason_vi=none) -%}
 <div class="uncertain-box" role="note">
-  <span class="uncertain-icon" aria-hidden="true">⚠</span>
+  <span class="uncertain-icon" aria-hidden="true">{{ icon("warning") }}</span>
   <span><strong>Cần kiểm tra</strong>{% if reason_vi %}<span class="uncertain-reason">: {{ reason_vi }}</span>{% endif %}</span>
 </div>
 {%- endmacro %}
