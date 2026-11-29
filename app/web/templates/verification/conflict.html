@@ -19,18 +19,43 @@
 
   <form method="post" action="/confirm/{{ view.activity.id }}">
     <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+    {% if error_message_vi %}<p role="alert">{{ error_message_vi }}</p>{% endif %}
     {% for task in view.tasks %}
-      {% if task.payload.cancellation %}
+      {% set kind = task.payload.notice_kind %}
+      {% if kind %}
+        {% set target_ids = task.payload.notice_target_ids or [task.activity_id] %}
+        {% set edit = task.payload.notice_edit %}
         <article class="conflict-card cancellation-conflict-card">
-          <h2>⚠️ Thông báo hủy hoạt động</h2>
+          <h2>{{ {'cancelled': 'Thông báo hủy hoạt động', 'postponed': 'Thông báo tạm hoãn'}.get(kind, 'Thông báo chưa rõ là hủy hay hoãn') }}</h2>
+          {% if target_ids|length > 1 %}
+            <label for="notice-target">Chọn hoạt động bị ảnh hưởng khi xác nhận hủy hoặc hoãn</label>
+            <select id="notice-target" name="notice_target_activity_id">
+              <option value="">Chọn một hoạt động</option>
+              {% for target_id in target_ids if target_id in notice_targets %}
+                {% set target = notice_targets[target_id] %}
+                <option value="{{ target.id }}">{{ target.title }} · {{ target.start_at|vn_datetime(target.end_at, has_time=target.start_has_time) or 'Chưa rõ lịch' }}{% if target.location_text %} · {{ target.location_text }}{% endif %}</option>
+              {% endfor %}
+            </select>
+          {% else %}
+            {% set target = notice_targets.get(target_ids[0]) %}
+            {% if target %}<p><strong>Lịch hiện tại</strong> {{ target.start_at|vn_datetime(target.end_at, has_time=target.start_has_time) or 'Chưa rõ' }}</p>{% endif %}
+          {% endif %}
+          {% if kind != 'cancelled' %}
+            <p><strong>Lịch mới</strong> {% if edit and edit.start_at %}{{ edit.start_at|vn_datetime(edit.end_at, has_time=edit.start_has_time) }}{% elif not edit or not edit.sessions %}Chưa có lịch mới{% endif %}</p>
+            {% for session in (edit.sessions or [] if edit else []) %}
+              <p>{{ session.label or 'Buổi' }} · {{ session.start_at|vn_datetime(session.end_at, has_time=session.start_has_time) or 'Chưa rõ' }}</p>
+            {% endfor %}
+          {% endif %}
           <label>
-            <input type="radio" name="choice_status" value="existing" checked>
-            <span>Giữ trạng thái đang mở hiện tại</span>
+            <input type="radio" name="notice_action" value="keep" checked>
+            <span>Giữ nguyên hoạt động</span>
           </label>
-          <label>
-            <input type="radio" name="choice_status" value="new">
-            <span>Xác nhận hoạt động đã bị hủy</span>
-          </label>
+          {% if kind != 'postponed' %}
+            <label><input type="radio" name="notice_action" value="cancel">Xác nhận hủy hoạt động</label>
+          {% endif %}
+          {% if kind != 'cancelled' %}
+            <label><input type="radio" name="notice_action" value="postpone">Xác nhận tạm hoãn hoạt động</label>
+          {% endif %}
         </article>
       {% endif %}
 

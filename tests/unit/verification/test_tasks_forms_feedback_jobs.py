@@ -25,6 +25,8 @@ from app.contracts.enums import (
     AttendanceRequirement,
     ConfidenceLevel,
     FeedbackKind,
+    NoticeAction,
+    NoticeKind,
     RejectReason,
     RevisionReason,
     TaskStatus,
@@ -549,8 +551,8 @@ def test_notice_confirmation_cancel_vs_postpone_with_and_without_schedule_and_am
     assert len(applied_edits) == 0
     assert t_ambig.status == TaskStatus.OPEN.value
 
-    # 2. Ambiguous target (candidate_activity_id present) without target confirmation -> fails closed with 422
-    t_ambig.candidate_activity_id = activity_id
+    # 2. Multiple notice targets require an explicit selection.
+    t_ambig.payload["notice_target_ids"] = [str(activity_id), str(uuid4())]
     with pytest.raises(ValidationError):
         verification_service.submit_confirmation(
             session,  # type: ignore[arg-type]
@@ -558,19 +560,19 @@ def test_notice_confirmation_cancel_vs_postpone_with_and_without_schedule_and_am
             activity_id,
             ConfirmationAnswer(
                 is_activity=True,
-                field_choices={ActivityField.STATUS: "new"},
+                notice_action=NoticeAction.CANCEL,
             ),
         )
     assert len(cancelled_calls) == 0
 
-    # 3. Submitter says target does NOT match (duplicate_choice="different") -> closes task, catalog untouched
+    # 3. Keep closes the task without changing the catalog, even with an old STATUS choice.
     res_ignore = verification_service.submit_confirmation(
         session,  # type: ignore[arg-type]
         user_id,
         activity_id,
         ConfirmationAnswer(
             is_activity=True,
-            duplicate_choice="different",
+            notice_action=NoticeAction.KEEP,
             field_choices={ActivityField.STATUS: "new"},
         ),
     )
@@ -587,9 +589,8 @@ def test_notice_confirmation_cancel_vs_postpone_with_and_without_schedule_and_am
         activity_id,
         ConfirmationAnswer(
             is_activity=True,
-            duplicate_choice="same",
+            notice_action=NoticeAction.POSTPONE,
             field_choices={
-                ActivityField.STATUS: "existing",
                 ActivityField.TITLE: "new",  # Non-schedule field must not overwrite title on postponement
                 ActivityField.START: "new",
             },
@@ -633,8 +634,8 @@ def test_notice_confirmation_cancel_vs_postpone_with_and_without_schedule_and_am
         activity_id,
         ConfirmationAnswer(
             is_activity=True,
+            notice_action=NoticeAction.POSTPONE,
             field_choices={
-                ActivityField.STATUS: "existing",
                 ActivityField.START: "new",
                 ActivityField.SESSIONS: "new",
             },
@@ -653,8 +654,7 @@ def test_notice_confirmation_cancel_vs_postpone_with_and_without_schedule_and_am
         activity_id,
         ConfirmationAnswer(
             is_activity=True,
-            duplicate_choice="same",
-            field_choices={ActivityField.STATUS: "new"},
+            notice_action=NoticeAction.CANCEL,
         ),
     )
     assert res_cancel.status == ActivityStatus.CANCELLED
@@ -663,9 +663,6 @@ def test_notice_confirmation_cancel_vs_postpone_with_and_without_schedule_and_am
     assert t_cancel.status == TaskStatus.ANSWERED.value
 
     # 7. Contracts 1.3.1: multi-target notice_target_ids + notice_action (cancel / postpone / keep)
-    from app.contracts.activity import ActivityEdit
-    from app.contracts.enums import NoticeAction, NoticeKind
-
     cancelled_calls.clear()
     applied_edits.clear()
     alt_target_id = uuid4()
