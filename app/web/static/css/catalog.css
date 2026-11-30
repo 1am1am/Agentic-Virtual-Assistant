@@ -16,8 +16,14 @@
 .filter-actions button { margin: 0; }
 .catalog-results-section, .cq-detail-facts { min-inline-size: 0; }
 .results-count { margin-block-end: .6rem; color: var(--cq-muted); }
-.activity-cards-list { overflow: hidden; }
-.activity-cards-list .activity-card + .activity-card { border-block-start: 1px solid var(--cq-rule); }
+.activity-cards-list {
+  display: grid; gap: var(--cq-s2); padding: var(--cq-s2);
+  background: var(--cq-tray-cream); border: 1px solid var(--cq-tray-cream-edge); border-radius: var(--cq-radius-card);
+  box-shadow: inset 0 1px 0 var(--cq-glint), inset 0 -22px 30px -28px var(--cq-tray-shade);
+}
+.activity-cards-list .activity-card {
+  margin: 0; background: var(--cq-surface); border: 1px solid var(--cq-rule); border-radius: var(--cq-radius); box-shadow: var(--cq-shadow-label);
+}
 .pagination-nav { justify-content: space-between; margin-block: .9rem; }
 .pagination-nav > * { display: inline-flex; align-items: center; min-block-size: var(--app-tap); margin: 0; padding: .4rem; }
 .pagination-nav .disabled { color: var(--cq-muted); }
@@ -50,5 +56,14 @@
 }
 @media (min-width: 56rem) {
   .catalog-layout { grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr); }
-  .cq-detail-layout { grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 1fr); }
+  .cq-detail-layout { grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 1fr); grid-template-rows: auto 1fr; }
+  .cq-detail-layout > .cq-detail-facts { grid-column: 1; grid-row: 1 / span 2; }
+  .cq-detail-layout > .cq-detail-actions { grid-column: 2; grid-row: 1; }
+  .cq-detail-layout > .cq-detail-secondary { grid-column: 2; grid-row: 2; align-self: start; }
 }
+.cq-detail-glance { margin-block: 0 var(--cq-s6); }
+.cq-detail-glance .cq-agenda__row { background: var(--cq-surface); border: 1px solid var(--cq-rule); border-radius: var(--cq-radius); box-shadow: var(--cq-shadow-label); }
+.cq-detail-glance .cq-when__time { font-size: var(--cq-text-xl); }
+.cq-glance-list { display: grid; gap: var(--cq-s2) var(--cq-s6); margin: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.cq-glance-list dt { color: var(--cq-muted); font-size: var(--cq-text-sm); font-weight: 400; }
+.cq-glance-list dd { margin: 0; color: var(--cq-ink); font-weight: 500; }

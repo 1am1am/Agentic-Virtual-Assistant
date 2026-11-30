@@ -41,7 +41,99 @@
     </div>
   </header>
 
+  {#- At a glance: the time column of the activity tray, the place and the organizer. Same values as the facts below. -#}
+  <section class="cq-tray cq-tray--mint cq-detail-glance" aria-label="Tóm tắt lịch và địa điểm">
+    <div class="cq-agenda__row">
+      <div class="cq-when">
+        {% if activity.start_at is not none and activity.start_has_time %}
+          {% set start_parts = (activity.start_at | vn_datetime).split(' · ') %}
+          <span class="cq-when__date">{{ start_parts[0] }}{% if activity.year_inferred %} (năm suy đoán){% endif %}</span>
+          {% if start_parts | length > 1 %}<span class="cq-when__time">{{ start_parts[1] }}</span>{% endif %}
+          {% if activity.end_at is not none %}
+            {% set end_parts = (activity.end_at | vn_datetime).split(' · ') %}
+            <span class="cq-when__end">đến {{ end_parts[1] if (end_parts | length > 1 and end_parts[0] == start_parts[0]) else end_parts | join(' · ') }}</span>
+          {% endif %}
+        {% elif activity.start_at is not none %}
+          <span class="cq-when__date">{{ activity.start_at | vn_date }}{% if activity.year_inferred %} (năm suy đoán){% endif %}</span>
+          <span class="cq-when__time is-unknown">Chưa rõ giờ</span>
+        {% else %}
+          <span class="cq-when__time is-unknown">Chưa rõ thời gian</span>
+        {% endif %}
+      </div>
+      <dl class="cq-glance-list">
+        <div><dt>Địa điểm</dt><dd>{% if activity.location_text %}{{ activity.location_text }}{% elif activity.campus_code %}{{ activity.campus_code | campus_label }}{% elif activity.online_platform %}{{ activity.online_platform }}{% else %}Chưa rõ{% endif %}</dd></div>
+        <div><dt>Đơn vị tổ chức</dt><dd>{{ activity.organizer if activity.organizer else 'Chưa rõ' }}</dd></div>
+      </dl>
+    </div>
+  </section>
+
   <div class="cq-detail-layout">
+  <section class="activity-partial-slots cq-detail-actions" aria-label="Theo dõi, trùng lịch và ĐRL">
+    <section id="partial-slot-track-button" class="partial-slot" aria-label="Theo dõi hoạt động" aria-live="polite">
+      <div class="slot-loading"
+           hx-get="/partials/track-button/{{ activity.id }}"
+           hx-trigger="load"
+           hx-swap="innerHTML"
+           hx-target="#partial-slot-track-button">
+        <p>Đang tải trạng thái theo dõi...</p>
+        <button type="button"
+                class="secondary outline retry-button"
+                hx-get="/partials/track-button/{{ activity.id }}"
+                hx-target="#partial-slot-track-button"
+                hx-swap="innerHTML">
+          Thử lại
+        </button>
+      </div>
+    </section>
+    <section id="partial-slot-conflict" class="partial-slot" aria-label="Kiểm tra trùng lịch" aria-live="polite">
+      <div class="slot-loading"
+           hx-get="/partials/conflict/{{ activity.id }}"
+           hx-trigger="load"
+           hx-swap="innerHTML"
+           hx-target="#partial-slot-conflict">
+        <p>Đang kiểm tra trùng lịch...</p>
+        <button type="button"
+                class="secondary outline retry-button"
+                hx-get="/partials/conflict/{{ activity.id }}"
+                hx-target="#partial-slot-conflict"
+                hx-swap="innerHTML">
+          Thử lại
+        </button>
+      </div>
+    </section>
+    <section id="partial-slot-drl-panel" class="partial-slot" aria-label="Điểm rèn luyện dự kiến" aria-live="polite">
+      <div class="slot-loading"
+           hx-get="/partials/drl-panel/{{ activity.id }}"
+           hx-trigger="load"
+           hx-swap="innerHTML"
+           hx-target="#partial-slot-drl-panel">
+        <p>Đang tải thông tin ĐRL...</p>
+        <button type="button"
+                class="secondary outline retry-button"
+                hx-get="/partials/drl-panel/{{ activity.id }}"
+                hx-target="#partial-slot-drl-panel"
+                hx-swap="innerHTML">
+          Thử lại
+        </button>
+      </div>
+    </section>
+    <section id="partial-slot-for-me" class="partial-slot" aria-label="Phù hợp với bạn" aria-live="polite">
+      <div class="slot-loading"
+           hx-get="/partials/for-me/{{ activity.id }}"
+           hx-trigger="load"
+           hx-swap="innerHTML"
+           hx-target="#partial-slot-for-me">
+        <p>Đang tải thông tin phù hợp...</p>
+        <button type="button"
+                class="secondary outline retry-button"
+                hx-get="/partials/for-me/{{ activity.id }}"
+                hx-target="#partial-slot-for-me"
+                hx-swap="innerHTML">
+          Thử lại
+        </button>
+      </div>
+    </section>
+  </section>
   <div class="cq-detail-facts">
   <!-- Summary section -->
   <section class="activity-section activity-summary-section" aria-label="Mô tả hoạt động">
@@ -410,80 +502,7 @@
 
   </div>
   <!-- Independent HTMX Partial Slots -->
-  <section class="activity-partial-slots" aria-label="Thông tin bổ sung và tiện ích">
-    <!-- Slot 1: DRL Panel -->
-    <section id="partial-slot-drl-panel" class="partial-slot" aria-label="Điểm rèn luyện dự kiến" aria-live="polite">
-      <div class="slot-loading"
-           hx-get="/partials/drl-panel/{{ activity.id }}"
-           hx-trigger="load"
-           hx-swap="innerHTML"
-           hx-target="#partial-slot-drl-panel">
-        <p>Đang tải thông tin ĐRL...</p>
-        <button type="button"
-                class="secondary outline retry-button"
-                hx-get="/partials/drl-panel/{{ activity.id }}"
-                hx-target="#partial-slot-drl-panel"
-                hx-swap="innerHTML">
-          Thử lại
-        </button>
-      </div>
-    </section>
-
-    <!-- Slot 2: For Me -->
-    <section id="partial-slot-for-me" class="partial-slot" aria-label="Phù hợp với bạn" aria-live="polite">
-      <div class="slot-loading"
-           hx-get="/partials/for-me/{{ activity.id }}"
-           hx-trigger="load"
-           hx-swap="innerHTML"
-           hx-target="#partial-slot-for-me">
-        <p>Đang tải thông tin phù hợp...</p>
-        <button type="button"
-                class="secondary outline retry-button"
-                hx-get="/partials/for-me/{{ activity.id }}"
-                hx-target="#partial-slot-for-me"
-                hx-swap="innerHTML">
-          Thử lại
-        </button>
-      </div>
-    </section>
-
-    <!-- Slot 3: Track Button -->
-    <section id="partial-slot-track-button" class="partial-slot" aria-label="Theo dõi hoạt động" aria-live="polite">
-      <div class="slot-loading"
-           hx-get="/partials/track-button/{{ activity.id }}"
-           hx-trigger="load"
-           hx-swap="innerHTML"
-           hx-target="#partial-slot-track-button">
-        <p>Đang tải trạng thái theo dõi...</p>
-        <button type="button"
-                class="secondary outline retry-button"
-                hx-get="/partials/track-button/{{ activity.id }}"
-                hx-target="#partial-slot-track-button"
-                hx-swap="innerHTML">
-          Thử lại
-        </button>
-      </div>
-    </section>
-
-    <!-- Slot 4: Conflict -->
-    <section id="partial-slot-conflict" class="partial-slot" aria-label="Kiểm tra trùng lịch" aria-live="polite">
-      <div class="slot-loading"
-           hx-get="/partials/conflict/{{ activity.id }}"
-           hx-trigger="load"
-           hx-swap="innerHTML"
-           hx-target="#partial-slot-conflict">
-        <p>Đang kiểm tra trùng lịch...</p>
-        <button type="button"
-                class="secondary outline retry-button"
-                hx-get="/partials/conflict/{{ activity.id }}"
-                hx-target="#partial-slot-conflict"
-                hx-swap="innerHTML">
-          Thử lại
-        </button>
-      </div>
-    </section>
-
-    <!-- Slot 5: Feedback / Report -->
+  <section class="activity-partial-slots cq-detail-secondary" aria-label="Phản hồi và lịch sử chỉnh sửa">
     <section id="partial-slot-feedback" class="partial-slot" aria-label="Báo cáo thông tin sai" aria-live="polite">
       <div class="slot-loading"
            hx-get="/partials/feedback/{{ activity.id }}"
@@ -500,8 +519,6 @@
         </button>
       </div>
     </section>
-
-    <!-- Slot 6: Revision History -->
     <section id="partial-slot-revisions" class="partial-slot" aria-label="Lịch sử chỉnh sửa" aria-live="polite">
       {% if catalog_preview | default(false) %}
         {% if st in ['published', 'cancelled'] %}
