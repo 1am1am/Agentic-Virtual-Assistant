@@ -174,8 +174,7 @@ small { font-size: var(--cq-text-sm); }
 .clamp-3 { -webkit-line-clamp: 3; line-clamp: 3; }
 .cq-num, .num, time, td, .schedule-value, .cq-when { font-variant-numeric: tabular-nums; }
 #content { flex: 1; scroll-margin-block-start: calc(var(--cq-header-h) + var(--cq-s4)); }
-/* the skip link moves focus here: a green inset ring for keyboard focus, none for a mouse click */
-#content:focus { outline: 2px solid transparent; }
+/* the skip link moves focus here: a green inset ring, never removed */
 #content:focus-visible { outline: 2px solid var(--cq-action); outline-offset: -2px; }
 [id] { scroll-margin-block-start: calc(var(--cq-header-h) + var(--cq-s4)); }
 mark { background: var(--cq-mint); color: var(--cq-action-deep); border-radius: var(--cq-s1); }
