@@ -404,12 +404,27 @@ def get_tasks_page(
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
     tasks = verification_service.list_open_tasks(db, user.id)
+    activity_ids = list(dict.fromkeys(task.activity_id for task in tasks))
+    activity_titles: dict[UUID, str] = {}
+    if activity_ids:
+        activity_titles = {
+            activity.id: activity.title
+            for activity in _catalog_service.get_activities(db, activity_ids)
+        }
+    for activity_id in activity_ids:
+        if activity_id not in activity_titles:
+            try:
+                activity = _catalog_service.get_activity(db, activity_id, viewer_user_id=user.id)
+            except NotFoundError:
+                continue
+            activity_titles[activity.id] = activity.title
     return render_template(
         "verification/tasks.html",
         {
             "request": request,
             "current_user": user,
             "tasks": tasks,
+            "activity_titles": activity_titles,
         },
     )
 
