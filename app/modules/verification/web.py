@@ -268,7 +268,10 @@ async def post_confirm_page(
             NoticeAction.CANCEL,
             NoticeAction.POSTPONE,
         ):
-            raise ValidationError("Chỉ chọn hoạt động đích khi xác nhận hủy hoặc hoãn.")
+            raise ValidationError(
+                "Chỉ chọn hoạt động đích khi xác nhận hủy hoặc hoãn.",
+                details={"notice_target_activity_id": "Bỏ lựa chọn đích để giữ nguyên hoạt động."},
+            )
         if notice_action is not None and not _is_conflict_only_view(view_before):
             raise ValidationError("Yêu cầu này không có thông báo hủy hoặc hoãn.")
         edit = parse_activity_edit_from_form(form_dict, existing=act) if form_dict else None
@@ -294,6 +297,31 @@ async def post_confirm_page(
                 "request": request,
                 "current_user": user,
                 "view": view_before,
+                "form_values": {
+                    **{
+                        key: value
+                        for key in (
+                            "title",
+                            "summary",
+                            "organizer",
+                            "start_at",
+                            "end_at",
+                            "registration_deadline",
+                            "location_text",
+                            "campus_code",
+                            "online_platform",
+                            "format",
+                            "registration_url",
+                            "duplicate_choice",
+                            "notice_action",
+                            "notice_target_activity_id",
+                        )
+                        if isinstance(value := form.get(key), str)
+                    },
+                    **{f"choice_{field.value}": value for field, value in field_choices.items()},
+                    "confirmed_fields": confirmed_fields,
+                },
+                "field_errors": exc.details or {},
                 "notice_targets": _notice_targets(db, view_before),
                 "uncertain_map": _build_uncertain_map(view_before),
                 "field_labels": load_activity_field_labels(),

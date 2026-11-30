@@ -114,6 +114,17 @@ def test_notice_confirmation_form(
         expected_ids = {str(original_id), str(alt_id)}
         assert {option["value"] for option in options if option["value"]} == expected_ids
         target = alt_id if anchor_id == original_id else original_id
+        keep_error = client.post(
+            path,
+            data={**data, "notice_action": "keep", "notice_target_activity_id": str(target)},
+        )
+        assert keep_error.status_code == 422
+        error_form = BeautifulSoup(keep_error.text, "html.parser")
+        retained = error_form.select_one(
+            'select[name="notice_target_activity_id"] option[selected]'
+        )
+        assert retained and retained["value"] == str(target)
+        assert error_form.select_one('input[name="notice_action"][value="keep"][checked]')
         for invalid in ("", "khong-phai-uuid", str(uuid4())):
             error = client.post(path, data={**data, "notice_target_activity_id": invalid})
             assert error.status_code == 422

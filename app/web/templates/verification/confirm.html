@@ -13,6 +13,9 @@
 {% block title %}Kiểm tra và xác nhận hoạt động - CampusQuest{% endblock %}
 
 {% block content %}
+{% set submitted = form_values|default({}) %}
+{% set checked_fields = submitted.get('confirmed_fields', []) %}
+{% set errors = field_errors|default({}) %}
 <main class="container confirmation-page" data-activity-id="{{ view.activity.id }}">
   <header>
     <h1>Kiểm tra và xác nhận thông tin hoạt động</h1>
@@ -70,13 +73,14 @@
             <fieldset>
               <legend><strong>Hai thông báo này có phải cùng một hoạt động không? *</strong></legend>
               <label>
-                <input type="radio" name="duplicate_choice" value="same" required>
+                <input type="radio" name="duplicate_choice" value="same" required{% if submitted.get("duplicate_choice") == "same" %} checked{% endif %}>
                 <span>Cùng hoạt động với "{{ view.candidate.title }}" (Gộp vào hoạt động đã có)</span>
               </label>
               <label>
-                <input type="radio" name="duplicate_choice" value="different" required>
+                <input type="radio" name="duplicate_choice" value="different" required{% if submitted.get("duplicate_choice") == "different" %} checked{% endif %}>
                 <span>Khác hoạt động (Tạo hoạt động riêng)</span>
               </label>
+              {% if errors.get('duplicate_choice') %}<small>{{ errors['duplicate_choice'] }}</small>{% endif %}
             </fieldset>
           </article>
         {% endif %}
@@ -94,9 +98,10 @@
             {% if title_uf %}
               <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ title_uf.message_vi }}</div>
             {% endif %}
-            <input type="text" id="confirm-title" name="title" value="{{ view.activity.title }}" required>
+            <input type="text" id="confirm-title" name="title" value="{{ submitted.get('title', view.activity.title) }}" required>
+            {% if errors.get('title') %}<small>{{ errors['title'] }}</small>{% endif %}
             <label class="confirm-check">
-              <input type="checkbox" name="confirmed_fields" value="title">
+              <input type="checkbox" name="confirmed_fields" value="title"{% if 'title' in checked_fields %} checked{% endif %}>
               <span>Đúng</span>
             </label>
           </div>
@@ -110,9 +115,10 @@
             {% if org_uf %}
               <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ org_uf.message_vi }}</div>
             {% endif %}
-            <input type="text" id="confirm-organizer" name="organizer" value="{{ view.activity.organizer or '' }}">
+            <input type="text" id="confirm-organizer" name="organizer" value="{{ submitted.get('organizer', view.activity.organizer or '') }}">
+            {% if errors.get('organizer') %}<small>{{ errors['organizer'] }}</small>{% endif %}
             <label class="confirm-check">
-              <input type="checkbox" name="confirmed_fields" value="organizer">
+              <input type="checkbox" name="confirmed_fields" value="organizer"{% if 'organizer' in checked_fields %} checked{% endif %}>
               <span>Đúng</span>
             </label>
           </div>
@@ -126,9 +132,10 @@
             {% if start_uf %}
               <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ start_uf.message_vi }}</div>
             {% endif %}
-            <input type="text" id="confirm-start" name="start_at" value="{{ view.activity.start_at | vn_input_datetime(view.activity.start_has_time) }}">
+            <input type="text" id="confirm-start" name="start_at" value="{{ submitted.get('start_at', view.activity.start_at | vn_input_datetime(view.activity.start_has_time)) }}">
+            {% if errors.get('start') %}<small>{{ errors['start'] }}</small>{% endif %}
             <label class="confirm-check">
-              <input type="checkbox" name="confirmed_fields" value="start">
+              <input type="checkbox" name="confirmed_fields" value="start"{% if 'start' in checked_fields %} checked{% endif %}>
               <span>Đúng</span>
             </label>
           </div>
@@ -142,9 +149,10 @@
             {% if end_uf %}
               <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ end_uf.message_vi }}</div>
             {% endif %}
-            <input type="text" id="confirm-end" name="end_at" value="{{ view.activity.end_at | vn_input_datetime }}">
+            <input type="text" id="confirm-end" name="end_at" value="{{ submitted.get('end_at', view.activity.end_at | vn_input_datetime) }}">
+            {% if errors.get('end') %}<small>{{ errors['end'] }}</small>{% endif %}
             <label class="confirm-check">
-              <input type="checkbox" name="confirmed_fields" value="end">
+              <input type="checkbox" name="confirmed_fields" value="end"{% if 'end' in checked_fields %} checked{% endif %}>
               <span>Đúng</span>
             </label>
           </div>
@@ -158,11 +166,12 @@
             {% if loc_uf %}
               <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ loc_uf.message_vi }}</div>
             {% endif %}
-            <input type="text" id="confirm-location" name="location_text" placeholder="Địa điểm / Phòng" value="{{ view.activity.location_text or '' }}">
-            <input type="text" id="confirm-campus" name="campus_code" placeholder="Cơ sở (CS1 / CS2)" value="{{ view.activity.campus_code or '' }}">
-            <input type="text" id="confirm-platform" name="online_platform" placeholder="Nền tảng trực tuyến" value="{{ view.activity.online_platform or '' }}">
+            <input type="text" id="confirm-location" name="location_text" placeholder="Địa điểm / Phòng" value="{{ submitted.get('location_text', view.activity.location_text or '') }}">
+            <input type="text" id="confirm-campus" name="campus_code" placeholder="Cơ sở (CS1 / CS2)" value="{{ submitted.get('campus_code', view.activity.campus_code or '') }}">
+            <input type="text" id="confirm-platform" name="online_platform" placeholder="Nền tảng trực tuyến" value="{{ submitted.get('online_platform', view.activity.online_platform or '') }}">
+            {% if errors.get('location') %}<small>{{ errors['location'] }}</small>{% endif %}
             <label class="confirm-check">
-              <input type="checkbox" name="confirmed_fields" value="location">
+              <input type="checkbox" name="confirmed_fields" value="location"{% if 'location' in checked_fields %} checked{% endif %}>
               <span>Đúng</span>
             </label>
           </div>
@@ -176,15 +185,16 @@
             {% if fmt_uf %}
               <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ fmt_uf.message_vi }}</div>
             {% endif %}
-            {% set cur_fmt = view.activity.format.value if view.activity.format and view.activity.format.value is defined else (view.activity.format or '') %}
+            {% set cur_fmt = submitted.get('format', view.activity.format or '') %}
             <select id="confirm-format" name="format">
               <option value="" {% if not cur_fmt %}selected{% endif %}>-- Chưa rõ --</option>
               <option value="offline" {% if cur_fmt == 'offline' %}selected{% endif %}>Trực tiếp</option>
               <option value="online" {% if cur_fmt == 'online' %}selected{% endif %}>Trực tuyến</option>
               <option value="hybrid" {% if cur_fmt == 'hybrid' %}selected{% endif %}>Kết hợp</option>
             </select>
+            {% if errors.get('format') %}<small>{{ errors['format'] }}</small>{% endif %}
             <label class="confirm-check">
-              <input type="checkbox" name="confirmed_fields" value="format">
+              <input type="checkbox" name="confirmed_fields" value="format"{% if 'format' in checked_fields %} checked{% endif %}>
               <span>Đúng</span>
             </label>
           </div>
@@ -196,7 +206,8 @@
                 <div class="form-field-box field-uncertain-highlight">
                   <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra ({{ f_key }}):</strong> {{ uf_item.message_vi }}</div>
                   <label class="confirm-check">
-                    <input type="checkbox" name="confirmed_fields" value="{{ f_key }}">
+                    <input type="checkbox" name="confirmed_fields" value="{{ f_key }}"{% if f_key in checked_fields %} checked{% endif %}>
+                    {% if errors.get(f_key) %}<small>{{ errors[f_key] }}</small>{% endif %}
                     <span>Đúng</span>
                   </label>
                 </div>

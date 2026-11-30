@@ -556,7 +556,17 @@ def test_conflict_template_renders_existing_vs_new_options() -> None:
     )
     html = ingestion_web.render_template(
         "verification/conflict.html",
-        {"view": view, "field_labels": {ActivityField.LOCATION: "Địa điểm"}},
+        {
+            "view": view,
+            "field_labels": {ActivityField.LOCATION: "Địa điểm"},
+            "form_values": {"choice_location": "new"},
+            "field_errors": {"location": "Kiểm tra lại địa điểm."},
+        },
     ).body.decode("utf-8")
     assert "Phòng I.23" in html
     assert "Hội trường I" in html
+    form = BeautifulSoup(html, "html.parser")
+    assert form.select_one('input[name="choice_location"][value="new"][checked]')
+    assert (
+        "Kiểm tra lại địa điểm." in form.select_one('[data-conflict-field="location"]').get_text()
+    )
