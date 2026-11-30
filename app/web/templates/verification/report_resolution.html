@@ -29,6 +29,7 @@
   {% set prefill_val = task.payload.suggestions[0].value if task.payload.suggestions else '' %}
   <form method="post" action="/reports/{{ task.id }}">
     <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+    {% if error_message_vi %}<p role="alert">{{ error_message_vi }}</p>{% endif %}
     <label for="corrected-value">
       <strong>Giá trị đính chính (nếu bạn đồng ý cập nhật)</strong>
     </label>
@@ -36,10 +37,11 @@
       type="text"
       id="corrected-value"
       name="corrected_value"
-      value="{{ prefill_val }}"
+      value="{{ (corrected_value or '') if corrected_value is defined else prefill_val }}"
       placeholder="Nhập giá trị đúng..."
     >
 
+    {% for message in (field_errors|default({})).values() %}<small>{{ message }}</small>{% endfor %}
     <div class="report-resolution-actions">
       <button type="submit" name="decision" value="accept" class="btn-primary">Chấp nhận và cập nhật</button>
       <button type="submit" name="decision" value="keep" class="secondary outline" formnovalidate>Giữ nguyên thông tin hiện tại</button>

@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from bs4 import BeautifulSoup
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.testclient import TestClient
 
@@ -36,6 +36,8 @@ from app.contracts.enums import (
 from app.contracts.extraction import EligibilityConstraints
 from app.contracts.ingestion import PipelineOutcome, SubmissionDTO
 from app.contracts.verification import ConfirmationView
+from app.core.middleware import RequestContextMiddleware, register_error_handlers
+from app.core.security import SessionData
 from app.models.ingestion import RawAnnouncement
 from app.models.verification import VerificationTask
 from app.modules.ingestion import web as ingestion_web
@@ -88,13 +90,65 @@ def _build_test_app(
     current_user: CurrentUser,
 ) -> FastAPI:
     app = FastAPI()
+    app.add_middleware(RequestContextMiddleware)
+    register_error_handlers(app)
+
+    def test_user(request: Request) -> CurrentUser:
+        request.state.session = SessionData(csrf="test-form-csrf", user_id=current_user.id)
+        return current_user
+
     app.include_router(ingestion_web.router)
     app.include_router(verification_web.router)
     app.dependency_overrides[ingestion_web.get_db_dep] = lambda: session
-    app.dependency_overrides[ingestion_web.require_user_dep] = lambda: current_user
+    app.dependency_overrides[ingestion_web.require_user_dep] = test_user
     app.dependency_overrides[verification_web.get_db_dep] = lambda: session
-    app.dependency_overrides[verification_web.require_user_dep] = lambda: current_user
+    app.dependency_overrides[verification_web.require_user_dep] = test_user
     return app
+
+
+@pytest.mark.parametrize("path", ["/confirm", "/reports", "/partials/feedback", "/submissions"])
+@pytest.mark.parametrize("htmx", [False, True])
+def test_missing_m9_resource_uses_shared_error_page(
+    path: str, htmx: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.errors import NotFoundError
+
+    def missing(*args: object, **kwargs: object) -> None:
+        raise NotFoundError("Không tìm thấy nội dung.")
+
+    monkeypatch.setattr(verification_web.verification_service, "get_confirmation_view", missing)
+    monkeypatch.setattr(verification_web.verification_service, "get_feedback_summary", missing)
+    user = CurrentUser(id=uuid4(), email="viewer@example.test", display_name="Viewer")
+    client = TestClient(_build_test_app(CombinedFakeSession(), user))
+    response = client.get(f"{path}/{uuid4()}", headers={"HX-Request": "true"} if htmx else {})
+    assert response.status_code == 404
+    html = BeautifulSoup(response.text, "html.parser")
+    assert "Mã yêu cầu:" in html.get_text()
+    if htmx:
+        assert html.select_one(".error-message")
+        assert html.find("nav") is None
+    else:
+        assert html.find("nav")
+        assert html.find("a", string="Về trang chủ")
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_closed_confirmation_uses_shared_error_page(
+    method: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.errors import TaskClosedError
+
+    def closed(*args: object, **kwargs: object) -> None:
+        raise TaskClosedError("Yêu cầu kiểm thử đã đóng.")
+
+    monkeypatch.setattr(verification_web.verification_service, "get_confirmation_view", closed)
+    user = CurrentUser(id=uuid4(), email="owner@example.test", display_name="Owner")
+    client = TestClient(_build_test_app(CombinedFakeSession(), user))
+    response = client.request(method, f"/confirm/{uuid4()}")
+    assert response.status_code == 409
+    assert "Yêu cầu kiểm thử đã đóng." in response.text
+    assert "Mã yêu cầu:" in response.text
+    assert BeautifulSoup(response.text, "html.parser").find("nav")
 
 
 def test_no_m9_template_uses_unsafe_jinja_filter() -> None:
