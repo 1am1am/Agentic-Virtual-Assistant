@@ -39,6 +39,7 @@ from app.modules.ingestion.content import (
     current_utc_now,
     local_today_date,
     normalize_and_validate_text,
+    parse_form_datetime,
     raise_app_error,
     row_to_submission_dto,
 )
@@ -52,6 +53,7 @@ __all__ = [
     "get_submission",
     "get_raw_text",
     "fetch_url",
+    "parse_form_datetime",
     "process_raw_announcement",
 ]
 

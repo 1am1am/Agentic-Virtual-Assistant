@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
 
+import app.modules.ingestion.service as ingestion_service
 from app.contracts.activity import (
     ActivityDTO,
     ActivityEdit,
@@ -31,7 +32,6 @@ from app.contracts.enums import (
 from app.contracts.extraction import EligibilityConstraints, ExplicitDRLClaim
 from app.contracts.verification import ConfirmationAnswer, VerificationTaskDTO
 from app.core.timeutil import to_local
-from app.modules.ingestion.content import parse_form_datetime
 from app.modules.verification.tasks import ValidationError, raise_app_error
 
 _FIELD_TO_EDIT_ATTRS: dict[ActivityField, tuple[str, ...]] = {
@@ -431,7 +431,7 @@ def parse_activity_edit_from_form(
         if key not in form:
             continue
         value = str(form.get(key) or "").strip()
-        parsed, has_time = parse_form_datetime(value, field)
+        parsed, has_time = ingestion_service.parse_form_datetime(value, field)
         if existing is not None:
             current = getattr(existing, key)
             if current is None and parsed is None:
