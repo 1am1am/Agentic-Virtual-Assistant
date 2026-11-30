@@ -130,6 +130,25 @@ def _profile_context(db: Session, profile: ProfileDTO) -> dict[str, object]:
     }
 
 
+def _submitted_profile(
+    faculty_code: str,
+    cohort: str,
+    campuses: list[str],
+    formats: list[str],
+    tags: list[str],
+    term_id: str | None,
+) -> dict[str, object]:
+    """What the student typed, so a 422 re-renders it instead of the saved profile."""
+    return {
+        "faculty_code": faculty_code or "",
+        "cohort": cohort or "",
+        "preferred_campus_codes": list(campuses or []),
+        "preferred_formats": list(formats or []),
+        "interest_tags": list(tags or []),
+        "current_term_id": term_id or "",
+    }
+
+
 def _schedule_context(db: Session, user: CurrentUser) -> dict[str, object]:
     term = service.resolve_term(db, user.id)
     return {
@@ -193,6 +212,9 @@ def onboarding_submit(
             context = {"steps": onboarding.STEPS, "step": 1}
             context |= _profile_context(db, service.get_profile(db, user.id))
             context["errors"] = exc.details or {}
+            context["submitted"] = _submitted_profile(
+                faculty_code, cohort, preferred_campus_codes, preferred_formats, interest_tags, None
+            )
             return _render(request, "onboarding/step1.html", context, status=422)
         trigger = "profileSaved"
     following = onboarding.next_step(step)
@@ -255,6 +277,14 @@ def profile_submit(
         context |= {
             "terms": pages.list_terms(db),
             "errors": exc.details or {},
+            "submitted": _submitted_profile(
+                faculty_code,
+                cohort,
+                preferred_campus_codes,
+                preferred_formats,
+                interest_tags,
+                current_term_id,
+            ),
             "next_path": "/profile",
             "privacy_warning": timetable.PRIVACY_WARNING_VI,
             "developing": timetable.DEVELOPING_MSG_VI,
