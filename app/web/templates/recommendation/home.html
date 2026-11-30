@@ -93,10 +93,10 @@
           <h2 id="home-setup-title">Hoàn thiện thiết lập</h2>
           <ul>
             {% if profile_incomplete %}
-              <li role="status">{{ icon("info") }}<span>Hoàn thành hồ sơ để có gợi ý chính xác hơn. <a href="/profile">Cập nhật hồ sơ</a></span></li>
+              <li>{{ icon("info") }}<span>Hoàn thành hồ sơ để có gợi ý chính xác hơn. <a href="/profile">Cập nhật hồ sơ</a></span></li>
             {% endif %}
             {% if calendar_missing %}
-              <li role="status">{{ icon("calendar") }}<span>Kết nối Google Calendar để kiểm tra trùng lịch chính xác hơn. <a href="/calendar">Kết nối lịch</a></span></li>
+              <li>{{ icon("calendar") }}<span>Kết nối Google Calendar để kiểm tra trùng lịch chính xác hơn. <a href="/calendar">Kết nối lịch</a></span></li>
             {% endif %}
           </ul>
         </section>

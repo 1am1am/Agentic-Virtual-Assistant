@@ -8,11 +8,12 @@
   hx-get="/partials/bell"
   hx-trigger="{% if not is_partial %}load, {% endif %}every 60s, notificationsChanged from:body"
   hx-swap="outerHTML"
-  aria-label="Thông báo ({{ count }} chưa đọc)"
 >
+  {#- The accessible name starts with the visible word (WCAG 2.5.3); the count is spoken once. -#}
   {{ icon("bell") }}
   <span data-bell-label>Thông báo</span>
   {% if count > 0 %}
-    <mark data-unread-count="{{ count }}">{{ count }}</mark>
+    <mark data-unread-count="{{ count }}" aria-hidden="true">{{ count }}</mark>
   {% endif %}
+  <span class="visually-hidden">({{ count }} chưa đọc)</span>
 </a>
