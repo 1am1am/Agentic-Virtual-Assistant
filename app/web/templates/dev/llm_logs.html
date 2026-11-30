@@ -49,8 +49,8 @@
   {% if page > 1 or has_next %}
   <nav class="pagination" aria-label="Phân trang">
     <ul>
-      {% if page > 1 %}<li><a href="/dev/llm-logs?page={{ page - 1 }}" rel="prev">← Mới hơn</a></li>{% endif %}
-      {% if has_next %}<li><a href="/dev/llm-logs?page={{ page + 1 }}" rel="next">Cũ hơn →</a></li>{% endif %}
+      {% if page > 1 %}<li><a href="/dev/llm-logs?page={{ page - 1 }}" rel="prev">Mới hơn</a></li>{% endif %}
+      {% if has_next %}<li><a href="/dev/llm-logs?page={{ page + 1 }}" rel="next">Cũ hơn</a></li>{% endif %}
     </ul>
   </nav>
   {% endif %}

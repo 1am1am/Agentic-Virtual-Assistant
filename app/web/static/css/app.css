@@ -801,3 +801,10 @@ details > summary { min-block-size: var(--cq-tap); }
 input[type="checkbox"] { border-radius: 4px; }
 input[type="checkbox"]:checked, input[type="radio"]:checked { background-color: var(--cq-action); border-color: var(--cq-action-deep); }
 :where(input, select, textarea)[aria-invalid] ~ small.cq-hint { color: var(--cq-muted); }
+
+/* Pico stretches submit buttons; on a wide screen they size to their label, on a phone they fill the row */
+@media (min-width: 37.01rem) {
+  form :is(button[type="submit"], input[type="submit"]), form [role="button"] { inline-size: auto; }
+}
+.cq-participation__status { margin: var(--cq-s1) 0 0; font-size: var(--cq-text-sm); }
+.cq-participation > header.cq-agenda__row { margin: 0 0 var(--cq-s3); }
