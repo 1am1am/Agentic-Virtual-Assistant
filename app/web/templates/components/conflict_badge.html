@@ -20,7 +20,7 @@
     {% if conflict.conflicts_with and conflict.status != "unknown" %}
       <span class="cq-sources">— {% for src in conflict.conflicts_with %}{{ source_text(src) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
     {% endif %}
-    <br><small>{{ conflict.message_vi }}</small>
+    {% if conflict.message_vi and conflict.message_vi != meta[1] %}<small class="cq-conflict-note">{{ conflict.message_vi }}</small>{% endif %}
   </div>
 {% endif %}
 {%- endmacro %}
