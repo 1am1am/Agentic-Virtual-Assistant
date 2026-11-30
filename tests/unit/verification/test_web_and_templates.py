@@ -624,3 +624,44 @@ def test_conflict_template_renders_existing_vs_new_options() -> None:
     assert (
         "Kiểm tra lại địa điểm." in form.select_one('[data-conflict-field="location"]').get_text()
     )
+
+
+def test_submitter_edit_form_submit_label_and_single_field_edit_vn_time(
+    fixture_activities: dict[str, ActivityDTO],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.verification.forms import build_single_field_edit
+
+    user = CurrentUser(id=uuid4(), email="sub@hcmus.edu.vn", display_name="Sub")
+    activity = fixture_activities["single_offline"].model_copy(
+        update={
+            "id": uuid4(),
+            "created_by": user.id,
+            "start_at": datetime(2026, 12, 8, 17, 0, tzinfo=UTC),
+            "start_has_time": False,
+        }
+    )
+    monkeypatch.setattr(
+        verification_web._catalog_service,
+        "get_activity",
+        lambda _db, _aid, *, viewer_user_id=None: activity,
+    )
+    client = TestClient(_build_test_app(CombinedFakeSession(), user))
+
+    edit_page = client.get(f"/activities/{activity.id}/edit")
+    assert edit_page.status_code == 200
+    soup = BeautifulSoup(edit_page.text, "html.parser")
+    form_el = soup.select_one("form.activity-edit-form")
+    assert form_el is not None
+    assert form_el.get("action") == f"/activities/{activity.id}/edit"
+    assert "Lưu thay đổi" in form_el.get_text(" ", strip=True)
+    assert form_el.select_one('input[name="start_at"]')["value"] == "2026-12-09"
+
+    # build_single_field_edit parses Vietnam local time and date-only consistently
+    edit_timed = build_single_field_edit(ActivityField.START, "2026-12-07T09:00")
+    assert edit_timed.start_at == datetime(2026, 12, 7, 2, 0, tzinfo=UTC)
+    assert edit_timed.start_has_time is True
+
+    edit_date_only = build_single_field_edit(ActivityField.START, "2026-12-09")
+    assert edit_date_only.start_at == datetime(2026, 12, 8, 17, 0, tzinfo=UTC)
+    assert edit_date_only.start_has_time is False

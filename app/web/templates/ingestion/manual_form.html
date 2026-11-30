@@ -19,6 +19,7 @@
   {% endif %}
 
   {% set action_url = '/activities/new?from=' ~ raw_id if raw_id is defined and raw_id else '/activities/new' %}
-  {{ render_activity_form(activity if activity is defined else none, {}, field_errors if field_errors is defined else {}, edit_action_url|default(action_url), submit_label="Tạo hoạt động", show_confirm_checkboxes=False) }}
+  {% set btn_label = 'Lưu thay đổi' if edit_action_url is defined and edit_action_url else 'Tạo hoạt động' %}
+  {{ render_activity_form(activity if activity is defined else none, {}, field_errors if field_errors is defined else {}, edit_action_url|default(action_url), submit_label=btn_label, show_confirm_checkboxes=False) }}
 </main>
 {% endblock %}

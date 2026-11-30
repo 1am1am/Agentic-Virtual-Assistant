@@ -213,10 +213,10 @@ def _parse_iso_dt(val: Any) -> datetime | None:
     if val is None or val == "":
         return None
     if isinstance(val, datetime):
-        return val if val.tzinfo is not None else val.replace(tzinfo=UTC)
+        return val.astimezone(UTC) if val.tzinfo is not None else val.replace(tzinfo=UTC)
     if isinstance(val, str):
         dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
-        return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+        return dt.astimezone(UTC) if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
     return None
 
 
@@ -373,10 +373,11 @@ def build_single_field_edit(field: ActivityField, value: str) -> ActivityEdit:
     if field == ActivityField.FORMAT:
         return ActivityEdit(format=ActivityFormat(cleaned))
     if field == ActivityField.START:
-        dt = _parse_iso_dt(cleaned)
-        return ActivityEdit(start_at=dt, start_has_time=True)
+        dt, has_time = ingestion_service.parse_form_datetime(cleaned, ActivityField.START)
+        return ActivityEdit(start_at=dt, start_has_time=has_time)
     if field == ActivityField.REGISTRATION_DEADLINE:
-        return ActivityEdit(registration_deadline=_parse_iso_dt(cleaned))
+        dt, _ = ingestion_service.parse_form_datetime(cleaned, ActivityField.REGISTRATION_DEADLINE)
+        return ActivityEdit(registration_deadline=dt)
     raise_app_error(
         ValidationError,
         f"Không thể tự động áp dụng trường {field.value}.",
