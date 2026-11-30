@@ -3,6 +3,10 @@
  * states: loading, empty, error, full, 422, offline · dose: white ground, mint and cream trays, no grain, no 3D
  * axes: light/grotesk-sans/chromatic-green · posture: committed · contrast: pass (measured on render) · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H- E4 S4 R4 V3 · weakest: V, the tray carries the moment instead of pictures */
+/* Hallmark · dropped csrf_token · not dropped: every form keeps the hidden csrf_token field, only its per-session value differs from the before record */
+/* Hallmark · dismissed 3 · the inline-start stripe marks error, warning, conflict and unread together with a word and an icon (WCAG 1.4.1); it is the state, not decoration */
+/* Hallmark · dismissed 29 · the brief asks for one translucent surface with meaning, the sticky top bar; it turns solid under reduced transparency and without backdrop-filter */
+/* Hallmark · dismissed F7 · one label recipe on purpose: every activity, task and field row is the same white label sitting in a tinted tray */
 /* Global styles on top of Pico.css. Owner: M1. Page owners do not add global CSS (docs/modules/Frontend_and_User_Interface.md §12).
    Every colour, shadow and font is a token in the :root block below; nothing past it names a literal colour
    (tests/unit/core/test_ui_guards.py). Pico is forced to its light theme (data-theme="light" in base.html).
@@ -324,7 +328,7 @@ fieldset legend { color: var(--cq-ink); font-weight: 600; }
 .flash-client .flash-text span { color: var(--cq-ink-2); }
 .flash-client .flash-actions { display: flex; flex-wrap: wrap; gap: var(--cq-s2); margin-inline-start: auto; }
 .flash-client .flash-actions button { margin: 0; min-block-size: 2.5rem; padding-block: var(--cq-s1); font-size: var(--cq-text-sm); }
-.flash-client[data-count]::after { content: attr(data-count); order: 3; font-size: var(--cq-text-xs); color: var(--cq-muted); }
+.flash-client[data-count]::after { font-variant-numeric: tabular-nums; content: attr(data-count); order: 3; font-size: var(--cq-text-xs); color: var(--cq-muted); }
 .cq-inline-alert { display: flex; gap: var(--cq-s2); align-items: flex-start; color: var(--cq-danger-ink); background: var(--cq-danger-bg); border-inline-start: 4px solid var(--cq-danger); padding: var(--cq-s2) var(--cq-s3); border-radius: var(--cq-radius); }
 
 /* --- badges ------------------------------------------------------------------------------------- */
@@ -345,7 +349,7 @@ fieldset legend { color: var(--cq-ink); font-weight: 600; }
 .badge-status-rejected, .badge-status-cancelled { background: var(--cq-danger-bg); color: var(--cq-danger); border-color: var(--cq-danger); }
 .badge-uncertain, .badge-warning { background: var(--cq-warning-bg); color: var(--cq-warning); border-color: var(--cq-warning); }
 .badge-confidence-high, .badge-confidence-medium, .badge-confidence-low { background: transparent; border-color: transparent; padding-inline: 0; }
-.correct-count-badge { display: inline-flex; align-items: center; gap: var(--cq-s1); color: var(--cq-success); font-size: var(--cq-text-sm); font-weight: 500; }
+.correct-count-badge { font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: var(--cq-s1); color: var(--cq-success); font-size: var(--cq-text-sm); font-weight: 500; }
 
 /* --- uncertain field, empty state, pagination, form errors, error fragment ---------------------------- */
 .uncertain-box {
@@ -722,7 +726,7 @@ details > summary { min-block-size: var(--cq-tap); }
 /* --- ĐRL dashboard, tracker, calendar -------------------------------------------------------------- */
 .cq-stat-grid { display: grid; gap: var(--cq-s2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); margin-block-end: var(--cq-s4); }
 .cq-stat-grid article { margin: 0; padding: var(--cq-s4); }
-.cq-stat-grid article > header { border: 0; padding: 0; margin: 0 0 var(--cq-s1); color: var(--cq-muted); font-size: var(--cq-text-sm); }
+.cq-stat-grid article > header { font-variant-numeric: tabular-nums; border: 0; padding: 0; margin: 0 0 var(--cq-s1); color: var(--cq-muted); font-size: var(--cq-text-sm); }
 .cq-stat-grid article strong { color: var(--cq-ink); font-size: var(--cq-text-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
 .cq-dashboard .table-scroll { background: var(--cq-surface); border: 1px solid var(--cq-rule); border-radius: var(--cq-radius-card); }
 .cq-dashboard .table-scroll table { min-inline-size: 43rem; }
