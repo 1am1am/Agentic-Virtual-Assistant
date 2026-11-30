@@ -2,20 +2,26 @@
 {% from "components/badge.html" import basis_badge %}
 {% macro activity_card(activity, extras=None) %}
 <article class="activity-card" data-activity-id="{{ activity.id }}">
-  <div class="cq-agenda__time activity-schedule">
+  {#- Time column of the activity tray. vn_datetime prints "Thứ Bảy, 21/11/2026 · 07:30" (Frontend §5); the
+      part after " · " is the clock time, shown large. An end on the same day shows only its time. -#}
+  <div class="cq-when activity-schedule">
     <span class="schedule-label">Thời gian:</span>
     {% if activity.start_at is not none %}
-      <span class="schedule-value">
-        {% if activity.start_has_time %}
-          {{ activity.start_at | vn_datetime }}
-          {% if activity.end_at is not none %}<span class="cq-agenda__end">đến {{ activity.end_at | vn_datetime }}</span>{% endif %}
-        {% else %}
-          {{ activity.start_at | vn_date }} · Chưa rõ giờ
-          {% if activity.end_at is not none %}<span class="cq-agenda__end">đến {{ activity.end_at | vn_date }}</span>{% endif %}
+      {% if activity.start_has_time %}
+        {% set start_parts = (activity.start_at | vn_datetime).split(' · ') %}
+        <span class="schedule-value cq-when__date">{{ start_parts[0] }}</span>
+        {% if start_parts | length > 1 %}<span class="cq-when__time">{{ start_parts[1] }}</span>{% endif %}
+        {% if activity.end_at is not none %}
+          {% set end_parts = (activity.end_at | vn_datetime).split(' · ') %}
+          <span class="cq-when__end">đến {{ end_parts[1] if (end_parts | length > 1 and end_parts[0] == start_parts[0]) else end_parts | join(' · ') }}</span>
         {% endif %}
-      </span>
+      {% else %}
+        <span class="schedule-value cq-when__date">{{ activity.start_at | vn_date }}</span>
+        <span class="cq-when__time is-unknown">Chưa rõ giờ</span>
+        {% if activity.end_at is not none %}<span class="cq-when__end">đến {{ activity.end_at | vn_date }}</span>{% endif %}
+      {% endif %}
     {% else %}
-      <span class="schedule-value schedule-unknown">Chưa rõ</span>
+      <span class="schedule-value schedule-unknown cq-when__time is-unknown">Chưa rõ</span>
     {% endif %}
   </div>
   <div class="cq-agenda__body">
