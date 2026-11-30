@@ -6,7 +6,7 @@ points the filters at a temporary folder and always clears the cache again.
 """
 
 from collections.abc import Iterator
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -27,6 +27,7 @@ from app.web.filters import (
     tag_label,
     vn_date,
     vn_datetime,
+    vn_input_datetime,
     vn_time,
     weekday_label,
 )
@@ -173,12 +174,65 @@ def test_vn_time_none_and_naive() -> None:
         vn_time(datetime(2026, 11, 21, 7, 30))
 
 
+# --------------------------------------------------------------------------- vn_input_datetime
+
+
+def test_input_datetime_with_time_is_local_wall_clock() -> None:
+    assert vn_input_datetime(utc(2026, 12, 12, 1, 0)) == "2026-12-12T08:00"
+    assert vn_input_datetime(utc(2026, 12, 12, 1, 0), has_time=True) == "2026-12-12T08:00"
+
+
+def test_input_datetime_drops_seconds() -> None:
+    assert vn_input_datetime(utc(2026, 12, 12, 1, 0, 59)) == "2026-12-12T08:00"
+
+
+def test_input_datetime_date_only_uses_the_local_day() -> None:
+    assert vn_input_datetime(utc(2026, 12, 11, 17, 0), has_time=False) == "2026-12-12"
+    assert vn_input_datetime(utc(2026, 12, 12, 1, 0), has_time=False) == "2026-12-12"
+
+
+def test_input_datetime_day_boundary_moves_to_the_next_local_day() -> None:
+    # 16:59 UTC is still 23:59 on the 11th; 17:00 UTC is 00:00 on the 12th
+    assert vn_input_datetime(utc(2026, 12, 11, 16, 59)) == "2026-12-11T23:59"
+    assert vn_input_datetime(utc(2026, 12, 11, 17, 0)) == "2026-12-12T00:00"
+    assert vn_input_datetime(utc(2026, 12, 11, 16, 59), has_time=False) == "2026-12-11"
+    assert vn_input_datetime(utc(2026, 12, 11, 17, 0), has_time=False) == "2026-12-12"
+
+
+def test_input_datetime_accepts_any_aware_offset() -> None:
+    plus7 = datetime(2026, 12, 12, 8, 0, tzinfo=timezone(timedelta(hours=7)))
+    minus5 = datetime(2026, 12, 11, 20, 0, tzinfo=timezone(timedelta(hours=-5)))
+    assert vn_input_datetime(plus7) == "2026-12-12T08:00"
+    assert vn_input_datetime(minus5) == "2026-12-12T08:00"
+
+
+def test_input_datetime_none_gives_an_empty_string() -> None:
+    assert vn_input_datetime(None) == ""
+    assert vn_input_datetime(None, has_time=False) == ""
+
+
+def test_input_datetime_naive_is_rejected() -> None:
+    with pytest.raises(ValueError, match="timezone-aware"):
+        vn_input_datetime(datetime(2026, 12, 12, 8, 0))
+    with pytest.raises(ValueError, match="timezone-aware"):
+        vn_input_datetime(datetime(2026, 12, 12, 8, 0), has_time=False)
+
+
+def test_input_datetime_works_in_a_template_with_a_keyword_argument() -> None:
+    env = Environment(autoescape=True)
+    register_filters(env)
+    template = env.from_string("{{ s | vn_input_datetime(has_time=t) }}")
+    assert template.render(s=utc(2026, 12, 12, 1, 0), t=True) == "2026-12-12T08:00"
+    assert template.render(s=utc(2026, 12, 11, 17, 0), t=False) == "2026-12-12"
+    assert template.render(s=None, t=True) == ""
+
+
 def test_filters_do_not_read_the_clock() -> None:
     value = utc(2026, 11, 21, 0, 30)
     with timeutil.frozen_clock(utc(2020, 1, 1)):
-        early = (vn_datetime(value), vn_date(value), points(3))
+        early = (vn_datetime(value), vn_date(value), vn_input_datetime(value), points(3))
     with timeutil.frozen_clock(utc(2030, 6, 1)):
-        late = (vn_datetime(value), vn_date(value), points(3))
+        late = (vn_datetime(value), vn_date(value), vn_input_datetime(value), points(3))
     assert early == late
 
 
@@ -302,7 +356,7 @@ def test_filter_output_is_plain_text_that_autoescape_still_escapes() -> None:
     assert "&lt;script&gt;" in html
 
 
-def test_register_filters_adds_all_nine_names() -> None:
+def test_register_filters_adds_all_ten_names() -> None:
     env = Environment(autoescape=True)
     register_filters(env)
     expected = {
@@ -315,6 +369,7 @@ def test_register_filters_adds_all_nine_names() -> None:
         "field_label",
         "weekday_label",
         "vn_time",
+        "vn_input_datetime",
     }
     assert set(FILTERS) == expected
     assert expected <= set(env.filters)
@@ -326,7 +381,7 @@ def test_filters_work_inside_a_template_with_none_values() -> None:
     template = env.from_string(
         "[{{ a | vn_datetime }}][{{ a | vn_date }}][{{ p | points }}]"
         "[{{ c | campus_label }}][{{ t | tag_label }}][{{ f | field_label }}][{{ k | category_name }}]"
-        "[{{ w | weekday_label }}][{{ a | vn_time }}]"
+        "[{{ w | weekday_label }}][{{ a | vn_time }}][{{ a | vn_input_datetime }}]"
     )
     html = template.render(a=None, p=None, c=None, t=None, f=None, k=None, w=None)
-    assert html == "[][][Chưa rõ][][][][][][]"
+    assert html == "[][][Chưa rõ][][][][][][][]"
