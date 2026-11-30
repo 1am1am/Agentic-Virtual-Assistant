@@ -174,7 +174,9 @@ small { font-size: var(--cq-text-sm); }
 .clamp-3 { -webkit-line-clamp: 3; line-clamp: 3; }
 .cq-num, .num, time, td, .schedule-value, .cq-when { font-variant-numeric: tabular-nums; }
 #content { flex: 1; scroll-margin-block-start: calc(var(--cq-header-h) + var(--cq-s4)); }
-#content:focus { outline: none; }
+/* the skip link moves focus here: a green inset ring for keyboard focus, none for a mouse click */
+#content:focus { outline: 2px solid transparent; }
+#content:focus-visible { outline: 2px solid var(--cq-action); outline-offset: -2px; }
 [id] { scroll-margin-block-start: calc(var(--cq-header-h) + var(--cq-s4)); }
 mark { background: var(--cq-mint); color: var(--cq-action-deep); border-radius: var(--cq-s1); }
 hr { border-color: var(--cq-rule); }
@@ -183,6 +185,8 @@ blockquote { background: var(--cq-paper-2); border-inline-start-color: var(--cq-
 
 /* --- focus and the eight control states -------------------------------------------------------- */
 :focus-visible { outline: 2px solid var(--cq-ink); outline-offset: 2px; transition: none; }
+/* Pico removes the outline on these summaries; the same 2px ring comes back */
+details summary:focus-visible, details.dropdown > summary:not([role]):focus-visible { outline: 2px solid var(--cq-ink); outline-offset: 2px; box-shadow: 0 0 0 4px var(--cq-paper); }
 .skip-link {
   position: absolute; inset-inline-start: var(--cq-s2); inset-block-start: -4rem; z-index: 100; padding: var(--cq-s2) var(--cq-s3);
   background: var(--cq-surface); color: var(--cq-ink); border: 2px solid currentColor; border-radius: var(--cq-radius);
@@ -763,9 +767,9 @@ details > summary { min-block-size: var(--cq-tap); }
 .cq-auth-lead p { color: var(--cq-muted); font-size: var(--cq-text-sm); margin-block-end: var(--cq-s1); }
 .cq-auth-lead strong { color: var(--cq-ink); display: block; font-size: var(--cq-text-lg); line-height: 1.35; font-weight: 600; }
 @media (min-width: 52rem) {
-  .auth-page { max-inline-size: 58rem; }
-  .cq-auth-layout { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
-  .cq-auth-lead { padding: var(--cq-s5); }
+  .auth-page { max-inline-size: none; }
+  .cq-auth-layout { grid-template-columns: minmax(0, 1fr) minmax(22rem, 32rem); justify-content: space-between; }
+  .cq-auth-lead { padding: var(--cq-s5) 0; }
   .cq-auth-lead strong { font-size: var(--cq-text-3xl); letter-spacing: -.02em; max-inline-size: 16ch; }
 }
 #notifications-page header nav > ul { flex-wrap: wrap; }
