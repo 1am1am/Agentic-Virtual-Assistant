@@ -16,6 +16,7 @@
       <p><a href="/submit">Gửi thông báo hoạt động mới</a> hoặc <a href="/activities">xem danh mục hoạt động</a>.</p>
     </article>
   {% else %}
+    <section class="cq-tray" aria-label="Các việc cần kiểm tra">
     <div class="tasks-list">
       {% for t in tasks %}
         {% set t_type = t.type.value if t.type.value is defined else t.type %}
@@ -46,6 +47,7 @@
         </article>
       {% endfor %}
     </div>
+    </section>
   {% endif %}
 </main>
 {% endblock %}
