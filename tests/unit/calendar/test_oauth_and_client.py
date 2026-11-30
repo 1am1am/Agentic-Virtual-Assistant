@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
+import logging
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -51,6 +53,11 @@ def test_fake_google_client_includes_s9_saturday_block() -> None:
     auth = client.authorization_url("s1", "c1")
     assert auth == "http://localhost:8000/calendar/oauth/callback?code=fake-code&state=s1"
 
+    relative_client = google_client.FakeGoogleClient()
+    assert relative_client.authorization_url("s1", "c1") == (
+        "/calendar/oauth/callback?code=fake-code&state=s1"
+    )
+
     tokens = client.exchange_code("fake-code", "v1")
     assert oauth.FREEBUSY_SCOPE in tokens.scopes
     calendars = client.list_calendars(tokens.access_token)
@@ -77,6 +84,7 @@ def test_real_google_client_exchange_refresh_freebusy_and_revoke(cal_clock) -> N
     assert "access_type=offline" in url
     assert "prompt=consent" in url
     assert "code_challenge_method=S256" in url
+    assert "include_granted_scopes" not in url
 
     with respx.mock(assert_all_called=True) as mock:
         mock.post("https://oauth2.googleapis.com/token").mock(
@@ -207,3 +215,105 @@ def test_real_google_client_errors_and_split_60_days(cal_clock) -> None:
                 datetime(2026, 11, 12, 0, 0, tzinfo=UTC),
                 datetime(2026, 11, 20, 0, 0, tzinfo=UTC),
             )
+
+
+def test_real_google_client_scopes_rfc3339_and_safe_error_logging(
+    cal_clock, caplog: pytest.LogCaptureFixture
+) -> None:
+    del cal_clock
+    client = google_client.RealGoogleClient(
+        client_id="cid",
+        client_secret="csec",
+        redirect_uri="http://localhost:8000/calendar/oauth/callback",
+        retry_delays=(0.0,),
+    )
+    caplog.set_level(logging.WARNING, logger="app.modules.calendar.google_client")
+
+    with respx.mock() as mock:
+        mock.post("https://oauth2.googleapis.com/token").mock(
+            side_effect=[
+                httpx.Response(
+                    200,
+                    json={
+                        "access_token": "acc-empty",
+                        "refresh_token": "ref-1",
+                        "expires_in": 3600,
+                        "scope": "",
+                    },
+                ),
+                httpx.Response(
+                    200,
+                    json={
+                        "access_token": "acc-refresh",
+                        "expires_in": 3600,
+                    },
+                ),
+            ]
+        )
+        exchanged = client.exchange_code("code-1", "ver-1")
+        assert exchanged.scopes == []
+        refreshed = client.refresh("ref-1")
+        assert refreshed.scopes == []
+
+    with respx.mock() as mock:
+        fb_route = mock.post("https://www.googleapis.com/calendar/v3/freeBusy").mock(
+            return_value=httpx.Response(200, json={"calendars": {"primary": {"busy": []}}})
+        )
+        client.free_busy(
+            "secret-access-token",
+            ["primary"],
+            datetime(2026, 11, 12, 0, 0, tzinfo=UTC),
+            datetime(2026, 11, 13, 0, 0, tzinfo=UTC),
+        )
+        sent_body = json.loads(fb_route.calls[0].request.content.decode("utf-8"))
+        assert sent_body["timeMin"].endswith("Z")
+        assert sent_body["timeMax"].endswith("Z")
+
+    with respx.mock() as mock:
+        mock.post("https://oauth2.googleapis.com/token").mock(
+            return_value=httpx.Response(
+                400,
+                json={"error": "invalid_client", "error_description": "DO_NOT_LOG_DESC"},
+            )
+        )
+        with pytest.raises(CalendarUnavailableError):
+            client.exchange_code("bad-code", "ver")
+
+        mock.get("https://www.googleapis.com/calendar/v3/users/me/calendarList").mock(
+            return_value=httpx.Response(
+                403,
+                json={
+                    "error": {
+                        "errors": [{"reason": "accessNotConfigured", "message": "DO_NOT_LOG_MSG"}],
+                        "status": "PERMISSION_DENIED",
+                    }
+                },
+            )
+        )
+        with pytest.raises(CalendarUnavailableError):
+            client.list_calendars("secret-access-token")
+
+        mock.post("https://www.googleapis.com/calendar/v3/freeBusy").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "calendars": {"student.secret@gmail.com": {"errors": [{"reason": "notFound"}]}}
+                },
+            )
+        )
+        with pytest.raises(CalendarUnavailableError):
+            client.free_busy(
+                "secret-access-token",
+                ["student.secret@gmail.com"],
+                datetime(2026, 11, 12, 0, 0, tzinfo=UTC),
+                datetime(2026, 11, 13, 0, 0, tzinfo=UTC),
+            )
+
+    messages = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert "reason=invalid_client" in messages
+    assert "reason=accessNotConfigured" in messages
+    assert "reason=notFound" in messages
+    assert "DO_NOT_LOG_DESC" not in messages
+    assert "DO_NOT_LOG_MSG" not in messages
+    assert "secret-access-token" not in messages
+    assert "student.secret@gmail.com" not in messages
