@@ -50,6 +50,27 @@ def _can_select_calendars(scopes: list[str]) -> bool:
     return oauth.CALENDAR_LIST_SCOPE in scopes or oauth.READONLY_FALLBACK_SCOPE in scopes
 
 
+def _has_freebusy_scope(scopes: list[str]) -> bool:
+    return oauth.FREEBUSY_SCOPE in scopes or oauth.READONLY_FALLBACK_SCOPE in scopes
+
+
+def _has_valid_token_key() -> bool:
+    try:
+        encrypt_secret(b"ok")
+    except CalendarNotConfiguredError:
+        return False
+    return True
+
+
+def _maybe_rotate_refresh_token(
+    row: CalendarConnection, current_refresh: str, new_refresh: str | None
+) -> bool:
+    if new_refresh and new_refresh != current_refresh:
+        row.encrypted_refresh_token = encrypt_secret(new_refresh.encode("utf-8"))
+        return True
+    return False
+
+
 def _connection_dto(db: Session, row: CalendarConnection) -> CalendarConnectionDTO:
     count = (
         db.scalar(
@@ -118,7 +139,7 @@ def _replace_busy_intervals(
     row.status = CalendarStatus.ACTIVE.value
     row.last_synced_at = synced_at
     row.last_error = None
-    if scopes is not None:
+    if scopes:
         row.scopes = scopes
     db.flush()
 
@@ -145,10 +166,7 @@ def _sync_with_client(
             refreshed = client.refresh(raw_refresh)
             token_to_use = refreshed.access_token
             effective_scopes = list(refreshed.scopes)
-            if refreshed.refresh_token and refreshed.refresh_token != raw_refresh:
-                row.encrypted_refresh_token = encrypt_secret(
-                    refreshed.refresh_token.encode("utf-8")
-                )
+            _maybe_rotate_refresh_token(row, raw_refresh, refreshed.refresh_token)
         intervals = client.free_busy(token_to_use, selected_ids, window_start, window_end)
         _replace_busy_intervals(db, row, intervals, synced_at=now, scopes=effective_scopes)
     except CalendarAuthExpiredError:
@@ -182,9 +200,11 @@ def _sync_with_client(
 
 
 def is_configured() -> bool:
-    """Return True if Google Calendar is enabled and configured (or running in fake mode)."""
+    """Return True if Google Calendar is enabled and configured (including a valid Fernet key)."""
     settings = get_settings()
     if not settings.feature_google_calendar:
+        return False
+    if not _has_valid_token_key():
         return False
     if settings.google_calendar_mode == "fake":
         return True
@@ -192,7 +212,6 @@ def is_configured() -> bool:
         settings.google_oauth_client_id.strip()
         and settings.google_oauth_client_secret.get_secret_value().strip()
         and settings.google_oauth_redirect_uri.strip()
-        and settings.calendar_token_key.get_secret_value().strip()
     )
 
 
@@ -230,6 +249,15 @@ def finish_oauth(
 
     client = google_client.get_client()
     tokens = client.exchange_code(code.strip(), code_verifier)
+    if not _has_freebusy_scope(tokens.scopes):
+        try:
+            client.revoke(tokens.refresh_token)
+        except Exception as exc:
+            logger.warning("google calendar scope revoke skipped: %s", type(exc).__name__)
+        raise ValidationError(
+            "Bạn chưa cấp quyền xem thời gian bận/rảnh của Google Calendar.",
+            details={"scope": "missing_freebusy"},
+        )
     encrypted = encrypt_secret(tokens.refresh_token.encode("utf-8"))
     now = timeutil.now()
 
@@ -278,6 +306,8 @@ def list_calendars(db: Session, user_id: UUID) -> list[CalendarInfo]:
     try:
         raw_refresh = decrypt_secret(bytes(row.encrypted_refresh_token)).decode("utf-8")
         tokens = client.refresh(raw_refresh)
+        if _maybe_rotate_refresh_token(row, raw_refresh, tokens.refresh_token):
+            db.flush()
         return client.list_calendars(tokens.access_token)
     except CalendarAuthExpiredError:
         _mark_expired(db, row)
@@ -301,21 +331,27 @@ def select_calendars(db: Session, user_id: UUID, calendar_ids: list[str]) -> Cal
     if _can_select_calendars(scopes):
         available = list_calendars(db, user_id)
         allowed = {item.id for item in available}
-        if any(item.primary for item in available):
+        primary_ids = {item.id for item in available if item.primary}
+        if primary_ids:
             allowed.add("primary")
         if allowed and not set(deduped) <= allowed:
             raise ValidationError(
                 "Có lịch không hợp lệ trong lựa chọn của bạn.",
                 details={"calendar_ids": "Lịch không thuộc danh sách của tài khoản."},
             )
+        normalized = list(
+            dict.fromkeys("primary" if cid in primary_ids else cid for cid in deduped)
+        )
     elif deduped != ["primary"]:
         raise ValidationError(
             "Tài khoản chưa cấp quyền chọn nhiều lịch; chỉ dùng lịch chính.",
             details={"calendar_ids": "Chỉ hỗ trợ lịch chính."},
         )
+    else:
+        normalized = deduped
 
     previous_ids = list(row.calendar_ids or [])
-    row.calendar_ids = deduped
+    row.calendar_ids = normalized
     db.flush()
 
     sync_result = sync_busy_intervals(db, user_id)
@@ -383,6 +419,8 @@ def disconnect(db: Session, user_id: UUID) -> None:
 
 def sync_stale_connections(now: datetime) -> int:
     """Start-up catch-up: sync active connections whose ``last_synced_at`` is older than 24 h."""
+    if not is_configured():
+        return 0
     cutoff = _as_utc(now) - STALE_CONNECTION_AGE
     factory = get_session_factory()
     with factory() as db:

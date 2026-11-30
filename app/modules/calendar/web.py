@@ -44,6 +44,14 @@ _FLASH_BY_NOTICE: dict[str, dict[str, str]] = {
         "level": "success",
         "text": "Đã kết nối Google Calendar và đồng bộ lịch bận thành công.",
     },
+    "connected_sync_failed": {
+        "level": "warning",
+        "text": "Đã kết nối Google Calendar nhưng chưa đồng bộ được lịch bận lúc này. Hãy bấm 'Cập nhật lịch' để thử lại.",
+    },
+    "not_configured": {
+        "level": "warning",
+        "text": "Chưa cấu hình Google Calendar (thiếu CALENDAR_TOKEN_KEY hoặc thông tin OAuth).",
+    },
     "synced": {
         "level": "success",
         "text": "Đã cập nhật khoảng bận từ Google Calendar.",
@@ -227,10 +235,26 @@ def calendar_oauth_callback(
             RedirectResponse("/calendar?notice=oauth_error", status_code=303)
         )
 
+    started_at = timeutil.now()
     try:
-        service.finish_oauth(db, user.id, code, state or "", payload.state, payload.code_verifier)
+        conn = service.finish_oauth(
+            db, user.id, code, state or "", payload.state, payload.code_verifier
+        )
         db.commit()
-    except (CalendarUnavailableError, CalendarAuthExpiredError, ValidationError):
+    except ValidationError as exc:
+        db.rollback()
+        notice = (
+            "denied"
+            if exc.details and exc.details.get("scope") == "missing_freebusy"
+            else "oauth_error"
+        )
+        return _clear_oauth_cookie(RedirectResponse(f"/calendar?notice={notice}", status_code=303))
+    except CalendarNotConfiguredError:
+        db.rollback()
+        return _clear_oauth_cookie(
+            RedirectResponse("/calendar?notice=not_configured", status_code=303)
+        )
+    except (CalendarUnavailableError, CalendarAuthExpiredError):
         db.rollback()
         return _clear_oauth_cookie(
             RedirectResponse("/calendar?notice=oauth_error", status_code=303)
@@ -238,7 +262,12 @@ def calendar_oauth_callback(
 
     target = payload.next_path
     if target == "/calendar":
-        target = "/calendar?notice=connected"
+        if conn.status == CalendarStatus.EXPIRED:
+            target = "/calendar?notice=expired"
+        elif conn.last_synced_at is None or conn.last_synced_at < started_at:
+            target = "/calendar?notice=connected_sync_failed"
+        else:
+            target = "/calendar?notice=connected"
     return _clear_oauth_cookie(RedirectResponse(target, status_code=303))
 
 
@@ -252,12 +281,9 @@ def calendar_sync(
     result = service.sync_busy_intervals(db, user.id)
     db.commit()
     if _is_htmx(request):
-        error_message = None
-        if not result.ok:
-            if result.error_code == CalendarAuthExpiredError.CODE:
-                error_message = "Kết nối Google Calendar đã hết hạn — Kết nối lại."
-            else:
-                error_message = "Không cập nhật được lịch Google lúc này."
+        if not result.ok and result.error_code == CalendarAuthExpiredError.CODE:
+            return Response(status_code=200, headers={"HX-Redirect": "/calendar?notice=expired"})
+        error_message = None if result.ok else "Không cập nhật được lịch Google lúc này."
         context = _preview_context(db, user.id, error_message=error_message)
         response = templates.TemplateResponse(request, "calendar/preview.html", context)
         if result.ok:

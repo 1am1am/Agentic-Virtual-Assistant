@@ -23,6 +23,7 @@
         <span class="flash-icon" aria-hidden="true">i</span>
         <span class="flash-text">Chưa cấu hình Google Calendar. Bạn vẫn có thể nhập lịch học và lịch bận thủ công trong <a href="/profile">Hồ sơ</a>.</span>
       </p>
+      <p class="cq-muted"><small>Để bật kết nối trên máy local, hãy kiểm tra <code>CALENDAR_TOKEN_KEY</code> (và <code>GOOGLE_OAUTH_CLIENT_ID</code>, <code>GOOGLE_OAUTH_CLIENT_SECRET</code>, <code>GOOGLE_OAUTH_REDIRECT_URI</code> khi <code>GOOGLE_CALENDAR_MODE=real</code>) trong tệp <code>.env</code>.</small></p>
     {% elif connection is none %}
       <p>Trạng thái: <strong>Chưa kết nối</strong></p>
       <form method="post" action="/calendar/connect">

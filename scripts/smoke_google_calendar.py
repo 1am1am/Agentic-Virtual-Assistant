@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 import webbrowser
 from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -42,15 +43,17 @@ def _run_fake_smoke() -> int:
     return 0
 
 
-def _capture_callback(redirect_uri: str) -> dict[str, str]:
+def _capture_callback(redirect_uri: str, *, timeout_seconds: float = 180.0) -> dict[str, str]:
     parsed = urlparse(redirect_uri)
     host = parsed.hostname or "localhost"
     port = parsed.port or 8000
     expected_path = parsed.path or "/calendar/oauth/callback"
     captured: dict[str, str] = {}
+    callback_received = False
 
     class CallbackHandler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:  # noqa: N802
+            nonlocal callback_received
             req = urlparse(self.path)
             if req.path != expected_path:
                 self.send_response(404)
@@ -60,6 +63,7 @@ def _capture_callback(redirect_uri: str) -> dict[str, str]:
             for key in ("code", "state", "error"):
                 if key in params and params[key]:
                     captured[key] = params[key][0]
+            callback_received = True
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
@@ -71,8 +75,11 @@ def _capture_callback(redirect_uri: str) -> dict[str, str]:
             del format, args
 
     server = HTTPServer((host, port), CallbackHandler)
+    server.timeout = 1.0
+    deadline = time.monotonic() + timeout_seconds
     try:
-        server.handle_request()
+        while not callback_received and time.monotonic() < deadline:
+            server.handle_request()
     finally:
         server.server_close()
     return captured
@@ -80,21 +87,22 @@ def _capture_callback(redirect_uri: str) -> dict[str, str]:
 
 def _run_real_smoke(*, no_browser: bool = False) -> int:
     settings = get_settings()
-    if settings.google_oauth_redirect_uri.startswith("http://localhost"):
-        os.environ.setdefault("OAUTHLIB_INSECURE_TRANSPORT", "1")
-    client = google_client.RealGoogleClient(
-        client_id=settings.google_oauth_client_id.strip(),
-        client_secret=settings.google_oauth_client_secret.get_secret_value().strip(),
-        redirect_uri=settings.google_oauth_redirect_uri.strip(),
-    )
-    if (
-        not settings.google_oauth_client_id.strip()
-        or not settings.google_oauth_client_secret.get_secret_value().strip()
-    ):
+    client_id = settings.google_oauth_client_id.strip()
+    client_secret = settings.google_oauth_client_secret.get_secret_value().strip()
+    redirect_uri = settings.google_oauth_redirect_uri.strip()
+    if not client_id or not client_secret or not redirect_uri:
         print(
-            "Missing GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET in .env", file=sys.stderr
+            "Missing GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET / GOOGLE_OAUTH_REDIRECT_URI in .env",
+            file=sys.stderr,
         )
         return 1
+    if redirect_uri.startswith("http://localhost"):
+        os.environ.setdefault("OAUTHLIB_INSECURE_TRANSPORT", "1")
+    client = google_client.RealGoogleClient(
+        client_id=client_id,
+        client_secret=client_secret,
+        redirect_uri=redirect_uri,
+    )
 
     state = oauth.generate_state()
     verifier = oauth.generate_code_verifier()
@@ -104,7 +112,7 @@ def _run_real_smoke(*, no_browser: bool = False) -> int:
     if not no_browser:
         webbrowser.open(auth_url)
 
-    captured = _capture_callback(settings.google_oauth_redirect_uri)
+    captured = _capture_callback(redirect_uri)
     if captured.get("error"):
         print(f"OAuth denied/error: {captured['error']}", file=sys.stderr)
         return 1
@@ -114,6 +122,16 @@ def _run_real_smoke(*, no_browser: bool = False) -> int:
     code = captured.get("code", "")
     tokens = client.exchange_code(code, verifier)
     print(f"Granted scopes: {tokens.scopes}")
+    if (
+        oauth.FREEBUSY_SCOPE not in tokens.scopes
+        and oauth.READONLY_FALLBACK_SCOPE not in tokens.scopes
+    ):
+        print("Missing required free/busy calendar scope in Google token.", file=sys.stderr)
+        try:
+            client.revoke(tokens.refresh_token)
+        except Exception as exc:
+            print(f"Best-effort revoke failed: {type(exc).__name__}", file=sys.stderr)
+        return 1
 
     calendars = client.list_calendars(tokens.access_token)
     print(f"Calendars ({len(calendars)}): {[c.name for c in calendars]}")
@@ -133,14 +151,23 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Verify Google Calendar OAuth, freeBusy, and revoke."
     )
-    parser.add_argument(
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
         "--fake", action="store_true", help="Run offline smoke check against FakeGoogleClient."
+    )
+    mode_group.add_argument(
+        "--real", action="store_true", help="Run live smoke check against Google Calendar API."
     )
     parser.add_argument(
         "--no-browser", action="store_true", help="Do not launch browser automatically."
     )
     args = parser.parse_args(argv)
-    if args.fake or get_settings().google_calendar_mode == "fake":
+    if args.fake:
+        return _run_fake_smoke()
+    if not args.real and get_settings().google_calendar_mode == "fake":
+        print(
+            "[info] GOOGLE_CALENDAR_MODE=fake -> running fake smoke check (pass --real to test Google API)"
+        )
         return _run_fake_smoke()
     return _run_real_smoke(no_browser=args.no_browser)
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from datetime import UTC, datetime, timedelta
 from datetime import time as dt_time
@@ -28,7 +29,7 @@ from app.core.errors import (
     CalendarNotConfiguredError,
     CalendarUnavailableError,
 )
-from app.modules.calendar.oauth import SCOPES
+from app.modules.calendar.oauth import CALENDAR_LIST_SCOPE, SCOPES
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,7 @@ _CALENDAR_API_BASE = "https://www.googleapis.com/calendar/v3"
 _RETRYABLE_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
 _RETRY_DELAYS = (0.5, 1.5)
 _MAX_CALENDARS_PER_QUERY = 50
+_SAFE_REASON_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
 
 class GoogleTokens(FrozenModel):
@@ -93,6 +95,38 @@ def _parse_hhmm(raw: str) -> dt_time:
     return dt_time(int(hour_str), int(minute_str))
 
 
+def _safe_reason_token(value: object) -> str | None:
+    if isinstance(value, str) and _SAFE_REASON_RE.fullmatch(value):
+        return value
+    return None
+
+
+def _first_error_reason(errors_obj: object) -> str | None:
+    if isinstance(errors_obj, list) and errors_obj:
+        first = errors_obj[0]
+        if isinstance(first, dict):
+            return _safe_reason_token(first.get("reason"))
+    return None
+
+
+def _safe_error_reason(response: httpx.Response) -> str:
+    try:
+        payload = response.json()
+    except ValueError:
+        return "invalid_json"
+    if not isinstance(payload, dict):
+        return "unknown"
+    err = payload.get("error")
+    direct = _safe_reason_token(err)
+    if direct is not None:
+        return direct
+    if isinstance(err, dict):
+        reason = _first_error_reason(err.get("errors")) or _safe_reason_token(err.get("status"))
+        if reason is not None:
+            return reason
+    return "unknown"
+
+
 class FakeGoogleClient:
     """Offline deterministic Google Calendar client backed by ``tests/fixtures/calendar/default.json``."""
 
@@ -106,9 +140,11 @@ class FakeGoogleClient:
 
     def authorization_url(self, state: str, code_challenge: str) -> str:
         del code_challenge
-        base = (self._public_base_url or get_settings().public_base_url).rstrip("/")
         query = urlencode({"code": "fake-code", "state": state})
-        return f"{base}/calendar/oauth/callback?{query}"
+        if self._public_base_url:
+            base = self._public_base_url.rstrip("/")
+            return f"{base}/calendar/oauth/callback?{query}"
+        return f"/calendar/oauth/callback?{query}"
 
     def exchange_code(self, code: str, code_verifier: str) -> GoogleTokens:
         del code_verifier
@@ -119,6 +155,13 @@ class FakeGoogleClient:
         if code == "no_refresh":
             raise CalendarAuthExpiredError(
                 "Google không cấp refresh token. Vui lòng kết nối lại và đồng ý quyền."
+            )
+        if code == "no_freebusy":
+            return GoogleTokens(
+                refresh_token="fake-refresh-token",
+                access_token="fake-access-token",
+                scopes=[CALENDAR_LIST_SCOPE],
+                expires_at=timeutil.now() + timedelta(hours=1),
             )
         return GoogleTokens(
             refresh_token="fake-refresh-token",
@@ -265,12 +308,15 @@ class RealGoogleClient:
             "state": state,
             "code_challenge": code_challenge,
             "code_challenge_method": "S256",
-            "include_granted_scopes": "true",
         }
         return f"{_AUTH_ENDPOINT}?{urlencode(params)}"
 
     def _parse_token_response(
-        self, response: httpx.Response, *, fallback_refresh_token: str | None = None
+        self,
+        response: httpx.Response,
+        *,
+        fallback_refresh_token: str | None = None,
+        default_scopes: list[str] | None = None,
     ) -> GoogleTokens:
         try:
             payload = response.json()
@@ -281,7 +327,11 @@ class RealGoogleClient:
             err = payload.get("error") if isinstance(payload, dict) else None
             if err == "invalid_grant" or response.status_code == 401:
                 raise CalendarAuthExpiredError()
-            logger.warning("google token endpoint returned status=%s", response.status_code)
+            logger.warning(
+                "google token endpoint returned status=%s reason=%s",
+                response.status_code,
+                _safe_error_reason(response),
+            )
             raise CalendarUnavailableError()
 
         access_token = payload.get("access_token")
@@ -293,12 +343,10 @@ class RealGoogleClient:
                 "Google không trả refresh token. Vui lòng kết nối lại và cấp quyền."
             )
         expires_in = int(payload.get("expires_in") or 3600)
-        scope_raw = payload.get("scope")
-        scopes = (
-            [s for s in scope_raw.split() if s]
-            if isinstance(scope_raw, str) and scope_raw.strip()
-            else list(SCOPES)
-        )
+        if "scope" in payload and isinstance(payload["scope"], str):
+            scopes = [s for s in payload["scope"].split() if s]
+        else:
+            scopes = list(default_scopes) if default_scopes is not None else []
         return GoogleTokens(
             refresh_token=refresh_token,
             access_token=access_token,
@@ -319,7 +367,7 @@ class RealGoogleClient:
                 "code_verifier": code_verifier,
             },
         )
-        return self._parse_token_response(response)
+        return self._parse_token_response(response, default_scopes=list(SCOPES))
 
     def refresh(self, refresh_token: str) -> GoogleTokens:
         response = self._request(
@@ -332,7 +380,9 @@ class RealGoogleClient:
                 "grant_type": "refresh_token",
             },
         )
-        return self._parse_token_response(response, fallback_refresh_token=refresh_token)
+        return self._parse_token_response(
+            response, fallback_refresh_token=refresh_token, default_scopes=[]
+        )
 
     def list_calendars(self, access_token: str) -> list[CalendarInfo]:
         items: list[CalendarInfo] = []
@@ -348,7 +398,11 @@ class RealGoogleClient:
             if response.status_code == 401:
                 raise CalendarAuthExpiredError()
             if response.status_code >= 400:
-                logger.warning("google calendarList failed status=%s", response.status_code)
+                logger.warning(
+                    "google calendarList failed status=%s reason=%s",
+                    response.status_code,
+                    _safe_error_reason(response),
+                )
                 raise CalendarUnavailableError()
             try:
                 payload = response.json()
@@ -381,8 +435,8 @@ class RealGoogleClient:
     ) -> list[Interval]:
         headers = {"Authorization": f"Bearer {access_token}"}
         body = {
-            "timeMin": _as_utc(start).isoformat(),
-            "timeMax": _as_utc(end).isoformat(),
+            "timeMin": _as_utc(start).isoformat().replace("+00:00", "Z"),
+            "timeMax": _as_utc(end).isoformat().replace("+00:00", "Z"),
             "timeZone": "Asia/Ho_Chi_Minh",
             "items": [{"id": cid} for cid in calendar_ids],
         }
@@ -401,7 +455,11 @@ class RealGoogleClient:
             )
             return sorted([*first, *second], key=lambda i: (i.start, i.end))
         if response.status_code >= 400:
-            logger.warning("google freeBusy failed status=%s", response.status_code)
+            logger.warning(
+                "google freeBusy failed status=%s reason=%s",
+                response.status_code,
+                _safe_error_reason(response),
+            )
             raise CalendarUnavailableError()
         try:
             payload = response.json()
@@ -415,7 +473,12 @@ class RealGoogleClient:
         intervals: list[Interval] = []
         for cid in calendar_ids:
             cal_data = calendars.get(cid)
-            if not isinstance(cal_data, dict) or cal_data.get("errors"):
+            if not isinstance(cal_data, dict):
+                logger.warning("google freeBusy missing calendar entry")
+                raise CalendarUnavailableError()
+            if cal_data.get("errors"):
+                reason = _first_error_reason(cal_data.get("errors")) or "unknown"
+                logger.warning("google freeBusy calendar error reason=%s", reason)
                 raise CalendarUnavailableError()
             for block in cal_data.get("busy", []):
                 try:
@@ -452,7 +515,11 @@ class RealGoogleClient:
     def revoke(self, token: str) -> None:
         response = self._request("POST", _REVOKE_ENDPOINT, data={"token": token})
         if response.status_code > 400:
-            logger.warning("google revoke failed status=%s", response.status_code)
+            logger.warning(
+                "google revoke failed status=%s reason=%s",
+                response.status_code,
+                _safe_error_reason(response),
+            )
             raise CalendarUnavailableError()
 
 
@@ -482,5 +549,5 @@ def get_client() -> GoogleCalendarClient:
         return _client_override
     settings = get_settings()
     if settings.google_calendar_mode == "fake":
-        return FakeGoogleClient(public_base_url=settings.public_base_url)
+        return FakeGoogleClient()
     return _build_real_client(settings)

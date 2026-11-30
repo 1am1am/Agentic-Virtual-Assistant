@@ -14,8 +14,10 @@ from app.config import Settings, get_settings
 from app.contracts.common import CurrentUser
 from app.contracts.enums import ParticipationStatus
 from app.core.deps import csrf_protect, get_db, require_user
+from app.core.errors import CalendarAuthExpiredError, CalendarUnavailableError
 from app.core.templating import templates
 from app.main import create_app
+from app.modules.calendar import google_client
 from app.modules.calendar import web as calendar_web
 from tests.unit.calendar.conftest import CalEnv, make_activity, make_session, vn
 
@@ -68,6 +70,7 @@ def test_calendar_page_connect_select_sync_and_disconnect(web_setup) -> None:
 
     start = client.post("/calendar/connect", data={"next": "/calendar"})
     assert start.status_code == 303
+    assert start.headers["location"].startswith("/calendar/oauth/callback?")
     cb_url = urlsplit(start.headers["location"])
     cb = client.get(f"{cb_url.path}?{cb_url.query}")
     assert cb.status_code == 303 and cb.headers["location"] == "/calendar?notice=connected"
@@ -190,3 +193,78 @@ def test_add_to_calendar_disabled_when_time_unknown(
     assert "Chưa rõ thời gian nên chưa thể thêm vào lịch" in partial.text
     assert "disabled" in partial.text
     assert client.get(f"/activities/{act.id}/calendar.ics").status_code == 422
+
+
+def test_missing_token_key_disables_connect_and_avoids_callback_503(
+    web_setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = web_setup
+    # First obtain a valid OAuth cookie while configured, then clear CALENDAR_TOKEN_KEY
+    start = client.post("/calendar/connect", data={"next": "/calendar"})
+    assert start.status_code == 303
+    cb_url = urlsplit(start.headers["location"])
+
+    monkeypatch.setenv("CALENDAR_TOKEN_KEY", "")
+    get_settings.cache_clear()
+
+    page = client.get("/calendar")
+    assert page.status_code == 200
+    assert "Chưa cấu hình Google Calendar" in page.text
+    assert "CALENDAR_TOKEN_KEY" in page.text
+    assert 'action="/calendar/connect"' not in page.text
+
+    assert client.post("/calendar/connect", data={"next": "/calendar"}).status_code == 503
+
+    cb = client.get(f"{cb_url.path}?{cb_url.query}")
+    assert cb.status_code == 303
+    assert cb.headers["location"] == "/calendar?notice=not_configured"
+    notice_page = client.get("/calendar?notice=not_configured")
+    assert notice_page.status_code == 200
+    assert "CALENDAR_TOKEN_KEY" in notice_page.text
+
+
+def test_oauth_callback_reports_sync_failure_and_missing_scope(web_setup) -> None:
+    client, _, _ = web_setup
+
+    class FailingSyncClient(google_client.FakeGoogleClient):
+        def free_busy(self, access_token, calendar_ids, start, end):
+            del access_token, calendar_ids, start, end
+            raise CalendarUnavailableError()
+
+    google_client.set_client(FailingSyncClient())
+    start = client.post("/calendar/connect", data={"next": "/calendar"})
+    cb_url = urlsplit(start.headers["location"])
+    cb = client.get(f"{cb_url.path}?{cb_url.query}")
+    assert cb.status_code == 303
+    assert cb.headers["location"] == "/calendar?notice=connected_sync_failed"
+    page = client.get("/calendar?notice=connected_sync_failed")
+    assert "chưa đồng bộ được lịch bận lúc này" in page.text
+
+    # Reconnect cleanly then verify granular consent missing_freebusy returns notice=denied
+    google_client.set_client(None)
+    client.post("/calendar/disconnect")
+    start2 = client.post("/calendar/connect", data={"next": "/calendar"})
+    state2 = urlsplit(start2.headers["location"]).query.split("state=")[1].split("&")[0]
+    denied_scope = client.get(f"/calendar/oauth/callback?code=no_freebusy&state={state2}")
+    assert denied_scope.status_code == 303
+    assert denied_scope.headers["location"] == "/calendar?notice=denied"
+    assert "Chưa kết nối" in client.get("/calendar").text
+
+
+def test_htmx_sync_expiry_triggers_hx_redirect(web_setup) -> None:
+    client, _, _ = web_setup
+    start = client.post("/calendar/connect", data={"next": "/calendar"})
+    cb_url = urlsplit(start.headers["location"])
+    client.get(f"{cb_url.path}?{cb_url.query}")
+
+    class ExpiredClient(google_client.FakeGoogleClient):
+        def refresh(self, refresh_token: str):
+            del refresh_token
+            raise CalendarAuthExpiredError()
+
+    google_client.set_client(ExpiredClient())
+    resp = client.post("/calendar/sync", headers={"HX-Request": "true"})
+    assert resp.status_code == 200
+    assert resp.headers.get("HX-Redirect") == "/calendar?notice=expired"
+    expired_page = client.get("/calendar?notice=expired")
+    assert "Đã hết hạn" in expired_page.text
