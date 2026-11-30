@@ -170,6 +170,20 @@ def test_activity_url_ignores_a_trailing_slash_on_the_base(monkeypatch: pytest.M
         "/activities/12345678-1234-5678-1234-567812345678?tab=history",
         "/activities/new?from=abc",
         "/calendar#top",
+        # CR-40 (contract 1.3.2)
+        "/activities",
+        "/activities?tag=volunteer&page=2",
+        "/dashboard",
+        "/dashboard?x=1",
+        "/tasks",
+        "/profile",
+        "/profile/busy-slots",
+        "/submit",
+        "/regulation",
+        "/notifications",
+        "/submissions/abc",
+        "/confirm/12345678-1234-5678-1234-567812345678",
+        "/reports/abc?x=1",
     ],
 )
 def test_safe_next_accepts_allowed_internal_paths(path: str) -> None:
@@ -204,11 +218,25 @@ def test_safe_next_accepts_allowed_internal_paths(path: str) -> None:
         "/onboardingx/1",
         # not on the list
         "/login",
-        "/profile",
+        "/register",
+        "/logout",
         "/admin",
-        "/activities",
         "/activitiesx/1",
         "/dev/llm-logs",
+        "/health",
+        "/partials/bell",
+        "/scores",
+        # CR-40: the new prefixes also match on a path segment, and the plain ones need an id
+        "/dashboardevil",
+        "/tasksx",
+        "/profiles",
+        "/submitted",
+        "/regulations",
+        "/notificationsx",
+        "/submissions",
+        "/confirm",
+        "/reports",
+        "/submissionsx/1",
         # traversal
         "/calendar/../login",
         "/calendar/./x",
@@ -221,6 +249,60 @@ def test_safe_next_accepts_allowed_internal_paths(path: str) -> None:
 )
 def test_safe_next_rejects_everything_else(path: str | None) -> None:
     assert safe_next(path, "/default") == "/default"
+
+
+# CR-40: every new path, in several shapes, and the dangerous variants of each one
+NEW_SEGMENT_PATHS = [
+    "/dashboard",
+    "/tasks",
+    "/profile",
+    "/submit",
+    "/regulation",
+    "/notifications",
+    "/activities",
+]
+NEW_PLAIN_PREFIXES = ["/submissions/", "/confirm/", "/reports/"]
+
+
+@pytest.mark.parametrize("base", NEW_SEGMENT_PATHS)
+def test_safe_next_accepts_each_new_path_in_every_shape(base: str) -> None:
+    for shape in (base, f"{base}?x=1", f"{base}#top", f"{base}/child?x=1"):
+        assert safe_next(shape, "/default") == shape
+
+
+@pytest.mark.parametrize("prefix", NEW_PLAIN_PREFIXES)
+def test_safe_next_accepts_each_new_prefix_with_an_id(prefix: str) -> None:
+    for shape in (f"{prefix}abc", f"{prefix}abc?x=1", f"{prefix}abc/child"):
+        assert safe_next(shape, "/default") == shape
+    assert safe_next(prefix.rstrip("/"), "/default") == "/default"  # the bare path needs an id
+
+
+HOSTILE_SHAPES = [
+    "//{p}",
+    "///{p}",
+    "http://localhost:8000{p}",
+    "https://evil.com{p}",
+    " {p}",
+    "{p}\\x",
+    "{p}\nSet-Cookie: x=1",
+    "{p}\r\n",
+    "{p}\x00",
+    "{p}/../login",
+    "{p}/./x",
+    "{p}/..",
+    "{p}/..%2f..",
+    "{p}/%2e%2e/login",
+    "{p}/%2E%2E/login",
+    "{p}%2fx",
+    "{p}/%5c..",
+]
+
+
+@pytest.mark.parametrize("shape", HOSTILE_SHAPES)
+@pytest.mark.parametrize("base", NEW_SEGMENT_PATHS + NEW_PLAIN_PREFIXES)
+def test_safe_next_rejects_hostile_variants_of_every_new_path(base: str, shape: str) -> None:
+    candidate = shape.format(p=base + ("abc" if base.endswith("/") else ""))
+    assert safe_next(candidate, "/default") == "/default"
 
 
 def test_safe_next_returns_the_default_unchanged() -> None:

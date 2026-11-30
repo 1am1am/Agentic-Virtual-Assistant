@@ -173,7 +173,7 @@ def test_next_is_kept_in_the_form_only_when_it_is_safe(client: TestClient) -> No
     query = client.get("/login", params={"next": "/tracker?tab=1&x=2"})
     # "?", "&" and "=" inside next must be escaped, or the link would split into two parameters
     assert 'href="/register?next=/tracker%3Ftab%3D1%26x%3D2"' in query.text
-    for unsafe in ("//evil.example", "https://evil.example/x", "/dashboard", "javascript:alert(1)"):
+    for unsafe in ("//evil.example", "https://evil.example/x", "/login", "javascript:alert(1)"):
         page = client.get("/login", params={"next": unsafe})
         assert 'name="next"' not in page.text, unsafe
 
@@ -280,7 +280,9 @@ def test_register_never_echoes_the_password_and_escapes_the_email(client: TestCl
         ("/onboarding", "/onboarding"),
         ("//evil.example", "/onboarding"),
         ("https://evil.example/x", "/onboarding"),
-        ("/dashboard", "/onboarding"),
+        ("/dashboard?x=1", "/dashboard?x=1"),
+        ("/dashboard/..%2f..", "/onboarding"),
+        ("/login", "/onboarding"),
         ("", "/onboarding"),
     ],
 )
@@ -522,7 +524,10 @@ def test_an_outdated_hash_is_replaced_after_a_successful_login(
         ("/tracker?tab=1", "/tracker?tab=1"),
         ("//evil.example", "/"),
         ("https://evil.example/x", "/"),
-        ("/dashboard", "/"),
+        ("/dashboard?x=1", "/dashboard?x=1"),
+        ("/dashboard/..%2f..", "/"),
+        ("//dashboard", "/"),
+        ("/login", "/"),
         ("javascript:alert(1)", "/"),
         ("", "/"),
     ],
