@@ -117,7 +117,7 @@
       id="field-start-at"
       name="start_at"
       placeholder="YYYY-MM-DDTHH:MM"
-      value="{{ (activity.start_at.isoformat() if activity is defined and activity and activity.start_at else '') }}"
+      value="{{ activity.start_at | vn_input_datetime(activity.start_has_time) if activity is defined and activity else '' }}"
     >
     {% if field_errors is defined and field_errors.get('start') %}
       <small class="field-error-text">{{ field_errors.get('start') }}</small>
@@ -149,7 +149,7 @@
       id="field-end-at"
       name="end_at"
       placeholder="YYYY-MM-DDTHH:MM"
-      value="{{ (activity.end_at.isoformat() if activity is defined and activity and activity.end_at else '') }}"
+      value="{{ activity.end_at | vn_input_datetime if activity is defined and activity else '' }}"
     >
     {% if show_confirm_checkboxes and end_uncertain %}
       <label class="confirm-checkbox-label">
@@ -249,7 +249,7 @@
       id="field-registration-deadline"
       name="registration_deadline"
       placeholder="YYYY-MM-DDTHH:MM"
-      value="{{ (activity.registration_deadline.isoformat() if activity is defined and activity and activity.registration_deadline else '') }}"
+      value="{{ activity.registration_deadline | vn_input_datetime if activity is defined and activity else '' }}"
     >
     {% if show_confirm_checkboxes and reg_dl_uncertain %}
       <label class="confirm-checkbox-label">

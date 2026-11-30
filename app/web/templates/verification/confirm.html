@@ -126,7 +126,7 @@
             {% if start_uf %}
               <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ start_uf.message_vi }}</div>
             {% endif %}
-            <input type="text" id="confirm-start" name="start_at" value="{{ view.activity.start_at.isoformat() if view.activity.start_at else '' }}">
+            <input type="text" id="confirm-start" name="start_at" value="{{ view.activity.start_at | vn_input_datetime(view.activity.start_has_time) }}">
             <label class="confirm-check">
               <input type="checkbox" name="confirmed_fields" value="start">
               <span>Đúng</span>
@@ -142,7 +142,7 @@
             {% if end_uf %}
               <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ end_uf.message_vi }}</div>
             {% endif %}
-            <input type="text" id="confirm-end" name="end_at" value="{{ view.activity.end_at.isoformat() if view.activity.end_at else '' }}">
+            <input type="text" id="confirm-end" name="end_at" value="{{ view.activity.end_at | vn_input_datetime }}">
             <label class="confirm-check">
               <input type="checkbox" name="confirmed_fields" value="end">
               <span>Đúng</span>

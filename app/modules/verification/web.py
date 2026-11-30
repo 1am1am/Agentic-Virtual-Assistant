@@ -251,17 +251,9 @@ async def post_confirm_page(
         if submitted_fmt != cur_fmt:
             form_dict["format"] = submitted_fmt or ""
 
-    if "start_at" in form:
-        submitted_start = str(form.get("start_at") or "").strip() or None
-        cur_start = act.start_at.isoformat() if act.start_at else None
-        if submitted_start != cur_start:
-            form_dict["start_at"] = submitted_start or ""
-
-    if "end_at" in form:
-        submitted_end = str(form.get("end_at") or "").strip() or None
-        cur_end = act.end_at.isoformat() if act.end_at else None
-        if submitted_end != cur_end:
-            form_dict["end_at"] = submitted_end or ""
+    for key in ("start_at", "end_at", "registration_deadline"):
+        if key in form:
+            form_dict[key] = form.get(key)
 
     notice_action_raw = str(form.get("notice_action") or "").strip().lower()
     notice_target_raw = str(form.get("notice_target_activity_id") or "").strip()
@@ -283,7 +275,7 @@ async def post_confirm_page(
         answer = ConfirmationAnswer(
             is_activity=is_activity,
             duplicate_choice=duplicate_choice,
-            edit=edit,
+            edit=edit if edit is not None and edit.model_fields_set else None,
             confirmed_fields=confirmed_fields,
             field_choices=field_choices,
             notice_action=notice_action,
@@ -345,6 +337,7 @@ def get_submitter_edit_page(
             "request": request,
             "current_user": user,
             "raw_id": None,
+            "edit_action_url": f"/activities/{id}/edit",
             "source_text": None,
             "activity": activity,
             "field_errors": {},
@@ -391,6 +384,7 @@ async def post_submitter_edit_page(
                 "request": request,
                 "current_user": user,
                 "raw_id": None,
+                "edit_action_url": f"/activities/{id}/edit",
                 "source_text": None,
                 "activity": activity,
                 "field_errors": getattr(exc, "details", None) or {},
