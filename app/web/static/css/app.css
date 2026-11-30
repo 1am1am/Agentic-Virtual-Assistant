@@ -808,3 +808,13 @@ input[type="checkbox"]:checked, input[type="radio"]:checked { background-color: 
 }
 .cq-participation__status { margin: var(--cq-s1) 0 0; font-size: var(--cq-text-sm); }
 .cq-participation > header.cq-agenda__row { margin: 0 0 var(--cq-s3); }
+
+/* --- recommendations list: one tray, filter buttons stacked in the narrow column ------------------- */
+#recommendation-list:has(.recommendation-item) {
+  display: grid; gap: var(--cq-s2); padding: var(--cq-s2);
+  background: var(--cq-tray-cream); border: 1px solid var(--cq-tray-cream-edge); border-radius: var(--cq-radius-card);
+  box-shadow: inset 0 1px 0 var(--cq-glint), inset 0 -22px 30px -28px var(--cq-tray-shade);
+}
+#recommendation-list .recommendation-item { margin: 0; border-radius: var(--cq-radius); box-shadow: var(--cq-shadow-label); }
+.cq-recommendation-layout form .grid { grid-template-columns: minmax(0, 1fr); gap: var(--cq-s2); }
+.cq-recommendation-layout form .grid :where(button, [role="button"]) { inline-size: 100%; margin: 0; }
