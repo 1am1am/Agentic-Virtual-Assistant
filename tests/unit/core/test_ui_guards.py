@@ -24,9 +24,9 @@ CSS_DIR = ROOT / "app" / "web" / "static" / "css"
 # Emoji blocks, miscellaneous symbols and dingbats, the hourglass/clock symbols, the information sign
 # and the emoji variation selector. U+2713 (✓) is the one allowed member of these ranges.
 _PICTOGRAPHIC = re.compile(
-    "[\U0001f000-\U0001faff☀-➿⌀-⏿ℹ⬀-⯿️]"
+    "[\U0001f000-\U0001faff\u2600-\u27bf\u2300-\u23ff\u2139\u2b00-\u2bff\ufe0f]"
 )
-_ALLOWED = {"✓"}
+_ALLOWED = {"\u2713"}
 _JINJA_COMMENT = re.compile(r"\{#.*?#\}", re.S)
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
 
@@ -126,9 +126,7 @@ def test_guard_examples_fail_where_they_should() -> None:
     assert colour_literals_outside_tokens("@media (min-width: 1px) { .a { color: #b3261e; } }") == [
         "@media (min-width: 1px) > .a: #b3261e"
     ]
-    assert colour_literals_outside_tokens(
-        ':root[data-theme="light"] { --pico-color: #333; }'
-    ) == []
+    assert colour_literals_outside_tokens(':root[data-theme="light"] { --pico-color: #333; }') == []
 
 
 def test_the_icon_macro_has_eight_functional_icons_at_1_5() -> None:
