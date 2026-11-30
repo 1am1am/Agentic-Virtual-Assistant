@@ -2,6 +2,20 @@
 
 Contract and documentation versions (`docs/03_API_and_Integration_Contracts.md` §10). Newest first.
 
+## 1.3.2 — 2026-11-30 (T1.13 `safe_next` list, CR-40; additive)
+
+Contracts (`CONTRACTS_VERSION = "1.3.2"`; additive, approved by M1 alone: doc 03 §10 step 3; no DTO, enum, event, route, signature or database change)
+- IO §14.3 and `core.urls.safe_next`: the list of accepted return paths gains `/dashboard`, `/tasks`, `/profile`, `/submit`, `/regulation`, `/notifications` and `/activities` (the list page), each the path itself or anything below it, and the prefixes `/submissions/`, `/confirm/` and `/reports/` (they need an id: the bare path stays rejected). `/onboarding`, `/calendar`, `/tracker`, `/recommendations` and `/` are unchanged; `/activities/` is now covered by the `/activities` rule.
+- Every rejection rule is unchanged: `//host`, absolute URLs, backslashes, control characters, `.` and `..` segments, `%2e`, `%2f`, `%5c`.
+- Effect: a guest who opens one of these pages is sent to the login with `next` and returns to the same page (query string kept) after login or register. Callers (M7, M8, M9) need no change; `app/modules/profile/web.py` can drop its local `_safe_next` (follow-up for M8).
+
+Code and tests (no dependency, migration or other-module change)
+- `app/core/urls.py`: segment prefixes and plain prefixes as two tuples; `safe_next` docstring and doctests.
+- `tests/unit/core/test_urls.py`: every new path in four shapes, the prefixes with an id, the bare prefixes rejected, 17 hostile variants of each new path. `test_auth_routes.py`, `test_deps.py` and `test_contracts_basic.py`: cases that pinned the old list or version are updated. `tests/integration/test_auth_flow.py`: a deep link to `/dashboard?x=1` survives the login; dangerous `next` values go home.
+
+Documentation
+- `Module_IO_Rules.md` (status, §14.3, version strings, §16 CR-40), doc 03 §10 (current version), `docs/notes/decisions.md` (open item closed, two follow-ups: M8 local `_safe_next`, UI PoC test U01).
+
 ## Unreleased — 2026-11-21 (T1.6 LLM gateway; contracts stay `1.3.0`)
 
 LLM gateway (`app/llm/`; no contract, dependency, migration or other-module change)

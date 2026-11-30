@@ -1,11 +1,11 @@
 # 03 — API and Integration Contracts
 
-| Item | Value |
-|---|---|
-| Project | CampusQuest Assistant (ĐRL activity assistant for HCMUS students, localhost) |
-| Document owner | M1 (contract custodian); each module owner co-owns their section |
-| Status | **v1.3.1 (2026-11-22)** — v1.3 (2026-11-14) implemented in `app/contracts/` by T1.2 and frozen at MS1; 1.3.1 adds the cancel/postpone notice and `batch_activity_count` (additive, change list in `CHANGELOG.md`). v1.3 adopts the module I/O rules in `handoff/Module_IO_Rules.md` (change list there in §16) |
-| Code location | `app/contracts/*.py` (enums, DTOs, events), `app/modules/<module>/service.py` (public functions) |
+| Item           | Value                                                                                                                                                                                                                                                                                                          |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project        | CampusQuest Assistant (ĐRL activity assistant for HCMUS students, localhost)                                                                                                                                                                                                                                   |
+| Document owner | M1 (contract custodian); each module owner co-owns their section                                                                                                                                                                                                                                               |
+| Status         | **v1.3.1 (2026-11-22)** — v1.3 (2026-11-14) implemented in `app/contracts/` by T1.2 and frozen at MS1; 1.3.1 adds the cancel/postpone notice and `batch_activity_count` (additive, change list in `CHANGELOG.md`). v1.3 adopts the module I/O rules in `handoff/Module_IO_Rules.md` (change list there in §16) |
+| Code location  | `app/contracts/*.py` (enums, DTOs, events), `app/modules/<module>/service.py` (public functions)                                                                                                                                                                                                               |
 
 > **Summary.** The single source of truth for how modules talk. §2 enums, §3 DTOs, §4 public service functions, §5 events, §6 LLM gateway, §7 Google Calendar client, §8 HTML routes, §9 errors, §10 change process. **If your code needs something not listed here, do not invent it — open a contract change request (§10).** There is no JSON API in P0 (ADR-02).
 
@@ -740,14 +740,14 @@ def contains_injected_value(output: dict, injected_markers: list[str]) -> bool  
 
 ## 5. Domain events (`app/contracts/events.py`)
 
-| Event | Fields | Publisher | Subscribers |
-|---|---|---|---|
-| `ActivityPublished` | activity_id, actor_user_id | M6 | M5 evaluate |
-| `ActivityChanged` | activity_id, revision_id, changed_fields, changes: list[FieldChange], significant, drl_relevant, summary_vi, actor_user_id | M6 (every revision with ≥ 1 change except cancellation) | M5 re-evaluate if drl_relevant; M8 notify planned/registered users (except the actor) if significant, re-schedule reminders |
-| `ActivityCancelled` | activity_id, revision_id, actor_user_id | M6 | M8 notify + cancel reminders |
-| `ActivityMerged` | from_activity_id, into_activity_id, actor_user_id | M6 | M8 move participations; M7 move hidden rows; M9 close tasks of `from` |
-| `RegulationActivated` | regulation_version_id | M4 | M5 re-evaluate published, not-ended activities |
-| `UserContextChanged` | user_id, reason ∈ {profile, busy_slots, calendar, scores, target, participation} | M5, M7 calendar, M8 | M7 recommendation clears that user's cache (replaces v1.2 `CalendarSynced` and the public `invalidate_user_cache`) |
+| Event                 | Fields                                                                                                                     | Publisher                                               | Subscribers                                                                                                                 |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `ActivityPublished`   | activity_id, actor_user_id                                                                                                 | M6                                                      | M5 evaluate                                                                                                                 |
+| `ActivityChanged`     | activity_id, revision_id, changed_fields, changes: list[FieldChange], significant, drl_relevant, summary_vi, actor_user_id | M6 (every revision with ≥ 1 change except cancellation) | M5 re-evaluate if drl_relevant; M8 notify planned/registered users (except the actor) if significant, re-schedule reminders |
+| `ActivityCancelled`   | activity_id, revision_id, actor_user_id                                                                                    | M6                                                      | M8 notify + cancel reminders                                                                                                |
+| `ActivityMerged`      | from_activity_id, into_activity_id, actor_user_id                                                                          | M6                                                      | M8 move participations; M7 move hidden rows; M9 close tasks of `from`                                                       |
+| `RegulationActivated` | regulation_version_id                                                                                                      | M4                                                      | M5 re-evaluate published, not-ended activities                                                                              |
+| `UserContextChanged`  | user_id, reason ∈ {profile, busy_slots, calendar, scores, target, participation}                                           | M5, M7 calendar, M8                                     | M7 recommendation clears that user's cache (replaces v1.2 `CalendarSynced` and the public `invalidate_user_cache`)          |
 
 Every event inherits `DomainEvent(occurred_at: datetime | None = None)`, a `FrozenModel` (`ConfigDict(frozen=True, extra="forbid")`). Publishers leave `occurred_at` unset; `publish()` fills it with `event.model_copy(update={"occurred_at": now()})`, so subscribers always receive an aware UTC value. Handlers live in the subscriber's `handlers.py`: new session, commit, idempotent, log errors, never raise to the publisher.
 
@@ -772,11 +772,11 @@ Types (implemented in `app/llm/schema.py`; `gateway.py` re-exports `LLMResult` a
 
 Behavior: `google-genai` `client.models.generate_content(model=GEMINI_MODEL, contents=..., config=GenerateContentConfig(system_instruction=..., response_mime_type="application/json", response_schema=<to_gemini_schema output>, temperature=...))` → Pydantic validation → on failure ONE retry with the error locations and messages appended (never the rejected values) → `LLMOutputInvalidError`. Retries ×2 on 429, 5xx, 408, timeouts and connection errors (1 s, then 4 s; request timeout 30 s) → `LLMUnavailableError`; other 4xx, a missing key or model in `real` mode, a quota refusal, a `replay` miss and a `fake` call without an answer also raise `LLMUnavailableError`. Network errors are recognised by class name (the SDK may raise `httpx2` errors). Cache for `cacheable=True` (never `timetable`). One `llm_call_logs` row per call (per API request for embeddings; one `cache_hit` row for a call served from the cache), written in the gateway's own session and committed independently of the caller; the log holds no prompt text and `error` holds only the exception class and HTTP code. Embeddings 768 dims, batch ≤ 100, L2-normalized, cached per text. `LLM_MAX_CALLS_PER_MINUTE` is a token bucket with one token per API request (waits up to 10 s, then `LLMUnavailableError`). No tool calling (no chatbot).
 
-| `LLM_MODE` | Source of the answer | `llm_cache` | Key needed |
-|---|---|---|---|
-| `real` | cache, else Gemini | read and write | yes (a cache hit needs none) |
-| `fake` | `FakeLLM` rules, else `tests/fixtures/llm/<purpose>/<sha>.json` (`<sha>` = SHA-256 of the normalized input without the model); validated like a real answer | not used | no |
-| `replay` | cache only; a miss raises `LLMUnavailableError` | read | no |
+| `LLM_MODE` | Source of the answer                                                                                                                                        | `llm_cache`    | Key needed                   |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------------- |
+| `real`     | cache, else Gemini                                                                                                                                          | read and write | yes (a cache hit needs none) |
+| `fake`     | `FakeLLM` rules, else `tests/fixtures/llm/<purpose>/<sha>.json` (`<sha>` = SHA-256 of the normalized input without the model); validated like a real answer | not used       | no                           |
+| `replay`   | cache only; a miss raises `LLMUnavailableError`                                                                                                             | read           | no                           |
 
 SDK names were verified against `google-genai` 3.3.0 on 2026-11-21 (DEV-07): `response_schema` accepts the converted dict (the raw Pydantic schema is rejected for `additionalProperties`; `response_json_schema` also works but is not used); `HttpOptions(timeout=...)` in milliseconds; `EmbedContentConfig(task_type, output_dimensionality)`; errors are `errors.ClientError` / `errors.ServerError` with an integer `code`.
 
@@ -803,38 +803,38 @@ Rules: scopes = narrowest that allow free/busy (target `calendar.freebusy`; plus
 
 All routes require login except `/login`, `/register`, `/health`. POST routes check CSRF. Partials return fragments.
 
-| Method | Path | Owner | Purpose |
-|---|---|---|---|
-| GET/POST | `/login`, `/register`; POST `/logout` | M1 | Auth |
-| GET | `/health` | M1 | `{status, db, llm_mode, llm, calendar_mode}`; `llm` is `ok`, `misconfigured` (`LLM_MODE=real` without key or model; never makes the status 503), `fake` or `replay` |
-| GET | `/dev/llm-logs` | M1 | LLM call log without content (flag `SHOW_LLM_LOG_PAGE`; login required; 404 when the flag is off) |
-| GET | `/` | M7 | Home: open tasks banner (M9 partial), top 5 recommendations, upcoming tracked activities |
-| GET | `/recommendations`; POST `/recommendations/hide`, `/recommendations/not-interested` | M7 | Ranked list, corrections |
-| GET | `/partials/for-me/{activity_id}` | M7 | "Dành cho bạn" box |
-| GET | `/calendar`; POST `/calendar/connect`, `/calendar/sync`, `/calendar/calendars`, `/calendar/disconnect` | M7 | Calendar settings, preview of imported busy blocks |
-| GET | `/calendar/oauth/callback` | M7 | OAuth return |
-| GET | `/partials/add-to-calendar/{participation_id}` | M7 | "Thêm vào Google Calendar" buttons (one per selected session) |
-| GET | `/activities/{id}/calendar.ics?session_id=` | M7 | `.ics` download |
-| GET | `/onboarding`; POST `/onboarding/{step}` | M8 | 3 steps (step 2 = M5 partial, step 3 includes M7 connect button) |
-| GET/POST | `/profile`; POST `/profile/busy-slots`, `/profile/busy-slots/{id}/delete` | M8 | Profile, manual slots |
-| POST | `/profile/timetable/parse`, `/profile/timetable/confirm` | M8 | P1 |
-| GET | `/tracker`; POST `/tracker/track/{activity_id}`, `/tracker/{pid}/transition`, `/tracker/{pid}/evidence` | M8 | Tracker |
-| GET | `/partials/track-button/{activity_id}`, `/partials/conflict/{activity_id}` | M8 | Activity page partials |
-| GET | `/submit`; POST `/submit/text`, `/submit/url`, `/submit/poster` (P1) | M9 | Submission |
-| GET | `/submissions/{raw_id}`, `/partials/submission-status/{raw_id}`; POST `/submissions/{raw_id}/retry` | M9 | Status (polls every 2 s) |
-| GET/POST | `/activities/new?from={raw_id}` | M9 | Manual form ("Đây là hoạt động") |
-| GET/POST | `/confirm/{activity_id}` | M9 | Confirmation screen (all open tasks of that activity) |
-| GET/POST | `/activities/{id}/edit` | M9 | Submitter edit of their published activity |
-| POST | `/activities/{id}/refetch` | M9 | "Kiểm tra cập nhật" |
-| GET | `/tasks`, `/partials/open-tasks` | M9 | My open verification tasks |
-| POST | `/activities/{id}/feedback` | M9 | "Báo sai thông tin" / "Thông tin đúng" |
-| GET | `/partials/feedback/{activity_id}` | M9 | Banner + report buttons |
-| GET/POST | `/reports/{task_id}` | M9 | Submitter resolves a report |
-| GET | `/activities`, `/activities/{id}`, `/partials/revisions/{id}` | M6 | Catalog, activity page shell, history |
-| GET | `/dashboard`, `/partials/drl-panel/{activity_id}`, `/partials/score-form` | M5 | ĐRL |
-| POST | `/scores`, `/scores/{entry_id}`, `/scores/{entry_id}/delete`, `/target` | M5 | Score forms |
-| GET | `/regulation` | M4 | Categories and rules of the active version |
-| GET | `/notifications`, `/partials/bell`; POST `/notifications/{id}/read`, `/notifications/read-all` | M4 | Notifications |
+| Method   | Path                                                                                                    | Owner | Purpose                                                                                                                                                             |
+| -------- | ------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET/POST | `/login`, `/register`; POST `/logout`                                                                   | M1    | Auth                                                                                                                                                                |
+| GET      | `/health`                                                                                               | M1    | `{status, db, llm_mode, llm, calendar_mode}`; `llm` is `ok`, `misconfigured` (`LLM_MODE=real` without key or model; never makes the status 503), `fake` or `replay` |
+| GET      | `/dev/llm-logs`                                                                                         | M1    | LLM call log without content (flag `SHOW_LLM_LOG_PAGE`; login required; 404 when the flag is off)                                                                   |
+| GET      | `/`                                                                                                     | M7    | Home: open tasks banner (M9 partial), top 5 recommendations, upcoming tracked activities                                                                            |
+| GET      | `/recommendations`; POST `/recommendations/hide`, `/recommendations/not-interested`                     | M7    | Ranked list, corrections                                                                                                                                            |
+| GET      | `/partials/for-me/{activity_id}`                                                                        | M7    | "Dành cho bạn" box                                                                                                                                                  |
+| GET      | `/calendar`; POST `/calendar/connect`, `/calendar/sync`, `/calendar/calendars`, `/calendar/disconnect`  | M7    | Calendar settings, preview of imported busy blocks                                                                                                                  |
+| GET      | `/calendar/oauth/callback`                                                                              | M7    | OAuth return                                                                                                                                                        |
+| GET      | `/partials/add-to-calendar/{participation_id}`                                                          | M7    | "Thêm vào Google Calendar" buttons (one per selected session)                                                                                                       |
+| GET      | `/activities/{id}/calendar.ics?session_id=`                                                             | M7    | `.ics` download                                                                                                                                                     |
+| GET      | `/onboarding`; POST `/onboarding/{step}`                                                                | M8    | 3 steps (step 2 = M5 partial, step 3 includes M7 connect button)                                                                                                    |
+| GET/POST | `/profile`; POST `/profile/busy-slots`, `/profile/busy-slots/{id}/delete`                               | M8    | Profile, manual slots                                                                                                                                               |
+| POST     | `/profile/timetable/parse`, `/profile/timetable/confirm`                                                | M8    | P1                                                                                                                                                                  |
+| GET      | `/tracker`; POST `/tracker/track/{activity_id}`, `/tracker/{pid}/transition`, `/tracker/{pid}/evidence` | M8    | Tracker                                                                                                                                                             |
+| GET      | `/partials/track-button/{activity_id}`, `/partials/conflict/{activity_id}`                              | M8    | Activity page partials                                                                                                                                              |
+| GET      | `/submit`; POST `/submit/text`, `/submit/url`, `/submit/poster` (P1)                                    | M9    | Submission                                                                                                                                                          |
+| GET      | `/submissions/{raw_id}`, `/partials/submission-status/{raw_id}`; POST `/submissions/{raw_id}/retry`     | M9    | Status (polls every 2 s)                                                                                                                                            |
+| GET/POST | `/activities/new?from={raw_id}`                                                                         | M9    | Manual form ("Đây là hoạt động")                                                                                                                                    |
+| GET/POST | `/confirm/{activity_id}`                                                                                | M9    | Confirmation screen (all open tasks of that activity)                                                                                                               |
+| GET/POST | `/activities/{id}/edit`                                                                                 | M9    | Submitter edit of their published activity                                                                                                                          |
+| POST     | `/activities/{id}/refetch`                                                                              | M9    | "Kiểm tra cập nhật"                                                                                                                                                 |
+| GET      | `/tasks`, `/partials/open-tasks`                                                                        | M9    | My open verification tasks                                                                                                                                          |
+| POST     | `/activities/{id}/feedback`                                                                             | M9    | "Báo sai thông tin" / "Thông tin đúng"                                                                                                                              |
+| GET      | `/partials/feedback/{activity_id}`                                                                      | M9    | Banner + report buttons                                                                                                                                             |
+| GET/POST | `/reports/{task_id}`                                                                                    | M9    | Submitter resolves a report                                                                                                                                         |
+| GET      | `/activities`, `/activities/{id}`, `/partials/revisions/{id}`                                           | M6    | Catalog, activity page shell, history                                                                                                                               |
+| GET      | `/dashboard`, `/partials/drl-panel/{activity_id}`, `/partials/score-form`                               | M5    | ĐRL                                                                                                                                                                 |
+| POST     | `/scores`, `/scores/{entry_id}`, `/scores/{entry_id}/delete`, `/target`                                 | M5    | Score forms                                                                                                                                                         |
+| GET      | `/regulation`                                                                                           | M4    | Categories and rules of the active version                                                                                                                          |
+| GET      | `/notifications`, `/partials/bell`; POST `/notifications/{id}/read`, `/notifications/read-all`          | M4    | Notifications                                                                                                                                                       |
 
 ---
 
@@ -842,25 +842,25 @@ All routes require login except `/login`, `/register`, `/health`. POST routes ch
 
 `AppError(code, message_vi, status, details)`; HTML responses render an error fragment (HTMX) or page with the request ID.
 
-| Code | HTTP | Meaning |
-|---|---|---|
-| `VALIDATION_ERROR` | 422 | Bad input (per-field details) |
-| `NOT_FOUND` | 404 | Missing or not owned (incl. someone else's pending activity) |
-| `UNAUTHENTICATED` | 401 | Login required |
-| `INVALID_TRANSITION` | 409 | Participation state machine violation |
-| `INVALID_STATE` | 409 | Catalog action on an activity in the wrong state (e.g. publishing a non-pending activity) |
-| `NOTICE_TARGET_NOT_FOUND` | 422 | 1.3.1: a cancel/postpone notice names no activity in the catalog (M6 raises, M9 catches and records `PipelineOutcome(kind=notice_target_not_found)`) |
-| `TASK_CLOSED` | 409 | Verification task already answered or expired |
-| `NOT_SUBMITTER` | 403 | Action reserved to the activity's submitter |
-| `DUPLICATE_FEEDBACK` | 409 | Same report twice |
-| `UNSUPPORTED_SOURCE` / `FETCH_FAILED` / `BLOCKED_URL` | 422 | URL submission problems |
-| `TEXT_TOO_SHORT` / `TEXT_TOO_LONG` | 422 | Submission length |
-| `LLM_UNAVAILABLE` / `LLM_INVALID_OUTPUT` | 503 / 502 | Gemini problems after retries |
-| `CALENDAR_NOT_CONFIGURED` | 503 | OAuth client missing |
-| `CALENDAR_AUTH_EXPIRED` | 409 | Token invalid/expired → reconnect |
-| `CALENDAR_UNAVAILABLE` | 503 | Google API error after retries |
-| `RATE_LIMITED` | 429 | Login attempts |
-| `INTERNAL` | 500 | Unexpected |
+| Code                                                  | HTTP      | Meaning                                                                                                                                              |
+| ----------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`                                    | 422       | Bad input (per-field details)                                                                                                                        |
+| `NOT_FOUND`                                           | 404       | Missing or not owned (incl. someone else's pending activity)                                                                                         |
+| `UNAUTHENTICATED`                                     | 401       | Login required                                                                                                                                       |
+| `INVALID_TRANSITION`                                  | 409       | Participation state machine violation                                                                                                                |
+| `INVALID_STATE`                                       | 409       | Catalog action on an activity in the wrong state (e.g. publishing a non-pending activity)                                                            |
+| `NOTICE_TARGET_NOT_FOUND`                             | 422       | 1.3.1: a cancel/postpone notice names no activity in the catalog (M6 raises, M9 catches and records `PipelineOutcome(kind=notice_target_not_found)`) |
+| `TASK_CLOSED`                                         | 409       | Verification task already answered or expired                                                                                                        |
+| `NOT_SUBMITTER`                                       | 403       | Action reserved to the activity's submitter                                                                                                          |
+| `DUPLICATE_FEEDBACK`                                  | 409       | Same report twice                                                                                                                                    |
+| `UNSUPPORTED_SOURCE` / `FETCH_FAILED` / `BLOCKED_URL` | 422       | URL submission problems                                                                                                                              |
+| `TEXT_TOO_SHORT` / `TEXT_TOO_LONG`                    | 422       | Submission length                                                                                                                                    |
+| `LLM_UNAVAILABLE` / `LLM_INVALID_OUTPUT`              | 503 / 502 | Gemini problems after retries                                                                                                                        |
+| `CALENDAR_NOT_CONFIGURED`                             | 503       | OAuth client missing                                                                                                                                 |
+| `CALENDAR_AUTH_EXPIRED`                               | 409       | Token invalid/expired → reconnect                                                                                                                    |
+| `CALENDAR_UNAVAILABLE`                                | 503       | Google API error after retries                                                                                                                       |
+| `RATE_LIMITED`                                        | 429       | Login attempts                                                                                                                                       |
+| `INTERNAL`                                            | 500       | Unexpected                                                                                                                                           |
 
 Exception class for each code: `handoff/Module_IO_Rules.md` §8.1. 404 vs 403 rule: §8.2 there (IO-54).
 
@@ -872,4 +872,4 @@ Exception class for each code: `handoff/Module_IO_Rules.md` §8.1. 404 vs 403 ru
 2. PR touches `app/contracts/` (+ this document) only, with a migration if needed.
 3. Approval: M1 + owners of every module importing the changed type. Additive changes after Day 3: M1 alone.
 4. Breaking changes after Day 7: team decision in stand-up.
-5. Bump `CONTRACTS_VERSION` (semver) and note it in `CHANGELOG.md`. Current version: `1.3.1`.
+5. Bump `CONTRACTS_VERSION` (semver) and note it in `CHANGELOG.md`. Current version: `1.3.2`.

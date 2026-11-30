@@ -1,6 +1,6 @@
 """canonicalize_url (the ONLY URL canonicalizer), activity_url, safe_next.
 
-Owner: M1 | Layer: L0 | Status: implemented (T1.4)
+Owner: M1 | Layer: L0 | Status: implemented (T1.4; T1.13: safe_next list extended, CR-40, contract 1.3.2)
 Shared platform code (owner M1). Any module may import it.
 Contract: docs/03 §4.1; docs/handoff/Module_IO_Rules.md §10.1, §14.3
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
@@ -19,11 +19,24 @@ _DEFAULT_PORTS = {"http": 80, "https": 443}
 _TRACKING_PARAMS = frozenset({"fbclid", "gclid"})
 _UTM_PREFIX = "utm_"
 
-# docs/handoff/Module_IO_Rules.md §14.3. "/" is matched exactly; the first four match the path
-# itself or anything below it ("/calendar" and "/calendar/x", never "/calendarevil");
-# "/activities/" is a plain prefix.
-_NEXT_SEGMENT_PREFIXES = ("/onboarding", "/calendar", "/tracker", "/recommendations")
-_NEXT_PLAIN_PREFIX = "/activities/"
+# docs/handoff/Module_IO_Rules.md §14.3 (CR-40, contract 1.3.2). "/" is matched exactly.
+# A segment prefix matches the path itself or anything below it ("/calendar" and "/calendar/x",
+# never "/calendarevil"). A plain prefix ends with "/" and needs something after it: these routes
+# take an id, so the bare "/confirm" is not a useful place to return to.
+_NEXT_SEGMENT_PREFIXES = (
+    "/onboarding",
+    "/calendar",
+    "/tracker",
+    "/recommendations",
+    "/dashboard",
+    "/tasks",
+    "/profile",
+    "/submit",
+    "/regulation",
+    "/notifications",
+    "/activities",
+)
+_NEXT_PLAIN_PREFIXES = ("/submissions/", "/confirm/", "/reports/")
 _URL_MESSAGE_VI = "Đường dẫn không hợp lệ. Hãy nhập địa chỉ bắt đầu bằng http:// hoặc https://."
 
 
@@ -103,13 +116,19 @@ def safe_next(path: str | None, default: str) -> str:
     """Return ``path`` if it is a safe internal return path, else ``default`` (open-redirect guard).
 
     [pure] Accepted: a path starting with a single ``/`` (query string and fragment allowed) whose
-    path part is ``/``, or ``/onboarding``, ``/calendar``, ``/tracker``, ``/recommendations``
-    (themselves or anything below them), or starts with ``/activities/``. Rejected: ``None``,
-    empty, ``//host``, absolute URLs, backslashes, control characters, ``.``/``..`` segments and
-    encoded dots, slashes or backslashes (``%2e``, ``%2f``, ``%5c``). ``default`` is returned as given.
+    path part is ``/``; or ``/onboarding``, ``/calendar``, ``/tracker``, ``/recommendations``,
+    ``/dashboard``, ``/tasks``, ``/profile``, ``/submit``, ``/regulation``, ``/notifications``,
+    ``/activities`` (each itself or anything below it); or starts with ``/submissions/``,
+    ``/confirm/`` or ``/reports/``. Rejected: ``None``, empty, ``//host``, absolute URLs,
+    backslashes, control characters, ``.``/``..`` segments and encoded dots, slashes or
+    backslashes (``%2e``, ``%2f``, ``%5c``). ``default`` is returned as given.
 
     >>> safe_next("/calendar?x=1", "/")
     '/calendar?x=1'
+    >>> safe_next("/dashboard?x=1", "/")
+    '/dashboard?x=1'
+    >>> safe_next("/dashboardevil", "/")
+    '/'
     >>> safe_next("//evil.com", "/")
     '/'
     >>> safe_next("https://evil.com", "/onboarding")
@@ -134,6 +153,6 @@ def safe_next(path: str | None, default: str) -> str:
     for prefix in _NEXT_SEGMENT_PREFIXES:
         if url_path == prefix or url_path.startswith(prefix + "/"):
             return path
-    if url_path.startswith(_NEXT_PLAIN_PREFIX):
+    if url_path.startswith(_NEXT_PLAIN_PREFIXES):
         return path
     return default

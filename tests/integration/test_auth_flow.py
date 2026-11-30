@@ -110,6 +110,35 @@ def test_the_whole_journey_register_logout_login(
     assert browser.get("/me").json() == {"email": EMAIL}
 
 
+def test_a_deep_link_to_a_newly_allowed_page_survives_the_login(
+    pages: FastAPI, make_user: Callable[..., UUID], make_client: Callable[..., TestClient]
+) -> None:
+    """CR-40 / A8: a guest opening /dashboard?x=1 comes back to /dashboard?x=1 after the login."""
+    make_user(EMAIL, PASSWORD)
+    browser = make_client()
+    guest = browser.get("/dashboard?x=1")
+    assert guest.status_code == 303
+    assert guest.headers["location"].startswith("/login?next=%2Fdashboard")
+    form = browser.get(guest.headers["location"])
+    hidden = re.search(r'name="next" value="([^"]*)"', form.text)
+    assert hidden, "the login form must keep the return path"
+    assert hidden.group(1).startswith("/dashboard")
+    back = _login(browser, next=hidden.group(1))
+    assert (back.status_code, back.headers["location"]) == (303, hidden.group(1))
+    # an explicit next with a query string is kept as it is
+    again = _login(make_client(), next="/dashboard?x=1")
+    assert again.headers["location"] == "/dashboard?x=1"
+
+
+def test_a_dangerous_next_after_the_login_goes_home(
+    pages: FastAPI, make_user: Callable[..., UUID], make_client: Callable[..., TestClient]
+) -> None:
+    make_user(EMAIL, PASSWORD)
+    for bad in ("//dashboard", "/dashboard/..%2f..", "https://evil.example/dashboard"):
+        response = _login(make_client(), next=bad)
+        assert (response.status_code, response.headers["location"]) == (303, "/")
+
+
 def test_two_browsers_have_two_independent_sessions(
     pages: FastAPI, login_as: Callable[..., TestClient], make_client: Callable[..., TestClient]
 ) -> None:

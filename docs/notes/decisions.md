@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Owner | M1 (Tech Lead); updated in stand-up |
-| Last update | 2026-11-26 |
+| Last update | 2026-11-30 |
 
 Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file tracks what is still **open** or **assumed**, and the GitHub setup status.
 
@@ -35,7 +35,8 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 | — | M3 builds the service-test database from `alembic upgrade head`, not `create_all`, and may reuse the enum-literal test for `test_enum_checks.py` | M3 | Before T3 fixtures | Open |
 | — | Wording "SQLAlchemy 2.0" in `AGENTS.md` §2 and `docs/01` §6 versus the pinned 2.1.8; doc 02 now says "2.x (pinned 2.1.8)". Align both at their next edit | M1 | After T1.3 | Open |
 | — | CSRF failures raise `ValidationError` (422) because IO §8.1 has no CSRF code. Keep, or request a `CSRF_FAILED` (403) code by contract change? M1 proposal: keep | M1 | Before MS4 | Open (M1 proposal) |
-| — | `safe_next` list (IO §14.3) has no `/dashboard`, `/tasks`, `/profile`, `/submit`, `/regulation`, `/notifications` or `/activities` (list page): a deep link to them loses `next` and lands on `/` after login. Extend the list by contract change? | M1 + M7 | Before MS3 | Open |
+| — | T1.13 follow-up: `app/modules/profile/web.py` keeps a local `_safe_next` allowlist because `/profile` was not on the core list. `safe_next` accepts `/profile` since 1.3.2: switch to `app.core.urls.safe_next` and delete the local copy | M8 | Before MS4 | Open |
+| — | T1.13 follow-up: the UI PoC test U01 records the old behaviour for `/dashboard`, `/tasks`, `/profile`, `/submit`, `/regulation`, `/notifications`, `/activities`; update it to expect that `next` is kept | UI PoC team | With the UI branch merge | Open |
 | — | T1.7: flash messages across a redirect need storage (the session cookie holds only the CSRF token and the user id). Today a route can pass `flash_messages` for the response it renders; a message that survives a redirect needs a session or cookie change | M1 | Before MS4 | Open |
 | — | T1.7: labels proposed by M1 (Frontend doc §5, "Labels added by T1.7": "Hỗn hợp", status labels, user menu, footer, pagination words, flash prefixes, network errors, auth pages) need the team's approval and, once approved, a place in the §5 table | M1 + page owners | Before MS3 | Open (M1 proposal) |
 | — | T1.7: the `/_styleguide` route of Frontend doc §2 is not in doc 03 §8; adding it needs a contract change. M1 proposal: drop it, the guide is `docs/notes/t1-7-style-guide.md` | M1 | Before MS4 | Open (M1 proposal) |
@@ -63,6 +64,7 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 
 | Date | Decision |
 |---|---|
+| 2026-11-30 | T1.13 (A8, CR-40, contract 1.3.1 → 1.3.2, additive, approved by M1 alone: doc 03 §10 step 3): `safe_next` also accepts `/dashboard`, `/tasks`, `/profile`, `/submit`, `/regulation`, `/notifications` and `/activities` (each the path itself or below it) and the prefixes `/submissions/`, `/confirm/`, `/reports/` (bare `/submissions`, `/confirm`, `/reports` stay rejected: they need an id). Every rejection rule is unchanged. A guest who opens `/dashboard?x=1` now returns there after login or register. Changed: `app/core/urls.py`, IO §14.3 and §16, `CONTRACTS_VERSION`, doc 03 §10, `CHANGELOG.md`, tests. Closes the open item about the `safe_next` list. Scope widened by the user for the docs, the version pin and `tests/integration/test_auth_flow.py` |
 | 2026-11-26 | Bug bash #1, step D: M6's PRs #27 and #28 edited `app/main.py`, `tests/unit/core/test_main_wiring.py` and `tests/e2e/test_mvp_script.py` (M1 files). Merged by M1 into one version: upsert binding, `change_summary_fn=catalog_web._configured_change_summary`, `catalog_web.router` included AFTER the ingestion and verification routers (`/activities/new` must be matched before `/activities/{id}`), the catalogue e2e xfails removed. M1's wiring notes in the `main.py` docstring were kept (M6's PR #27 had shortened them). Ask M6: do not edit M1 files without telling M1; propose changes as a request, or tell M1 in the PR |
 | 2026-11-26 | Bug bash #2: `create_app()` includes `ingestion_web.router` and `verification_web.router` (behind `require_user`, ingestion first so `/activities/new` precedes any future `/activities/{id}` of M6, which must be included after them). `app/jobs.py` registers `verification.jobs.expire_tasks` hourly (id `verification-expire-tasks`) and runs it at start-up after the drl sweep; each job is isolated by `_run_safely`. Tests: M9 routes wired, no duplicate (method, path) among module routers, `test_page_guards.py` (no NEW private Jinja environment, no NEW form without CSRF), two `AuthzCase` entries for `/submissions/{raw_id}`, the e2e `/submit` and `/tasks` xfails removed |
 | 2026-11-26 | Bug bash #12: a missing or too short (< 16) `SECRET_KEY` makes the app refuse to start under uvicorn: `app/jobs.py: check_startup_config` runs first in the `lifespan` and raises `RuntimeError` (the message never holds the key). `create_app()`, `TestClient(app)` without `with` and `/health` are unchanged. Reverses the T1.5 rule "checked on first use only". `tests/integration/test_m8_routes.py` now passes a key (it runs the lifespan with `with TestClient`); `README.md` and `.env.example` say it |

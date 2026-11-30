@@ -285,8 +285,8 @@ def _contract_models() -> list[type[BaseModel]]:
 # --- Imports and version -----------------------------------------------------------------------
 
 
-def test_version_is_1_3_1() -> None:
-    assert contracts.CONTRACTS_VERSION == "1.3.1"
+def test_version_is_1_3_2() -> None:
+    assert contracts.CONTRACTS_VERSION == "1.3.2"
 
 
 def test_every_contract_module_imports() -> None:
