@@ -37,7 +37,7 @@
   {% if one_off %}
     <ul>
     {% for s in one_off %}
-      <li>Lịch bận{% if s.label %}: {{ s.label }}{% endif %} — {{ s.start_at | vn_datetime }} → {{ s.end_at | vn_datetime }}
+      <li>Lịch bận{% if s.label %}: {{ s.label }}{% endif %} — {{ s.start_at | vn_datetime }} – {{ s.end_at | vn_datetime }}
         <form method="post" action="/profile/busy-slots/{{ s.id }}/delete" class="cq-inline-form"
               hx-post="/profile/busy-slots/{{ s.id }}/delete" hx-target="#busy-slots" hx-swap="outerHTML">
           {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}

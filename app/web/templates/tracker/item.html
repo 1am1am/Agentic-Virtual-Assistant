@@ -5,12 +5,20 @@
 {% from "components/conflict_badge.html" import conflict_badge %}
 <article id="p-{{ p.id }}" class="cq-participation">
   <header class="cq-agenda__row">
-    <div class="cq-agenda__time">{{ p.activity.start_at | vn_datetime(has_time=p.activity.start_has_time) or "Chưa rõ lịch" }}</div>
+    <div class="cq-when">
+      {% if p.activity.start_at %}
+        {% set parts = (p.activity.start_at | vn_datetime(has_time=p.activity.start_has_time)).split(' · ') %}
+        <span class="cq-when__date">{{ parts[0] }}</span>
+        {% if p.activity.start_has_time and parts | length > 1 %}<span class="cq-when__time">{{ parts[1] }}</span>{% else %}<span class="cq-when__time is-unknown">Chưa rõ giờ</span>{% endif %}
+      {% else %}
+        <span class="cq-when__time is-unknown">Chưa rõ lịch</span>
+      {% endif %}
+    </div>
     <div class="cq-agenda__body">
-    <a href="/activities/{{ p.activity.id }}"><strong>{{ p.activity.title }}</strong></a>
+    <a class="activity-title" href="/activities/{{ p.activity.id }}"><strong>{{ p.activity.title }}</strong></a>
     {% if p.activity.status == "cancelled" %}<div><span class="badge badge-status-cancelled">Hoạt động đã bị hủy</span></div>{% endif %}
-    <br>Trạng thái: <strong>{{ status_labels[p.status] }}</strong>{% if p.role != "participant" %} · Vai trò: {{ role_labels[p.role] }}{% endif %}
-    {% if p.has_evidence %} · <span>Có minh chứng</span>{% endif %}
+    <p class="cq-participation__status">Trạng thái: <strong>{{ status_labels[p.status] }}</strong>{% if p.role != "participant" %} · Vai trò: {{ role_labels[p.role] }}{% endif %}
+    {% if p.has_evidence %} · <span>Có minh chứng</span>{% endif %}</p>
     </div>
   </header>
 
@@ -53,10 +61,13 @@
     {% endif %}
     <div class="form-actions">
       {% if p.status in ("planned", "registered") %}
-        <button type="submit" name="to_status" value="{{ p.status }}" class="secondary">Lưu buổi / vai trò</button>
+        <button type="submit" name="to_status" value="{{ p.status }}" class="secondary outline">Lưu buổi và vai trò</button>
       {% endif %}
+      {% set ns = namespace(primary_done=false) %}
       {% for t in p.allowed_transitions %}
-        <button type="submit" name="to_status" value="{{ t }}" {% if t in ("withdrawn", "missed", "not_awarded") %}class="secondary"{% endif %}>→ {{ status_labels[t] }}</button>
+        {% set negative = t in ("withdrawn", "missed", "not_awarded") %}
+        <button type="submit" name="to_status" value="{{ t }}"{% if negative %} class="secondary outline"{% elif ns.primary_done %} class="outline"{% endif %}>Chuyển sang “{{ status_labels[t] }}”</button>
+        {% if not negative %}{% set ns.primary_done = true %}{% endif %}
       {% endfor %}
     </div>
   </form>
