@@ -4,6 +4,9 @@
 {% block title %}Xác nhận cập nhật hoạt động - CampusQuest{% endblock %}
 
 {% block content %}
+{% set submitted = form_values|default({}) %}
+{% set errors = field_errors|default({}) %}
+{% set notice_action = submitted.get('notice_action', '' if submitted else 'keep') %}
 <main class="container conflict-resolution-page" data-activity-id="{{ view.activity.id }}">
   <header>
     <h1>Kiểm tra thông tin cập nhật xung đột</h1>
@@ -33,9 +36,10 @@
               <option value="">Chọn một hoạt động</option>
               {% for target_id in target_ids if target_id in notice_targets %}
                 {% set target = notice_targets[target_id] %}
-                <option value="{{ target.id }}">{{ target.title }} · {{ target.start_at|vn_datetime(target.end_at, has_time=target.start_has_time) or 'Chưa rõ lịch' }}{% if target.location_text %} · {{ target.location_text }}{% endif %}</option>
+                <option value="{{ target.id }}"{% if submitted.get("notice_target_activity_id") == target.id|string %} selected{% endif %}>{{ target.title }} · {{ target.start_at|vn_datetime(target.end_at, has_time=target.start_has_time) or 'Chưa rõ lịch' }}{% if target.location_text %} · {{ target.location_text }}{% endif %}</option>
               {% endfor %}
             </select>
+            {% if errors.get('notice_target_activity_id') %}<small>{{ errors['notice_target_activity_id'] }}</small>{% endif %}
           {% else %}
             {% set target = notice_targets.get(target_ids[0]) %}
             {% if target %}<p><strong>Lịch hiện tại</strong> {{ target.start_at|vn_datetime(target.end_at, has_time=target.start_has_time) or 'Chưa rõ' }}</p>{% endif %}
@@ -47,15 +51,16 @@
             {% endfor %}
           {% endif %}
           <label>
-            <input type="radio" name="notice_action" value="keep" checked>
+            <input type="radio" name="notice_action" value="keep"{% if notice_action == 'keep' %} checked{% endif %}>
             <span>Giữ nguyên hoạt động</span>
           </label>
           {% if kind != 'postponed' %}
-            <label><input type="radio" name="notice_action" value="cancel">Xác nhận hủy hoạt động</label>
+            <label><input type="radio" name="notice_action" value="cancel"{% if notice_action == 'cancel' %} checked{% endif %}>Xác nhận hủy hoạt động</label>
           {% endif %}
           {% if kind != 'cancelled' %}
-            <label><input type="radio" name="notice_action" value="postpone">Xác nhận tạm hoãn hoạt động</label>
+            <label><input type="radio" name="notice_action" value="postpone"{% if notice_action == 'postpone' %} checked{% endif %}>Xác nhận tạm hoãn hoạt động</label>
           {% endif %}
+          {% if errors.get('notice_action') %}<small>{{ errors['notice_action'] }}</small>{% endif %}
         </article>
       {% endif %}
 
@@ -64,13 +69,14 @@
         <article class="conflict-card" data-conflict-field="{{ f_key }}">
           <h3>Mục: {{ field_labels.get(conflict.field, f_key) if field_labels is defined else f_key }}</h3>
           <label>
-            <input type="radio" name="choice_{{ f_key }}" value="existing" checked>
+            <input type="radio" name="choice_{{ f_key }}" value="existing"{% if submitted.get("choice_" ~ f_key, "existing") == "existing" %} checked{% endif %}>
             <span><strong>Giữ giá trị hiện tại:</strong> {{ conflict.existing_display_vi }}</span>
           </label>
           <label>
-            <input type="radio" name="choice_{{ f_key }}" value="new">
+            <input type="radio" name="choice_{{ f_key }}" value="new"{% if submitted.get("choice_" ~ f_key, "existing") == "new" %} checked{% endif %}>
             <span><strong>Cập nhật giá trị mới:</strong> {{ conflict.new_display_vi }}</span>
           </label>
+          {% if errors.get(f_key) %}<small>{{ errors[f_key] }}</small>{% endif %}
         </article>
       {% endfor %}
     {% endfor %}

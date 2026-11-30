@@ -12,7 +12,7 @@ import re
 import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -30,6 +30,7 @@ from app.contracts.enums import (
     RawStatus,
 )
 from app.contracts.ingestion import PipelineOutcome, SubmissionDTO
+from app.core.timeutil import LOCAL_TZ
 from app.core.timeutil import now as _timeutil_now
 from app.core.timeutil import to_local as _timeutil_to_local
 from app.models.ingestion import RawAnnouncement
@@ -410,15 +411,31 @@ def extract_main_content(
     return cleaned, pub_date
 
 
-def _parse_iso_dt(val: Any) -> datetime | None:
-    if val is None or val == "":
-        return None
-    if isinstance(val, datetime):
-        return val if val.tzinfo is not None else val.replace(tzinfo=UTC)
-    if isinstance(val, str):
-        dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
-        return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
-    return None
+_FORM_DATE_LABELS = {
+    ActivityField.START: "Thời gian bắt đầu",
+    ActivityField.END: "Thời gian kết thúc",
+    ActivityField.REGISTRATION_DEADLINE: "Hạn đăng ký",
+}
+
+
+def parse_form_datetime(value: str, field: ActivityField) -> tuple[datetime | None, bool]:
+    """Parse user-entered local time to UTC, using IO-33 for date-only values."""
+    if not value:
+        return None, False
+    try:
+        if len(value) == 10:
+            clock = time.min if field == ActivityField.START else time(23, 59)
+            local = datetime.combine(date.fromisoformat(value), clock, tzinfo=LOCAL_TZ)
+            return local.astimezone(UTC), False
+        if len(value) < 16 or value[10] not in "T " or value[13] != ":":
+            raise ValueError("Expected an ISO date and time")
+        parsed = datetime.fromisoformat(value)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=LOCAL_TZ)
+        return parsed.astimezone(UTC), True
+    except (ValueError, OverflowError) as exc:
+        message = f"{_FORM_DATE_LABELS[field]} không đúng định dạng."
+        raise ValidationError(message, details={field.value: message}) from exc
 
 
 def parse_activity_edit_from_form(form: Mapping[str, Any]) -> ActivityEdit:
@@ -449,40 +466,15 @@ def parse_activity_edit_from_form(form: Mapping[str, Any]) -> ActivityEdit:
                     "Hình thức hoạt động không hợp lệ.",
                     details={ActivityField.FORMAT.value: "Hình thức không hợp lệ."},
                 )
-    if "start_at" in form:
-        val = str(form.get("start_at") or "").strip()
-        if val:
-            try:
-                kwargs["start_at"] = _parse_iso_dt(val)
-                kwargs["start_has_time"] = "T" in val or ":" in val
-            except ValueError:
-                raise_app_error(
-                    ValidationError,
-                    "Thời gian bắt đầu không đúng định dạng.",
-                    details={ActivityField.START.value: "Thời gian bắt đầu không hợp lệ."},
-                )
-    if "end_at" in form:
-        val = str(form.get("end_at") or "").strip()
-        if val:
-            try:
-                kwargs["end_at"] = _parse_iso_dt(val)
-            except ValueError:
-                raise_app_error(
-                    ValidationError,
-                    "Thời gian kết thúc không đúng định dạng.",
-                    details={ActivityField.END.value: "Thời gian kết thúc không hợp lệ."},
-                )
-    if "registration_deadline" in form:
-        val = str(form.get("registration_deadline") or "").strip()
-        if val:
-            try:
-                kwargs["registration_deadline"] = _parse_iso_dt(val)
-            except ValueError:
-                raise_app_error(
-                    ValidationError,
-                    "Hạn đăng ký không đúng định dạng.",
-                    details={
-                        ActivityField.REGISTRATION_DEADLINE.value: "Hạn đăng ký không hợp lệ."
-                    },
-                )
+    for key, field in (
+        ("start_at", ActivityField.START),
+        ("end_at", ActivityField.END),
+        ("registration_deadline", ActivityField.REGISTRATION_DEADLINE),
+    ):
+        if value := str(form.get(key) or "").strip():
+            parsed, has_time = parse_form_datetime(value, field)
+            kwargs[key] = parsed
+            if field == ActivityField.START:
+                kwargs["start_has_time"] = has_time
+
     return ActivityEdit(**kwargs)
