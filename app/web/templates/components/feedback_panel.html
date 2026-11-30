@@ -7,6 +7,7 @@
   hx-swap="outerHTML"
   aria-label="Phản hồi và báo sai thông tin"
 >
+  {% if error_message_vi %}<p role="alert">{{ error_message_vi }}</p>{% endif %}
   {% if feedback.show_banner %}
     <article class="warning-banner report-warning-banner" role="alert">
       <strong>⚠️ Có người báo thông tin chưa chính xác</strong>
@@ -51,7 +52,7 @@
         <small class="text-muted">✓ Bạn đã xác nhận thông tin đúng.</small>
       {% endif %}
 
-      <details class="report-wrong-dropdown">
+      <details class="report-wrong-dropdown"{% if error_message_vi %} open{% endif %}>
         <summary role="button" class="outline contrast">Báo sai thông tin</summary>
         <form
           method="post"
@@ -67,7 +68,7 @@
           <select id="report-field-{{ feedback.activity_id }}" name="field" required>
             {% for f_enum in reportable_fields %}
               {% if f_enum not in feedback.viewer_reported_fields %}
-                <option value="{{ f_enum.value if f_enum.value is defined else f_enum }}">
+                <option value="{{ f_enum.value if f_enum.value is defined else f_enum }}"{% if feedback_field == f_enum %} selected{% endif %}>
                   {{ field_labels.get(f_enum, f_enum.value if f_enum.value is defined else f_enum) if field_labels is defined else (f_enum.value if f_enum.value is defined else f_enum) }}
                 </option>
               {% endif %}
@@ -78,9 +79,11 @@
             type="text"
             id="report-val-{{ feedback.activity_id }}"
             name="suggested_value"
+            value="{{ suggested_value or '' }}"
             maxlength="300"
             placeholder="Nhập thông tin đúng theo thông báo gốc..."
           >
+          {% for message in (field_errors|default({})).values() %}<small>{{ message }}</small>{% endfor %}
           <button type="submit" class="contrast">Gửi báo sai</button>
         </form>
       </details>

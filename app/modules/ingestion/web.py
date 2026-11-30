@@ -252,20 +252,10 @@ def get_submission_page(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
-    try:
-        submission = ingestion_service.get_submission(db, user.id, raw_id)
-    except NotFoundError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Không tìm thấy thông báo."),
-            status_code=404,
-        )
+    submission = ingestion_service.get_submission(db, user.id, raw_id)
     return render_template(
         "ingestion/submission.html",
-        {
-            "request": request,
-            "current_user": user,
-            "submission": submission,
-        },
+        {"request": request, "current_user": user, "submission": submission},
     )
 
 
@@ -276,20 +266,10 @@ def get_submission_status_partial(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
-    try:
-        submission = ingestion_service.get_submission(db, user.id, raw_id)
-    except NotFoundError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Không tải được phần này"),
-            status_code=404,
-        )
+    submission = ingestion_service.get_submission(db, user.id, raw_id)
     return render_template(
         "ingestion/status_partial.html",
-        {
-            "request": request,
-            "current_user": user,
-            "submission": submission,
-        },
+        {"request": request, "current_user": user, "submission": submission},
     )
 
 
@@ -301,21 +281,12 @@ def post_retry_submission(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> Response:
-    try:
-        _ = ingestion_service.get_submission(db, user.id, raw_id)
-    except NotFoundError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Không tìm thấy thông báo."),
-            status_code=404,
-        )
+    ingestion_service.get_submission(db, user.id, raw_id)
     row = db.scalars(select(RawAnnouncement).where(RawAnnouncement.id == raw_id)).first()
     if row is not None:
         row.status = RawStatus.RECEIVED.value
         db.commit()
-        background_tasks.add_task(
-            ingestion_service.process_raw_announcement,
-            raw_id,
-        )
+        background_tasks.add_task(ingestion_service.process_raw_announcement, raw_id)
     return _redirect_or_hx(request, f"/submissions/{raw_id}")
 
 
