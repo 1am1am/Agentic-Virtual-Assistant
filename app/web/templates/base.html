@@ -18,7 +18,7 @@
 {%- block fragment %}{% endblock -%}
 {%- else -%}
 {%- from "components/flash.html" import flash -%}
-{%- from "components/icon.html" import icon -%}
+{%- from "components/icon.html" import icon, brand_mark -%}
 {%- set authed = is_authenticated|default(false) -%}
 {%- set path = current_path|default("") -%}
 {%- set regulation = regulation_footer() if (regulation_footer is defined and show_regulation_footer|default(true)) else none -%}
@@ -58,7 +58,7 @@
   <a class="skip-link" href="#content">Bỏ qua điều hướng</a>
   <header class="site-header">
     <div class="site-bar container">
-      <a class="site-brand" href="/"{% if path == "/" %} aria-current="page"{% endif %}><span class="cq-brand-mark">{{ icon("brand") }}</span>CampusQuest</a>
+      <a class="site-brand" href="/"{% if path == "/" %} aria-current="page"{% endif %}><span class="cq-brand-mark">{{ brand_mark() }}</span>CampusQuest</a>
       {% if authed %}
       <div class="site-tools">
         {% with tasks=none %}{% include "components/open_tasks.html" %}{% endwith %}
@@ -95,7 +95,7 @@
   </header>
   {% if regulation and regulation.is_test_fixture %}
   <div class="banner banner-danger" role="status">
-    {{ icon("warning") }} Dữ liệu quy định thử nghiệm
+    {{ icon("alert") }} Dữ liệu quy định thử nghiệm
   </div>
   {% endif %}
   <div id="flash-region" class="container" aria-live="polite"

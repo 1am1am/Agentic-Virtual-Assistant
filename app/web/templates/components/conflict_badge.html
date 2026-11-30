@@ -10,9 +10,9 @@
 {% macro conflict_badge(conflict) -%}
 {% if conflict %}
   {% set meta = {
-      "conflict": ("warning", "Trùng lịch", "cq-conflict"),
-      "partial": ("warning", "Trùng một phần", "cq-partial"),
-      "no_conflict": ("success", "Không trùng lịch", "cq-free"),
+      "conflict": ("alert", "Trùng lịch", "cq-conflict"),
+      "partial": ("alert", "Trùng một phần", "cq-partial"),
+      "no_conflict": ("check", "Không trùng lịch", "cq-free"),
       "unknown": ("info", "Chưa rõ thời gian", "cq-unknown"),
   }[conflict.status] %}
   <div class="cq-conflict-badge {{ meta[2] }}" role="status">

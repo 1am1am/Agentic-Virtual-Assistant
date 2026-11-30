@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from bs4 import BeautifulSoup
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.testclient import TestClient
 
@@ -36,6 +36,8 @@ from app.contracts.enums import (
 from app.contracts.extraction import EligibilityConstraints
 from app.contracts.ingestion import PipelineOutcome, SubmissionDTO
 from app.contracts.verification import ConfirmationView
+from app.core.middleware import RequestContextMiddleware, register_error_handlers
+from app.core.security import SessionData
 from app.models.ingestion import RawAnnouncement
 from app.models.verification import VerificationTask
 from app.modules.ingestion import web as ingestion_web
@@ -88,13 +90,65 @@ def _build_test_app(
     current_user: CurrentUser,
 ) -> FastAPI:
     app = FastAPI()
+    app.add_middleware(RequestContextMiddleware)
+    register_error_handlers(app)
+
+    def test_user(request: Request) -> CurrentUser:
+        request.state.session = SessionData(csrf="test-form-csrf", user_id=current_user.id)
+        return current_user
+
     app.include_router(ingestion_web.router)
     app.include_router(verification_web.router)
     app.dependency_overrides[ingestion_web.get_db_dep] = lambda: session
-    app.dependency_overrides[ingestion_web.require_user_dep] = lambda: current_user
+    app.dependency_overrides[ingestion_web.require_user_dep] = test_user
     app.dependency_overrides[verification_web.get_db_dep] = lambda: session
-    app.dependency_overrides[verification_web.require_user_dep] = lambda: current_user
+    app.dependency_overrides[verification_web.require_user_dep] = test_user
     return app
+
+
+@pytest.mark.parametrize("path", ["/confirm", "/reports", "/partials/feedback", "/submissions"])
+@pytest.mark.parametrize("htmx", [False, True])
+def test_missing_m9_resource_uses_shared_error_page(
+    path: str, htmx: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.errors import NotFoundError
+
+    def missing(*args: object, **kwargs: object) -> None:
+        raise NotFoundError("Không tìm thấy nội dung.")
+
+    monkeypatch.setattr(verification_web.verification_service, "get_confirmation_view", missing)
+    monkeypatch.setattr(verification_web.verification_service, "get_feedback_summary", missing)
+    user = CurrentUser(id=uuid4(), email="viewer@example.test", display_name="Viewer")
+    client = TestClient(_build_test_app(CombinedFakeSession(), user))
+    response = client.get(f"{path}/{uuid4()}", headers={"HX-Request": "true"} if htmx else {})
+    assert response.status_code == 404
+    html = BeautifulSoup(response.text, "html.parser")
+    assert "Mã yêu cầu:" in html.get_text()
+    if htmx:
+        assert html.select_one(".error-message")
+        assert html.find("nav") is None
+    else:
+        assert html.find("nav")
+        assert html.find("a", string="Về trang chủ")
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_closed_confirmation_uses_shared_error_page(
+    method: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.errors import TaskClosedError
+
+    def closed(*args: object, **kwargs: object) -> None:
+        raise TaskClosedError("Yêu cầu kiểm thử đã đóng.")
+
+    monkeypatch.setattr(verification_web.verification_service, "get_confirmation_view", closed)
+    user = CurrentUser(id=uuid4(), email="owner@example.test", display_name="Owner")
+    client = TestClient(_build_test_app(CombinedFakeSession(), user))
+    response = client.request(method, f"/confirm/{uuid4()}")
+    assert response.status_code == 409
+    assert "Yêu cầu kiểm thử đã đóng." in response.text
+    assert "Mã yêu cầu:" in response.text
+    assert BeautifulSoup(response.text, "html.parser").find("nav")
 
 
 def test_no_m9_template_uses_unsafe_jinja_filter() -> None:
@@ -556,7 +610,58 @@ def test_conflict_template_renders_existing_vs_new_options() -> None:
     )
     html = ingestion_web.render_template(
         "verification/conflict.html",
-        {"view": view, "field_labels": {ActivityField.LOCATION: "Địa điểm"}},
+        {
+            "view": view,
+            "field_labels": {ActivityField.LOCATION: "Địa điểm"},
+            "form_values": {"choice_location": "new"},
+            "field_errors": {"location": "Kiểm tra lại địa điểm."},
+        },
     ).body.decode("utf-8")
     assert "Phòng I.23" in html
     assert "Hội trường I" in html
+    form = BeautifulSoup(html, "html.parser")
+    assert form.select_one('input[name="choice_location"][value="new"][checked]')
+    assert (
+        "Kiểm tra lại địa điểm." in form.select_one('[data-conflict-field="location"]').get_text()
+    )
+
+
+def test_submitter_edit_form_submit_label_and_single_field_edit_vn_time(
+    fixture_activities: dict[str, ActivityDTO],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.modules.verification.forms import build_single_field_edit
+
+    user = CurrentUser(id=uuid4(), email="sub@hcmus.edu.vn", display_name="Sub")
+    activity = fixture_activities["single_offline"].model_copy(
+        update={
+            "id": uuid4(),
+            "created_by": user.id,
+            "start_at": datetime(2026, 12, 8, 17, 0, tzinfo=UTC),
+            "start_has_time": False,
+        }
+    )
+    monkeypatch.setattr(
+        verification_web._catalog_service,
+        "get_activity",
+        lambda _db, _aid, *, viewer_user_id=None: activity,
+    )
+    client = TestClient(_build_test_app(CombinedFakeSession(), user))
+
+    edit_page = client.get(f"/activities/{activity.id}/edit")
+    assert edit_page.status_code == 200
+    soup = BeautifulSoup(edit_page.text, "html.parser")
+    form_el = soup.select_one("form.activity-edit-form")
+    assert form_el is not None
+    assert form_el.get("action") == f"/activities/{activity.id}/edit"
+    assert "Lưu thay đổi" in form_el.get_text(" ", strip=True)
+    assert form_el.select_one('input[name="start_at"]')["value"] == "2026-12-09"
+
+    # build_single_field_edit parses Vietnam local time and date-only consistently
+    edit_timed = build_single_field_edit(ActivityField.START, "2026-12-07T09:00")
+    assert edit_timed.start_at == datetime(2026, 12, 7, 2, 0, tzinfo=UTC)
+    assert edit_timed.start_has_time is True
+
+    edit_date_only = build_single_field_edit(ActivityField.START, "2026-12-09")
+    assert edit_date_only.start_at == datetime(2026, 12, 8, 17, 0, tzinfo=UTC)
+    assert edit_date_only.start_has_time is False

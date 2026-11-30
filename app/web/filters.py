@@ -1,6 +1,6 @@
-"""Jinja filters: vn_datetime, vn_date, points, campus_label, tag_label, category_name, field_label, weekday_label, vn_time.
+"""Jinja filters: vn_datetime, vn_date, points, campus_label, tag_label, category_name, field_label, weekday_label, vn_time, vn_input_datetime.
 
-Owner: M1 | Layer: edge | Status: implemented (T1.7 chunk A; weekday_label and vn_time added in the CI fix: M8 pages need them)
+Owner: M1 | Layer: edge | Status: implemented (T1.7 chunk A; weekday_label and vn_time added in the CI fix: M8 pages need them; vn_input_datetime added by M1-1: M9 forms)
 Shared platform code (owner M1). Any module may import it.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 Contract: docs/modules/Frontend_and_User_Interface.md §5 (date format, labels), IO rules IO-08, IO-27, IO-31
@@ -262,6 +262,30 @@ def vn_time(value: datetime | None) -> str:
     return f"{to_local(value):%H:%M}"
 
 
+def vn_input_datetime(value: datetime | None, has_time: bool = True) -> str:
+    """Format an aware datetime as the value of an HTML date/time input, in ``Asia/Ho_Chi_Minh``.
+
+    ``has_time=True`` gives ``YYYY-MM-DDTHH:MM`` (``<input type="datetime-local">``);
+    ``has_time=False`` gives ``YYYY-MM-DD`` of the Vietnamese calendar day (``<input type="date">``,
+    IO-33: a date-only value is stored as 00:00 local). Any aware datetime is accepted, not only UTC.
+    ``None`` gives ``""``; a naive datetime raises ``ValueError`` (a bug, IO-31). Seconds are dropped.
+
+    >>> from datetime import UTC
+    >>> vn_input_datetime(datetime(2026, 12, 12, 1, 0, tzinfo=UTC))
+    '2026-12-12T08:00'
+    >>> vn_input_datetime(datetime(2026, 12, 11, 17, 0, tzinfo=UTC), has_time=False)
+    '2026-12-12'
+    >>> vn_input_datetime(None)
+    ''
+    """
+    if value is None:
+        return ""
+    local = to_local(value)
+    if has_time:
+        return f"{local:%Y-%m-%dT%H:%M}"
+    return local.date().isoformat()
+
+
 def points(value: float | Decimal | None) -> str:
     """Format ĐRL points: at most 2 decimals, no trailing zeros, decimal comma (Vietnamese).
 
@@ -299,6 +323,7 @@ FILTERS: Mapping[str, Callable[..., str]] = MappingProxyType(
         "field_label": field_label,
         "weekday_label": weekday_label,
         "vn_time": vn_time,
+        "vn_input_datetime": vn_input_datetime,
     }
 )
 

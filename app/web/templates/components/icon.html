@@ -1,20 +1,31 @@
-{# Shared outline icons. Names are internal and paths are static. #}
-{% macro icon(name) -%}
-  <svg class="cq-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-  {%- if name == "brand" -%}
-    <rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4m8-4v4M4 11h16m-11 4 2 2 4-4"/>
+{#- Shared icons. Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md §4
+    icon(name, label=none): one of the eight functional outline icons, 24-unit viewBox, 1.5 stroke, currentColor.
+      Names: check, alert, info, x, clock, calendar, pin, bell. An unknown name renders "info".
+      Decorative by default (aria-hidden). Pass ``label`` only when the icon is the sole content of a control;
+      the SVG then gets role="img" and an accessible name. Names and paths are static, never user input.
+    brand_mark(): the CampusQuest mark beside the wordmark. It is branding, not one of the eight icons. -#}
+{% macro icon(name, label=none) -%}
+  <svg class="cq-icon cq-icon-{{ name if name in ('check', 'alert', 'info', 'x', 'clock', 'calendar', 'pin', 'bell') else 'info' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false"{% if label %} role="img" aria-label="{{ label }}"{% else %} aria-hidden="true"{% endif %}>
+  {%- if name == "check" -%}
+    <path d="m5 12.5 4.5 4.5L19 7.5"/>
+  {%- elif name == "alert" -%}
+    <path d="M10.3 4.8 3 18a1.5 1.5 0 0 0 1.3 2.2h15.4A1.5 1.5 0 0 0 21 18L13.7 4.8a2 2 0 0 0-3.4 0ZM12 9.5v4m0 3h.01"/>
+  {%- elif name == "x" -%}
+    <path d="m6.5 6.5 11 11m-11 0 11-11"/>
+  {%- elif name == "clock" -%}
+    <circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>
+  {%- elif name == "calendar" -%}
+    <rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M8 3.5v4m8-4v4M4 10.5h16"/>
+  {%- elif name == "pin" -%}
+    <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21Z"/><circle cx="12" cy="10" r="2.25"/>
   {%- elif name == "bell" -%}
-    <path d="M18 8a6 6 0 0 0-12 0c0 8-2 8-2 10h16c0-2-2-2-2-10m-9 10a3 3 0 0 0 6 0"/>
-  {%- elif name == "back" -%}
-    <path d="M19 12H5m7-7-7 7 7 7"/>
-  {%- elif name == "warning" -%}
-    <path d="M10.3 4.8 3 18a1.5 1.5 0 0 0 1.3 2.2h15.4A1.5 1.5 0 0 0 21 18L13.7 4.8a2 2 0 0 0-3.4 0ZM12 9v4m0 3h.01"/>
-  {%- elif name == "success" -%}
-    <path d="m5 12 4 4L19 6"/>
-  {%- elif name == "error" -%}
-    <path d="m6 6 12 12M6 18 18 6"/>
+    <path d="M18 9a6 6 0 0 0-12 0c0 7-2 8-2 9h16c0-1-2-2-2-9m-8.5 9a2.5 2.5 0 0 0 5 0"/>
   {%- else -%}
-    <circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>
+    <circle cx="12" cy="12" r="8.5"/><path d="M12 11v5m0-8.5h.01"/>
   {%- endif -%}
   </svg>
+{%- endmacro %}
+
+{% macro brand_mark() -%}
+  <svg class="cq-brand-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="6" width="16" height="14" rx="2.5"/><path d="M8 4v4m8-4v4M4 11h16m-11 4 2 2 4-4"/></svg>
 {%- endmacro %}

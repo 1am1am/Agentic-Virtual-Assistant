@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
 
+import app.modules.ingestion.service as ingestion_service
 from app.contracts.activity import (
     ActivityDTO,
     ActivityEdit,
@@ -30,6 +31,7 @@ from app.contracts.enums import (
 )
 from app.contracts.extraction import EligibilityConstraints, ExplicitDRLClaim
 from app.contracts.verification import ConfirmationAnswer, VerificationTaskDTO
+from app.core.timeutil import to_local
 from app.modules.verification.tasks import ValidationError, raise_app_error
 
 _FIELD_TO_EDIT_ATTRS: dict[ActivityField, tuple[str, ...]] = {
@@ -211,10 +213,10 @@ def _parse_iso_dt(val: Any) -> datetime | None:
     if val is None or val == "":
         return None
     if isinstance(val, datetime):
-        return val if val.tzinfo is not None else val.replace(tzinfo=UTC)
+        return val.astimezone(UTC) if val.tzinfo is not None else val.replace(tzinfo=UTC)
     if isinstance(val, str):
         dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
-        return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+        return dt.astimezone(UTC) if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
     return None
 
 
@@ -371,10 +373,11 @@ def build_single_field_edit(field: ActivityField, value: str) -> ActivityEdit:
     if field == ActivityField.FORMAT:
         return ActivityEdit(format=ActivityFormat(cleaned))
     if field == ActivityField.START:
-        dt = _parse_iso_dt(cleaned)
-        return ActivityEdit(start_at=dt, start_has_time=True)
+        dt, has_time = ingestion_service.parse_form_datetime(cleaned, ActivityField.START)
+        return ActivityEdit(start_at=dt, start_has_time=has_time)
     if field == ActivityField.REGISTRATION_DEADLINE:
-        return ActivityEdit(registration_deadline=_parse_iso_dt(cleaned))
+        dt, _ = ingestion_service.parse_form_datetime(cleaned, ActivityField.REGISTRATION_DEADLINE)
+        return ActivityEdit(registration_deadline=dt)
     raise_app_error(
         ValidationError,
         f"Không thể tự động áp dụng trường {field.value}.",
@@ -421,49 +424,34 @@ def parse_activity_edit_from_form(
     if "online_platform" in form:
         val = str(form.get("online_platform") or "").strip()
         kwargs["online_platform"] = val or None
-    if "start_at" in form:
-        val = str(form.get("start_at") or "").strip()
-        if val:
-            try:
-                dt = _parse_iso_dt(val)
-                kwargs["start_at"] = dt
-                kwargs["start_has_time"] = "T" in val or ":" in val
-            except ValueError:
-                raise_app_error(
-                    ValidationError,
-                    "Thời gian bắt đầu không đúng định dạng.",
-                    details={ActivityField.START.value: "Thời gian bắt đầu không hợp lệ."},
-                )
-        elif existing is not None:
-            kwargs["start_at"] = None
-    if "end_at" in form:
-        val = str(form.get("end_at") or "").strip()
-        if val:
-            try:
-                kwargs["end_at"] = _parse_iso_dt(val)
-            except ValueError:
-                raise_app_error(
-                    ValidationError,
-                    "Thời gian kết thúc không đúng định dạng.",
-                    details={ActivityField.END.value: "Thời gian kết thúc không hợp lệ."},
-                )
-        elif existing is not None:
-            kwargs["end_at"] = None
-    if "registration_deadline" in form:
-        val = str(form.get("registration_deadline") or "").strip()
-        if val:
-            try:
-                kwargs["registration_deadline"] = _parse_iso_dt(val)
-            except ValueError:
-                raise_app_error(
-                    ValidationError,
-                    "Hạn đăng ký không đúng định dạng.",
-                    details={
-                        ActivityField.REGISTRATION_DEADLINE.value: "Hạn đăng ký không hợp lệ."
-                    },
-                )
-        elif existing is not None:
-            kwargs["registration_deadline"] = None
+    for key, field in (
+        ("start_at", ActivityField.START),
+        ("end_at", ActivityField.END),
+        ("registration_deadline", ActivityField.REGISTRATION_DEADLINE),
+    ):
+        if key not in form:
+            continue
+        value = str(form.get(key) or "").strip()
+        parsed, has_time = ingestion_service.parse_form_datetime(value, field)
+        if existing is not None:
+            current = getattr(existing, key)
+            if current is None and parsed is None:
+                continue
+            if current is not None and parsed is not None:
+                if field == ActivityField.START and not (has_time or existing.start_has_time):
+                    if to_local(current).date() == to_local(parsed).date():
+                        continue
+                elif field != ActivityField.START or has_time == existing.start_has_time:
+                    # The shared input filter renders minute precision.
+                    if len(value) == 16:
+                        current = current.replace(second=0, microsecond=0)
+                    if parsed == current:
+                        continue
+        elif parsed is None:
+            continue
+        kwargs[key] = parsed
+        if field == ActivityField.START:
+            kwargs["start_has_time"] = has_time
     if "registration_url" in form:
         val = str(form.get("registration_url") or "").strip()
         kwargs["registration_url"] = val or None

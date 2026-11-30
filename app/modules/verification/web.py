@@ -27,12 +27,14 @@ from app.contracts.enums import (
     NoticeAction,
     RawStatus,
     RevisionReason,
+    TaskStatus,
     VerificationTaskType,
 )
 from app.contracts.verification import (
     ConfirmationAnswer,
     ConfirmationView,
     ReportDecision,
+    VerificationTaskDTO,
 )
 from app.core.deps import get_db, require_user
 from app.core.templating import templates
@@ -43,7 +45,6 @@ from app.modules.verification.forms import (
     parse_activity_edit_from_form,
 )
 from app.modules.verification.tasks import (
-    DuplicateFeedbackError,
     NotFoundError,
     NotSubmitterError,
     TaskClosedError,
@@ -144,18 +145,7 @@ def get_confirm_page(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
-    try:
-        view = verification_service.get_confirmation_view(db, user.id, activity_id)
-    except NotFoundError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Không tìm thấy trang xác nhận."),
-            status_code=404,
-        )
-    except TaskClosedError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Yêu cầu xác nhận đã đóng."),
-            status_code=409,
-        )
+    view = verification_service.get_confirmation_view(db, user.id, activity_id)
 
     template_name = (
         "verification/conflict.html"
@@ -215,18 +205,7 @@ async def post_confirm_page(
                 except ValueError:
                     continue
 
-    try:
-        view_before = verification_service.get_confirmation_view(db, user.id, activity_id)
-    except NotFoundError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Không tìm thấy trang xác nhận."),
-            status_code=404,
-        )
-    except TaskClosedError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Yêu cầu xác nhận đã đóng."),
-            status_code=409,
-        )
+    view_before = verification_service.get_confirmation_view(db, user.id, activity_id)
 
     # Build ActivityEdit from form values that actually differ from view_before.activity
     form_dict: dict[str, Any] = {}
@@ -251,17 +230,9 @@ async def post_confirm_page(
         if submitted_fmt != cur_fmt:
             form_dict["format"] = submitted_fmt or ""
 
-    if "start_at" in form:
-        submitted_start = str(form.get("start_at") or "").strip() or None
-        cur_start = act.start_at.isoformat() if act.start_at else None
-        if submitted_start != cur_start:
-            form_dict["start_at"] = submitted_start or ""
-
-    if "end_at" in form:
-        submitted_end = str(form.get("end_at") or "").strip() or None
-        cur_end = act.end_at.isoformat() if act.end_at else None
-        if submitted_end != cur_end:
-            form_dict["end_at"] = submitted_end or ""
+    for key in ("start_at", "end_at", "registration_deadline"):
+        if key in form:
+            form_dict[key] = form.get(key)
 
     notice_action_raw = str(form.get("notice_action") or "").strip().lower()
     notice_target_raw = str(form.get("notice_target_activity_id") or "").strip()
@@ -276,14 +247,17 @@ async def post_confirm_page(
             NoticeAction.CANCEL,
             NoticeAction.POSTPONE,
         ):
-            raise ValidationError("Chỉ chọn hoạt động đích khi xác nhận hủy hoặc hoãn.")
+            raise ValidationError(
+                "Chỉ chọn hoạt động đích khi xác nhận hủy hoặc hoãn.",
+                details={"notice_target_activity_id": "Bỏ lựa chọn đích để giữ nguyên hoạt động."},
+            )
         if notice_action is not None and not _is_conflict_only_view(view_before):
             raise ValidationError("Yêu cầu này không có thông báo hủy hoặc hoãn.")
         edit = parse_activity_edit_from_form(form_dict, existing=act) if form_dict else None
         answer = ConfirmationAnswer(
             is_activity=is_activity,
             duplicate_choice=duplicate_choice,
-            edit=edit,
+            edit=edit if edit is not None and edit.model_fields_set else None,
             confirmed_fields=confirmed_fields,
             field_choices=field_choices,
             notice_action=notice_action,
@@ -302,17 +276,37 @@ async def post_confirm_page(
                 "request": request,
                 "current_user": user,
                 "view": view_before,
+                "form_values": {
+                    **{
+                        key: value
+                        for key in (
+                            "title",
+                            "summary",
+                            "organizer",
+                            "start_at",
+                            "end_at",
+                            "registration_deadline",
+                            "location_text",
+                            "campus_code",
+                            "online_platform",
+                            "format",
+                            "registration_url",
+                            "duplicate_choice",
+                            "notice_action",
+                            "notice_target_activity_id",
+                        )
+                        if isinstance(value := form.get(key), str)
+                    },
+                    **{f"choice_{field.value}": value for field, value in field_choices.items()},
+                    "confirmed_fields": confirmed_fields,
+                },
+                "field_errors": exc.details or {},
                 "notice_targets": _notice_targets(db, view_before),
                 "uncertain_map": _build_uncertain_map(view_before),
                 "field_labels": load_activity_field_labels(),
                 "error_message_vi": getattr(exc, "message_vi", str(exc)),
             },
             status_code=422,
-        )
-    except TaskClosedError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Yêu cầu xác nhận đã đóng."),
-            status_code=409,
         )
 
     if result.status == ActivityStatus.REJECTED or result.activity_id is None:
@@ -327,24 +321,16 @@ def get_submitter_edit_page(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
-    try:
-        activity = _catalog_service.get_activity(db, id, viewer_user_id=user.id)
-    except NotFoundError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Không tìm thấy hoạt động."),
-            status_code=404,
-        )
+    activity = _catalog_service.get_activity(db, id, viewer_user_id=user.id)
     if activity.created_by != user.id:
-        return HTMLResponse(
-            content="Chỉ người đăng hoạt động mới có quyền chỉnh sửa.",
-            status_code=403,
-        )
+        raise NotSubmitterError("Chỉ người đăng hoạt động mới có quyền chỉnh sửa.")
     return render_template(
         "ingestion/manual_form.html",
         {
             "request": request,
             "current_user": user,
             "raw_id": None,
+            "edit_action_url": f"/activities/{id}/edit",
             "source_text": None,
             "activity": activity,
             "field_errors": {},
@@ -360,18 +346,9 @@ async def post_submitter_edit_page(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> Response:
-    try:
-        activity = _catalog_service.get_activity(db, id, viewer_user_id=user.id)
-    except NotFoundError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Không tìm thấy hoạt động."),
-            status_code=404,
-        )
+    activity = _catalog_service.get_activity(db, id, viewer_user_id=user.id)
     if activity.created_by != user.id:
-        return HTMLResponse(
-            content="Chỉ người đăng hoạt động mới có quyền chỉnh sửa.",
-            status_code=403,
-        )
+        raise NotSubmitterError("Chỉ người đăng hoạt động mới có quyền chỉnh sửa.")
 
     form = await request.form()
     form_dict = {k: form.get(k) for k in form}
@@ -391,6 +368,7 @@ async def post_submitter_edit_page(
                 "request": request,
                 "current_user": user,
                 "raw_id": None,
+                "edit_action_url": f"/activities/{id}/edit",
                 "source_text": None,
                 "activity": activity,
                 "field_errors": getattr(exc, "details", None) or {},
@@ -409,18 +387,7 @@ def post_refetch_activity(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> Response:
-    try:
-        submission = _ingestion_service.refetch_activity_source(db, user.id, id)
-    except NotFoundError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Không tìm thấy hoạt động."),
-            status_code=404,
-        )
-    except ValidationError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", str(exc)),
-            status_code=422,
-        )
+    submission = _ingestion_service.refetch_activity_source(db, user.id, id)
 
     if submission.status == RawStatus.RECEIVED:
         background_tasks.add_task(
@@ -437,12 +404,27 @@ def get_tasks_page(
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
     tasks = verification_service.list_open_tasks(db, user.id)
+    activity_ids = list(dict.fromkeys(task.activity_id for task in tasks))
+    activity_titles: dict[UUID, str] = {}
+    if activity_ids:
+        activity_titles = {
+            activity.id: activity.title
+            for activity in _catalog_service.get_activities(db, activity_ids)
+        }
+    for activity_id in activity_ids:
+        if activity_id not in activity_titles:
+            try:
+                activity = _catalog_service.get_activity(db, activity_id, viewer_user_id=user.id)
+            except NotFoundError:
+                continue
+            activity_titles[activity.id] = activity.title
     return render_template(
         "verification/tasks.html",
         {
             "request": request,
             "current_user": user,
             "tasks": tasks,
+            "activity_titles": activity_titles,
         },
     )
 
@@ -471,10 +453,7 @@ def get_feedback_partial(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
-    try:
-        summary = verification_service.get_feedback_summary(db, activity_id, user.id)
-    except NotFoundError:
-        return HTMLResponse(content="Không tải được phần này", status_code=404)
+    summary = verification_service.get_feedback_summary(db, activity_id, user.id)
 
     return render_template(
         "components/feedback_panel.html",
@@ -499,37 +478,36 @@ def post_activity_feedback(
     user: CurrentUser = Depends(require_user_dep),
 ) -> Response:
     try:
-        fb_kind = FeedbackKind(kind)
-        fb_field = ActivityField(field) if field else None
+        try:
+            fb_kind = FeedbackKind(kind)
+            fb_field = ActivityField(field) if field else None
+        except ValueError as exc:
+            raise ValidationError(
+                "Loại phản hồi hoặc mục thông tin không hợp lệ.",
+                details={"field": "Vui lòng chọn mục thông tin hợp lệ."},
+            ) from exc
         summary = verification_service.submit_feedback(
-            db,
-            user.id,
-            id,
-            fb_kind,
-            field=fb_field,
-            suggested_value=suggested_value,
+            db, user.id, id, fb_kind, field=fb_field, suggested_value=suggested_value
         )
-    except DuplicateFeedbackError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Bạn đã gửi phản hồi cho mục này rồi."),
-            status_code=409,
-        )
-    except NotSubmitterError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Không thể gửi phản hồi trên bài của mình."),
-            status_code=403,
-        )
-    except (ValueError, ValidationError) as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", str(exc)),
+    except NotSubmitterError:
+        raise
+    except ValidationError as exc:
+        summary = verification_service.get_feedback_summary(db, id, user.id)
+        return render_template(
+            "components/feedback_panel.html",
+            {
+                "request": request,
+                "current_user": user,
+                "feedback": summary,
+                "reportable_fields": load_reportable_fields(),
+                "field_labels": load_activity_field_labels(),
+                "error_message_vi": exc.message_vi,
+                "field_errors": exc.details or {},
+                "feedback_field": field,
+                "suggested_value": suggested_value,
+            },
             status_code=422,
         )
-    except NotFoundError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Không tìm thấy hoạt động."),
-            status_code=404,
-        )
-
     return render_template(
         "components/feedback_panel.html",
         {
@@ -543,6 +521,22 @@ def post_activity_feedback(
     )
 
 
+def _load_report_task(db: Session, user_id: UUID, task_id: UUID) -> VerificationTaskDTO:
+    """Look up the user's report task and reject requests after it closes."""
+    row = db.scalars(
+        select(VerificationTask).where(
+            VerificationTask.id == task_id,
+            VerificationTask.user_id == user_id,
+            VerificationTask.type == VerificationTaskType.REPORT_RESOLUTION.value,
+        )
+    ).first()
+    if row is None:
+        raise NotFoundError("Không tìm thấy trang xử lý báo sai thông tin.")
+    if row.status != TaskStatus.OPEN.value:
+        raise TaskClosedError("Yêu cầu xử lý báo sai thông tin đã đóng.")
+    return row_to_task_dto(row)
+
+
 @router.get("/reports/{task_id}", response_class=HTMLResponse)
 def get_report_resolution_page(
     request: Request,
@@ -550,24 +544,8 @@ def get_report_resolution_page(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
-    task_row = db.scalars(select(VerificationTask).where(VerificationTask.id == task_id)).first()
-    if (
-        task_row is None
-        or task_row.user_id != user.id
-        or task_row.type != VerificationTaskType.REPORT_RESOLUTION.value
-    ):
-        return HTMLResponse(
-            content="Không tìm thấy trang xử lý báo sai thông tin.",
-            status_code=404,
-        )
-    task_dto = row_to_task_dto(task_row)
-    try:
-        activity = _catalog_service.get_activity(db, task_dto.activity_id, viewer_user_id=user.id)
-    except NotFoundError:
-        return HTMLResponse(
-            content="Không tìm thấy hoạt động liên quan.",
-            status_code=404,
-        )
+    task_dto = _load_report_task(db, user.id, task_id)
+    activity = _catalog_service.get_activity(db, task_dto.activity_id, viewer_user_id=user.id)
 
     return render_template(
         "verification/report_resolution.html",
@@ -590,45 +568,38 @@ def post_report_resolution_page(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> Response:
-    task_row = db.scalars(select(VerificationTask).where(VerificationTask.id == task_id)).first()
-    if (
-        task_row is None
-        or task_row.user_id != user.id
-        or task_row.type != VerificationTaskType.REPORT_RESOLUTION.value
-    ):
-        return HTMLResponse(
-            content="Không tìm thấy trang xử lý báo sai thông tin.",
-            status_code=404,
-        )
-    task_dto = row_to_task_dto(task_row)
-
-    if decision not in ("accept", "keep"):
-        return HTMLResponse(content="Quyết định không hợp lệ.", status_code=422)
-
-    edit = None
-    if (
-        decision == "accept"
-        and corrected_value is not None
-        and corrected_value.strip()
-        and task_dto.payload.report_field is not None
-    ):
-        edit = build_single_field_edit(task_dto.payload.report_field, corrected_value.strip())
+    task_dto = _load_report_task(db, user.id, task_id)
 
     try:
+        if decision not in ("accept", "keep"):
+            raise ValidationError("Quyết định không hợp lệ.")
+        edit = None
+        if decision == "accept" and corrected_value and task_dto.payload.report_field is not None:
+            try:
+                if cleaned := corrected_value.strip():
+                    edit = build_single_field_edit(task_dto.payload.report_field, cleaned)
+            except ValueError as exc:
+                raise ValidationError(
+                    "Giá trị đính chính không hợp lệ.",
+                    details={"corrected_value": "Vui lòng kiểm tra định dạng giá trị."},
+                ) from exc
         result = verification_service.answer_report(
-            db,
-            user.id,
-            task_id,
-            ReportDecision(decision=decision, edit=edit),  # type: ignore[arg-type]
-        )
-    except TaskClosedError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", "Báo cáo đã đóng."),
-            status_code=409,
+            db, user.id, task_id, ReportDecision(decision=decision, edit=edit)
         )
     except ValidationError as exc:
-        return HTMLResponse(
-            content=getattr(exc, "message_vi", str(exc)),
+        activity = _catalog_service.get_activity(db, task_dto.activity_id, viewer_user_id=user.id)
+        return render_template(
+            "verification/report_resolution.html",
+            {
+                "request": request,
+                "current_user": user,
+                "task": task_dto,
+                "activity": activity,
+                "field_labels": load_activity_field_labels(),
+                "error_message_vi": exc.message_vi,
+                "field_errors": exc.details or {},
+                "corrected_value": corrected_value,
+            },
             status_code=422,
         )
 

@@ -1,5 +1,6 @@
 {# Report resolution page | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
+{% from "components/icon.html" import icon %}
 
 {% block title %}Xử lý báo sai thông tin - CampusQuest{% endblock %}
 
@@ -29,6 +30,9 @@
   {% set prefill_val = task.payload.suggestions[0].value if task.payload.suggestions else '' %}
   <form method="post" action="/reports/{{ task.id }}">
     <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+    {% if error_message_vi %}<div role="alert" class="error-banner form-errors" tabindex="-1">{{ icon("alert") }}<p><strong>{{ error_message_vi }}</strong></p></div>{% endif %}
+    {% set report_errors = (field_errors|default({})).values()|list %}
+    {% set is_time_field = rf_key in ('start', 'end', 'registration_deadline') %}
     <label for="corrected-value">
       <strong>Giá trị đính chính (nếu bạn đồng ý cập nhật)</strong>
     </label>
@@ -36,10 +40,13 @@
       type="text"
       id="corrected-value"
       name="corrected_value"
-      value="{{ prefill_val }}"
-      placeholder="Nhập giá trị đúng..."
+      value="{{ (corrected_value or '') if corrected_value is defined else prefill_val }}"
+      placeholder="{{ 'YYYY-MM-DDTHH:MM' if is_time_field else 'Nhập giá trị đúng...' }}"
+      {%- if is_time_field or report_errors %} aria-describedby="{% if is_time_field %}corrected-value-help{% endif %}{% if is_time_field and report_errors %} {% endif %}{% if report_errors %}corrected-value-error{% endif %}"{% endif %}
+      {%- if report_errors %} aria-invalid="true"{% endif %}
     >
-
+    {% if is_time_field %}<small id="corrected-value-help" class="cq-hint">Giờ Việt Nam, dạng 2026-12-01T08:00. Chưa rõ giờ thì chỉ nhập ngày 2026-12-01.</small>{% endif %}
+    {% if report_errors %}<small id="corrected-value-error" class="cq-field-error">{{ icon("x") }}<span>{% for message in report_errors %}{{ message }}{% if not loop.last %} {% endif %}{% endfor %}</span></small>{% endif %}
     <div class="report-resolution-actions">
       <button type="submit" name="decision" value="accept" class="btn-primary">Chấp nhận và cập nhật</button>
       <button type="submit" name="decision" value="keep" class="secondary outline" formnovalidate>Giữ nguyên thông tin hiện tại</button>

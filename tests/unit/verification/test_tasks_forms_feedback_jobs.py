@@ -49,6 +49,7 @@ from app.modules.verification import jobs as jobs_mod
 from app.modules.verification import service as verification_service
 from app.modules.verification.forms import (
     build_conflict_resolution_edit,
+    parse_activity_edit_from_form,
     validate_confirmation_answer,
 )
 from app.modules.verification.tasks import (
@@ -57,6 +58,52 @@ from app.modules.verification.tasks import (
     NotSubmitterError,
     TaskClosedError,
 )
+
+
+@pytest.mark.parametrize(
+    ("start", "hour", "day", "has_time"),
+    [
+        ("2026-12-12T08:00", 1, 12, True),
+        ("2026-12-12 08:00:00", 1, 12, True),
+        ("2026-12-12T01:00:00+00:00", 1, 12, True),
+        ("2026-12-12T01:00:00Z", 1, 12, True),
+        ("2026-12-12", 17, 11, False),
+    ],
+)
+def test_activity_form_local_dates(start: str, hour: int, day: int, has_time: bool) -> None:
+    edit = parse_activity_edit_from_form(
+        {"start_at": start, "end_at": "2026-12-12", "registration_deadline": "2026-12-11"}
+    )
+    assert edit.start_at == datetime(2026, 12, day, hour, tzinfo=UTC)
+    assert edit.start_has_time is has_time
+    assert edit.end_at == datetime(2026, 12, 12, 16, 59, tzinfo=UTC)
+    assert edit.registration_deadline == datetime(2026, 12, 11, 16, 59, tzinfo=UTC)
+
+
+def test_activity_form_invalid_date_names_field() -> None:
+    with pytest.raises(ValidationError) as exc:
+        parse_activity_edit_from_form({"start_at": "2026-02-30"})
+    assert ActivityField.START in exc.value.details
+
+
+@pytest.mark.parametrize("has_time", [True, False])
+def test_activity_form_preserves_untouched_dates(
+    fixture_activities: dict[str, ActivityDTO], has_time: bool
+) -> None:
+    activity = fixture_activities["single_offline"].model_copy(
+        update={
+            "start_at": datetime(2026, 12, 12, 1, 0, 42, tzinfo=UTC)
+            if has_time
+            else datetime(2026, 12, 12, tzinfo=UTC),
+            "start_has_time": has_time,
+            "end_at": datetime(2026, 12, 12, 4, 0, 12, tzinfo=UTC),
+        }
+    )
+    start_value = "2026-12-12T08:00" if has_time else "2026-12-12"
+    assert not parse_activity_edit_from_form(
+        {"start_at": start_value, "end_at": "2026-12-12 11:00"},
+        existing=activity,
+    ).model_fields_set
 
 
 class FakeVerificationSession:

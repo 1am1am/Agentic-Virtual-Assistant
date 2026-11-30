@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Audience | **The AI coding assistant of every team member (M1–M9)** and the humans who review its PRs |
-| Status | **v1.3 — adopted** (2026-11-14); **1.3.1** (2026-11-22) adds CR-35 to CR-39 (§16). Doc 01, 02 and 03 include every change listed in §16 |
+| Status | **v1.3 — adopted** (2026-11-14); **1.3.1** (2026-11-22) adds CR-35 to CR-39, **1.3.2** (2026-11-30) adds CR-40 (§16). Doc 01, 02 and 03 include every change listed in §16 |
 | Based on | `00_Product_Specification.md` v1.2, `01_Architecture_Overview.md` v1.2, `02_Database_Design.md` v1.2, `03_API_and_Integration_Contracts.md` v1.3, `AGENTS.md` |
 | Owner | M1 (contract custodian); each module owner co-owns their section in §10 |
 | Rule IDs | Every rule has an ID (`IO-xx`). Cite the ID in PR descriptions and review comments |
@@ -37,7 +37,7 @@ If two sources still disagree after applying this table: **stop, do not guess, a
 
 ### 0.3 The `[v1.3]` marker
 
-Items marked **`[v1.3]`** changed from contract v1.2; §16 lists them. They are adopted: `CONTRACTS_VERSION` in `app/contracts/__init__.py` is `"1.3.1"` (1.3.1 is additive, §16 CR-35 to CR-39) and doc 01/02/03 contain them. Use them and never re-create the v1.2 shapes (`dict` payloads, `CalendarSynced`, per-transition score hooks, caller-built dedupe keys).
+Items marked **`[v1.3]`** changed from contract v1.2; §16 lists them. They are adopted: `CONTRACTS_VERSION` in `app/contracts/__init__.py` is `"1.3.2"` (1.3.1 and 1.3.2 are additive, §16 CR-35 to CR-40) and doc 01/02/03 contain them. Use them and never re-create the v1.2 shapes (`dict` payloads, `CalendarSynced`, per-transition score hooks, caller-built dedupe keys).
 
 ---
 
@@ -836,7 +836,7 @@ class NotificationPayload(BaseModel):
 |---|---|---|
 | Prompt version | `<purpose>/v<N>` | `extraction/v3` |
 | Evaluator version | `rules-<semver>+drl_tagger/v<N>` | `rules-1.2.0+drl_tagger/v2` |
-| Contracts | semver in `CONTRACTS_VERSION` | `1.3.1` |
+| Contracts | semver in `CONTRACTS_VERSION` | `1.3.2` |
 | CLI `--prompt-version` | full prompt version | `--prompt-version extraction/v3` |
 
 ---
@@ -880,7 +880,7 @@ When a route changes state that another module's partial shows, it returns `HX-T
 
 ### 14.3 Returning to a page
 
-Flows that leave and come back (Google OAuth from onboarding step 3; login redirect) carry a `next` path. Validate it with `core.urls.safe_next`: it must start with a single `/` and match one of `/`, `/onboarding`, `/calendar`, `/activities/`, `/tracker`, `/recommendations`. Otherwise use the default. The OAuth route stores the validated `next` in the signed session before redirecting to Google.
+Flows that leave and come back (Google OAuth from onboarding step 3; login redirect) carry a `next` path. Validate it with `core.urls.safe_next`: it must start with a single `/` and match one of: `/`; `/onboarding`, `/calendar`, `/tracker`, `/recommendations`, `/dashboard`, `/tasks`, `/profile`, `/submit`, `/regulation`, `/notifications`, `/activities` (each the path itself or anything below it, never a longer name such as `/dashboardevil`); `/submissions/`, `/confirm/`, `/reports/` (a prefix with something after it, because these routes take an id) `[v1.3.2, CR-40]`. It is rejected when it contains `//` at the start, an absolute URL, a backslash, a control character, a `.` or `..` segment, or `%2e`, `%2f`, `%5c`. Otherwise use the default. Adding a path to this list is a contract change. The OAuth route stores the validated `next` in the signed session before redirecting to Google.
 
 ### 14.4 Labels and notification texts
 
@@ -910,7 +910,7 @@ All Vietnamese labels follow `modules/Frontend_and_User_Interface.md` §5 exactl
 
 ## 16. Changes against v1.2 (contract change request)
 
-CR-01 to CR-34 were adopted on 2026-11-14 to 2026-11-16 (`CONTRACTS_VERSION = "1.3.0"`); CR-35 to CR-39 on 2026-11-22 (`"1.3.1"`). Further changes follow doc 03 §10.
+CR-01 to CR-34 were adopted on 2026-11-14 to 2026-11-16 (`CONTRACTS_VERSION = "1.3.0"`); CR-35 to CR-39 on 2026-11-22 (`"1.3.1"`); CR-40 on 2026-11-30 (`"1.3.2"`). Further changes follow doc 03 §10.
 
 | CR | Change | Type | Affected | Proposal ref |
 |---|---|---|---|---|
@@ -953,6 +953,7 @@ CR-01 to CR-34 were adopted on 2026-11-14 to 2026-11-16 (`CONTRACTS_VERSION = "1
 | CR-37 | `NoticeTargetNotFoundError` (`NOTICE_TARGET_NOT_FOUND`, 422) and `PipelineOutcomeKind.NOTICE_TARGET_NOT_FOUND` | Additive | M6, M9 | M6 request 2026-11-21 |
 | CR-38 | `NoticeAction`, `ConfirmationAnswer.notice_action` / `notice_target_activity_id`, `VerificationPayload.notice_kind` / `notice_target_ids` / `notice_edit`; `cancellation` kept as a compatibility flag | Additive | M9, M6 | M6 request 2026-11-21 |
 | CR-39 | `UpsertOutcome.notice_target_ids` (several possible targets of a notice; validated: empty or at least two different ids, first = `activity_id`, `created=False`, `cancellation_conflict=True`) | Additive | M6, M9 | M1 follow-up 2026-11-22 |
+| CR-40 | `core.urls.safe_next` list (§14.3) adds `/dashboard`, `/tasks`, `/profile`, `/submit`, `/regulation`, `/notifications`, `/activities` (list page) and the prefixes `/submissions/`, `/confirm/`, `/reports/`; every rejection rule unchanged (A8, `decisions.md`) | Additive | M1; M7, M8, M9 (callers; no code change) | UI PoC handoff 2026-11-30 |
 
 "Proposal ref" points to `docs/archive/IO_Unification_Proposal.md`.
 

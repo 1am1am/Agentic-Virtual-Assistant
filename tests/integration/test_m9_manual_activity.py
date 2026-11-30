@@ -1,6 +1,7 @@
 """Manual activity forms enforce source visibility in the real app and PostgreSQL."""
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -102,8 +103,68 @@ def test_manual_activity_accepts_visible_source_or_no_source(
     with session_factory() as db:
         activity = db.get(Activity, activity_id)
         assert activity is not None and activity.created_by == owner
+        assert activity.start_has_time
+        assert activity.start_at == datetime(2026, 12, 21, 2, tzinfo=UTC)
         links = db.scalars(select(ActivitySourceLink.raw_announcement_id)).all()
         assert links == ([raw_id] if raw_id else [])
+    assert "21/12/2026 · 09:00" in client.get(created.headers["location"]).text
+    edit_path = f"/activities/{activity_id}/edit"
+    edit = BeautifulSoup(client.get(edit_path).text, "html.parser")
+    assert edit.select_one("form.activity-edit-form")["action"] == edit_path
+    assert edit.select_one('input[name="start_at"]')["value"] == "2026-12-21T09:00"
+
+
+@pytest.mark.parametrize("has_time", [True, False])
+def test_untouched_confirmation_keeps_ai_schedule_source(
+    has_time: bool,
+    session_factory: sessionmaker[Session],
+    make_user: Callable[..., UUID],
+    login_as: Callable[..., TestClient],
+) -> None:
+    owner = make_user(OWNER_EMAIL)
+    client = login_as(OWNER_EMAIL)
+    start_at = (
+        datetime(2026, 12, 12, 1, tzinfo=UTC)
+        if has_time
+        else datetime(2026, 12, 11, 17, tzinfo=UTC)
+    )
+    with session_factory.begin() as db:
+        activity = Activity(
+            title="Hội thảo kiểm thử xác nhận",
+            start_at=start_at,
+            start_has_time=has_time,
+            status="pending_confirmation",
+            confidence_level="high",
+            created_by=owner,
+            field_sources={"start": "ai"},
+        )
+        db.add(activity)
+        db.flush()
+        activity_id = activity.id
+
+    path = f"/confirm/{activity_id}"
+    form = BeautifulSoup(client.get(path).text, "html.parser").select_one(
+        "form.confirmation-main-form"
+    )
+    value = "2026-12-12T08:00" if has_time else "2026-12-12"
+    assert form.select_one('input[name="start_at"]')["value"] == value
+    confirmed = client.post(
+        path,
+        data={
+            "start_at": value,
+            "csrf_token": form.select_one('input[name="csrf_token"]')["value"],
+        },
+    )
+    assert confirmed.status_code == 303
+    detail = client.get(confirmed.headers["location"])
+    assert ("12/12/2026 · 08:00" if has_time else "12/12/2026") in detail.text
+    if not has_time:
+        assert "12/12/2026 · 00:00" not in detail.text
+    with session_factory() as db:
+        saved = db.get(Activity, activity_id)
+        assert saved.start_at == start_at
+        assert saved.start_has_time is has_time
+        assert saved.field_sources["start"] == "ai"
 
 
 @pytest.mark.parametrize("source", ["other_account", "de_linked_text", "missing"])

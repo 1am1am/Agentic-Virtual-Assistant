@@ -270,7 +270,7 @@ def test_htmx_next_comes_from_the_current_page_header(client: TestClient) -> Non
 @pytest.mark.parametrize(
     "current",
     [
-        "http://localhost:8000/dashboard",  # path not in the IO §14.3 list
+        "http://localhost:8000/admin",  # path not in the IO §14.3 list
         "http://localhost:8000//evil.example",  # path starts with "//": would leave the site
         "http://localhost:8000/\\evil.example",  # backslash
         "not a url",
