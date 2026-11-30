@@ -47,7 +47,7 @@
     const actions = document.createElement("span");
     actions.className = "flash-actions";
     const source = detail?.elt;
-    if (verb === "get" && source && document.contains(source) && window.htmx && region.dataset.retryLabel) {
+    if (verb === "get" && path && source && document.contains(source) && window.htmx && region.dataset.retryLabel) {
       const retry = document.createElement("button");
       retry.type = "button";
       retry.className = "secondary outline";
@@ -95,7 +95,13 @@
   });
 
   body.addEventListener("htmx:beforeSwap", ({ detail }) => {
-    if (detail.xhr.status >= 400 && showSlotError(detail)) detail.shouldSwap = false;
+    if (detail.xhr.status < 400) return;
+    if (detail.target?.id === "notification-bell") {
+      detail.shouldSwap = false;
+      report("bellError", detail);
+    } else if (showSlotError(detail)) {
+      detail.shouldSwap = false;
+    }
   });
 
   body.addEventListener("htmx:afterRequest", ({ detail }) => {

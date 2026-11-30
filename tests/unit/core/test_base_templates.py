@@ -415,6 +415,14 @@ def test_error_page_does_not_touch_the_regulation_lookup(regulation: dict[str, o
     assert "Chưa có quy định ĐRL đang áp dụng." not in html
 
 
+def test_error_page_keeps_notifications_link_without_polling() -> None:
+    page = soup(render("error.html", **error_context(status=503, **AUTHED)))
+    bell = page.find(id="notification-bell")
+    assert bell["href"] == "/notifications"
+    assert not bell.has_attr("hx-get")
+    assert "chưa đọc" not in bell.get_text()
+
+
 def test_error_page_survives_a_failing_regulation_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     def broken() -> None:
         raise RuntimeError("database is down")
