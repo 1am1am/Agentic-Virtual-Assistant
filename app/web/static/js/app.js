@@ -12,15 +12,64 @@
     filters.open = false;
   }
 
-  function report(key, path) {
+  // A request that never got an answer (network error or the 20 s htmx timeout). The notice sits in the
+  // flash region under the top bar: a title, what to do, and an action fitting the request. A GET that
+  // only loads data can be repeated; a write is never repeated automatically.
+  let lastNotice = { key: "", at: 0 };
+  function report(key, detail) {
     const message = region?.dataset[key];
     if (!message) return;
+    const path = detail?.pathInfo?.requestPath;
+    const verb = (detail?.requestConfig?.verb || "get").toLowerCase();
+    const now = Date.now();
+    const current = region.querySelector(".flash-client");
+    if (current && lastNotice.key === key + path && now - lastNotice.at < 4000) {
+      current.dataset.count = String(Number(current.dataset.count || 1) + 1);
+      lastNotice.at = now;
+      return;
+    }
+    lastNotice = { key: key + path, at: now };
     failedPath = path;
-    region.querySelector(".flash-client")?.remove();
+    current?.remove();
     const box = document.createElement("div");
     box.className = "flash flash-error flash-client";
     box.setAttribute("role", "alert");
-    box.textContent = message;
+    const text = document.createElement("span");
+    text.className = "flash-text";
+    const title = document.createElement("strong");
+    title.textContent = message;
+    text.append(title);
+    if (verb !== "get" && region.dataset.writeHint) {
+      const hint = document.createElement("span");
+      hint.textContent = region.dataset.writeHint;
+      text.append(hint);
+    }
+    const actions = document.createElement("span");
+    actions.className = "flash-actions";
+    const source = detail?.elt;
+    if (verb === "get" && source && document.contains(source) && window.htmx && region.dataset.retryLabel) {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "secondary outline";
+      retry.textContent = region.dataset.retryLabel;
+      retry.addEventListener("click", () => {
+        box.remove();
+        window.htmx.ajax("GET", path, { source, target: detail.target, swap: source.getAttribute("hx-swap") || "innerHTML" });
+      });
+      actions.append(retry);
+    }
+    if (region.dataset.dismissLabel) {
+      const close = document.createElement("button");
+      close.type = "button";
+      close.className = "secondary outline";
+      close.textContent = region.dataset.dismissLabel;
+      close.addEventListener("click", () => {
+        box.remove();
+        document.getElementById("content")?.focus();
+      });
+      actions.append(close);
+    }
+    box.append(text, actions);
     region.append(box);
   }
 
@@ -77,7 +126,7 @@
   for (const [event, key] of [["htmx:sendError", "networkError"], ["htmx:timeout", "timeout"]]) {
     body.addEventListener(event, ({ detail }) => {
       detail.target?.removeAttribute("aria-busy");
-      if (!showSlotError(detail)) report(key, detail.pathInfo?.requestPath);
+      if (!showSlotError(detail)) report(key, detail);
     });
   }
 

@@ -32,7 +32,7 @@
 ] -%}
 {%- set htmx_config = {
   "allowScriptTags": false,
-  "timeout": 15000,
+  "timeout": 20000,
   "responseHandling": [
     {"code": "204", "swap": false},
     {"code": "304", "swap": false},
@@ -101,6 +101,9 @@
   <div id="flash-region" class="container" aria-live="polite"
        data-network-error="Không kết nối được máy chủ. Hãy thử lại."
        data-timeout="Máy chủ phản hồi quá chậm. Hãy thử lại."
+       data-retry-label="Thử lại"
+       data-dismiss-label="Đóng"
+       data-write-hint="Thao tác gửi dữ liệu chưa được xác nhận. Kiểm tra trang rồi gửi lại nếu cần."
        data-slot-error="Không tải được phần này.">{{ flash(flash_messages|default([])) }}</div>
   <div id="content" tabindex="-1">{% block content %}{% endblock %}</div>
   <footer class="site-footer container">

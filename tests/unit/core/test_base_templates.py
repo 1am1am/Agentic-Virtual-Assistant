@@ -328,10 +328,10 @@ def flash_html(messages: object) -> str:
 @pytest.mark.parametrize(
     ("level", "role", "prefix", "icon"),
     [
-        ("success", "status", "Thành công", "✓"),
-        ("info", "status", "Thông tin", "ℹ"),
-        ("warning", "status", "Cảnh báo", "⚠"),
-        ("error", "alert", "Lỗi", "✕"),
+        ("success", "status", "Thành công", "check"),
+        ("info", "status", "Thông tin", "info"),
+        ("warning", "status", "Cảnh báo", "alert"),
+        ("error", "alert", "Lỗi", "x"),
     ],
 )
 def test_each_level_has_a_role_an_icon_and_a_hidden_prefix(
@@ -340,7 +340,11 @@ def test_each_level_has_a_role_an_icon_and_a_hidden_prefix(
     box = soup(flash_html([{"level": level, "text": "Nội dung"}])).find(class_="flash")
     assert box["role"] == role
     assert box["class"] == ["flash", f"flash-{level}"]
-    assert box.find(class_="flash-icon").get_text() == icon
+    icon_box = box.find(class_="flash-icon")
+    assert icon_box["aria-hidden"] == "true"
+    svg = icon_box.find("svg")
+    assert f"cq-icon-{icon}" in svg["class"]
+    assert icon_box.get_text(strip=True) == ""  # an SVG, never a glyph
     assert box.find(class_="visually-hidden").get_text() == f"{prefix}: "
     assert box.find(class_="flash-text").get_text() == "Nội dung"
 
