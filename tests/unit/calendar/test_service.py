@@ -2,18 +2,21 @@
 
 from __future__ import annotations
 
-from datetime import UTC
+from datetime import UTC, timedelta
 
 import pytest
 from sqlalchemy import select
 
+from app.config import get_settings
+from app.contracts.calendar import CalendarInfo
 from app.contracts.common import Interval
 from app.contracts.enums import CalendarStatus, ConflictStatus, IntervalKind
 from app.contracts.events import UserContextChanged
 from app.core import events
+from app.core.crypto import decrypt_secret
 from app.core.errors import CalendarAuthExpiredError, CalendarUnavailableError, ValidationError
 from app.models.calendar import CalendarBusyInterval, CalendarConnection
-from app.modules.calendar import google_client, service
+from app.modules.calendar import google_client, oauth, service
 from app.modules.profile import integrations as profile_integrations
 from app.modules.profile import service as profile_service
 from tests.unit.calendar.conftest import make_activity, vn
@@ -164,3 +167,129 @@ def test_profile_conflict_uses_real_google_intervals_end_to_end(cal_env, db) -> 
         assert [e.reason for e in seen] == ["calendar"]
     finally:
         events.clear_subscribers()
+
+
+def test_is_configured_requires_valid_fernet_key_and_real_oauth_settings(
+    cal_env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    valid_key = get_settings().calendar_token_key.get_secret_value()
+    assert service.is_configured() is True
+
+    monkeypatch.setenv("CALENDAR_TOKEN_KEY", "")
+    get_settings.cache_clear()
+    assert service.is_configured() is False
+
+    monkeypatch.setenv("CALENDAR_TOKEN_KEY", "not-a-valid-fernet-key")
+    get_settings.cache_clear()
+    assert service.is_configured() is False
+
+    monkeypatch.setenv("GOOGLE_CALENDAR_MODE", "real")
+    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", "cid")
+    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_SECRET", "csec")
+    monkeypatch.setenv("GOOGLE_OAUTH_REDIRECT_URI", "http://localhost:8000/calendar/oauth/callback")
+    get_settings.cache_clear()
+    assert service.is_configured() is False
+
+    monkeypatch.setenv("CALENDAR_TOKEN_KEY", valid_key)
+    get_settings.cache_clear()
+    assert service.is_configured() is True
+
+    monkeypatch.setenv("CALENDAR_TOKEN_KEY", "")
+    get_settings.cache_clear()
+    assert service.sync_stale_connections(vn(2026, 11, 15, 9, 0).astimezone(UTC)) == 0
+
+
+def test_finish_oauth_rejects_missing_freebusy_scope_and_revokes(cal_env, db) -> None:
+    uid = cal_env.user()
+    fake = google_client.FakeGoogleClient()
+    google_client.set_client(fake)
+    _, state, verifier = service.start_oauth(uid)
+    with pytest.raises(ValidationError) as caught:
+        service.finish_oauth(db, uid, "no_freebusy", state, state, verifier)
+    assert caught.value.details == {"scope": "missing_freebusy"}
+    assert fake.revoked_tokens == ["fake-refresh-token"]
+    assert db.get(CalendarConnection, uid) is None
+
+
+def test_refresh_without_scopes_preserves_freebusy_only_permission(cal_env, db) -> None:
+    uid = cal_env.user()
+
+    class FreeBusyOnlyClient(google_client.FakeGoogleClient):
+        def exchange_code(self, code: str, code_verifier: str) -> google_client.GoogleTokens:
+            del code, code_verifier
+            return google_client.GoogleTokens(
+                refresh_token="ref-fb-only",
+                access_token="acc-1",
+                scopes=[oauth.FREEBUSY_SCOPE],
+                expires_at=vn(2026, 11, 12, 10, 0).astimezone(UTC),
+            )
+
+        def refresh(self, refresh_token: str) -> google_client.GoogleTokens:
+            return google_client.GoogleTokens(
+                refresh_token=refresh_token,
+                access_token="acc-2",
+                scopes=[],
+                expires_at=vn(2026, 11, 12, 11, 0).astimezone(UTC),
+            )
+
+    google_client.set_client(FreeBusyOnlyClient())
+    _, state, verifier = service.start_oauth(uid)
+    conn = service.finish_oauth(db, uid, "fb-only", state, state, verifier)
+    assert conn.can_select_calendars is False
+
+    synced = service.sync_busy_intervals(db, uid)
+    assert synced.ok is True
+    after = service.get_connection(db, uid)
+    assert after is not None and after.can_select_calendars is False
+
+
+def test_select_calendars_normalizes_primary_email_and_list_persists_rotation(cal_env, db) -> None:
+    uid = cal_env.user()
+
+    class PrimaryEmailClient(google_client.FakeGoogleClient):
+        def refresh(self, refresh_token: str) -> google_client.GoogleTokens:
+            return google_client.GoogleTokens(
+                refresh_token="rotated-refresh-token",
+                access_token="acc-rotated",
+                scopes=list(oauth.SCOPES),
+                expires_at=vn(2026, 11, 12, 10, 0).astimezone(UTC),
+            )
+
+        def list_calendars(self, access_token: str) -> list[CalendarInfo]:
+            del access_token
+            return [
+                CalendarInfo(id="sv.secret@gmail.com", name="Chính", primary=True),
+                CalendarInfo(id="hk3@group.calendar.google.com", name="HK3", primary=False),
+            ]
+
+        def free_busy(self, access_token, calendar_ids, start, end):
+            del access_token, start, end
+            assert calendar_ids == ["primary", "hk3@group.calendar.google.com"]
+            return [
+                Interval(
+                    start=vn(2026, 11, 20, 8, 0).astimezone(UTC),
+                    end=vn(2026, 11, 20, 9, 0).astimezone(UTC),
+                    kind=IntervalKind.GOOGLE,
+                )
+            ]
+
+    _, state, verifier = service.start_oauth(uid)
+    service.finish_oauth(db, uid, "fake-code", state, state, verifier)
+
+    google_client.set_client(PrimaryEmailClient())
+    listed = service.list_calendars(db, uid)
+    assert [c.id for c in listed] == ["sv.secret@gmail.com", "hk3@group.calendar.google.com"]
+    row = db.get(CalendarConnection, uid)
+    assert row is not None
+    assert decrypt_secret(bytes(row.encrypted_refresh_token)) == b"rotated-refresh-token"
+
+    updated = service.select_calendars(
+        db, uid, ["sv.secret@gmail.com", "hk3@group.calendar.google.com"]
+    )
+    assert updated.calendar_ids == ["primary", "hk3@group.calendar.google.com"]
+    intervals = db.scalars(
+        select(CalendarBusyInterval).where(CalendarBusyInterval.user_id == uid)
+    ).all()
+    assert len(intervals) == 1
+    assert intervals[0].calendar_id == "primary"
+    assert timedelta(minutes=60) == intervals[0].end_at - intervals[0].start_at
