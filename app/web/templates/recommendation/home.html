@@ -1,119 +1,144 @@
-{# Home page (/) | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented #}
+{# Home page (/) | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
+   Layout: the "Việc tiếp theo" tray first (open tasks, then upcoming tracked activities), ĐRL progress and setup
+   hints beside it, ranked suggestions in their own tray. Every figure comes from the route's DTOs. #}
 {% extends "base.html" %}
 {% from "components/conflict_badge.html" import conflict_badge %}
+{% from "components/icon.html" import icon %}
 {% block title %}Trang chủ - CampusQuest{% endblock %}
 {% block content %}
 <main class="container home-page">
-  <header class="cq-home-lead">
-    <div>
-      <h1>Trang chủ</h1>
-      <p>Tiến độ ĐRL và hoạt động sắp tới của bạn.</p>
-    </div>
-    <div class="cq-cluster"><a href="/recommendations" role="button">Gợi ý cho bạn</a></div>
+  <header class="cq-page-head">
+    <h1>Trang chủ</h1>
+    <p>Việc cần làm tiếp theo, hoạt động sắp tới và tiến độ ĐRL của bạn.</p>
   </header>
 
-  <div id="home-open-tasks" hx-get="/partials/open-tasks" hx-trigger="load" hx-swap="innerHTML"></div>
-
-  {% if profile_incomplete %}
-    <div class="flash flash-info" role="status">
-      <span class="flash-icon" aria-hidden="true">i</span>
-      <span class="flash-text">Hoàn thành hồ sơ để có gợi ý chính xác hơn. <a href="/profile">Cập nhật hồ sơ</a></span>
-    </div>
-  {% endif %}
-
-  {% if calendar_connection is none or calendar_connection.status != "active" %}
-    <div class="flash flash-info" role="status">
-      <span class="flash-icon" aria-hidden="true">i</span>
-      <span class="flash-text">Kết nối Google Calendar để kiểm tra trùng lịch chính xác hơn. <a href="/calendar">Kết nối lịch</a></span>
-    </div>
-  {% endif %}
-
   <div class="cq-home-grid">
-  <section class="cq-home-progress" aria-label="Tiến độ Điểm Rèn Luyện">
-    <h2>Tiến độ ĐRL học kỳ</h2>
-    {% if summary is not none %}
-      <article class="cq-score-panel">
-        <div class="cq-split">
-          <p><span class="cq-score-main">{{ summary.total_confirmed | points }}</span> / {{ summary.target_total | points }} điểm ĐRL</p>
-          <a href="/dashboard">Xem bảng điểm ĐRL chi tiết</a>
-        </div>
-        {% set progress_max = summary.target_total if summary.target_total > 0 else 100 %}
-        <div class="cq-progress-layers" aria-hidden="true">
-          <meter class="cq-progress-potential" min="0" max="{{ progress_max }}" value="{{ [summary.total_potential_max, progress_max] | min }}"></meter>
-          <meter class="cq-progress-expected" min="0" max="{{ progress_max }}" value="{{ [summary.total_expected_min, progress_max] | min }}"></meter>
-          <meter class="cq-progress-confirmed" min="0" max="{{ progress_max }}" value="{{ [summary.total_confirmed, progress_max] | min }}"></meter>
-        </div>
-        <p class="cq-score-legend">
-          <span><strong>Đã xác nhận:</strong> {{ summary.total_confirmed | points }}</span>
-          <span><strong>Dự kiến:</strong> {{ summary.total_expected_min | points }}–{{ summary.total_expected_max | points }}</span>
-          <span><strong>Tiềm năng:</strong> {{ summary.total_potential_min | points }}–{{ summary.total_potential_max | points }}</span>
-        </p>
-        {% if recommendations.target_reached %}
-          <p><small>Bạn đã đạt mục tiêu ĐRL học kỳ.</small></p>
-        {% else %}
-          <p><small>Còn thiếu khoảng {{ summary.gap | points }} điểm để đạt mục tiêu.</small></p>
-        {% endif %}
-      </article>
-    {% else %}
-      <article>
-        <p>Chưa có quy định ĐRL đang kích hoạt. <a href="/dashboard">ĐRL của tôi</a> · <a href="/regulation">Quy định ĐRL</a></p>
-      </article>
-    {% endif %}
-  </section>
-
-  <nav class="cq-quick-nav" aria-label="Truy cập nhanh">
-    <ul>
-      <li><a href="/recommendations">Gợi ý cho bạn</a></li>
-      <li><a href="/dashboard">ĐRL của tôi</a></li>
-      <li><a href="/tracker">Theo dõi</a></li>
-      <li><a href="/profile">Hồ sơ</a></li>
-      <li><a href="/calendar">Google Calendar</a></li>
-      <li><a href="/submit">Gửi thông báo</a></li>
-    </ul>
-  </nav>
-
-  <section class="cq-home-recommendations" aria-label="Gợi ý hàng đầu">
-    <div class="cq-split">
-      <h2>Gợi ý hàng đầu cho bạn</h2>
-      <a href="/recommendations">Xem tất cả</a>
-    </div>
-    {% if recommendations.items %}
-      {% set return_to = "/" %}
-      {% set compact = true %}
-      {% for rec in recommendations.items %}
-        {% include "recommendation/item.html" %}
-      {% endfor %}
-    {% else %}
-      <div class="empty-state">
-        <strong class="empty-state-title">Chưa có gợi ý nổi bật</strong>
-        <p class="empty-state-hint">Hãy xem toàn bộ danh mục hoạt động hoặc gửi thông báo bạn vừa nhận được.</p>
-        <a href="/activities" role="button" class="outline">Xem danh mục hoạt động</a>
+    <section class="cq-tray cq-tray--mint cq-home-next" aria-labelledby="home-next-title">
+      <div class="cq-tray__head">
+        <h2 id="home-next-title">Việc tiếp theo</h2>
+        <a href="/tracker">Mở trang Theo dõi</a>
       </div>
-    {% endif %}
-  </section>
+      <div id="home-open-tasks" hx-get="/partials/open-tasks" hx-trigger="load" hx-swap="innerHTML"></div>
 
-  <section class="cq-home-upcoming" aria-label="Hoạt động sắp tới đang theo dõi">
-    <h2>Hoạt động sắp tới của bạn</h2>
-    {% if upcoming_tracked %}
-      <ul class="cq-agenda cq-upcoming">
-        {% for p in upcoming_tracked %}
-          <li class="cq-agenda__row">
-            <div class="cq-agenda__time">
-              {% if p.activity.start_at %}
-                {{ p.activity.start_at | vn_datetime(has_time=p.activity.start_has_time) }}
-              {% else %}Chưa rõ lịch{% endif %}
-            </div>
-            <div class="cq-agenda__body">
-              <a href="/activities/{{ p.activity.id }}"><strong>{{ p.activity.title }}</strong></a>
-              <div class="cq-cluster"><a href="/tracker#p-{{ p.id }}">Xem trạng thái</a> {{ conflict_badge(p.conflict) }}</div>
-            </div>
-          </li>
-        {% endfor %}
+      <h3>Hoạt động sắp tới của bạn</h3>
+      {% if upcoming_tracked %}
+        <ul class="cq-agenda cq-upcoming">
+          {% for p in upcoming_tracked %}
+            <li class="cq-agenda__row cq-agenda__row--action">
+              <div class="cq-when">
+                {% if p.activity.start_at %}
+                  {% set parts = (p.activity.start_at | vn_datetime(has_time=p.activity.start_has_time)).split(' · ') %}
+                  <span class="cq-when__date">{{ parts[0] }}</span>
+                  {% if p.activity.start_has_time and parts | length > 1 %}<span class="cq-when__time">{{ parts[1] }}</span>{% else %}<span class="cq-when__time is-unknown">Chưa rõ giờ</span>{% endif %}
+                {% else %}
+                  <span class="cq-when__time is-unknown">Chưa rõ lịch</span>
+                {% endif %}
+              </div>
+              <div class="cq-agenda__body">
+                <a class="activity-title" href="/activities/{{ p.activity.id }}"><strong>{{ p.activity.title }}</strong></a>
+                {{ conflict_badge(p.conflict) }}
+              </div>
+              <div class="cq-agenda__act">
+                <a href="/tracker#p-{{ p.id }}" role="button"{% if not loop.first %} class="outline"{% endif %}>Xem trạng thái</a>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="cq-tray__note">Bạn chưa có hoạt động sắp tới nào trong danh sách theo dõi.{% if recommendations.items %} Gợi ý phù hợp nhất lúc này:{% else %} <a href="/activities">Xem danh mục hoạt động</a>.{% endif %}</p>
+        {% if recommendations.items %}
+          <div class="cq-agenda">
+            {% set rec = recommendations.items[0] %}
+            {% set return_to = "/" %}
+            {% set compact = true %}
+            {% set lead = true %}
+            {% include "recommendation/item.html" %}
+          </div>
+        {% endif %}
+      {% endif %}
+    </section>
+
+    <aside class="cq-home-side" aria-label="Tiến độ và thiết lập">
+      <section class="cq-panel cq-score-panel cq-home-progress" aria-labelledby="home-progress-title">
+        <div class="cq-split">
+          <h2 id="home-progress-title">Tiến độ ĐRL học kỳ</h2>
+          <a href="/dashboard">Bảng điểm</a>
+        </div>
+        {% if summary is not none %}
+          <p><span class="cq-score-main">{{ summary.total_confirmed | points }}</span> <span class="cq-score-target">/ mục tiêu {{ summary.target_total | points }} điểm, đã xác nhận</span></p>
+          {% set progress_max = summary.target_total if summary.target_total > 0 else 100 %}
+          <div class="cq-progress-layers" aria-hidden="true">
+            <meter class="cq-progress-potential" min="0" max="{{ progress_max }}" value="{{ [summary.total_potential_max, progress_max] | min }}"></meter>
+            <meter class="cq-progress-expected" min="0" max="{{ progress_max }}" value="{{ [summary.total_expected_min, progress_max] | min }}"></meter>
+            <meter class="cq-progress-confirmed" min="0" max="{{ progress_max }}" value="{{ [summary.total_confirmed, progress_max] | min }}"></meter>
+          </div>
+          <p class="cq-score-legend">
+            <span><span><i class="cq-legend-key is-confirmed" aria-hidden="true"></i>Đã xác nhận</span><strong>{{ summary.total_confirmed | points }}</strong></span>
+            <span><span><i class="cq-legend-key is-expected" aria-hidden="true"></i>Dự kiến</span><strong>{{ summary.total_expected_min | points }}–{{ summary.total_expected_max | points }}</strong></span>
+            <span><span><i class="cq-legend-key is-potential" aria-hidden="true"></i>Tiềm năng</span><strong>{{ summary.total_potential_min | points }}–{{ summary.total_potential_max | points }}</strong></span>
+          </p>
+          {% if recommendations.target_reached %}
+            <p><small>Bạn đã đạt mục tiêu ĐRL học kỳ.</small></p>
+          {% else %}
+            <p><small>Còn thiếu khoảng {{ summary.gap | points }} điểm để đạt mục tiêu.</small></p>
+          {% endif %}
+        {% else %}
+          <p>Chưa có quy định ĐRL đang kích hoạt. <a href="/dashboard">ĐRL của tôi</a> · <a href="/regulation">Quy định ĐRL</a></p>
+        {% endif %}
+      </section>
+
+      {% set calendar_missing = calendar_connection is none or calendar_connection.status != "active" %}
+      {% if profile_incomplete or calendar_missing %}
+        <section class="cq-panel cq-setup" aria-labelledby="home-setup-title">
+          <h2 id="home-setup-title">Hoàn thiện thiết lập</h2>
+          <ul>
+            {% if profile_incomplete %}
+              <li role="status">{{ icon("info") }}<span>Hoàn thành hồ sơ để có gợi ý chính xác hơn. <a href="/profile">Cập nhật hồ sơ</a></span></li>
+            {% endif %}
+            {% if calendar_missing %}
+              <li role="status">{{ icon("calendar") }}<span>Kết nối Google Calendar để kiểm tra trùng lịch chính xác hơn. <a href="/calendar">Kết nối lịch</a></span></li>
+            {% endif %}
+          </ul>
+        </section>
+      {% endif %}
+    </aside>
+
+    <section class="cq-tray cq-home-recommendations" aria-labelledby="home-recs-title">
+      <div class="cq-tray__head">
+        <h2 id="home-recs-title">Gợi ý hàng đầu cho bạn</h2>
+        <a href="/recommendations">Xem tất cả</a>
+      </div>
+      {% set shown_items = recommendations.items[1:] if (not upcoming_tracked and recommendations.items) else recommendations.items %}
+      {% if shown_items %}
+        <div class="cq-agenda">
+          {% set return_to = "/" %}
+          {% set compact = true %}
+          {% set lead = false %}
+          {% for rec in shown_items %}
+            {% include "recommendation/item.html" %}
+          {% endfor %}
+        </div>
+      {% elif recommendations.items %}
+        <p class="cq-tray__note">Gợi ý duy nhất hiện có nằm trong khay Việc tiếp theo.</p>
+      {% else %}
+        <div class="empty-state">
+          <strong class="empty-state-title">Chưa có gợi ý nổi bật</strong>
+          <p class="empty-state-hint">Hãy xem toàn bộ danh mục hoạt động hoặc gửi thông báo bạn vừa nhận được.</p>
+          <a href="/activities" role="button" class="outline">Xem danh mục hoạt động</a>
+        </div>
+      {% endif %}
+    </section>
+
+    <nav class="cq-quick-nav" aria-label="Truy cập nhanh">
+      <ul>
+        <li><a href="/recommendations">Gợi ý cho bạn</a></li>
+        <li><a href="/dashboard">ĐRL của tôi</a></li>
+        <li><a href="/tracker">Theo dõi</a></li>
+        <li><a href="/profile">Hồ sơ</a></li>
+        <li><a href="/calendar">Google Calendar</a></li>
+        <li><a href="/submit">Gửi thông báo</a></li>
       </ul>
-    {% else %}
-      <p>Bạn chưa có hoạt động sắp tới nào trong danh sách theo dõi. <a href="/tracker">Mở trang Theo dõi</a></p>
-    {% endif %}
-  </section>
+    </nav>
   </div>
 </main>
 {% endblock %}
