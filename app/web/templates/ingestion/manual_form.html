@@ -1,17 +1,25 @@
-{# Manual form 'Đây là hoạt động' | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{# Manual form 'Đây là hoạt động' and the submitter's edit form | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
 {% from "components/activity_form.html" import render_activity_form with context %}
 
-{% block title %}Nhập hoạt động thủ công - CampusQuest{% endblock %}
+{% set is_edit = edit_action_url is defined and edit_action_url %}
+{% block title %}{% if is_edit %}Sửa hoạt động{% else %}Nhập hoạt động thủ công{% endif %} - CampusQuest{% endblock %}
 
 {% block content %}
-<main class="container manual-activity-page">
+{% set has_source = source_text is defined and source_text %}
+<main class="container{% if not has_source %} cq-page-narrow{% endif %} manual-activity-page">
   <header>
-    <h1>Đây là hoạt động — Nhập thông tin thủ công</h1>
-    <p>Điền tên hoạt động và thời gian bắt đầu. Mọi thông tin bạn nhập sẽ được gắn nhãn <strong>Người dùng xác nhận ✓</strong>.</p>
+    {% if is_edit %}
+      <h1>Sửa hoạt động</h1>
+      <p>Thông tin bạn sửa sẽ được gắn nhãn <strong>Người dùng xác nhận ✓</strong>.</p>
+    {% else %}
+      <h1>Đây là hoạt động — Nhập thông tin thủ công</h1>
+      <p>Điền tên hoạt động và thời gian bắt đầu. Mọi thông tin bạn nhập sẽ được gắn nhãn <strong>Người dùng xác nhận ✓</strong>.</p>
+    {% endif %}
   </header>
 
-  {% if source_text is defined and source_text %}
+  {% if has_source %}
+    <div class="confirmation-split-grid">
     <details open class="source-reference-box">
       <summary><strong>Nội dung thông báo gốc</strong></summary>
       <pre class="raw-source-text">{{ source_text }}</pre>
@@ -19,7 +27,8 @@
   {% endif %}
 
   {% set action_url = '/activities/new?from=' ~ raw_id if raw_id is defined and raw_id else '/activities/new' %}
-  {% set btn_label = 'Lưu thay đổi' if edit_action_url is defined and edit_action_url else 'Tạo hoạt động' %}
+  {% set btn_label = 'Lưu thay đổi' if is_edit else 'Tạo hoạt động' %}
   {{ render_activity_form(activity if activity is defined else none, {}, field_errors if field_errors is defined else {}, edit_action_url|default(action_url), submit_label=btn_label, show_confirm_checkboxes=False) }}
+  {% if has_source %}</div>{% endif %}
 </main>
 {% endblock %}

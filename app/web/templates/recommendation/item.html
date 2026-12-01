@@ -1,25 +1,10 @@
-{# One ranked recommendation card with explanations, warnings, conflict badge & actions | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented #}
+{# One ranked recommendation card with explanations, warnings, conflict badge & actions | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
+   compact (home): reasons and the hide / not-interested forms sit in a disclosure; "Xem chi tiết" stays visible.
+   lead: the one suggestion shown as the next step gets the filled button. #}
 {% from "components/activity_card.html" import activity_card %}
 {% from "components/conflict_badge.html" import conflict_badge %}
-<article class="recommendation-item" data-activity-id="{{ rec.activity.id }}">
-  {{ activity_card(rec.activity, extras={
-    "useful_gain": rec.useful_gain,
-    "conflict": none,
-    "reasons_vi": rec.reasons_vi,
-    "warnings_vi": rec.warnings_vi,
-  }) }}
-
-  <div class="recommendation-item-meta">
-    {{ conflict_badge(rec.conflict) }}
-    {% if rec.eligibility.status == "unknown" %}
-      <p><span class="badge badge-status-pending">Cần kiểm tra điều kiện tham gia</span></p>
-    {% endif %}
-    <p><small>Điểm phù hợp: {{ (rec.rank_score * 100) | round | int }}%</small></p>
-  </div>
-
-  <div class="recommendation-item-actions grid">
-    <a href="/activities/{{ rec.activity.id }}" role="button" class="outline">Xem chi tiết</a>
-
+{% set is_compact = compact|default(false) %}
+{% macro item_forms(rec, return_to, interest_tags) %}
     <form method="post"
           action="/recommendations/hide"
           hx-post="/recommendations/hide"
@@ -35,7 +20,7 @@
       {% set ns = namespace(shown_tag=none) %}
       {% for t in rec.activity.tags %}
         {% set tv = t.value if t.value is defined else t %}
-        {% if ns.shown_tag is none and (tv in user_interest_tags|default([]) or tv != "other") %}
+        {% if ns.shown_tag is none and (tv in interest_tags or tv != "other") %}
           {% set ns.shown_tag = tv %}
         {% endif %}
       {% endfor %}
@@ -51,5 +36,41 @@
         </form>
       {% endif %}
     {% endif %}
+{% endmacro %}
+<article class="recommendation-item{% if is_compact %} recommendation-item-compact{% endif %}" data-activity-id="{{ rec.activity.id }}">
+  {{ activity_card(rec.activity, extras={
+    "useful_gain": rec.useful_gain,
+    "conflict": none,
+    "reasons_vi": [] if is_compact else rec.reasons_vi,
+    "warnings_vi": [] if is_compact else rec.warnings_vi,
+  }) }}
+
+  <div class="recommendation-item-meta">
+    {{ conflict_badge(rec.conflict) }}
+    {% if rec.eligibility.status == "unknown" %}
+      <p><span class="badge badge-status-pending">Cần kiểm tra điều kiện tham gia</span></p>
+    {% endif %}
+    <p><small>Điểm phù hợp: {{ (rec.rank_score * 100) | round | int }}%</small></p>
   </div>
+
+  {% if is_compact %}
+    <div class="recommendation-item-actions">
+      <a href="/activities/{{ rec.activity.id }}" role="button"{% if not lead|default(false) %} class="outline"{% endif %}>Xem chi tiết</a>
+    </div>
+    <details class="cq-rec-options">
+      <summary>Lý do và tùy chọn</summary>
+      {% if rec.reasons_vi or rec.warnings_vi %}
+        <ul class="extras-reasons">
+          {% for reason in rec.reasons_vi %}<li>{{ reason }}</li>{% endfor %}
+          {% for warning in rec.warnings_vi %}<li class="extras-warnings">{{ warning }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+      <div class="recommendation-item-actions">{{ item_forms(rec, return_to|default("/recommendations"), user_interest_tags|default([])) }}</div>
+    </details>
+  {% else %}
+    <div class="recommendation-item-actions">
+      <a href="/activities/{{ rec.activity.id }}" role="button" class="outline">Xem chi tiết</a>
+      {{ item_forms(rec, return_to|default("/recommendations"), user_interest_tags|default([])) }}
+    </div>
+  {% endif %}
 </article>

@@ -1,24 +1,26 @@
 {# Catalog list page with search filters | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
-{# Extends base.html (Owner: M1). Block contract pending: requires {% block title %} and {% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
+{# Extends base.html (Owner: M1). Block contract pending: requires {% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
+{% block title %} and {% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
 
 {% block content %}. #}
 {% extends "base.html" %}
 {% from "components/activity_card.html" import activity_card %}
 
+{% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
 {% block title %}Danh mục hoạt động - CampusQuest{% endblock %}
 
 {% block content %}
 <main class="container catalog-page">
   <header class="catalog-header">
     <h1>Danh mục hoạt động</h1>
-    <p class="catalog-subtitle">Khám phá và tìm kiếm các hoạt động ngoại khóa dành cho sinh viên.</p>
+    <p class="catalog-subtitle">Lọc hoạt động theo lịch, cơ sở hoặc tiêu chí ĐRL.</p>
   </header>
 
   <div class="catalog-layout">
   <!-- Filter section (collapsible on mobile) -->
   <section class="catalog-filters-section" aria-label="Bộ lọc tìm kiếm">
-    <details class="catalog-filters-details" open>
-      <summary role="button" class="secondary outline">Bộ lọc tìm kiếm</summary>
+    <details class="catalog-filters-details" data-collapse-mobile open>
+      <summary>Bộ lọc tìm kiếm</summary>
       <form method="get" action="/activities" class="catalog-filter-form" id="catalog-filter-form">
         <!-- Text query -->
         <div class="form-group">
@@ -30,13 +32,17 @@
           <!-- Date range -->
           <div class="form-group">
             <label for="filter-date-from">Từ ngày</label>
-            <input type="date" id="filter-date-from" name="date_from" value="{{ query.date_from.isoformat() if query.date_from else '' }}"{% if invalid_date_range %} aria-invalid="true"{% endif %}>
+            <input type="date" id="filter-date-from" name="date_from" value="{{ query.date_from.isoformat() if query.date_from else '' }}"{% if invalid_date_range %} aria-invalid="true" aria-describedby="catalog-date-error"{% endif %}>
           </div>
           <div class="form-group">
             <label for="filter-date-to">Đến ngày</label>
             <input type="date" id="filter-date-to" name="date_to" value="{{ query.date_to.isoformat() if query.date_to else '' }}">
           </div>
         </div>
+
+        {% if invalid_date_range %}
+          <p id="catalog-date-error" class="cq-field-error" role="alert">Từ ngày phải trước hoặc bằng Đến ngày. Kiểm tra lại khoảng ngày.</p>
+        {% endif %}
 
         <!-- Formats -->
         {% if format_options %}
@@ -166,7 +172,7 @@
     </div>
 
     {% if items %}
-      <div class="activity-cards-list">
+      <div class="activity-cards-list cq-agenda">
         {% for activity in items %}
           {{ activity_card(activity) }}
         {% endfor %}

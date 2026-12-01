@@ -1,4 +1,6 @@
 {# Report banner and buttons (hx-get /partials/feedback/{id}) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% from "components/icon.html" import icon %}
+{% set feedback_errors = (field_errors|default({})).values()|list %}
 <section
   id="feedback-panel-{{ feedback.activity_id }}"
   class="feedback-panel-partial"
@@ -7,10 +9,10 @@
   hx-swap="outerHTML"
   aria-label="Phản hồi và báo sai thông tin"
 >
-  {% if error_message_vi %}<p role="alert">{{ error_message_vi }}</p>{% endif %}
+  {% if error_message_vi %}<p role="alert" class="cq-inline-alert">{{ icon("alert") }}<span>{{ error_message_vi }}</span></p>{% endif %}
   {% if feedback.show_banner %}
     <article class="warning-banner report-warning-banner" role="alert">
-      <strong>⚠️ Có người báo thông tin chưa chính xác</strong>
+      <strong>Có người báo thông tin chưa chính xác</strong>
       <ul>
         {% for rep in feedback.reports %}
           {% if rep.users >= 2 %}
@@ -29,7 +31,7 @@
 
   <div class="feedback-stats">
     {% if feedback.correct_count > 0 %}
-      <span class="correct-count-badge">✓ {{ feedback.correct_count }} người xác nhận đúng</span>
+      <span class="correct-count-badge">{{ icon("check") }} {{ feedback.correct_count }} người xác nhận đúng</span>
     {% endif %}
   </div>
 
@@ -49,7 +51,7 @@
           <button type="submit" class="outline secondary">Thông tin đúng</button>
         </form>
       {% else %}
-        <small class="text-muted">✓ Bạn đã xác nhận thông tin đúng.</small>
+        <small class="text-muted">Bạn đã xác nhận thông tin đúng.</small>
       {% endif %}
 
       <details class="report-wrong-dropdown"{% if error_message_vi %} open{% endif %}>
@@ -82,8 +84,9 @@
             value="{{ suggested_value or '' }}"
             maxlength="300"
             placeholder="Nhập thông tin đúng theo thông báo gốc..."
+            {%- if feedback_errors %} aria-describedby="report-val-{{ feedback.activity_id }}-error" aria-invalid="true"{% endif %}
           >
-          {% for message in (field_errors|default({})).values() %}<small>{{ message }}</small>{% endfor %}
+          {% if feedback_errors %}<small id="report-val-{{ feedback.activity_id }}-error" class="cq-field-error">{{ icon("x") }}<span>{% for message in feedback_errors %}{{ message }}{% if not loop.last %} {% endif %}{% endfor %}</span></small>{% endif %}
           <button type="submit" class="contrast">Gửi báo sai</button>
         </form>
       </details>

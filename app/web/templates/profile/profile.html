@@ -6,6 +6,7 @@
 {% block title %}Hồ sơ{% endblock %}
 {% block content %}
 <main class="container">
+<div class="cq-page-narrow cq-profile">
 <h1>Hồ sơ của bạn</h1>
 <p class="cq-muted">Thông tin này chỉ bạn thấy và không bao giờ được gửi cho AI.</p>
 
@@ -25,5 +26,6 @@
 {% include "profile/busy_preview.html" %}
 {% set slots = None %}{% set message = None %}
 {% include "profile/timetable.html" %}
+</div>
 </main>
 {% endblock %}

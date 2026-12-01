@@ -6,6 +6,7 @@
   <h3>Lịch học hằng tuần</h3>
   {% set weekly = slots | selectattr("kind", "equalto", "weekly") | list %}
   {% if weekly %}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Lịch bận">
     <table>
       <thead><tr><th>Thứ</th><th>Giờ</th><th>Nội dung</th><th></th></tr></thead>
       <tbody>
@@ -26,6 +27,7 @@
       {% endfor %}
       </tbody>
     </table>
+    </div>
   {% else %}
     <p class="cq-muted">Chưa có lịch học. Thêm các buổi học cố định trong tuần để hệ thống tránh gợi ý hoạt động trùng giờ.</p>
   {% endif %}
@@ -35,8 +37,8 @@
   {% if one_off %}
     <ul>
     {% for s in one_off %}
-      <li>Lịch bận{% if s.label %}: {{ s.label }}{% endif %} — {{ s.start_at | vn_datetime }} → {{ s.end_at | vn_datetime }}
-        <form method="post" action="/profile/busy-slots/{{ s.id }}/delete" style="display:inline"
+      <li>Lịch bận{% if s.label %}: {{ s.label }}{% endif %} — {{ s.start_at | vn_datetime }} – {{ s.end_at | vn_datetime }}
+        <form method="post" action="/profile/busy-slots/{{ s.id }}/delete" class="cq-inline-form"
               hx-post="/profile/busy-slots/{{ s.id }}/delete" hx-target="#busy-slots" hx-swap="outerHTML">
           {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
           <input type="hidden" name="next" value="{{ next_path }}">

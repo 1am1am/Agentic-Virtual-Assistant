@@ -1,16 +1,21 @@
 {# Conflicting update screen | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
+{% from "components/icon.html" import icon %}
 
 {% block title %}Xác nhận cập nhật hoạt động - CampusQuest{% endblock %}
+
+{% macro field_error(base, message) -%}
+  {% if message %}<small id="{{ base }}-error" class="cq-field-error">{{ icon("x") }}<span>{{ message }}</span></small>{% endif %}
+{%- endmacro %}
 
 {% block content %}
 {% set submitted = form_values|default({}) %}
 {% set errors = field_errors|default({}) %}
 {% set notice_action = submitted.get('notice_action', '' if submitted else 'keep') %}
-<main class="container conflict-resolution-page" data-activity-id="{{ view.activity.id }}">
-  <header>
+<main class="container cq-page-narrow conflict-resolution-page" data-activity-id="{{ view.activity.id }}">
+  <header class="cq-page-head">
     <h1>Kiểm tra thông tin cập nhật xung đột</h1>
-    <p>Thông báo mới có một số thông tin khác với hoạt động <strong>{{ view.activity.title }}</strong> đã công bố. Vui lòng chọn giữ thông tin hiện tại hay cập nhật theo thông báo mới.</p>
+    <p>Thông báo mới có một số thông tin khác với hoạt động <strong>{{ view.activity.title }}</strong> đã công bố. Chọn giữ thông tin hiện tại hay cập nhật theo thông báo mới.</p>
   </header>
 
   {% if view.source_text %}
@@ -22,8 +27,11 @@
 
   <form method="post" action="/confirm/{{ view.activity.id }}">
     <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
-    {% if error_message_vi %}<p role="alert">{{ error_message_vi }}</p>{% endif %}
+    {% if error_message_vi %}
+      <div role="alert" class="error-banner form-errors" tabindex="-1">{{ icon("alert") }}<p><strong>{{ error_message_vi }}</strong></p></div>
+    {% endif %}
     {% for task in view.tasks %}
+      {% set task_loop = loop %}
       {% set kind = task.payload.notice_kind %}
       {% if kind %}
         {% set target_ids = task.payload.notice_target_ids or [task.activity_id] %}
@@ -31,36 +39,40 @@
         <article class="conflict-card cancellation-conflict-card">
           <h2>{{ {'cancelled': 'Thông báo hủy hoạt động', 'postponed': 'Thông báo tạm hoãn'}.get(kind, 'Thông báo chưa rõ là hủy hay hoãn') }}</h2>
           {% if target_ids|length > 1 %}
-            <label for="notice-target">Chọn hoạt động bị ảnh hưởng khi xác nhận hủy hoặc hoãn</label>
-            <select id="notice-target" name="notice_target_activity_id">
+            {% set target_error = errors.get('notice_target_activity_id') %}
+            <label for="notice-target-{{ task_loop.index }}">Chọn hoạt động bị ảnh hưởng khi xác nhận hủy hoặc hoãn</label>
+            <select id="notice-target-{{ task_loop.index }}" name="notice_target_activity_id"{% if target_error %} aria-describedby="notice-target-{{ task_loop.index }}-error" aria-invalid="true"{% endif %}>
               <option value="">Chọn một hoạt động</option>
               {% for target_id in target_ids if target_id in notice_targets %}
                 {% set target = notice_targets[target_id] %}
                 <option value="{{ target.id }}"{% if submitted.get("notice_target_activity_id") == target.id|string %} selected{% endif %}>{{ target.title }} · {{ target.start_at|vn_datetime(target.end_at, has_time=target.start_has_time) or 'Chưa rõ lịch' }}{% if target.location_text %} · {{ target.location_text }}{% endif %}</option>
               {% endfor %}
             </select>
-            {% if errors.get('notice_target_activity_id') %}<small>{{ errors['notice_target_activity_id'] }}</small>{% endif %}
+            {{ field_error('notice-target-' ~ task_loop.index, target_error) }}
           {% else %}
             {% set target = notice_targets.get(target_ids[0]) %}
-            {% if target %}<p><strong>Lịch hiện tại</strong> {{ target.start_at|vn_datetime(target.end_at, has_time=target.start_has_time) or 'Chưa rõ' }}</p>{% endif %}
+            {% if target %}<p class="cq-when-line"><span class="cq-meta-label">Lịch hiện tại</span> <span class="cq-num">{{ target.start_at|vn_datetime(target.end_at, has_time=target.start_has_time) or 'Chưa rõ' }}</span></p>{% endif %}
           {% endif %}
           {% if kind != 'cancelled' %}
-            <p><strong>Lịch mới</strong> {% if edit and edit.start_at %}{{ edit.start_at|vn_datetime(edit.end_at, has_time=edit.start_has_time) }}{% elif not edit or not edit.sessions %}Chưa có lịch mới{% endif %}</p>
+            <p class="cq-when-line"><span class="cq-meta-label">Lịch mới</span> {% if edit and edit.start_at %}<span class="cq-num">{{ edit.start_at|vn_datetime(edit.end_at, has_time=edit.start_has_time) }}</span>{% elif edit and edit.sessions %}Xem các buổi bên dưới.{% else %}Chưa có lịch mới{% endif %}</p>
             {% for session in (edit.sessions or [] if edit else []) %}
-              <p>{{ session.label or 'Buổi' }} · {{ session.start_at|vn_datetime(session.end_at, has_time=session.start_has_time) or 'Chưa rõ' }}</p>
+              <p class="cq-when-line">{{ session.label or 'Buổi' }} · <span class="cq-num">{{ session.start_at|vn_datetime(session.end_at, has_time=session.start_has_time) or 'Chưa rõ' }}</span></p>
             {% endfor %}
           {% endif %}
-          <label>
-            <input type="radio" name="notice_action" value="keep"{% if notice_action == 'keep' %} checked{% endif %}>
-            <span>Giữ nguyên hoạt động</span>
-          </label>
-          {% if kind != 'postponed' %}
-            <label><input type="radio" name="notice_action" value="cancel"{% if notice_action == 'cancel' %} checked{% endif %}>Xác nhận hủy hoạt động</label>
-          {% endif %}
-          {% if kind != 'cancelled' %}
-            <label><input type="radio" name="notice_action" value="postpone"{% if notice_action == 'postpone' %} checked{% endif %}>Xác nhận tạm hoãn hoạt động</label>
-          {% endif %}
-          {% if errors.get('notice_action') %}<small>{{ errors['notice_action'] }}</small>{% endif %}
+          <fieldset class="cq-choices"{% if errors.get('notice_action') %} aria-describedby="notice-action-{{ task_loop.index }}-error" aria-invalid="true"{% endif %}>
+            <legend class="visually-hidden">Hành động với thông báo này</legend>
+            <label class="cq-choice">
+              <input type="radio" name="notice_action" value="keep"{% if notice_action == 'keep' %} checked{% endif %}>
+              <span>Giữ nguyên hoạt động</span>
+            </label>
+            {% if kind != 'postponed' %}
+              <label class="cq-choice"><input type="radio" name="notice_action" value="cancel"{% if notice_action == 'cancel' %} checked{% endif %}><span>Xác nhận hủy hoạt động</span></label>
+            {% endif %}
+            {% if kind != 'cancelled' %}
+              <label class="cq-choice"><input type="radio" name="notice_action" value="postpone"{% if notice_action == 'postpone' %} checked{% endif %}><span>Xác nhận tạm hoãn hoạt động</span></label>
+            {% endif %}
+            {{ field_error('notice-action-' ~ task_loop.index, errors.get('notice_action')) }}
+          </fieldset>
         </article>
       {% endif %}
 
@@ -68,20 +80,20 @@
         {% set f_key = conflict.field.value if conflict.field.value is defined else conflict.field %}
         <article class="conflict-card" data-conflict-field="{{ f_key }}">
           <h3>Mục: {{ field_labels.get(conflict.field, f_key) if field_labels is defined else f_key }}</h3>
-          <label>
+          <label class="cq-choice">
             <input type="radio" name="choice_{{ f_key }}" value="existing"{% if submitted.get("choice_" ~ f_key, "existing") == "existing" %} checked{% endif %}>
             <span><strong>Giữ giá trị hiện tại:</strong> {{ conflict.existing_display_vi }}</span>
           </label>
-          <label>
+          <label class="cq-choice">
             <input type="radio" name="choice_{{ f_key }}" value="new"{% if submitted.get("choice_" ~ f_key, "existing") == "new" %} checked{% endif %}>
             <span><strong>Cập nhật giá trị mới:</strong> {{ conflict.new_display_vi }}</span>
           </label>
-          {% if errors.get(f_key) %}<small>{{ errors[f_key] }}</small>{% endif %}
+          {{ field_error('choice-' ~ f_key, errors.get(f_key)) }}
         </article>
       {% endfor %}
     {% endfor %}
 
-    <footer>
+    <footer class="confirmation-actions-footer">
       <button type="submit" name="is_activity" value="true">Lưu lựa chọn cập nhật</button>
     </footer>
   </form>

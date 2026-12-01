@@ -1,82 +1,141 @@
 # CampusQuest Assistant
 
-Localhost web app that helps HCMUS-VNU students discover, evaluate, organize and track activities that give ĐRL (Điểm Rèn Luyện).
+Ứng dụng chạy trên máy cá nhân cho sinh viên HCMUS. Bạn có thể gửi thông báo hoạt động, kiểm tra thông tin trích xuất, tìm hoạt động phù hợp với mục tiêu Điểm Rèn Luyện (ĐRL) và xem xung đột lịch.
 
-| Start here | |
-|---|---|
-| How the team works, module by module | [`docs/Module_Workflow_Guide.md`](docs/Module_Workflow_Guide.md) |
-| AI assistant rules (single source) | [`AGENTS.md`](AGENTS.md) |
-| All documentation (spec, architecture, contracts, database, modules, planning) | [`docs/README.md`](docs/README.md) |
-| Open decisions and setup status | [`docs/notes/decisions.md`](docs/notes/decisions.md) |
-| Changes | [`CHANGELOG.md`](CHANGELOG.md) |
+## Chạy lần đầu
 
-## Run locally (Windows, macOS, Linux)
+Cần **Git**, [uv](https://docs.astral.sh/uv/) và Docker có lệnh `docker compose`. Docker chạy PostgreSQL, còn uv cài Python 3.12 và các thư viện trong `uv.lock` để chạy ứng dụng. Trên Windows, chọn PowerShell **hoặc** WSL cho cả quá trình cài và chạy ứng dụng. Nếu chạy ứng dụng ở hai môi trường, dùng hai bản clone để mỗi môi trường có `.venv` riêng.
 
-Docker runs only the database during development; the web app runs on your machine with auto-reload (ADR-17). Prerequisites: Git, Docker Desktop (WSL 2 on Windows), [uv](https://docs.astral.sh/uv/).
+### Windows PowerShell
+
+Mở Docker Desktop và đợi Docker khởi động. Sau đó chạy trong PowerShell.
+
+```powershell
+git clone https://github.com/1am1am/Agentic-Virtual-Assistant.git
+Set-Location Agentic-Virtual-Assistant
+if (-not (Test-Path -LiteralPath '.env')) { Copy-Item .env.example .env }
+uv sync --locked
+```
+
+Nếu đã clone repo, mở thư mục gốc đang dùng và chạy `git pull --ff-only` trên nhánh muốn chạy. Sau đó chạy lại `uv sync --locked`.
+
+### WSL
+
+Mở terminal của distro Linux, chẳng hạn Ubuntu. Dùng Docker Desktop với WSL integration cho distro đó, hoặc Docker Engine đã cài sẵn trong distro. Kiểm tra `docker compose version` và `docker info` trong WSL. Với Docker Engine quản lý bằng systemd, chạy `sudo systemctl start docker` nếu dịch vụ chưa chạy.
+
+Chạy khối lệnh Linux bên dưới từ thư mục Linux, chẳng hạn `~/Projects`. Nếu mở trình duyệt trên Windows, dùng địa chỉ `http://localhost:8000` như trên Linux.
+
+### Linux
+
+Cài Docker Engine cùng Compose plugin hoặc dùng Docker Desktop. Tài khoản của bạn cần chạy được `docker info`. Các lệnh sau dùng trong terminal Linux hoặc WSL.
 
 ```bash
 git clone https://github.com/1am1am/Agentic-Virtual-Assistant.git
 cd Agentic-Virtual-Assistant
-cp .env.example .env            # PowerShell: Copy-Item .env.example .env
-uv run python -c "import secrets; print(secrets.token_urlsafe(48))"   # paste the output into SECRET_KEY in .env
-docker compose up -d --wait db  # database only; waits until it is healthy
-uv run alembic upgrade head     # create / update tables (uv also installs Python 3.12 and the locked dependencies)
-uv run python -m scripts.load_regulation data/regulation/TEST_fixture.yaml --activate --approved-by TEST
-uv run python -m scripts.seed_demo --base   # current term + accounts sv1-sv4; asks for a shared password (min. 12 characters)
-uv run uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000
+[ -f .env ] || cp .env.example .env
+uv sync --locked
 ```
 
-That is 9 commands. Open http://localhost:8000/health (always "localhost", not 127.0.0.1): it must show `"db": "ok"`. Then log in at http://localhost:8000/login with `sv1@campusquest.test` and the password you chose. Optional, once: `uv run pre-commit install` (ruff + secret scan on every commit).
+### Cấu hình ứng dụng
 
-Notes:
+Chạy lệnh sau trên terminal của bạn để tạo một giá trị riêng cho `SECRET_KEY`. Điền giá trị vào file `.env` của bản clone và giữ lại cho các lần chạy sau. Cấu hình tối thiểu cần một khóa dài từ 16 ký tự.
 
-- `.env` stays out of Git. `SECRET_KEY` must have **at least 16 characters** (the command above makes 64); without it the app refuses to start and says why. A new value logs everybody out. Never paste keys, passwords or `.env` into AI tools.
-- The password of `sv1`–`sv4` is not stored anywhere in the repository: export `DEMO_SEED_PASSWORD` in your shell (PowerShell: `$env:DEMO_SEED_PASSWORD = "..."`) or type it when the script asks. Running the seed again changes nothing.
-- The TEST regulation is fake data for development. With `APP_ENV=demo` it can be activated only when `.env` has `ALLOW_TEST_REGULATION=true` (INV-9).
-- `DATABASE_URL` must start with `postgresql+psycopg://`. If port 5432 is taken on your machine, set `DB_PORT` **and** the port inside `DATABASE_URL` in `.env`.
-- The database port is published on `127.0.0.1` only.
-- Pico and htmx are **committed** in `app/web/static/vendor/` (pinned versions and SHA-256 in `app/web/static/vendor/README.md`): nothing to download, no CDN.
+```shell
+uv run --locked python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
 
-### Make shortcuts and their plain commands
+Giữ `APP_ENV=development`, `LLM_MODE=fake` và `GOOGLE_CALENDAR_MODE=fake` để chạy thử với dữ liệu giả lập. File `.env` chứa cấu hình riêng của máy. Giữ file và các khóa trên máy của bạn.
 
-`make` works on macOS, Linux, and Git Bash / WSL on Windows. In PowerShell run the plain commands.
+### Khởi động cơ sở dữ liệu và tạo bảng
 
-| `make` | Plain commands |
-|---|---|
-| `make dev` | `docker compose up -d --wait db`, `uv sync`, `uv run alembic upgrade head`, then the `uvicorn` command above (no regulation or seed) |
-| `make test` | `uv run pytest` |
-| `make lint` | `uv run ruff check .` then `uv run ruff format --check .` (fix formatting with `uv run ruff format .`) |
-| `make up` | `docker compose up -d --build --wait` (app + database in Docker, demo mode: `APP_ENV=demo` in `.env`) |
-| `make down` | `docker compose down` |
-| `make db-reset` | `docker compose down -v`, `docker compose up -d --wait db`, `uv run alembic upgrade head`, `uv run python -m scripts.load_regulation data/regulation/TEST_fixture.yaml --activate --approved-by TEST`, `uv run python -m scripts.seed_demo --base` (refuses when `.env` has `APP_ENV=demo`; override with `FORCE=1`) |
-| `make demo-seed` | `docker compose exec -e DEMO_SEED_PASSWORD app python -m scripts.seed_demo --base` (demo laptop, app in Docker) |
-| `make backup` | `docker compose exec -T db pg_dump -U campusquest -Fc -f /tmp/campusquest.dump campusquest`, then `docker compose cp db:/tmp/campusquest.dump backups/campusquest.dump` (create `backups/` first: PowerShell `New-Item -ItemType Directory -Force backups`) |
-| `make restore FILE=backups/x.dump` | `docker compose stop app`, `docker compose cp backups/x.dump db:/tmp/restore.dump`, `docker compose exec -T db pg_restore -U campusquest -d campusquest --clean --if-exists --no-owner /tmp/restore.dump` |
+Chạy từ thư mục chứa `docker-compose.yml`. Chờ bước Docker báo database `healthy` rồi mới chạy migration. Với cấu hình mới tạo từ `.env.example`, database có tên `campusquest`.
 
-CI (GitHub Actions) runs the same checks: ruff, pytest with a Postgres + pgvector service, and a gitleaks secret scan. Details: `docs/planning/04_Local_Runtime_and_Demonstration.md` §2.
+```shell
+docker compose up -d --wait db
+```
 
-## Demo laptop and backup laptop
+**Nếu PowerShell dùng Docker cài riêng trong WSL**, thay dòng Docker bằng lệnh dưới đây. Chạy Alembic và ứng dụng trong PowerShell như bình thường. Thay `Ubuntu-24.04` bằng tên distro từ `wsl --list --verbose`.
 
-The demo runs the app **in Docker** (`APP_ENV=demo`); it needs Git and Docker Desktop, not uv. Full checklist with the output you should see: [`docs/notes/t1-8-demo-laptop.md`](docs/notes/t1-8-demo-laptop.md). Short version:
+```powershell
+wsl -d Ubuntu-24.04 -- sudo systemctl start docker
+wsl -d Ubuntu-24.04 -- docker compose up -d --wait db
+```
+
+**Nếu cần database demo riêng**, ví dụ khi đã có dữ liệu phát triển trong `campusquest`, chạy `docker compose exec -T db createdb -U campusquest cq_ui_demo` một lần. Đổi tên database ở cuối `DATABASE_URL` trong `.env` thành `cq_ui_demo`. Các bước sau dùng cấu hình này. Biến môi trường `DATABASE_URL` trong terminal được ưu tiên hơn file `.env`.
+
+Tạo hoặc cập nhật bảng sau khi đã chọn database.
+
+```shell
+uv run --locked alembic upgrade head
+```
+
+### Dữ liệu mẫu
+
+Để demo có quy định thử nghiệm, tài khoản và hoạt động mẫu, chạy các lệnh sau sau khi migration thành công. Ở bước tạo tài khoản, nhập mật khẩu demo dài ít nhất 12 ký tự khi được hỏi.
+
+```shell
+uv run --locked python -m scripts.load_regulation data/regulation/TEST_fixture.yaml --activate --approved-by TEST
+uv run --locked python -m scripts.seed_demo --base
+uv run --locked python -m scripts.seed_demo --activities
+```
+
+`TEST_fixture.yaml` là quy định mẫu cho demo. Chạy lại `--base` sẽ giữ nguyên mật khẩu của những tài khoản đã có. Nếu bạn muốn tự tạo tài khoản, dùng [trang đăng ký](http://localhost:8000/register).
+
+## Mở ứng dụng và xem log
+
+Chạy lệnh tương ứng từ thư mục gốc. Terminal hiển thị log backend và ghi đồng thời vào `campusquest-backend.log` trong thư mục tạm, bao gồm access log và traceback.
+
+**Windows PowerShell**
+
+```powershell
+$env:PYTHONUTF8 = '1'
+$env:PYTHONUNBUFFERED = '1'
+$logPath = Join-Path $env:TEMP 'campusquest-backend.log'
+uv run --locked uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000 --access-log --no-use-colors 2>&1 |
+    Tee-Object -FilePath $logPath
+```
+
+Ở cửa sổ PowerShell khác, chạy `Get-Content -LiteralPath "$env:TEMP/campusquest-backend.log" -Wait` để đọc và theo dõi log.
+
+**Linux và WSL**
 
 ```bash
-git clone https://github.com/1am1am/Agentic-Virtual-Assistant.git && cd Agentic-Virtual-Assistant
-git checkout <tag>                       # e.g. ms2, mvp, v1.0 (docs/planning/04 §5)
-cp .env.example .env                     # then edit: APP_ENV=demo, SECRET_KEY, CALENDAR_TOKEN_KEY, modes
-make up                                  # PowerShell: docker compose up -d --build --wait
-docker compose exec app python -m scripts.load_regulation data/regulation/TEST_fixture.yaml --activate --approved-by TEST
-make demo-seed                           # PowerShell: docker compose exec -e DEMO_SEED_PASSWORD app python -m scripts.seed_demo --base
+PYTHONUNBUFFERED=1 uv run --locked uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000 --access-log --no-use-colors 2>&1 |
+    tee "${TMPDIR:-/tmp}/campusquest-backend.log"
 ```
 
-Replace the TEST file by the official one (`--approved-by "M4,M5"`) once M4 and M5 have signed it, and set `ALLOW_TEST_REGULATION=false`. The backup laptop is set up the same way, then `make restore FILE=backups/<dump>` with the latest dump from the demo laptop (`make backup`).
+Ở terminal khác, chạy `tail -n +1 -f "${TMPDIR:-/tmp}/campusquest-backend.log"` để đọc và theo dõi log.
 
-## How to run evaluations
+1. Mở [health](http://localhost:8000/health) và kiểm tra `"db": "ok"`.
+2. Vào [đăng nhập](http://localhost:8000/login). Nếu đã seed, dùng `sv1@campusquest.test` và mật khẩu demo đã chọn.
+3. Vào [Lịch](http://localhost:8000/calendar) để thử kết nối, đồng bộ hoặc ngắt kết nối với dữ liệu lịch giả lập.
 
-The AI quality suites (spec §6.8.2) run from the repository root and need no database:
+Nếu dùng cổng web khác, đổi `--port` và `PUBLIC_BASE_URL` cùng nhau. Ví dụ cổng `8020` dùng `PUBLIC_BASE_URL=http://localhost:8020`.
 
-```bash
-uv run python scripts/run_eval.py --suite dedup   # also: extraction, drl
-```
+### Dùng Gemini và Google Calendar thật
 
-Reports go to `reports/eval/`. Suites, exit codes, thresholds and the golden dataset:
-[`reports/eval/README.md`](reports/eval/README.md) (owner M3).
+- **Gemini** dùng `LLM_MODE=real` và `GEMINI_API_KEY` trong `.env`. Tuỳ cấu hình nhóm, điền thêm tên model nếu cần.
+- **Google Calendar** dùng `GOOGLE_CALENDAR_MODE=real`, `FEATURE_GOOGLE_CALENDAR=true`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` và `CALENDAR_TOKEN_KEY` (khóa Fernet). Điền `GOOGLE_OAUTH_REDIRECT_URI=http://localhost:8000/calendar/oauth/callback` và đăng ký đúng URL đó trên OAuth client. Nếu chạy trên cổng khác, sửa cả hai nơi. Các trường cấu hình và lệnh tạo khóa Fernet có trong [`.env.example`](.env.example).
+- Khởi động lại ứng dụng sau khi đổi `.env`. Kiểm tra `llm_mode` và `calendar_mode` ở [health](http://localhost:8000/health).
+
+### Khi gặp lỗi
+
+| Dấu hiệu | Cách kiểm tra |
+| --- | --- |
+| `ConnectionTimeout` hoặc `"db": "error"` | Chạy `docker compose ps db` và `docker compose logs --tail 100 db`. Nếu Docker chạy trong WSL, gọi các lệnh này từ chính distro đó. Kiểm tra Docker còn chạy và database đang `healthy`. |
+| PostgreSQL báo không tìm thấy database | Kiểm tra tên ở cuối `DATABASE_URL`. Tạo database demo nếu dùng tên riêng rồi chạy Alembic. |
+| Cổng 5432 đã được dùng | Chọn cổng khác trong `DB_PORT`, rồi dùng cùng cổng đó trong `DATABASE_URL`. Chạy lại `docker compose up -d --wait db`. |
+| App báo thiếu bảng hoặc báo sai phiên bản schema | Chạy lại `uv run --locked alembic upgrade head` từ đúng thư mục và đúng cấu hình database. |
+| `redirect_uri_mismatch` | Kiểm tra URL trong OAuth client và `GOOGLE_OAUTH_REDIRECT_URI` giống hệt địa chỉ callback đang dùng, gồm hostname, cổng và đường dẫn. |
+
+Dừng ứng dụng bằng **Ctrl+C**. Dùng `docker compose stop db` khi muốn dừng PostgreSQL và giữ dữ liệu cho lần chạy sau.
+
+## Kiểm thử và tài liệu nhóm
+
+| Việc cần làm | Lệnh hoặc tài liệu |
+| --- | --- |
+| Kiểm tra mã nguồn | `uv run --locked ruff check .` và `uv run --locked ruff format --check .` |
+| Chạy test | Khởi động PostgreSQL rồi chạy `uv run --locked pytest`. Bộ test tích hợp dùng database tạm. |
+| Chạy đánh giá AI | `uv run --locked python scripts/run_eval.py --suite dedup`. Các suite khác gồm `extraction` và `drl`. Xem [hướng dẫn đánh giá](reports/eval/README.md). |
+| Chạy app trong Docker trên laptop demo hoặc máy dự phòng | Xem [checklist laptop demo](docs/notes/t1-8-demo-laptop.md) để cài đặt, nạp dữ liệu, sao lưu và phục hồi. |
+| Quy trình làm việc và kiến trúc | [Hướng dẫn làm việc theo module](docs/Module_Workflow_Guide.md) · [Quy tắc cho trợ lý lập trình](AGENTS.md) · [Tài liệu dự án](docs/README.md) · [Nhật ký thay đổi](CHANGELOG.md) |

@@ -6,13 +6,16 @@
 {% block title %}Làm quen — Điểm rèn luyện{% endblock %}
 {% block content %}
 <main class="container">
+<div class="cq-page-narrow cq-onboarding">
 <h1>Điểm rèn luyện hiện có</h1>
 {% include "onboarding/_progress.html" %}
 <p>Nhập điểm bạn đã có trong học kỳ này (nếu biết) để hệ thống tính phần điểm còn thiếu.</p>
-{# TODO: Future update - M5 score form: /partials/score-form (app/modules/drl/web.py). When it exists this
-   hx-get replaces the placeholder automatically; nothing to change here. #}
-<div id="score-form" hx-get="/partials/score-form?next=/onboarding?step=3" hx-trigger="load" hx-swap="innerHTML">
-  <p class="cq-muted">Biểu mẫu nhập điểm đang được hoàn thiện (module ĐRL). Bạn có thể bỏ qua bước này và nhập sau ở trang Điểm rèn luyện.</p>
+<div id="score-form" class="partial-slot" hx-get="/partials/score-form?next=/onboarding?step=3" hx-trigger="load" hx-swap="innerHTML">
+  <div class="slot-loading" role="status">
+    <p class="cq-loading">Đang tải biểu mẫu nhập điểm…</p>
+    <button type="button" class="retry-button secondary outline"
+            hx-get="/partials/score-form?next=/onboarding?step=3" hx-target="#score-form" hx-swap="innerHTML">Thử lại</button>
+  </div>
 </div>
 <form method="post" action="/onboarding/2">
   {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
@@ -21,5 +24,6 @@
     <button type="submit" name="action" value="skip" class="secondary">Bỏ qua</button>
   </div>
 </form>
+</div>
 </main>
 {% endblock %}

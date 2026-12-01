@@ -4,7 +4,7 @@
 {% block title %}Hoạt động cần kiểm tra - CampusQuest{% endblock %}
 
 {% block content %}
-<main class="container verification-tasks-page">
+<main class="container cq-page-narrow verification-tasks-page">
   <header>
     <h1>Danh sách hoạt động cần kiểm tra</h1>
     <p>Các thông báo bạn đã gửi cần xác nhận thông tin hoặc có báo sai từ cộng đồng (tự động hết hạn sau 14 ngày).</p>
@@ -12,15 +12,16 @@
 
   {% if not tasks %}
     <article class="empty-state">
-      <strong>✓ Bạn không có hoạt động nào đang chờ kiểm tra.</strong>
+      <strong>Bạn không có hoạt động nào đang chờ kiểm tra.</strong>
       <p><a href="/submit">Gửi thông báo hoạt động mới</a> hoặc <a href="/activities">xem danh mục hoạt động</a>.</p>
     </article>
   {% else %}
+    <section class="cq-tray" aria-label="Các việc cần kiểm tra">
     <div class="tasks-list">
       {% for t in tasks %}
         {% set t_type = t.type.value if t.type.value is defined else t.type %}
         <article class="task-card" data-task-id="{{ t.id }}">
-          <header>
+          <header class="cq-split">
             <strong>{{ activity_titles.get(t.activity_id) or 'Hoạt động chưa có tên' }}</strong>
             {% if t_type == 'report_resolution' %}
               <span class="badge badge-warning">Có người báo thông tin chưa chính xác</span>
@@ -31,8 +32,11 @@
             {% else %}
               <span class="badge badge-uncertain">Cần kiểm tra thông tin</span>
             {% endif %}
-            <small class="text-muted">Hết hạn: {{ t.expires_at.strftime('%d/%m/%Y') if t.expires_at else '' }}</small>
           </header>
+          <p class="cq-muted">
+            {% if t.created_at %}Gửi lúc {{ t.created_at | vn_datetime }}{% endif %}
+            {% if t.expires_at %} · Hết hạn: {{ t.expires_at | vn_datetime }}{% endif %}
+          </p>
           <footer>
             {% if t_type == 'report_resolution' %}
               <a href="/reports/{{ t.id }}" role="button">Xử lý báo sai</a>
@@ -43,6 +47,7 @@
         </article>
       {% endfor %}
     </div>
+    </section>
   {% endif %}
 </main>
 {% endblock %}

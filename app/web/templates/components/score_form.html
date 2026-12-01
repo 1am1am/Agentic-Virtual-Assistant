@@ -1,10 +1,10 @@
 {# Score entry form partial (hx-get /partials/score-form, POST /scores) | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
-<div id="score-form-box">
+<div id="score-form-box" class="cq-panel cq-score-editor">
   {% if error_vi %}
     <p role="alert"><small>{{ error_vi }}</small></p>
   {% endif %}
 
-  <form hx-post="/scores" hx-target="#score-form-box" hx-swap="outerHTML">
+  <form method="post" action="/scores" hx-post="/scores" hx-target="#score-form-box" hx-swap="outerHTML">
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
     <input type="hidden" name="term_id" value="{{ term_id }}">
 
@@ -41,6 +41,7 @@
   </form>
 
   {% if entries %}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Điểm đã nhập">
     <table>
       <thead>
         <tr>
@@ -68,7 +69,7 @@
             <td>{{ entry.note or "—" }}</td>
             <td>
               {% if entry.source_type != "system_estimated" %}
-                <form hx-post="/scores/{{ entry.id }}/delete" hx-target="#score-form-box" hx-swap="outerHTML" style="display:inline;">
+                <form method="post" action="/scores/{{ entry.id }}/delete" hx-post="/scores/{{ entry.id }}/delete" hx-target="#score-form-box" hx-swap="outerHTML" class="cq-inline-form">
                   <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
                   <input type="hidden" name="term_id" value="{{ term_id }}">
                   <button type="submit" class="secondary outline">Xóa</button>
@@ -79,6 +80,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   {% endif %}
 </div>
 {% if include_target %}

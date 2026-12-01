@@ -21,11 +21,13 @@
     {% endif %}
 
     {% if intervals %}
-      <ul>
+      <ul class="cq-agenda cq-upcoming">
         {% for item in intervals %}
-          <li>
-            {{ item.start | vn_datetime }}–{{ item.end | vn_time }} · Lịch Google
-            {% if is_expired %}<span class="badge badge-status-pending">có thể đã cũ</span>{% endif %}
+          <li class="cq-agenda__row">
+            <div class="cq-agenda__time">{{ item.start | vn_date }}</div>
+            <div class="cq-agenda__body">{{ item.start | vn_time }}–{{ item.end | vn_time }} · Lịch Google
+              {% if is_expired %}<span class="badge badge-status-pending">có thể đã cũ</span>{% endif %}
+            </div>
           </li>
         {% endfor %}
       </ul>

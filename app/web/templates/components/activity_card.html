@@ -1,6 +1,30 @@
 {# activity_card(activity, extras=None) | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% from "components/badge.html" import basis_badge %}
 {% macro activity_card(activity, extras=None) %}
 <article class="activity-card" data-activity-id="{{ activity.id }}">
+  {#- Time column of the activity tray. vn_datetime prints "Thứ Bảy, 21/11/2026 · 07:30" (Frontend §5); the
+      part after " · " is the clock time, shown large. An end on the same day shows only its time. -#}
+  <div class="cq-when activity-schedule">
+    <span class="schedule-label">Thời gian:</span>
+    {% if activity.start_at is not none %}
+      {% if activity.start_has_time %}
+        {% set start_parts = (activity.start_at | vn_datetime).split(' · ') %}
+        <span class="schedule-value cq-when__date">{{ start_parts[0] }}</span>
+        {% if start_parts | length > 1 %}<span class="cq-when__time">{{ start_parts[1] }}</span>{% endif %}
+        {% if activity.end_at is not none %}
+          {% set end_parts = (activity.end_at | vn_datetime).split(' · ') %}
+          <span class="cq-when__end">đến {{ end_parts[1] if (end_parts | length > 1 and end_parts[0] == start_parts[0]) else end_parts | join(' · ') }}</span>
+        {% endif %}
+      {% else %}
+        <span class="schedule-value cq-when__date">{{ activity.start_at | vn_date }}</span>
+        <span class="cq-when__time is-unknown">Chưa rõ giờ</span>
+        {% if activity.end_at is not none %}<span class="cq-when__end">đến {{ activity.end_at | vn_date }}</span>{% endif %}
+      {% endif %}
+    {% else %}
+      <span class="schedule-value schedule-unknown cq-when__time is-unknown">Chưa rõ</span>
+    {% endif %}
+  </div>
+  <div class="cq-agenda__body">
   <header>
     <h3 class="activity-title">
       <a href="/activities/{{ activity.id }}">{{ activity.title }}</a>
@@ -19,22 +43,14 @@
         {% elif st == 'published' %}
           <span class="badge badge-status-published">Đã công bố</span>
         {% else %}
-          <span class="badge badge-status-unknown">{{ st }}</span>
+          <span class="badge badge-status-unknown">Chưa rõ</span>
         {% endif %}
       {% endif %}
 
-      {% if activity.overall_basis is not none %}
-        {% set ob = activity.overall_basis.value if activity.overall_basis.value is defined else activity.overall_basis %}
-        {% if ob == 'explicit' %}
-          <span class="badge badge-basis-explicit" title="Từ thông báo">Từ thông báo <span aria-hidden="true">✓</span></span>
-        {% elif ob == 'estimated' %}
-          <span class="badge badge-basis-estimated" title="Chưa được xác nhận chính thức">Ước tính</span>
-        {% elif ob == 'mixed' %}
-          <span class="badge badge-basis-explicit" title="Từ thông báo">Từ thông báo <span aria-hidden="true">✓</span></span>
-          <span class="badge badge-basis-estimated" title="Chưa được xác nhận chính thức">Ước tính</span>
-        {% elif ob == 'unknown' %}
-          <span class="badge badge-basis-unknown" title="Chưa rõ">Chưa rõ</span>
-        {% endif %}
+      {% if activity.overall_basis == "mixed" %}
+        {{ basis_badge("explicit") }} {{ basis_badge("estimated") }}
+      {% elif activity.overall_basis is not none %}
+        {{ basis_badge(activity.overall_basis) }}
       {% endif %}
     </div>
   </header>
@@ -46,27 +62,6 @@
   {% if activity.summary %}
     <p class="activity-summary">{{ activity.summary }}</p>
   {% endif %}
-
-  <div class="activity-schedule">
-    <span class="schedule-label">Thời gian:</span>
-    {% if activity.start_at is not none %}
-      <span class="schedule-value">
-        {% if activity.start_has_time %}
-          {{ activity.start_at | vn_datetime }}
-          {% if activity.end_at is not none %}
-            – {{ activity.end_at | vn_datetime }}
-          {% endif %}
-        {% else %}
-          {{ activity.start_at | vn_date }}
-          {% if activity.end_at is not none %}
-            – {{ activity.end_at | vn_date }}
-          {% endif %}
-        {% endif %}
-      </span>
-    {% else %}
-      <span class="schedule-value schedule-unknown">Chưa rõ</span>
-    {% endif %}
-  </div>
 
   {% if activity.registration_deadline is not none %}
     <div class="activity-deadline">
@@ -133,5 +128,6 @@
       {% endif %}
     </div>
   {% endif %}
+  </div>
 </article>
 {% endmacro %}

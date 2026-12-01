@@ -6,6 +6,7 @@
 {% block title %}Làm quen — Lịch bận{% endblock %}
 {% block content %}
 <main class="container">
+<div class="cq-page-narrow cq-onboarding">
 <h1>Lịch bận của bạn</h1>
 {% include "onboarding/_progress.html" %}
 <p>Hệ thống dùng lịch bận để cảnh báo hoạt động trùng giờ. Chỉ khoảng thời gian bận được dùng — không đọc tiêu đề hay nội dung sự kiện.</p>
@@ -23,7 +24,7 @@
   {% else %}
     {# TODO: Future update - M7 Google Calendar: calendar.is_configured() turns this into the real button. #}
     <button type="button" disabled>Kết nối Google Calendar</button>
-    <p class="cq-muted"><small>Tính năng kết nối Google Calendar đang được hoàn thiện. Bạn có thể nhập lịch học thủ công bên dưới.</small></p>
+    <p class="cq-muted"><small>Google Calendar chưa được cấu hình. Bạn có thể nhập lịch học bên dưới.</small></p>
   {% endif %}
 </section>
 
@@ -42,5 +43,6 @@
     <button type="submit" name="action" value="skip" class="secondary">Bỏ qua</button>
   </div>
 </form>
+</div>
 </main>
 {% endblock %}

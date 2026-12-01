@@ -1,5 +1,5 @@
 {# Onboarding progress indicator | Owner: M8 | Status: implemented. Context: steps, step. #}
-<nav aria-label="Các bước làm quen">
+<nav aria-label="Các bước làm quen" class="cq-progress-nav">
   <ol class="cq-steps">
     {% for s in steps %}
       <li>{% if s.number == step %}<strong aria-current="step">Bước {{ s.number }}: {{ s.title_vi }}</strong>{% elif s.number < step %}✓ Bước {{ s.number }}: {{ s.title_vi }}{% else %}Bước {{ s.number }}: {{ s.title_vi }}{% endif %}</li>

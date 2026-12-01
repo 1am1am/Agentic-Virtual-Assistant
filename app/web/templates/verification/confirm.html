@@ -1,14 +1,31 @@
 {# Confirmation screen: original text left, fields right | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
 {% from "components/field_source_label.html" import field_source %}
+{% from "components/icon.html" import icon %}
 
 {% macro comparison_schedule(activity) %}
-  <p>
-    Thời gian
-    {{ activity.start_at|vn_datetime(activity.end_at, has_time=activity.start_has_time, year_inferred=activity.year_inferred) or 'Chưa rõ thời gian' }}
+  <p class="cq-when-line">
+    <span class="cq-meta-label">Thời gian</span>
+    <span class="cq-num">{{ activity.start_at|vn_datetime(activity.end_at, has_time=activity.start_has_time, year_inferred=activity.year_inferred) or 'Chưa rõ thời gian' }}</span>
     {%- if activity.start_at and not activity.start_has_time %} · Chưa rõ giờ{% endif %}
   </p>
 {% endmacro %}
+
+{% macro described(base, has_reason, has_error, extra='') -%}
+  {%- set ids = [] -%}
+  {%- if extra %}{% set _ = ids.append(extra) %}{% endif -%}
+  {%- if has_reason %}{% set _ = ids.append(base ~ '-reason') %}{% endif -%}
+  {%- if has_error %}{% set _ = ids.append(base ~ '-error') %}{% endif -%}
+  {%- if ids %} aria-describedby="{{ ids|join(' ') }}"{% endif %}{% if has_error %} aria-invalid="true"{% endif -%}
+{%- endmacro %}
+
+{% macro reason(base, item) -%}
+  <div id="{{ base }}-reason" class="uncertain-reason">{{ icon("alert") }}<span><strong>Cần kiểm tra:</strong> {{ item.message_vi }}</span></div>
+{%- endmacro %}
+
+{% macro field_error(base, message) -%}
+  {% if message %}<small id="{{ base }}-error" class="cq-field-error">{{ icon("x") }}<span>{{ message }}</span></small>{% endif %}
+{%- endmacro %}
 
 {% block title %}Kiểm tra và xác nhận hoạt động - CampusQuest{% endblock %}
 
@@ -17,22 +34,21 @@
 {% set checked_fields = submitted.get('confirmed_fields', []) %}
 {% set errors = field_errors|default({}) %}
 <main class="container confirmation-page" data-activity-id="{{ view.activity.id }}">
-  <header>
+  <header class="cq-page-head">
     <h1>Kiểm tra và xác nhận thông tin hoạt động</h1>
-    <p>AI đã trích xuất bản nháp bên dưới. Vui lòng đối chiếu với văn bản gốc và kiểm tra các mục được tô sáng (<span class="badge badge-uncertain">⚠️ Cần kiểm tra</span>).</p>
+    <p>AI đã trích xuất bản nháp bên dưới. Đối chiếu với thông báo gốc, sửa nếu cần, rồi tích <strong>Đúng</strong> ở các mục <span class="badge badge-uncertain">Cần kiểm tra</span>.</p>
   </header>
 
   {% if error_message_vi is defined and error_message_vi %}
-    <article role="alert" class="error-banner">
-      <strong>⚠️ {{ error_message_vi }}</strong>
-    </article>
+    <div role="alert" class="error-banner form-errors" tabindex="-1">
+      {{ icon("alert") }}<p><strong>{{ error_message_vi }}</strong></p>
+    </div>
   {% endif %}
 
   <div class="confirmation-split-grid">
-    <!-- Left column: Original text & source URL -->
     <aside class="confirmation-source-column" aria-label="Nội dung thông báo gốc">
-      <article class="source-panel">
-        <h2>Thông báo gốc</h2>
+      <details class="source-panel cq-panel" open>
+        <summary><strong>Thông báo gốc</strong></summary>
         {% if view.source_url %}
           <p class="source-url-line">
             Nguồn: <a href="{{ view.source_url }}" target="_blank" rel="noopener noreferrer nofollow">{{ view.source_url }}</a>
@@ -43,17 +59,15 @@
         {% else %}
           <p class="text-muted">Không có văn bản gốc đính kèm.</p>
         {% endif %}
-      </article>
+      </details>
     </aside>
 
-    <!-- Right column: Duplicate comparison + Extracted fields form -->
     <section class="confirmation-form-column" aria-label="Thông tin trích xuất">
       <form method="post" action="/confirm/{{ view.activity.id }}" class="confirmation-main-form">
         <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
-        {# Section 1: Duplicate question if open #}
         {% if view.candidate %}
           <article class="duplicate-comparison-box" role="region" aria-label="Kiểm tra trùng lặp">
-            <h2>⚠️ Phát hiện hoạt động có thể trùng lặp</h2>
+            <h2>Phát hiện hoạt động có thể trùng lặp</h2>
             <div class="duplicate-side-by-side">
               <div class="candidate-card">
                 <h3>Hoạt động đã có trong danh mục</h3>
@@ -70,22 +84,21 @@
                 <p>Địa điểm: {{ view.activity.location_text or view.activity.campus_code or 'Chưa rõ' }}</p>
               </div>
             </div>
-            <fieldset>
+            <fieldset{% if errors.get('duplicate_choice') %} aria-describedby="confirm-duplicate-error" aria-invalid="true"{% endif %}>
               <legend><strong>Hai thông báo này có phải cùng một hoạt động không? *</strong></legend>
-              <label>
+              <label class="cq-choice">
                 <input type="radio" name="duplicate_choice" value="same" required{% if submitted.get("duplicate_choice") == "same" %} checked{% endif %}>
                 <span>Cùng hoạt động với "{{ view.candidate.title }}" (Gộp vào hoạt động đã có)</span>
               </label>
-              <label>
+              <label class="cq-choice">
                 <input type="radio" name="duplicate_choice" value="different" required{% if submitted.get("duplicate_choice") == "different" %} checked{% endif %}>
                 <span>Khác hoạt động (Tạo hoạt động riêng)</span>
               </label>
-              {% if errors.get('duplicate_choice') %}<small>{{ errors['duplicate_choice'] }}</small>{% endif %}
+              {{ field_error('confirm-duplicate', errors.get('duplicate_choice')) }}
             </fieldset>
           </article>
         {% endif %}
 
-        {# Section 2: Edit form with highlighted uncertain fields #}
         <article class="extracted-fields-panel">
           <h2>Các mục thông tin đã trích xuất</h2>
 
@@ -95,11 +108,9 @@
               <strong>Tên hoạt động *</strong>
               <small>{{ field_source(view.activity.field_sources.get('title')) }}</small>
             </label>
-            {% if title_uf %}
-              <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ title_uf.message_vi }}</div>
-            {% endif %}
-            <input type="text" id="confirm-title" name="title" value="{{ submitted.get('title', view.activity.title) }}" required>
-            {% if errors.get('title') %}<small>{{ errors['title'] }}</small>{% endif %}
+            {% if title_uf %}{{ reason('confirm-title', title_uf) }}{% endif %}
+            <input type="text" id="confirm-title" name="title" value="{{ submitted.get('title', view.activity.title) }}" required{{ described('confirm-title', title_uf, errors.get('title')) }}>
+            {{ field_error('confirm-title', errors.get('title')) }}
             <label class="confirm-check">
               <input type="checkbox" name="confirmed_fields" value="title"{% if 'title' in checked_fields %} checked{% endif %}>
               <span>Đúng</span>
@@ -112,11 +123,9 @@
               <strong>Đơn vị tổ chức</strong>
               <small>{{ field_source(view.activity.field_sources.get('organizer')) }}</small>
             </label>
-            {% if org_uf %}
-              <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ org_uf.message_vi }}</div>
-            {% endif %}
-            <input type="text" id="confirm-organizer" name="organizer" value="{{ submitted.get('organizer', view.activity.organizer or '') }}">
-            {% if errors.get('organizer') %}<small>{{ errors['organizer'] }}</small>{% endif %}
+            {% if org_uf %}{{ reason('confirm-organizer', org_uf) }}{% endif %}
+            <input type="text" id="confirm-organizer" name="organizer" value="{{ submitted.get('organizer', view.activity.organizer or '') }}"{{ described('confirm-organizer', org_uf, errors.get('organizer')) }}>
+            {{ field_error('confirm-organizer', errors.get('organizer')) }}
             <label class="confirm-check">
               <input type="checkbox" name="confirmed_fields" value="organizer"{% if 'organizer' in checked_fields %} checked{% endif %}>
               <span>Đúng</span>
@@ -129,11 +138,10 @@
               <strong>Thời gian bắt đầu</strong>
               <small>{{ field_source(view.activity.field_sources.get('start')) }}</small>
             </label>
-            {% if start_uf %}
-              <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ start_uf.message_vi }}</div>
-            {% endif %}
-            <input type="text" id="confirm-start" name="start_at" value="{{ submitted.get('start_at', view.activity.start_at | vn_input_datetime(view.activity.start_has_time)) }}">
-            {% if errors.get('start') %}<small>{{ errors['start'] }}</small>{% endif %}
+            {% if start_uf %}{{ reason('confirm-start', start_uf) }}{% endif %}
+            <input type="text" id="confirm-start" name="start_at" inputmode="numeric" placeholder="YYYY-MM-DDTHH:MM" value="{{ submitted.get('start_at', view.activity.start_at | vn_input_datetime(view.activity.start_has_time)) }}"{{ described('confirm-start', start_uf, errors.get('start'), 'confirm-time-help') }}>
+            <small id="confirm-time-help" class="cq-hint">Giờ Việt Nam, dạng 2026-12-01T08:00. Chưa rõ giờ thì chỉ nhập ngày 2026-12-01.</small>
+            {{ field_error('confirm-start', errors.get('start')) }}
             <label class="confirm-check">
               <input type="checkbox" name="confirmed_fields" value="start"{% if 'start' in checked_fields %} checked{% endif %}>
               <span>Đúng</span>
@@ -146,11 +154,9 @@
               <strong>Thời gian kết thúc</strong>
               <small>{{ field_source(view.activity.field_sources.get('end')) }}</small>
             </label>
-            {% if end_uf %}
-              <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ end_uf.message_vi }}</div>
-            {% endif %}
-            <input type="text" id="confirm-end" name="end_at" value="{{ submitted.get('end_at', view.activity.end_at | vn_input_datetime) }}">
-            {% if errors.get('end') %}<small>{{ errors['end'] }}</small>{% endif %}
+            {% if end_uf %}{{ reason('confirm-end', end_uf) }}{% endif %}
+            <input type="text" id="confirm-end" name="end_at" inputmode="numeric" placeholder="YYYY-MM-DDTHH:MM" value="{{ submitted.get('end_at', view.activity.end_at | vn_input_datetime) }}"{{ described('confirm-end', end_uf, errors.get('end'), 'confirm-time-help') }}>
+            {{ field_error('confirm-end', errors.get('end')) }}
             <label class="confirm-check">
               <input type="checkbox" name="confirmed_fields" value="end"{% if 'end' in checked_fields %} checked{% endif %}>
               <span>Đúng</span>
@@ -163,13 +169,11 @@
               <strong>Địa điểm &amp; Cơ sở</strong>
               <small>{{ field_source(view.activity.field_sources.get('location')) }}</small>
             </label>
-            {% if loc_uf %}
-              <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ loc_uf.message_vi }}</div>
-            {% endif %}
-            <input type="text" id="confirm-location" name="location_text" placeholder="Địa điểm / Phòng" value="{{ submitted.get('location_text', view.activity.location_text or '') }}">
-            <input type="text" id="confirm-campus" name="campus_code" placeholder="Cơ sở (CS1 / CS2)" value="{{ submitted.get('campus_code', view.activity.campus_code or '') }}">
-            <input type="text" id="confirm-platform" name="online_platform" placeholder="Nền tảng trực tuyến" value="{{ submitted.get('online_platform', view.activity.online_platform or '') }}">
-            {% if errors.get('location') %}<small>{{ errors['location'] }}</small>{% endif %}
+            {% if loc_uf %}{{ reason('confirm-location', loc_uf) }}{% endif %}
+            <input type="text" id="confirm-location" name="location_text" placeholder="Địa điểm / Phòng" value="{{ submitted.get('location_text', view.activity.location_text or '') }}"{{ described('confirm-location', loc_uf, errors.get('location')) }}>
+            <input type="text" id="confirm-campus" aria-label="Cơ sở" name="campus_code" placeholder="Cơ sở (CS1 / CS2)" value="{{ submitted.get('campus_code', view.activity.campus_code or '') }}">
+            <input type="text" id="confirm-platform" aria-label="Nền tảng trực tuyến" name="online_platform" placeholder="Nền tảng trực tuyến" value="{{ submitted.get('online_platform', view.activity.online_platform or '') }}">
+            {{ field_error('confirm-location', errors.get('location')) }}
             <label class="confirm-check">
               <input type="checkbox" name="confirmed_fields" value="location"{% if 'location' in checked_fields %} checked{% endif %}>
               <span>Đúng</span>
@@ -182,32 +186,29 @@
               <strong>Hình thức</strong>
               <small>{{ field_source(view.activity.field_sources.get('format')) }}</small>
             </label>
-            {% if fmt_uf %}
-              <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra:</strong> {{ fmt_uf.message_vi }}</div>
-            {% endif %}
+            {% if fmt_uf %}{{ reason('confirm-format', fmt_uf) }}{% endif %}
             {% set cur_fmt = submitted.get('format', view.activity.format or '') %}
-            <select id="confirm-format" name="format">
+            <select id="confirm-format" name="format"{{ described('confirm-format', fmt_uf, errors.get('format')) }}>
               <option value="" {% if not cur_fmt %}selected{% endif %}>-- Chưa rõ --</option>
               <option value="offline" {% if cur_fmt == 'offline' %}selected{% endif %}>Trực tiếp</option>
               <option value="online" {% if cur_fmt == 'online' %}selected{% endif %}>Trực tuyến</option>
               <option value="hybrid" {% if cur_fmt == 'hybrid' %}selected{% endif %}>Kết hợp</option>
             </select>
-            {% if errors.get('format') %}<small>{{ errors['format'] }}</small>{% endif %}
+            {{ field_error('confirm-format', errors.get('format')) }}
             <label class="confirm-check">
               <input type="checkbox" name="confirmed_fields" value="format"{% if 'format' in checked_fields %} checked{% endif %}>
               <span>Đúng</span>
             </label>
           </div>
 
-          {# Remaining uncertain fields (e.g. explicit_drl, registration_deadline) #}
           {% if uncertain_map is defined %}
             {% for f_key, uf_item in uncertain_map.items() %}
               {% if f_key not in ('title', 'organizer', 'start', 'end', 'location', 'format') %}
                 <div class="form-field-box field-uncertain-highlight">
-                  <div class="uncertain-reason"><strong>⚠️ Cần kiểm tra ({{ f_key }}):</strong> {{ uf_item.message_vi }}</div>
+                  <div class="uncertain-reason">{{ icon("alert") }}<span><strong>Cần kiểm tra ({{ field_labels.get(f_key, "Thông tin hoạt động") if field_labels is defined else "Thông tin hoạt động" }}):</strong> {{ uf_item.message_vi }}</span></div>
+                  {{ field_error('confirm-' ~ f_key, errors.get(f_key)) }}
                   <label class="confirm-check">
                     <input type="checkbox" name="confirmed_fields" value="{{ f_key }}"{% if f_key in checked_fields %} checked{% endif %}>
-                    {% if errors.get(f_key) %}<small>{{ errors[f_key] }}</small>{% endif %}
                     <span>Đúng</span>
                   </label>
                 </div>
@@ -216,7 +217,6 @@
           {% endif %}
         </article>
 
-        {# Section 3: Primary actions + Không phải hoạt động #}
         <footer class="confirmation-actions-footer">
           <button type="submit" name="is_activity" value="true" class="btn-primary">Xác nhận và công bố (Đúng / Sửa)</button>
           <button type="submit" name="is_activity" value="false" class="secondary outline" formnovalidate>Không phải hoạt động</button>

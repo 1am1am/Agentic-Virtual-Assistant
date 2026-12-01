@@ -3,13 +3,14 @@
    The pasted text is never stored and never echoed back. #}
 <section id="timetable">
   <h3>Dán thời khóa biểu <small class="cq-muted">(thử nghiệm)</small></h3>
-  <p class="cq-muted"><small>⚠ {{ privacy_warning }}</small></p>
+  <p class="cq-muted"><small>{{ privacy_warning }}</small></p>
   {% if message %}<p class="cq-error" role="alert">{{ message }}</p>{% endif %}
   {% if slots %}
     <form method="post" action="/profile/timetable/confirm"
           hx-post="/profile/timetable/confirm" hx-target="#timetable" hx-swap="outerHTML">
       {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
       <p>Đã nhận diện {{ slots | length }} buổi học. Bỏ chọn dòng sai rồi bấm “Lưu vào lịch bận”.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Thời khóa biểu">
       <table>
         <thead><tr><th>Lưu</th><th>Thứ</th><th>Giờ</th><th>Môn</th></tr></thead>
         <tbody>
@@ -25,6 +26,7 @@
         {% endfor %}
         </tbody>
       </table>
+      </div>
       <button type="submit">Lưu vào lịch bận</button>
     </form>
   {% else %}

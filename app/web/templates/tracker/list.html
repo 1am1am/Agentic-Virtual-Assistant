@@ -6,11 +6,19 @@
 {% block title %}Theo dõi hoạt động{% endblock %}
 {% block content %}
 <main class="container">
+<div class="tracker-page">
 <h1>Hoạt động bạn đang theo dõi</h1>
 <p class="cq-muted"><small>“Đã tham gia” là bạn tự ghi nhận; điểm chỉ “Đã xác nhận” khi bạn nhập kết quả chính thức.</small></p>
 {% set any_items = groups | map(attribute=2) | map("length") | sum %}
 {% if not any_items %}
-  <p>Bạn chưa theo dõi hoạt động nào. Hãy vào <a href="/activities">danh sách hoạt động</a> hoặc <a href="/recommendations">gợi ý cho bạn</a> và bấm “Theo dõi hoạt động”.</p>
+  <div class="empty-state">
+    <strong class="empty-state-title">Bạn chưa theo dõi hoạt động nào</strong>
+    <p class="empty-state-hint">Mở một hoạt động và chọn “Theo dõi hoạt động”.</p>
+    <div class="cq-cluster cq-empty-actions">
+      <a href="/activities" role="button" class="outline">Xem danh mục hoạt động</a>
+      <a href="/recommendations">Gợi ý cho bạn</a>
+    </div>
+  </div>
 {% endif %}
 {% for status, label, items in groups if items %}
   <section>
@@ -23,5 +31,6 @@
     {% endfor %}
   </section>
 {% endfor %}
+</div>
 </main>
 {% endblock %}

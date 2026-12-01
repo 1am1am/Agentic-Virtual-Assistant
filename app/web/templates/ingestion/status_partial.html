@@ -1,4 +1,5 @@
 {# Polling status partial (every 2 s) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% from "components/icon.html" import icon %}
 {% set st = submission.status.value if submission.status.value is defined else submission.status %}
 <section
   id="submission-status-{{ submission.raw_announcement_id }}"
@@ -12,12 +13,12 @@
 >
   {% if st in ('received', 'processing') %}
     <article aria-busy="true" class="status-card status-processing">
-      <strong>⏳ Đang phân tích thông báo bằng AI...</strong>
-      <p>Hệ thống đang trích xuất thông tin hoạt động và kiểm tra trùng lặp. Trang sẽ tự động cập nhật sau mỗi 2 giây.</p>
+      <strong>{{ icon("clock") }}Đang phân tích thông báo bằng AI…</strong>
+      <p>Trạng thái tự cập nhật khi kết quả sẵn sàng.</p>
     </article>
   {% elif st == 'failed' %}
     <article role="alert" class="status-card status-failed">
-      <strong>❌ Không thể xử lý thông báo</strong>
+      <strong>{{ icon("x") }}Không thể xử lý thông báo</strong>
       {% if submission.fetch_error_vi %}
         <p>{{ submission.fetch_error_vi }}</p>
       {% endif %}
@@ -38,19 +39,19 @@
         {% set kind = out.kind.value if out.kind.value is defined else out.kind %}
         <article class="outcome-card outcome-{{ kind }}">
           {% if kind == 'created_published' %}
-            <strong>✓ Đã công bố hoạt động</strong>
+            <strong>{{ icon("check") }}Đã công bố hoạt động</strong>
             <p>{{ out.message_vi }}</p>
             {% if out.activity_id %}
               <a href="/activities/{{ out.activity_id }}" role="button">Xem hoạt động</a>
             {% endif %}
           {% elif kind == 'needs_confirmation' or kind == 'merged_needs_confirmation' %}
-            <strong>⚠️ Cần kiểm tra thông tin</strong>
+            <strong>{{ icon("alert") }}Cần kiểm tra thông tin</strong>
             <p>{{ out.message_vi }}</p>
             {% if out.activity_id %}
               <a href="/confirm/{{ out.activity_id }}" role="button" class="contrast">Kiểm tra thông tin</a>
             {% endif %}
           {% elif kind == 'merged' or kind == 'reused_previous' %}
-            <strong>ℹ️ {{ out.message_vi }}</strong>
+            <strong>{{ icon("info") }}{{ out.message_vi }}</strong>
             {% if out.activity_id %}
               <div class="status-actions">
                 <a href="/activities/{{ out.activity_id }}" role="button" class="secondary">Xem hoạt động đã có</a>
@@ -60,12 +61,16 @@
                 </form>
               </div>
             {% endif %}
-          {% elif kind == 'not_activity' or kind == 'notice_target_not_found' %}
-            <strong>ℹ️ Không phải thông báo hoạt động</strong>
+          {% elif kind == 'notice_target_not_found' %}
+            <strong>{{ icon("alert") }}Chưa tìm thấy hoạt động cần cập nhật</strong>
+            <p>{{ out.message_vi }}</p>
+            <a href="/activities" role="button" class="outline">Xem danh mục hoạt động</a>
+          {% elif kind == 'not_activity' %}
+            <strong>{{ icon("info") }}Không phải thông báo hoạt động</strong>
             <p>{{ out.message_vi }}</p>
             <a href="/activities/new?from={{ submission.raw_announcement_id }}" role="button" class="outline">Đây là hoạt động</a>
           {% else %}
-            <strong>❌ {{ out.message_vi }}</strong>
+            <strong>{{ icon("x") }}{{ out.message_vi }}</strong>
             <a href="/activities/new?from={{ submission.raw_announcement_id }}" role="button" class="outline">Đây là hoạt động</a>
           {% endif %}
         </article>

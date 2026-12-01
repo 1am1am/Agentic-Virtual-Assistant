@@ -1,4 +1,5 @@
 {# ĐRL panel (hx-get /partials/drl-panel/{id}) | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% from "components/badge.html" import basis_badge %}
 {% set confidence_labels = {"high": "Cao", "medium": "Trung bình", "low": "Thấp"} %}
 {% set role_labels = {
   "participant": "Người tham gia",
@@ -8,19 +9,11 @@
   "other": "Khác",
 } %}
 <article class="drl-panel" aria-label="Đánh giá Điểm Rèn Luyện">
-  <header style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+  <header class="cq-split">
     <strong>Điểm Rèn Luyện</strong>
     <span>
       {% if evaluation %}
-        {% if evaluation.overall_basis == "explicit" %}
-          <mark>Từ thông báo ✓</mark>
-        {% elif evaluation.overall_basis == "estimated" %}
-          <span class="badge badge-outline">Ước tính</span>
-        {% elif evaluation.overall_basis == "mixed" %}
-          <span class="badge badge-outline">Từ thông báo &amp; Ước tính</span>
-        {% else %}
-          <span class="badge badge-outline">Chưa rõ</span>
-        {% endif %}
+        {{ basis_badge(evaluation.overall_basis) }}{% if evaluation.overall_basis == "mixed" %}<small> · Từ thông báo &amp; Ước tính</small>{% endif %}
         {% if evaluation.is_test_regulation %}
           <small>· Quy định thử nghiệm</small>
         {% endif %}
@@ -34,8 +27,8 @@
     <p>Hoạt động này chưa được đánh giá ĐRL.</p>
   {% else %}
     {% for opt in evaluation.options %}
-      <div style="padding: 0.6rem 0; {% if not loop.last %}border-bottom: 1px solid var(--pico-muted-border-color);{% endif %}">
-        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; flex-wrap: wrap;">
+      <div class="drl-option">
+        <div class="cq-split">
           <strong>
             {% if opt.category_name %}
               {{ opt.category_name }}
@@ -48,12 +41,12 @@
           <span>
             {% if opt.points_min is not none and opt.points_max is not none %}
               {% if opt.points_min == opt.points_max %}
-                <strong>{{ "%g"|format(opt.points_min) }} điểm</strong>
+                <strong>{{ opt.points_min | points }} điểm</strong>
               {% else %}
-                <strong>{{ "%g"|format(opt.points_min) }}–{{ "%g"|format(opt.points_max) }} điểm</strong>
+                <strong>{{ opt.points_min | points }}–{{ opt.points_max | points }} điểm</strong>
               {% endif %}
             {% elif opt.points_max is not none %}
-              <strong>Tối đa {{ "%g"|format(opt.points_max) }} điểm</strong>
+              <strong>Tối đa {{ opt.points_max | points }} điểm</strong>
             {% else %}
               <span>Chưa rõ điểm</span>
             {% endif %}
@@ -66,12 +59,12 @@
         </div>
 
         {% if opt.basis == "explicit" and opt.evidence_excerpt %}
-          <p style="margin: 0.35rem 0 0.25rem;"><small>“{{ opt.evidence_excerpt }}”</small></p>
+          <p><small>“{{ opt.evidence_excerpt }}”</small></p>
         {% else %}
-          <p style="margin: 0.35rem 0 0.25rem;"><small>{{ opt.explanation }}</small></p>
+          <p><small>{{ opt.explanation }}</small></p>
         {% endif %}
 
-        <p style="margin: 0; opacity: 0.75;">
+        <p class="cq-muted">
           <small>
             {% if opt.role_condition %}
               Vai trò: {{ role_labels.get(opt.role_condition, opt.role_condition) }} ·
@@ -83,7 +76,7 @@
     {% endfor %}
 
     {% if user_confirmed_explicit %}
-      <footer style="padding-top: 0.5rem;">
+      <footer>
         <small>✓ Thông tin hoạt động đã được người dùng xác nhận</small>
       </footer>
     {% endif %}

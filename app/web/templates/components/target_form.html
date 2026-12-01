@@ -1,12 +1,12 @@
 {# Target form partial (POST /target) | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
-<div id="target-form-box">
+<div id="target-form-box" class="cq-panel cq-score-editor">
   {% if error_vi %}
     <p role="alert"><small>{{ error_vi }}</small></p>
   {% elif saved %}
     <p><small>✓ Đã lưu mục tiêu ĐRL.</small></p>
   {% endif %}
 
-  <form hx-post="/target" hx-target="#target-form-box" hx-swap="outerHTML">
+  <form method="post" action="/target" hx-post="/target" hx-target="#target-form-box" hx-swap="outerHTML">
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
     <input type="hidden" name="term_id" value="{{ term_id }}">
     <label>

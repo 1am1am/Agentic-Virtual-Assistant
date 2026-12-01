@@ -4,11 +4,22 @@
    Only the allowed transitions are shown (M08 §11). "Đã tham gia" ≠ "Đã xác nhận". #}
 {% from "components/conflict_badge.html" import conflict_badge %}
 <article id="p-{{ p.id }}" class="cq-participation">
-  <header>
-    <a href="/activities/{{ p.activity.id }}"><strong>{{ p.activity.title }}</strong></a>
-    <br><small>{{ p.activity.start_at | vn_datetime(has_time=p.activity.start_has_time) }}{% if p.activity.status == "cancelled" %} · <strong>⚠ Hoạt động đã bị hủy</strong>{% endif %}</small>
-    <br>Trạng thái: <strong>{{ status_labels[p.status] }}</strong>{% if p.role != "participant" %} · Vai trò: {{ role_labels[p.role] }}{% endif %}
-    {% if p.has_evidence %} · <span>📎 Có minh chứng</span>{% endif %}
+  <header class="cq-agenda__row">
+    <div class="cq-when">
+      {% if p.activity.start_at %}
+        {% set parts = (p.activity.start_at | vn_datetime(has_time=p.activity.start_has_time)).split(' · ') %}
+        <span class="cq-when__date">{{ parts[0] }}</span>
+        {% if p.activity.start_has_time and parts | length > 1 %}<span class="cq-when__time">{{ parts[1] }}</span>{% else %}<span class="cq-when__time is-unknown">Chưa rõ giờ</span>{% endif %}
+      {% else %}
+        <span class="cq-when__time is-unknown">Chưa rõ lịch</span>
+      {% endif %}
+    </div>
+    <div class="cq-agenda__body">
+    <a class="activity-title" href="/activities/{{ p.activity.id }}"><strong>{{ p.activity.title }}</strong></a>
+    {% if p.activity.status == "cancelled" %}<div><span class="badge badge-status-cancelled">Hoạt động đã bị hủy</span></div>{% endif %}
+    <p class="cq-participation__status">Trạng thái: <strong>{{ status_labels[p.status] }}</strong>{% if p.role != "participant" %} · Vai trò: {{ role_labels[p.role] }}{% endif %}
+    {% if p.has_evidence %} · <span>Có minh chứng</span>{% endif %}</p>
+    </div>
   </header>
 
   {% if error %}<p class="cq-error" role="alert">{{ error }}</p>{% endif %}
@@ -48,12 +59,15 @@
         {% endfor %}
       </fieldset>
     {% endif %}
-    <div class="grid">
+    <div class="form-actions">
       {% if p.status in ("planned", "registered") %}
-        <button type="submit" name="to_status" value="{{ p.status }}" class="secondary">Lưu buổi / vai trò</button>
+        <button type="submit" name="to_status" value="{{ p.status }}" class="secondary outline">Lưu buổi và vai trò</button>
       {% endif %}
+      {% set ns = namespace(primary_done=false) %}
       {% for t in p.allowed_transitions %}
-        <button type="submit" name="to_status" value="{{ t }}" {% if t in ("withdrawn", "missed", "not_awarded") %}class="secondary"{% endif %}>→ {{ status_labels[t] }}</button>
+        {% set negative = t in ("withdrawn", "missed", "not_awarded") %}
+        <button type="submit" name="to_status" value="{{ t }}"{% if negative %} class="secondary outline"{% elif ns.primary_done %} class="outline"{% endif %}>Chuyển sang “{{ status_labels[t] }}”</button>
+        {% if not negative %}{% set ns.primary_done = true %}{% endif %}
       {% endfor %}
     </div>
   </form>

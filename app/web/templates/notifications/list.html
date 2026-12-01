@@ -3,7 +3,7 @@
 {% block title %}Thông báo — CampusQuest{% endblock %}
 
 {% macro notifications_main() %}
-  <main id="notifications-page" class="container">
+  <main id="notifications-page" class="container cq-page-narrow">
     <header>
       <h1>Thông báo</h1>
       <p>
@@ -53,7 +53,7 @@
         {% endfor %}
       </section>
     {% else %}
-      <article role="status">
+      <article role="status" class="empty-state">
         {% if unread_only %}
           <h2>Không có thông báo chưa đọc</h2>
           <p>Bạn đã đọc hết các thông báo hiện có. Bạn có thể xem lại <a href="/notifications">tất cả thông báo</a> hoặc khám phá thêm hoạt động mới.</p>

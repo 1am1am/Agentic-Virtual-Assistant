@@ -328,10 +328,10 @@ def flash_html(messages: object) -> str:
 @pytest.mark.parametrize(
     ("level", "role", "prefix", "icon"),
     [
-        ("success", "status", "Thành công", "✓"),
-        ("info", "status", "Thông tin", "ℹ"),
-        ("warning", "status", "Cảnh báo", "⚠"),
-        ("error", "alert", "Lỗi", "✕"),
+        ("success", "status", "Thành công", "check"),
+        ("info", "status", "Thông tin", "info"),
+        ("warning", "status", "Cảnh báo", "alert"),
+        ("error", "alert", "Lỗi", "x"),
     ],
 )
 def test_each_level_has_a_role_an_icon_and_a_hidden_prefix(
@@ -340,7 +340,11 @@ def test_each_level_has_a_role_an_icon_and_a_hidden_prefix(
     box = soup(flash_html([{"level": level, "text": "Nội dung"}])).find(class_="flash")
     assert box["role"] == role
     assert box["class"] == ["flash", f"flash-{level}"]
-    assert box.find(class_="flash-icon").get_text() == icon
+    icon_box = box.find(class_="flash-icon")
+    assert icon_box["aria-hidden"] == "true"
+    svg = icon_box.find("svg")
+    assert f"cq-icon-{icon}" in svg["class"]
+    assert icon_box.get_text(strip=True) == ""  # an SVG, never a glyph
     assert box.find(class_="visually-hidden").get_text() == f"{prefix}: "
     assert box.find(class_="flash-text").get_text() == "Nội dung"
 
@@ -409,6 +413,14 @@ def test_error_page_does_not_touch_the_regulation_lookup(regulation: dict[str, o
     html = render("error.html", **error_context(**AUTHED))
     assert regulation["calls"] == 0
     assert "Chưa có quy định ĐRL đang áp dụng." not in html
+
+
+def test_error_page_keeps_notifications_link_without_polling() -> None:
+    page = soup(render("error.html", **error_context(status=503, **AUTHED)))
+    bell = page.find(id="notification-bell")
+    assert bell["href"] == "/notifications"
+    assert not bell.has_attr("hx-get")
+    assert "chưa đọc" not in bell.get_text()
 
 
 def test_error_page_survives_a_failing_regulation_lookup(monkeypatch: pytest.MonkeyPatch) -> None:

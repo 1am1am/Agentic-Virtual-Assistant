@@ -3,6 +3,7 @@
 {% block title %}Lịch Google Calendar - CampusQuest{% endblock %}
 {% block content %}
 <main class="container">
+<div class="cq-page-narrow">
   <header>
     <h1>Kết nối Google Calendar</h1>
     <p>Đồng bộ các khoảng thời gian bận trong 60 ngày tới để hệ thống cảnh báo trùng lịch chính xác hơn. Chỉ đọc trạng thái rảnh/bận, không đọc tiêu đề hay chi tiết sự kiện.</p>
@@ -15,7 +16,7 @@
     </div>
   {% endif %}
 
-  <section>
+  <section class="cq-panel">
     <h2>Trạng thái kết nối</h2>
     {% if not configured %}
       <p class="flash flash-info" role="status">
@@ -43,7 +44,7 @@
         {% if calendar_mode == "fake" %} · <small>(chế độ giả lập ngoại tuyến)</small>{% endif %}
       </p>
 
-      <div class="grid">
+      <div class="form-actions">
         {% if is_expired %}
           <form method="post" action="/calendar/connect">
             <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
@@ -92,5 +93,6 @@
   {% endif %}
 
   {% include "calendar/preview.html" %}
+</div>
 </main>
 {% endblock %}

@@ -13,7 +13,7 @@
     {% else %}
       {% if active_regulation.is_test_fixture %}
         <article role="alert" class="banner banner-danger" data-test-regulation-banner="true">
-          <strong>⚠️ Dữ liệu quy định thử nghiệm</strong>
+          <strong>Dữ liệu quy định thử nghiệm</strong>
           <p>Phiên bản hiện tại chỉ dùng cho mục đích kiểm thử và phát triển, không phải quy chế Điểm Rèn Luyện chính thức của trường.</p>
         </article>
       {% endif %}
@@ -29,6 +29,7 @@
 
       <section aria-label="Bảng nhóm tiêu chí và trần điểm">
         <h2>Các nhóm tiêu chí</h2>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Tiêu chí trong quy định">
         <table>
           <thead>
             <tr>
@@ -53,6 +54,7 @@
             </tr>
           </tfoot>
         </table>
+        </div>
       </section>
 
       <section aria-label="Chi tiết quy tắc và trích dẫn">

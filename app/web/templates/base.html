@@ -18,6 +18,7 @@
 {%- block fragment %}{% endblock -%}
 {%- else -%}
 {%- from "components/flash.html" import flash -%}
+{%- from "components/icon.html" import icon, brand_mark -%}
 {%- set authed = is_authenticated|default(false) -%}
 {%- set path = current_path|default("") -%}
 {%- set regulation = regulation_footer() if (regulation_footer is defined and show_regulation_footer|default(true)) else none -%}
@@ -31,6 +32,7 @@
 ] -%}
 {%- set htmx_config = {
   "allowScriptTags": false,
+  "timeout": 20000,
   "responseHandling": [
     {"code": "204", "swap": false},
     {"code": "304", "swap": false},
@@ -46,6 +48,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="htmx-config" content='{{ htmx_config|tojson }}'>
   <title>{% block title %}CampusQuest{% endblock %}</title>
+  <meta name="description" content="CampusQuest: tìm hoạt động hợp lịch, theo dõi Điểm Rèn Luyện và xác nhận thông báo cho sinh viên HCMUS.">
   <link rel="stylesheet" href="/static/vendor/pico.min.css">
   <link rel="stylesheet" href="/static/css/app.css">
   {% block head %}{% endblock %}
@@ -56,10 +59,10 @@
   <a class="skip-link" href="#content">Bỏ qua điều hướng</a>
   <header class="site-header">
     <div class="site-bar container">
-      <a class="site-brand" href="/">CampusQuest</a>
+      <a class="site-brand" href="/"{% if path == "/" %} aria-current="page"{% endif %}><span class="cq-brand-mark">{{ brand_mark() }}</span>CampusQuest</a>
       {% if authed %}
       <div class="site-tools">
-        {% include "components/open_tasks.html" %}
+        {% with tasks=none %}{% include "components/open_tasks.html" %}{% endwith %}
         {% include "components/bell.html" %}
         <details class="dropdown site-user">
           <summary>Tài khoản</summary>
@@ -93,12 +96,17 @@
   </header>
   {% if regulation and regulation.is_test_fixture %}
   <div class="banner banner-danger" role="status">
-    <span class="banner-icon" aria-hidden="true">⚠</span> Dữ liệu quy định thử nghiệm
+    {{ icon("alert") }} Dữ liệu quy định thử nghiệm
   </div>
   {% endif %}
   <div id="flash-region" class="container" aria-live="polite"
        data-network-error="Không kết nối được máy chủ. Hãy thử lại."
-       data-timeout="Máy chủ phản hồi quá chậm. Hãy thử lại.">{{ flash(flash_messages|default([])) }}</div>
+       data-timeout="Máy chủ phản hồi quá chậm. Hãy thử lại."
+       data-bell-error="Không tải được số thông báo chưa đọc."
+       data-retry-label="Thử lại"
+       data-dismiss-label="Đóng"
+       data-write-hint="Thao tác gửi dữ liệu chưa được xác nhận. Kiểm tra trang rồi gửi lại nếu cần."
+       data-slot-error="Không tải được phần này.">{{ flash(flash_messages|default([])) }}</div>
   <div id="content" tabindex="-1">{% block content %}{% endblock %}</div>
   <footer class="site-footer container">
     <p>CampusQuest Assistant · HCMUS</p>
