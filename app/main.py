@@ -66,6 +66,7 @@ from app.modules.catalog import web as catalog_web
 from app.modules.drl import handlers as drl_handlers
 from app.modules.drl import regulation as drl_regulation
 from app.modules.drl import web as drl_web
+from app.modules.fanpage import web as fanpage_web
 from app.modules.ingestion import web as ingestion_web
 from app.modules.notifications import web as notifications_web
 from app.modules.profile import web as profile_web
@@ -226,6 +227,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # "Gửi thông báo này" form posts to /submit/url above.
     app.include_router(ingestion_web.sources_router, dependencies=[Depends(require_user)])
     verification_handlers.register()
+    # Fanpage (bot cao rieng, app/api_server.py): /fanpages*, /partials/fanpage-live. Khong dung DB.
+    app.include_router(fanpage_web.router, dependencies=[Depends(require_user)])
     # M7 (recommendation): /, /recommendations, hide / not interested, /partials/for-me/{id}; handlers.
     app.include_router(recommendation_web.router, dependencies=[Depends(require_user)])
     recommendation_handlers.register()

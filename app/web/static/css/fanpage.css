@@ -1,0 +1,73 @@
+/* /fanpages (bot cao fanpage). Moi mau sac lay tu token cua app.css. */
+.fanpage-hero { display: flex; align-items: center; gap: var(--cq-s4); margin-block-end: var(--cq-s6); }
+.fanpage-hero h1 { margin: 0 0 var(--cq-s1); }
+.fanpage-hero p { margin: 0; color: var(--cq-muted); }
+.fanpage-hero-mark {
+  display: inline-grid; place-items: center; flex: none; inline-size: 3.5rem; block-size: 3.5rem;
+  border-radius: var(--cq-radius-card); background: var(--cq-mint); color: var(--cq-action-deep);
+}
+.fanpage-icon { inline-size: 2rem; block-size: 2rem; }
+
+.fanpage-form-card {
+  margin-block-end: var(--cq-s6); padding: var(--cq-space); background: var(--cq-surface);
+  border: 1px solid var(--cq-rule); border-radius: var(--cq-radius-card); box-shadow: var(--cq-shadow-label);
+}
+.fanpage-form-row { display: grid; gap: var(--cq-s3); grid-template-columns: minmax(0, 1fr); }
+.fanpage-form button { width: auto; margin: 0; }
+.fanpage-error {
+  padding: var(--cq-s2) var(--cq-s3); border-radius: var(--cq-radius);
+  background: var(--cq-danger-bg); color: var(--cq-danger-ink); border: 1px solid var(--cq-danger);
+}
+
+.fanpage-jobs ul, .fanpage-grid { list-style: none; padding: 0; }
+.fanpage-jobs li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cq-s2); margin-block-end: var(--cq-s2); }
+.fanpage-live-dot { color: var(--cq-action); font-weight: 500; }
+
+.fanpage-grid {
+  display: grid; gap: var(--cq-s3); grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  padding: var(--cq-s2); background: var(--cq-tray-mint); border: 1px solid var(--cq-tray-mint-edge);
+  border-radius: var(--cq-radius-card);
+}
+.fanpage-grid li { margin: 0; list-style: none; }
+.fanpage-card {
+  display: flex; align-items: center; gap: var(--cq-s3); padding: var(--cq-s3); min-block-size: var(--cq-tap);
+  background: var(--cq-surface); border: 1px solid var(--cq-rule); border-radius: var(--cq-radius);
+  box-shadow: var(--cq-shadow-label); color: var(--cq-ink); text-decoration: none;
+  transition: border-color var(--cq-dur) var(--cq-ease), transform var(--cq-dur) var(--cq-ease);
+}
+.fanpage-card:hover, .fanpage-card:focus-visible { border-color: var(--cq-action); transform: translateY(-1px); }
+.fanpage-card-body { display: grid; min-inline-size: 0; }
+.fanpage-card-body strong { overflow-wrap: anywhere; }
+.fanpage-card-body small { color: var(--cq-muted); }
+
+.fanpage-logo {
+  flex: none; inline-size: 3rem; block-size: 3rem; border-radius: var(--cq-radius-pill); object-fit: cover;
+  border: 2px solid var(--cq-surface); box-shadow: 0 0 0 1px var(--cq-rule);
+}
+.fanpage-logo-sm { inline-size: 2.25rem; block-size: 2.25rem; }
+.fanpage-logo-lg { inline-size: 4.5rem; block-size: 4.5rem; }
+.fanpage-logo-fallback {
+  display: inline-grid; place-items: center; background: var(--cq-mint); color: var(--cq-action-deep); font-weight: 600;
+}
+
+.fanpage-posts { display: grid; gap: var(--cq-s4); }
+.fanpage-post {
+  margin: 0; padding: var(--cq-space); background: var(--cq-surface);
+  border: 1px solid var(--cq-rule); border-radius: var(--cq-radius-card); box-shadow: var(--cq-shadow-label);
+}
+.fanpage-post-head { display: flex; align-items: center; gap: var(--cq-s3); margin-block-end: var(--cq-s3); padding: 0; background: none; border: 0; }
+.fanpage-post-head div { display: grid; }
+.fanpage-post-head small { color: var(--cq-muted); }
+.fanpage-post-text { white-space: pre-line; overflow-wrap: anywhere; }
+.fanpage-post-images { display: grid; gap: var(--cq-s2); grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); margin-block-end: var(--cq-s3); }
+.fanpage-post-images img { inline-size: 100%; border-radius: var(--cq-radius); border: 1px solid var(--cq-rule); }
+.fanpage-post-actions {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cq-s3);
+  margin: 0; padding: var(--cq-s3) 0 0; background: none; border-block-start: 1px solid var(--cq-rule);
+}
+.fanpage-post-actions .inline-form { margin: 0; }
+.fanpage-post-actions button { width: auto; margin: 0; }
+
+@media (min-width: 48rem) {
+  .fanpage-form-row { grid-template-columns: minmax(0, 1fr) 8rem; align-items: end; }
+}

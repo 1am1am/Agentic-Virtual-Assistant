@@ -29,3 +29,9 @@ Thumbs.db
 
 # Reference binaries
 *.pdf
+
+# Bot cao fanpage: phien dang nhap Facebook (cookie) va du lieu cao - KHONG commit
+app/fb_profile/
+app/output/
+app/fanpage.png
+.venv-bot/

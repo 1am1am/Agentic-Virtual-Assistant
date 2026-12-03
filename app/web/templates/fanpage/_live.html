@@ -1,0 +1,47 @@
+{#- Phan "song" cua /fanpages: job gan day + cac trang da cao. Tu lam moi moi 3 giay khi co job dang chay.
+    Owner: nhom bot cao | Context: jobs, pages, has_active, live_error_vi -#}
+{% from "fanpage/_icons.html" import page_logo %}
+{% from "components/empty_state.html" import empty_state %}
+{% set status_vi = {"queued": "Đang chờ", "running": "Đang cào", "done": "Xong", "failed": "Lỗi", "interrupted": "Bị dừng"} %}
+{% set status_badge = {"queued": "badge-status-pending", "running": "badge-status-pending", "done": "badge-status-published", "failed": "badge-status-rejected", "interrupted": "badge-status-draft"} %}
+<div id="fanpage-live"{% if has_active %} hx-get="/partials/fanpage-live" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  {% if live_error_vi %}
+  <p class="fanpage-error" role="status">{{ live_error_vi }}</p>
+  {% endif %}
+
+  {% if jobs %}
+  <section class="fanpage-jobs" aria-labelledby="fanpage-jobs-title">
+    <h2 id="fanpage-jobs-title">Việc gần đây{% if has_active %} <small class="fanpage-live-dot">đang cập nhật</small>{% endif %}</h2>
+    <ul>
+      {% for job in jobs %}
+      <li>
+        <span class="badge {{ status_badge.get(job.status, 'badge-status-unknown') }}">{{ status_vi.get(job.status, job.status) }}</span>
+        <strong>{{ job.page }}</strong>
+        <small>· yêu cầu {{ job.max_posts }} bài · {{ (job.created_at or "")|replace("T", " ") }}{% if job.status == "done" %} · lấy được {{ job.posts }} bài{% elif job.status == "failed" %} · xem log trong terminal của bot{% endif %}</small>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="fanpage-pages" aria-labelledby="fanpage-pages-title">
+    <h2 id="fanpage-pages-title">Fanpage đã cào</h2>
+    {% if pages %}
+    <ul class="fanpage-grid">
+      {% for p in pages %}
+      <li>
+        <a class="fanpage-card" href="/fanpages/{{ p.page }}">
+          {{ page_logo(p.avatar_file, p.name) }}
+          <span class="fanpage-card-body">
+            <strong>{{ p.name }}</strong>
+            <small>{{ p.posts }} bài · {{ (p.updated_at or "")|replace("T", " ") }}</small>
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% elif not live_error_vi %}
+    {{ empty_state("Chưa cào fanpage nào", 'Nhập link fanpage ở trên rồi bấm "Gửi lên máy chủ".') }}
+    {% endif %}
+  </section>
+</div>
