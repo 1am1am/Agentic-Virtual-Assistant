@@ -237,6 +237,17 @@ def test_anonymous_pages_do_not_show_the_regulation_line(regulation: dict[str, o
     assert "Quy chế ĐRL 2026" not in footer and "Chưa có quy định" not in footer
 
 
+def test_footer_links_privacy_and_terms_for_anonymous_and_logged_in_users(
+    regulation: dict[str, object],
+) -> None:
+    regulation["value"] = None
+    for context in ({}, AUTHED):
+        footer = soup(render(**context)).find("footer")
+        links = {a["href"]: a.get_text(strip=True) for a in footer.find_all("a")}
+        assert links["/privacy"] == "Chính sách quyền riêng tư"
+        assert links["/terms"] == "Điều khoản sử dụng"
+
+
 def test_a_page_can_skip_the_regulation_lookup(regulation: dict[str, object]) -> None:
     render(show_regulation_footer=False, **AUTHED)
     assert regulation["calls"] == 0

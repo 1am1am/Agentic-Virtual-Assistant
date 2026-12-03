@@ -64,6 +64,9 @@
         </form>
       </div>
     {% endif %}
+    {% if configured and (connection is none or is_expired) %}
+      <p class="cq-muted"><small>Lưu ý cho tài khoản trường (<code>@student.hcmus.edu.vn</code>): nếu Google Workspace của trường chặn ứng dụng bên thứ ba, bạn có thể dùng Gmail cá nhân để kết nối hoặc nhập lịch bận thủ công tại <a href="/profile">Hồ sơ</a>.</small></p>
+    {% endif %}
   </section>
 
   {% if connection is not none and not is_expired %}

@@ -1,0 +1,54 @@
+{#- Public landing page for anonymous visitors on GET / (Plan 2).
+    Owner: M7 / M1 | Conventions: docs/modules/Frontend_and_User_Interface.md
+    Uses existing UI v2 classes from app.css; show_regulation_footer=false avoids DB queries. -#}
+{% extends "base.html" %}
+{% set show_regulation_footer = false %}
+{% from "components/icon.html" import icon %}
+{% block title %}CampusQuest - Trợ lý hoạt động và Điểm Rèn Luyện HCMUS{% endblock %}
+{% block content %}
+<main class="container">
+  <div class="cq-stack">
+    <section class="cq-panel">
+      <header class="cq-page-head">
+        <p class="cq-muted">Dành cho sinh viên HCMUS</p>
+        <h1>CampusQuest</h1>
+        <p>Tìm hoạt động hợp lịch học, theo dõi tiến độ Điểm Rèn Luyện (ĐRL) và kiểm tra trùng lịch tự động trong một nơi.</p>
+      </header>
+      <div class="cq-cluster">
+        <a href="/register" role="button">Đăng ký tài khoản</a>
+        <a href="/login" role="button" class="outline">Đăng nhập</a>
+      </div>
+    </section>
+
+    <section class="cq-tray cq-tray--mint" aria-labelledby="landing-features-title">
+      <div class="cq-tray__head">
+        <h2 id="landing-features-title">CampusQuest giúp bạn những gì?</h2>
+        <p>Đơn giản, minh bạch, chạy trên lịch thật của bạn</p>
+      </div>
+      <div class="cq-stat-grid">
+        <article>
+          <header>{{ icon("check") }} Gợi ý hoạt động hợp lịch</header>
+          <p>Xếp hạng hoạt động phù hợp với sở thích, cơ sở học và khoảng trống lịch cá nhân, kèm lý do gợi ý và cảnh báo xung đột rõ ràng.</p>
+        </article>
+        <article>
+          <header>{{ icon("clock") }} Theo dõi &amp; ước lượng ĐRL</header>
+          <p>Ghi nhận trạng thái tham gia, lưu minh chứng và ước lượng điểm Tiềm năng, Dự kiến, Đã xác nhận theo từng nhóm tiêu chí C1–C5.</p>
+        </article>
+        <article>
+          <header>{{ icon("calendar") }} Đồng bộ khoảng bận Google Calendar</header>
+          <p>Chỉ đọc trạng thái rảnh/bận trong 60 ngày tới (không đọc tiêu đề hay chi tiết sự kiện); hoặc nhập lịch bận thủ công và ngắt kết nối bất kỳ lúc nào.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="cq-panel" aria-labelledby="landing-privacy-title">
+      <h2 id="landing-privacy-title">Quyền riêng tư &amp; dữ liệu minh bạch</h2>
+      <p>Khi bạn chọn kết nối Google Calendar, ứng dụng chỉ yêu cầu quyền chỉ đọc khoảng bận/rảnh (<code>calendar.freebusy</code>) và danh sách lịch (<code>calendar.calendarlist.readonly</code>), mã hóa refresh token bằng Fernet và hỗ trợ xóa dữ liệu ngay khi ngắt kết nối.</p>
+      <p class="cq-cluster">
+        <a href="/privacy">Chính sách quyền riêng tư</a>
+        <a href="/terms">Điều khoản sử dụng</a>
+      </p>
+    </section>
+  </div>
+</main>
+{% endblock %}

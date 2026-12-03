@@ -72,10 +72,13 @@ SAMPLE_ID = "00000000-0000-0000-0000-000000000001"
 PATH_PARAM = re.compile(r"\{[^}]+\}")
 PUBLIC_ROUTES = frozenset(
     {
+        ("GET", "/"),
         ("GET", "/login"),
         ("POST", "/login"),
         ("GET", "/register"),
         ("POST", "/register"),
+        ("GET", "/privacy"),
+        ("GET", "/terms"),
         ("GET", "/health"),
     }
 )

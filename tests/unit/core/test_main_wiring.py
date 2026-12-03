@@ -254,8 +254,53 @@ def test_home_shows_a_page_to_an_onboarded_user(
     assert 'href="/recommendations"' in response.text
 
 
-def test_home_needs_a_login(build: Callable[[], FastAPI]) -> None:
+def test_anonymous_home_renders_public_landing_page(
+    build: Callable[[], FastAPI], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = 0
+
+    def fail_if_called() -> None:
+        nonlocal calls
+        calls += 1
+        raise AssertionError("regulation_footer must not run on anonymous landing")
+
+    monkeypatch.setitem(templates.env.globals, "regulation_footer", fail_if_called)
     response = TestClient(build(), follow_redirects=False).get("/")
+    assert response.status_code == 200
+    assert calls == 0
+    assert "CampusQuest" in response.text
+    assert 'href="/login"' in response.text
+    assert 'href="/register"' in response.text
+    assert 'href="/privacy"' in response.text
+    assert 'href="/terms"' in response.text
+
+
+@pytest.mark.parametrize(
+    ("path", "heading"),
+    [
+        ("/privacy", "Chính sách quyền riêng tư"),
+        ("/terms", "Điều khoản sử dụng"),
+    ],
+)
+def test_legal_pages_are_public_and_skip_regulation_lookup(
+    build: Callable[[], FastAPI], monkeypatch: pytest.MonkeyPatch, path: str, heading: str
+) -> None:
+    def fail_if_called() -> None:
+        raise AssertionError("regulation_footer must not run on legal pages")
+
+    monkeypatch.setitem(templates.env.globals, "regulation_footer", fail_if_called)
+    response = TestClient(build(), follow_redirects=False).get(path)
+    assert response.status_code == 200
+    assert heading in response.text
+    assert 'href="/privacy"' in response.text
+    assert 'href="/terms"' in response.text
+
+
+@pytest.mark.parametrize("path", ["/recommendations", "/calendar"])
+def test_protected_routes_still_redirect_anonymous_visitors_to_login(
+    build: Callable[[], FastAPI], path: str
+) -> None:
+    response = TestClient(build(), follow_redirects=False).get(path)
     assert response.status_code == 303
     assert response.headers["location"].startswith("/login")
 

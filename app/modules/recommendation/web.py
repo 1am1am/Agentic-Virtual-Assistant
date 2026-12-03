@@ -27,7 +27,7 @@ from app.contracts.profile import ProfileDTO
 from app.contracts.recommendation import RecommendationFilters
 from app.contracts.tracker import ParticipationDTO
 from app.core import timeutil
-from app.core.deps import get_db, require_user
+from app.core.deps import get_db, optional_user, require_user
 from app.core.errors import NotFoundError, ValidationError
 from app.core.templating import templates
 from app.core.urls import safe_next
@@ -35,6 +35,7 @@ from app.modules.recommendation import service
 from app.web.filters import register_filters, tag_label
 
 logger = logging.getLogger(__name__)
+public_router = APIRouter(tags=["recommendation"])
 router = APIRouter(tags=["recommendation"])
 register_filters(templates.env)
 
@@ -132,13 +133,20 @@ def _parse_formats(values: list[str]) -> list[ActivityFormat]:
     return parsed
 
 
-@router.get("/", response_class=HTMLResponse, response_model=None)
+@public_router.get("/", response_class=HTMLResponse, response_model=None)
 def home_page(
     request: Request,
-    user: CurrentUser = Depends(require_user),
+    user: CurrentUser | None = Depends(optional_user),
     db: Session = Depends(get_db),
 ) -> Response:
-    """GET / — home page: redirects un-onboarded students to /onboarding, shows summary + top 5."""
+    """GET / — public landing when anonymous; onboarding redirect or student home when signed in."""
+    if user is None:
+        return templates.TemplateResponse(
+            request,
+            "legal/landing.html",
+            {"show_regulation_footer": False},
+        )
+
     profile = profile_service.get_profile(db, user.id)
     if not profile.onboarding_completed:
         return RedirectResponse("/onboarding", status_code=303)

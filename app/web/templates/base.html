@@ -110,6 +110,7 @@
   <div id="content" tabindex="-1">{% block content %}{% endblock %}</div>
   <footer class="site-footer container">
     <p>CampusQuest Assistant · HCMUS</p>
+    <p><a href="/privacy">Chính sách quyền riêng tư</a> · <a href="/terms">Điều khoản sử dụng</a></p>
     {% if authed and regulation is not none %}
     <p>Quy định ĐRL đang áp dụng: {{ regulation.name }} <small>({{ regulation.code }})</small></p>
     {% elif authed and show_regulation_footer|default(true) %}
