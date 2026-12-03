@@ -69,17 +69,20 @@ Tạo hoặc cập nhật bảng sau khi đã chọn database.
 uv run --locked alembic upgrade head
 ```
 
-### Dữ liệu mẫu
+### Quy chế ĐRL chính thức và dữ liệu mẫu
 
-Để demo có quy định thử nghiệm, tài khoản và hoạt động mẫu, chạy các lệnh sau sau khi migration thành công. Ở bước tạo tài khoản, nhập mật khẩu demo dài ít nhất 12 ký tự khi được hỏi.
+Sau khi migration thành công, nạp **quy chế ĐRL chính thức** của HCMUS cùng tài khoản và hoạt động mẫu. Ở bước tạo tài khoản (`--base`), nhập mật khẩu demo dài ít nhất 12 ký tự khi được hỏi.
 
 ```shell
-uv run --locked python -m scripts.load_regulation data/regulation/TEST_fixture.yaml --activate --approved-by TEST
+uv run --locked python -m scripts.load_regulation data/regulation/hcmus_drl_tt40_2026.yaml --activate --approved-by "M4,M5"
 uv run --locked python -m scripts.seed_demo --base
 uv run --locked python -m scripts.seed_demo --activities
 ```
 
-`TEST_fixture.yaml` là quy định mẫu cho demo. Chạy lại `--base` sẽ giữ nguyên mật khẩu của những tài khoản đã có. Nếu bạn muốn tự tạo tài khoản, dùng [trang đăng ký](http://localhost:8000/register).
+- `data/regulation/hcmus_drl_tt40_2026.yaml` là quy chế chính thức (`HCMUS-DRL-2026-COMBINED`, 5 nhóm `C1`–`C5`, 29 quy tắc, đã được M4 và M5 đồng duyệt trong [`tt40_2026_rule_checklist.md`](data/regulation/tt40_2026_rule_checklist.md)).
+- Nếu database trước đó đang kích hoạt bản thử nghiệm `TEST_fixture.yaml`, chỉ cần chạy lại đúng lệnh `load_regulation` với `hcmus_drl_tt40_2026.yaml` ở trên (không cần xóa database): hệ thống sẽ tự lưu trữ (`archived`) bản cũ, tắt banner thử nghiệm và đánh giá lại điểm ĐRL theo quy chế chính thức.
+- Chỉ dùng quy chế thử nghiệm `TEST_fixture.yaml` khi cần test dữ liệu giả lập lúc phát triển (`uv run --locked python -m scripts.load_regulation data/regulation/TEST_fixture.yaml --activate --approved-by TEST`). Khi chạy chế độ demo (`APP_ENV=demo`), giữ `ALLOW_TEST_REGULATION=false` trong `.env`.
+- Chạy lại `--base` sẽ giữ nguyên mật khẩu của những tài khoản đã có. Nếu bạn muốn tự tạo tài khoản, dùng [trang đăng ký](http://localhost:8000/register).
 
 ## Mở ứng dụng và xem log
 
