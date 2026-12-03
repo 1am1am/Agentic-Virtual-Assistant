@@ -39,7 +39,7 @@ Edit `.env`:
 | `CALENDAR_TOKEN_KEY` | the second value |
 | `COOKIE_SECURE` | `false` (http on localhost) |
 | `LLM_MODE`, `GOOGLE_CALENDAR_MODE` | `fake` for this first setup (later `real` / `replay` as docs/planning/04 §3 says) |
-| `ALLOW_TEST_REGULATION` | `true` until the official regulation is active, then `false` |
+| `ALLOW_TEST_REGULATION` | `false` (the signed official regulation is active; only set `true` temporarily if you want to test `TEST_fixture.yaml`) |
 
 `DATABASE_URL` in `.env` is ignored inside Docker (compose overrides it with host `db`).
 Without a `SECRET_KEY` of at least 16 characters the app refuses to start (bug bash #12): `docker compose ps` shows the `app` container as exited or unhealthy, and `docker compose logs app` says `SECRET_KEY is missing or shorter than 16 characters`.
@@ -66,15 +66,14 @@ docker compose exec app sha256sum app/web/static/vendor/htmx.min.js app/web/stat
 
 The two hashes must equal the table in `app/web/static/vendor/README.md`. Open http://localhost:8000/login: the page is styled (Pico).
 
-## 5. Load the regulation (TEST for now)
+## 5. Load the official regulation
 
 ```bash
-docker compose exec app python -m scripts.load_regulation data/regulation/TEST_fixture.yaml --activate --approved-by TEST
+docker compose exec app python -m scripts.load_regulation data/regulation/hcmus_drl_tt40_2026.yaml --activate --approved-by "M4,M5"
 ```
 
-You should see: `Quy chế đã kích hoạt (<uuid>).` (a warning line before it is possible).
-INV-9 check (optional, once): set `ALLOW_TEST_REGULATION=false`, run `docker compose up -d`, repeat the command. You should see: `Không được kích hoạt quy chế TEST trong demo khi ALLOW_TEST_REGULATION=false.` and exit code 1. Put the value back to `true` and `docker compose up -d` again.
-The official file (`hcmus_drl_<ver>.yaml`) is activated by M4 with `--approved-by "M4,M5"` after both signed; then set `ALLOW_TEST_REGULATION=false`.
+You should see: `Quy chế đã kích hoạt (<uuid>).` (activates `HCMUS-DRL-2026-COMBINED`, 5 categories, 29 rules, co-signed in `data/regulation/tt40_2026_rule_checklist.md`). If `TEST_fixture.yaml` was active earlier, this archives it, removes the test banner, and re-evaluates published open activities.
+INV-9 check (optional, once): with `ALLOW_TEST_REGULATION=false` in `.env`, run `docker compose exec app python -m scripts.load_regulation data/regulation/TEST_fixture.yaml --activate --approved-by TEST`. You should see: `Không được kích hoạt quy chế TEST trong demo khi ALLOW_TEST_REGULATION=false.` and exit code 1.
 
 ## 6. Seed the base data
 
@@ -104,7 +103,7 @@ docker compose exec db psql -U campusquest -d campusquest -c "select code, is_cu
 docker compose exec db psql -U campusquest -d campusquest -c "select code, is_test_fixture, status from regulation_versions;"
 ```
 
-You should see: four users `sv1@campusquest.test` ... `sv4@campusquest.test`; one term with `is_current` = t; one regulation with status `active` (TEST: `is_test_fixture` = t).
+You should see: four users `sv1@campusquest.test` ... `sv4@campusquest.test`; one term with `is_current` = t; one regulation (`HCMUS-DRL-2026-COMBINED`) with status `active` and `is_test_fixture` = f.
 
 ## 7. Log in
 
@@ -137,6 +136,6 @@ Then step 3's `curl` and step 7's login must work with the same accounts. Never 
 ## 9. Done when
 
 - [ ] `/health` shows `db: ok`; login page styled; both vendor URLs return 200 and the hashes match.
-- [ ] Regulation active (TEST banner expected until the official file is active).
+- [ ] Official regulation (`HCMUS-DRL-2026-COMBINED`) active; no TEST banner on `/regulation`.
 - [ ] `sv1`-`sv4` exist and `sv1` can log in; the seed ran twice without changes.
 - [ ] Dump made on the demo laptop and restored on the backup laptop (D11 test, D14 final).

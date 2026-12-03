@@ -37,10 +37,10 @@ lint:
 	uv run ruff check .
 	uv run ruff format --check .
 
-# Fresh development database: drops the pgdata volume, migrates, activates the TEST regulation and
-# seeds the base data (current term, accounts sv1-sv4). The seed asks for the shared demo password
-# (hidden prompt) unless DEMO_SEED_PASSWORD is set in your shell. Refuses on the demo laptop unless FORCE=1.
-# A TEST regulation in APP_ENV=demo also needs ALLOW_TEST_REGULATION=true in .env (INV-9).
+# Fresh development database: drops the pgdata volume, migrates, activates the official HCMUS
+# regulation and seeds the base data (current term, accounts sv1-sv4). The seed asks for the shared
+# demo password (hidden prompt) unless DEMO_SEED_PASSWORD is set in your shell. Refuses on the demo
+# laptop unless FORCE=1.
 db-reset:
 	@if grep -q '^APP_ENV=demo' .env 2>/dev/null && [ "$(FORCE)" != "1" ]; then \
 		echo "Refusing: .env has APP_ENV=demo. Use 'make db-reset FORCE=1' to wipe the demo database."; exit 1; \
@@ -48,7 +48,7 @@ db-reset:
 	$(COMPOSE) down -v
 	$(COMPOSE) up -d --wait db
 	uv run alembic upgrade head
-	uv run python -m scripts.load_regulation data/regulation/TEST_fixture.yaml --activate --approved-by TEST
+	uv run python -m scripts.load_regulation data/regulation/hcmus_drl_tt40_2026.yaml --activate --approved-by "M4,M5"
 	uv run python -m scripts.seed_demo --base
 
 # Demo laptop (app runs in Docker, no uv needed): base seed inside the app container. Needs `make up` first.
