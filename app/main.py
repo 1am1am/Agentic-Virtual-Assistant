@@ -49,6 +49,7 @@ from app.core.auth_routes import router as auth_router
 from app.core.deps import csrf_protect, require_user
 from app.core.dev_routes import router as dev_router
 from app.core.errors import InvalidStateError, LLMUnavailableError, NotFoundError, ValidationError
+from app.core.legal_routes import router as legal_router
 from app.core.logging import configure_logging
 from app.core.middleware import (
     LocalhostRedirectMiddleware,
@@ -200,6 +201,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestContextMiddleware)  # last added = outermost
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(auth_router)  # /login, /register (public) and /logout (require_user)
+    app.include_router(legal_router)  # /privacy, /terms (public)
     # /dev/llm-logs: login required here; the route itself answers 404 unless SHOW_LLM_LOG_PAGE.
     app.include_router(dev_router, dependencies=[Depends(require_user)])
     # M8 (profile + tracker): module routers behind the central login check; event subscribers.
@@ -226,7 +228,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # "Gửi thông báo này" form posts to /submit/url above.
     app.include_router(ingestion_web.sources_router, dependencies=[Depends(require_user)])
     verification_handlers.register()
-    # M7 (recommendation): /, /recommendations, hide / not interested, /partials/for-me/{id}; handlers.
+    # M7 (recommendation): / (public landing when anonymous, home when signed in),
+    # /recommendations, hide / not interested, /partials/for-me/{id}; handlers.
+    app.include_router(recommendation_web.public_router)
     app.include_router(recommendation_web.router, dependencies=[Depends(require_user)])
     recommendation_handlers.register()
 

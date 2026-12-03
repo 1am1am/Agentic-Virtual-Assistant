@@ -17,7 +17,9 @@ Three dependencies
 - ``csrf_protect``: attached to the whole app; checks every POST/PUT/PATCH/DELETE (IO-65).
 """
 
-from collections.abc import Iterator
+import inspect
+from collections.abc import Callable, Iterator
+from typing import Any
 
 from fastapi import Request
 from sqlalchemy.orm import Session
@@ -70,6 +72,40 @@ def require_user(request: Request) -> CurrentUser:
         current = CurrentUser(id=user.id, email=user.email, display_name=user.display_name)
     request.state.session = session
     return current
+
+
+def _call_user_override(override: Callable[..., Any], request: Request) -> Any:
+    """Invoke a ``require_user`` override with ``request`` when it accepts one, else 0 args."""
+    sig = inspect.signature(override)
+    params = list(sig.parameters.values())
+    positional = [
+        p
+        for p in params
+        if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    ]
+    needs_request = (
+        any(p.name == "request" for p in positional)
+        or any(p.default is inspect.Parameter.empty for p in positional)
+        or (not positional and any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in params))
+    )
+    if needs_request:
+        return override(request)
+    return override()
+
+
+def optional_user(request: Request) -> CurrentUser | None:
+    """[dependency] Return the logged-in user, or ``None`` when unauthenticated.
+
+    Honours ``app.dependency_overrides[require_user]`` so tests that authenticate via
+    overriding ``require_user`` behave identically on public/optional-auth routes.
+    """
+    override = request.app.dependency_overrides.get(require_user)
+    try:
+        if override is not None:
+            return _call_user_override(override, request)
+        return require_user(request)
+    except UnauthenticatedError:
+        return None
 
 
 async def csrf_protect(request: Request) -> None:
