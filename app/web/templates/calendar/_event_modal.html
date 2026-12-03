@@ -1,0 +1,112 @@
+{# Activity detail modal fragment | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (Plan 5) #}
+{% from "components/conflict_badge.html" import conflict_badge %}
+{% from "components/icon.html" import icon %}
+<div class="cq-cal-modal__header">
+  <div>
+    <h2 id="calendar-modal-title">{{ activity.title }}</h2>
+    <div class="cq-cal-modal__badges">
+      {% if primary_category_code %}
+        <span class="badge cq-cal-cat-badge cq-cal-pill--{{ primary_category_code|lower }}">
+          {{ primary_category_code }}{% if primary_category_name %} — {{ primary_category_name }}{% endif %}
+        </span>
+      {% endif %}
+      {% if drl_points_label %}
+        <span class="badge badge-outline">{{ drl_points_label }}</span>
+      {% endif %}
+    </div>
+  </div>
+  <button type="button" class="secondary outline cq-cal-modal__close" data-modal-close aria-label="Đóng hộp thoại">
+    {{ icon("x", label="Đóng") }}
+  </button>
+</div>
+
+<div class="cq-cal-modal__content">
+  <dl class="cq-cal-modal__facts">
+    <div>
+      <dt>Thời gian</dt>
+      <dd>
+        {% if selected_session %}
+          {% if selected_session.label %}<strong>{{ selected_session.label }}</strong> · {% endif %}
+          {% if selected_session.start_at %}
+            {{ selected_session.start_at | vn_datetime(selected_session.end_at, has_time=selected_session.start_has_time) }}
+          {% else %}
+            Chưa rõ thời gian
+          {% endif %}
+        {% elif activity.start_at %}
+          {{ activity.start_at | vn_datetime(activity.end_at, has_time=activity.start_has_time, year_inferred=activity.year_inferred) }}
+        {% elif activity.sessions %}
+          {{ activity.sessions | length }} buổi
+        {% else %}
+          Chưa rõ thời gian
+        {% endif %}
+      </dd>
+    </div>
+    <div>
+      <dt>Địa điểm</dt>
+      <dd>
+        {% if selected_session and selected_session.location_text %}
+          {{ selected_session.location_text }}
+        {% elif activity.location_text %}
+          {{ activity.location_text }}
+        {% elif activity.campus_code %}
+          {{ activity.campus_code | campus_label }}
+        {% elif activity.online_platform %}
+          {{ activity.online_platform }}
+        {% else %}
+          Chưa rõ
+        {% endif %}
+      </dd>
+    </div>
+    <div>
+      <dt>Đơn vị tổ chức</dt>
+      <dd>{{ activity.organizer if activity.organizer else "Chưa rõ" }}</dd>
+    </div>
+    {% if activity.registration_deadline %}
+      <div>
+        <dt>Hạn đăng ký</dt>
+        <dd>{{ activity.registration_deadline | vn_datetime }}</dd>
+      </div>
+    {% endif %}
+  </dl>
+
+  <div class="cq-cal-modal__conflict">
+    {{ conflict_badge(conflict) }}
+  </div>
+
+  {% if activity.summary %}
+    <p class="cq-cal-modal__summary">{{ activity.summary }}</p>
+  {% endif %}
+
+  <div class="cq-cal-modal__track">
+    <div id="track-button-{{ activity.id }}"
+         class="cq-track-button"
+         hx-get="/partials/track-button/{{ activity.id }}"
+         hx-trigger="participationChanged from:body"
+         hx-swap="outerHTML">
+      {% if participation %}
+        <p>Đang theo dõi: <strong>{{ status_labels[participation.status] }}</strong>
+          · <a href="/tracker#p-{{ participation.id }}">Xem trong trang Theo dõi</a></p>
+      {% else %}
+        <form method="post"
+              action="/tracker/track/{{ activity.id }}"
+              hx-post="/tracker/track/{{ activity.id }}"
+              hx-target="#track-button-{{ activity.id }}"
+              hx-swap="outerHTML">
+          <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+          <button type="submit">Theo dõi</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="cq-cal-modal__actions">
+  <a href="/activities/{{ activity.id }}" role="button" class="outline">Xem chi tiết</a>
+  {% if gcal_link %}
+    <a href="{{ gcal_link }}" role="button" class="outline" target="_blank" rel="noopener noreferrer nofollow">Thêm vào Google Calendar</a>
+  {% endif %}
+  {% if has_ics %}
+    <a href="{{ ics_url }}" role="button" class="secondary outline">Tải .ics</a>
+  {% endif %}
+  <button type="button" class="secondary outline" data-modal-close>Đóng</button>
+</div>

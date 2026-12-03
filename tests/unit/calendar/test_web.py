@@ -1,4 +1,4 @@
-"""Route tests for /calendar, OAuth callback, /partials/add-to-calendar, and .ics download."""
+"""Route tests for /calendar/settings, OAuth callback, /partials/add-to-calendar, and .ics download."""
 
 from __future__ import annotations
 
@@ -63,19 +63,21 @@ def web_setup(
 
 def test_calendar_page_connect_select_sync_and_disconnect(web_setup) -> None:
     client, _, _ = web_setup
-    empty = client.get("/calendar")
+    empty = client.get("/calendar/settings")
     assert empty.status_code == 200
     assert "Chưa kết nối" in empty.text
+    assert 'href="/calendar"' in empty.text
+    assert "Quay lại Lịch tháng" in empty.text
     assert '<main class="container">' in empty.text
 
-    start = client.post("/calendar/connect", data={"next": "/calendar"})
+    start = client.post("/calendar/connect", data={"next": "/calendar/settings"})
     assert start.status_code == 303
     assert start.headers["location"].startswith("/calendar/oauth/callback?")
     cb_url = urlsplit(start.headers["location"])
     cb = client.get(f"{cb_url.path}?{cb_url.query}")
-    assert cb.status_code == 303 and cb.headers["location"] == "/calendar?notice=connected"
+    assert cb.status_code == 303 and cb.headers["location"] == "/calendar/settings?notice=connected"
 
-    connected = client.get("/calendar?notice=connected")
+    connected = client.get("/calendar/settings?notice=connected")
     assert connected.status_code == 200
     assert "Đang hoạt động" in connected.text
     assert "Lịch Google" in connected.text
@@ -85,7 +87,7 @@ def test_calendar_page_connect_select_sync_and_disconnect(web_setup) -> None:
         "/calendar/calendars", data={"calendar_ids": ["hoc-tap@group.calendar.google.com"]}
     )
     assert select_resp.status_code == 303
-    assert select_resp.headers["location"] == "/calendar?notice=calendars_saved"
+    assert select_resp.headers["location"] == "/calendar/settings?notice=calendars_saved"
 
     htmx_sync = client.post("/calendar/sync", headers={"HX-Request": "true"})
     assert htmx_sync.status_code == 200
@@ -94,20 +96,29 @@ def test_calendar_page_connect_select_sync_and_disconnect(web_setup) -> None:
 
     disc = client.post("/calendar/disconnect")
     assert disc.status_code == 303
-    assert "Chưa kết nối" in client.get("/calendar").text
+    assert disc.headers["location"] == "/calendar/settings?notice=disconnected"
+    assert "Chưa kết nối" in client.get("/calendar/settings").text
 
 
-def test_oauth_callback_denied_and_invalid_state(web_setup) -> None:
+def test_oauth_callback_denied_invalid_state_and_custom_next(web_setup) -> None:
     client, _, _ = web_setup
     bad = client.get("/calendar/oauth/callback?code=x&state=bad")
     assert bad.status_code == 422
 
-    start = client.post("/calendar/connect", data={"next": "/calendar"})
+    start = client.post("/calendar/connect", data={"next": "/calendar/settings"})
     state = urlsplit(start.headers["location"]).query.split("state=")[1].split("&")[0]
     denied = client.get(f"/calendar/oauth/callback?error=access_denied&state={state}")
-    assert denied.status_code == 303 and denied.headers["location"] == "/calendar?notice=denied"
-    page = client.get("/calendar?notice=denied")
+    assert denied.status_code == 303
+    assert denied.headers["location"] == "/calendar/settings?notice=denied"
+    page = client.get("/calendar/settings?notice=denied")
     assert "Bạn chưa cấp quyền" in page.text
+
+    # Custom safe_next targets like /onboarding?step=3 or /calendar stay supported.
+    custom_start = client.post("/calendar/connect", data={"next": "/onboarding?step=3"})
+    cb_url = urlsplit(custom_start.headers["location"])
+    custom_cb = client.get(f"{cb_url.path}?{cb_url.query}")
+    assert custom_cb.status_code == 303
+    assert custom_cb.headers["location"] == "/onboarding?step=3"
 
 
 def test_add_to_calendar_partial_and_ics_download(
@@ -200,25 +211,25 @@ def test_missing_token_key_disables_connect_and_avoids_callback_503(
 ) -> None:
     client, _, _ = web_setup
     # First obtain a valid OAuth cookie while configured, then clear CALENDAR_TOKEN_KEY
-    start = client.post("/calendar/connect", data={"next": "/calendar"})
+    start = client.post("/calendar/connect", data={"next": "/calendar/settings"})
     assert start.status_code == 303
     cb_url = urlsplit(start.headers["location"])
 
     monkeypatch.setenv("CALENDAR_TOKEN_KEY", "")
     get_settings.cache_clear()
 
-    page = client.get("/calendar")
+    page = client.get("/calendar/settings")
     assert page.status_code == 200
     assert "Chưa cấu hình Google Calendar" in page.text
     assert "CALENDAR_TOKEN_KEY" in page.text
     assert 'action="/calendar/connect"' not in page.text
 
-    assert client.post("/calendar/connect", data={"next": "/calendar"}).status_code == 503
+    assert client.post("/calendar/connect", data={"next": "/calendar/settings"}).status_code == 503
 
     cb = client.get(f"{cb_url.path}?{cb_url.query}")
     assert cb.status_code == 303
-    assert cb.headers["location"] == "/calendar?notice=not_configured"
-    notice_page = client.get("/calendar?notice=not_configured")
+    assert cb.headers["location"] == "/calendar/settings?notice=not_configured"
+    notice_page = client.get("/calendar/settings?notice=not_configured")
     assert notice_page.status_code == 200
     assert "CALENDAR_TOKEN_KEY" in notice_page.text
 
@@ -232,28 +243,28 @@ def test_oauth_callback_reports_sync_failure_and_missing_scope(web_setup) -> Non
             raise CalendarUnavailableError()
 
     google_client.set_client(FailingSyncClient())
-    start = client.post("/calendar/connect", data={"next": "/calendar"})
+    start = client.post("/calendar/connect", data={"next": "/calendar/settings"})
     cb_url = urlsplit(start.headers["location"])
     cb = client.get(f"{cb_url.path}?{cb_url.query}")
     assert cb.status_code == 303
-    assert cb.headers["location"] == "/calendar?notice=connected_sync_failed"
-    page = client.get("/calendar?notice=connected_sync_failed")
+    assert cb.headers["location"] == "/calendar/settings?notice=connected_sync_failed"
+    page = client.get("/calendar/settings?notice=connected_sync_failed")
     assert "chưa đồng bộ được lịch bận lúc này" in page.text
 
     # Reconnect cleanly then verify granular consent missing_freebusy returns notice=denied
     google_client.set_client(None)
     client.post("/calendar/disconnect")
-    start2 = client.post("/calendar/connect", data={"next": "/calendar"})
+    start2 = client.post("/calendar/connect", data={"next": "/calendar/settings"})
     state2 = urlsplit(start2.headers["location"]).query.split("state=")[1].split("&")[0]
     denied_scope = client.get(f"/calendar/oauth/callback?code=no_freebusy&state={state2}")
     assert denied_scope.status_code == 303
-    assert denied_scope.headers["location"] == "/calendar?notice=denied"
-    assert "Chưa kết nối" in client.get("/calendar").text
+    assert denied_scope.headers["location"] == "/calendar/settings?notice=denied"
+    assert "Chưa kết nối" in client.get("/calendar/settings").text
 
 
 def test_htmx_sync_expiry_triggers_hx_redirect(web_setup) -> None:
     client, _, _ = web_setup
-    start = client.post("/calendar/connect", data={"next": "/calendar"})
+    start = client.post("/calendar/connect", data={"next": "/calendar/settings"})
     cb_url = urlsplit(start.headers["location"])
     client.get(f"{cb_url.path}?{cb_url.query}")
 
@@ -265,6 +276,6 @@ def test_htmx_sync_expiry_triggers_hx_redirect(web_setup) -> None:
     google_client.set_client(ExpiredClient())
     resp = client.post("/calendar/sync", headers={"HX-Request": "true"})
     assert resp.status_code == 200
-    assert resp.headers.get("HX-Redirect") == "/calendar?notice=expired"
-    expired_page = client.get("/calendar?notice=expired")
+    assert resp.headers.get("HX-Redirect") == "/calendar/settings?notice=expired"
+    expired_page = client.get("/calendar/settings?notice=expired")
     assert "Đã hết hạn" in expired_page.text

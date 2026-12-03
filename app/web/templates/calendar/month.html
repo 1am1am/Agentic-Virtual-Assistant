@@ -1,0 +1,80 @@
+{# /calendar month view | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (Plan 5) #}
+{% extends "base.html" %}
+{% from "components/icon.html" import icon %}
+{% block title %}Lịch hoạt động - CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/calendar.css">{% endblock %}
+{% block content %}
+<main class="container calendar-page">
+  <header class="cq-page-head cq-cal-page-head">
+    <div>
+      <h1>Lịch hoạt động</h1>
+      <p>Xem lịch hoạt động ĐRL theo tháng cùng lịch bận cá nhân và gợi ý phù hợp.</p>
+    </div>
+    <div class="cq-cal-settings-wrap">
+      <a href="/calendar/settings" role="button" class="outline cq-cal-settings-link">
+        {{ icon("calendar") }}
+        <span>Cài đặt Google Calendar</span>
+        {% if not calendar_configured %}
+          <span class="badge badge-status-unknown">Chưa cấu hình</span>
+        {% elif connection is none %}
+          <span class="badge badge-outline">Chưa kết nối</span>
+        {% elif connection.status == "expired" %}
+          <span class="badge badge-status-pending">Đã hết hạn</span>
+        {% else %}
+          <span class="badge badge-status-published">Đã kết nối</span>
+        {% endif %}
+      </a>
+    </div>
+  </header>
+
+  <section class="cq-panel cq-cal-controls" aria-label="Bộ lọc lớp hiển thị">
+    <form id="calendar-filter-form"
+          class="cq-cal-filter-form"
+          method="get"
+          action="/calendar"
+          hx-get="/calendar"
+          hx-target="#calendar-grid-region"
+          hx-swap="innerHTML"
+          hx-trigger="change">
+      <input type="hidden" id="calendar-month-input" name="month" value="{{ grid.bounds.current_month }}">
+      <input type="hidden" name="layers_submitted" value="1">
+      <div class="cq-cal-filter-list" role="group" aria-label="Chọn lớp hiển thị trên lịch">
+        {% for code, label in layer_options %}
+          <label class="cq-cal-filter-chip cq-cal-filter-chip--{{ code }}">
+            <input type="checkbox" name="layers" value="{{ code }}"{% if code in active_layers %} checked{% endif %}>
+            <span class="cq-cal-layer-dot cq-cal-layer-dot--{{ code }}" aria-hidden="true"></span>
+            <span>{{ label }}</span>
+          </label>
+        {% endfor %}
+        <button type="submit" class="secondary outline cq-cal-filter-submit">Áp dụng</button>
+      </div>
+    </form>
+
+    <ul class="cq-cal-legend" aria-label="Chú giải màu sắc">
+      <li><span class="cq-cal-legend-swatch cq-cal-pill--c1" aria-hidden="true"></span>C1 Nội quy</li>
+      <li><span class="cq-cal-legend-swatch cq-cal-pill--c2" aria-hidden="true"></span>C2 Học tập</li>
+      <li><span class="cq-cal-legend-swatch cq-cal-pill--c3" aria-hidden="true"></span>C3 Phong trào</li>
+      <li><span class="cq-cal-legend-swatch cq-cal-pill--c4" aria-hidden="true"></span>C4 Cộng đồng</li>
+      <li><span class="cq-cal-legend-swatch cq-cal-pill--c5" aria-hidden="true"></span>C5 Đoàn thể</li>
+      <li><span class="cq-cal-legend-swatch cq-cal-pill--busy" aria-hidden="true"></span>Lịch bận</li>
+    </ul>
+  </section>
+
+  <section id="calendar-grid-region" aria-label="Lịch tháng" aria-live="polite" tabindex="-1">
+    {% include "calendar/_grid.html" %}
+  </section>
+
+  <div id="calendar-modal" class="cq-cal-modal" hidden>
+    <div class="cq-cal-modal__backdrop" data-modal-close></div>
+    <div id="calendar-modal-dialog"
+         class="cq-cal-modal__dialog"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="calendar-modal-title"
+         tabindex="-1">
+      <div id="calendar-modal-body"></div>
+    </div>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}<script src="/static/js/calendar.js" defer></script>{% endblock %}

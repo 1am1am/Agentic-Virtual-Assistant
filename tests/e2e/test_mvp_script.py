@@ -1183,25 +1183,32 @@ def test_step1_google_calendar_connect(
     csrf_for: Callable[[TestClient], str],
     session_factory: sessionmaker[Session],
 ) -> None:
-    """Spec step 1 (Google Calendar, M7): connect (fake), preview shows busy times only, disconnect clears rows."""
+    """Spec step 1 (Google Calendar, M7): connect (fake) at /calendar/settings, month view on /calendar, disconnect clears rows."""
     freeze_now()
     client = make_client()
     register(client, csrf_for, "sv.cal.e2e@example.com")
     uid = user_id(session_factory, "sv.cal.e2e@example.com")
     connect_resp = client.post(
-        "/calendar/connect", data={"csrf_token": csrf_for(client), "next": "/calendar"}
+        "/calendar/connect", data={"csrf_token": csrf_for(client), "next": "/calendar/settings"}
     )
     assert connect_resp.status_code == 303
     assert "/calendar/oauth/callback" in connect_resp.headers["location"]
     callback_url = urlsplit(connect_resp.headers["location"])
     cb_resp = client.get(f"{callback_url.path}?{callback_url.query}")
     assert cb_resp.status_code == 303
-    assert cb_resp.headers["location"].startswith("/calendar")
+    assert cb_resp.headers["location"].startswith("/calendar/settings")
 
-    page = client.get("/calendar")
+    page = client.get("/calendar/settings")
     assert page.status_code == 200
     assert "Đang hoạt động" in page.text
     assert "Lịch Google" in page.text
+    assert 'href="/calendar"' in page.text
+
+    month_page = client.get("/calendar?month=2026-12")
+    assert month_page.status_code == 200
+    assert "Lịch hoạt động" in month_page.text
+    assert "Tháng 12 / 2026" in month_page.text
+    assert 'href="/calendar/settings"' in month_page.text
 
     with session_factory() as db:
         conn = db.get(CalendarConnection, uid)
@@ -1214,6 +1221,7 @@ def test_step1_google_calendar_connect(
 
     disc = client.post("/calendar/disconnect", data={"csrf_token": csrf_for(client)})
     assert disc.status_code == 303
+    assert disc.headers["location"] == "/calendar/settings?notice=disconnected"
     with session_factory() as db:
         assert db.get(CalendarConnection, uid) is None
         assert (
@@ -1261,7 +1269,7 @@ def test_step6_recommendations_with_calendar_conflict(
 
     # Connect Google Calendar (fake fixture puts busy block every Saturday 07:00-12:00 VN).
     connect_resp = client.post(
-        "/calendar/connect", data={"csrf_token": csrf_for(client), "next": "/calendar"}
+        "/calendar/connect", data={"csrf_token": csrf_for(client), "next": "/calendar/settings"}
     )
     assert connect_resp.status_code == 303
     callback_url = urlsplit(connect_resp.headers["location"])
@@ -1276,6 +1284,22 @@ def test_step6_recommendations_with_calendar_conflict(
             ingestion_service.get_submission(db, uid, UUID(raw_conflict)).outcomes[0].activity_id
         )
     assert ok_id is not None and conflict_id is not None
+
+    cal_page = client.get("/calendar?month=2026-12")
+    assert cal_page.status_code == 200
+    assert "Tháng 12 / 2026" in cal_page.text
+    assert "Bận" in cal_page.text
+    assert "Ngày hội Hiến máu Thứ Bảy E2E" in cal_page.text
+
+    day_page = client.get("/calendar/day/2026-12-05")
+    assert day_page.status_code == 200
+    assert "Lịch Google" in day_page.text
+    assert "Ngày hội Hiến máu Thứ Bảy E2E" in day_page.text
+
+    modal_page = client.get(f"/calendar/modal/activity/{conflict_id}")
+    assert modal_page.status_code == 200
+    assert "Trùng lịch" in modal_page.text
+    assert f'action="/tracker/track/{conflict_id}"' in modal_page.text
 
     rec_page = client.get("/recommendations")
     assert rec_page.status_code == 200
