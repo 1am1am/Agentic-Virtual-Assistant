@@ -125,7 +125,7 @@ def test_real_google_client_exchange_code_invalid_grant_and_callback_redirect(
             client.exchange_code("revoked-code", "ver-1")
 
     web, _ = _make_app_client(cal_env, monkeypatch)
-    start = web.post("/calendar/connect", data={"next": "/calendar"})
+    start = web.post("/calendar/connect", data={"next": "/calendar/settings"})
     assert start.status_code == 303
     state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
     assert oauth.OAUTH_COOKIE_NAME in web.cookies
@@ -136,7 +136,7 @@ def test_real_google_client_exchange_code_invalid_grant_and_callback_redirect(
         cb = web.get(f"/calendar/oauth/callback?code=revoked-code&state={state}")
 
     assert cb.status_code == 303
-    assert cb.headers["location"] == "/calendar?notice=oauth_error"
+    assert cb.headers["location"] == "/calendar/settings?notice=oauth_error"
     set_cookie = "\n".join(cb.headers.get_list("set-cookie"))
     assert f"{oauth.OAUTH_COOKIE_NAME}=" in set_cookie
     assert "Max-Age=0" in set_cookie
@@ -170,14 +170,14 @@ def test_get_calendar_list_calendars_invalid_grant_marks_expired_and_renders_ban
     cal_env: CalEnv, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     web, user = _make_app_client(cal_env, monkeypatch)
-    start = web.post("/calendar/connect", data={"next": "/calendar"})
+    start = web.post("/calendar/connect", data={"next": "/calendar/settings"})
     cb_url = urlsplit(start.headers["location"])
     assert web.get(f"{cb_url.path}?{cb_url.query}").status_code == 303
 
     google_client.set_client(_real_client())
     with respx.mock(assert_all_called=True) as mock:
         mock.post(TOKEN_URL).mock(return_value=httpx.Response(400, json={"error": "invalid_grant"}))
-        page = web.get("/calendar")
+        page = web.get("/calendar/settings")
 
     assert page.status_code == 200
     assert "Kết nối Google Calendar đã hết hạn — Kết nối lại." in page.text
@@ -192,7 +192,7 @@ def test_post_calendar_sync_invalid_grant_redirects_html_and_htmx(
     cal_env: CalEnv, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     web, _ = _make_app_client(cal_env, monkeypatch)
-    start = web.post("/calendar/connect", data={"next": "/calendar"})
+    start = web.post("/calendar/connect", data={"next": "/calendar/settings"})
     cb_url = urlsplit(start.headers["location"])
     assert web.get(f"{cb_url.path}?{cb_url.query}").status_code == 303
 
@@ -202,21 +202,21 @@ def test_post_calendar_sync_invalid_grant_redirects_html_and_htmx(
         html_sync = web.post("/calendar/sync")
 
     assert html_sync.status_code == 303
-    assert html_sync.headers["location"] == "/calendar?notice=expired"
+    assert html_sync.headers["location"] == "/calendar/settings?notice=expired"
 
     with respx.mock(assert_all_called=True) as mock:
         mock.post(TOKEN_URL).mock(return_value=httpx.Response(400, json={"error": "invalid_grant"}))
         htmx_sync = web.post("/calendar/sync", headers={"HX-Request": "true"})
 
     assert htmx_sync.status_code == 200
-    assert htmx_sync.headers["HX-Redirect"] == "/calendar?notice=expired"
+    assert htmx_sync.headers["HX-Redirect"] == "/calendar/settings?notice=expired"
 
 
 def test_calendar_settings_shows_school_workspace_fallback_notice(
     cal_env: CalEnv, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     web, _ = _make_app_client(cal_env, monkeypatch)
-    page = web.get("/calendar")
+    page = web.get("/calendar/settings")
     assert page.status_code == 200
     assert "@student.hcmus.edu.vn" in page.text
     assert 'href="/profile"' in page.text
