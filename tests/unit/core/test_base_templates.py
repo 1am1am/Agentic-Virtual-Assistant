@@ -176,7 +176,8 @@ def test_user_menu_has_a_post_logout_form_with_the_csrf_field() -> None:
     menu = soup(render(**AUTHED)).find("details", class_="site-user")
     assert menu.find("summary").get_text(strip=True) == "Tài khoản"
     labels = [a.get_text(strip=True) for a in menu.find_all("a")]
-    assert labels == ["Hồ sơ", "Hoạt động cần kiểm tra", "Thông báo", "Quy định ĐRL"]
+    assert labels == ["Tài khoản", "Hồ sơ", "Hoạt động cần kiểm tra", "Thông báo", "Quy định ĐRL"]
+    assert menu.find("a", href="/account").get_text(strip=True) == "Tài khoản"
     form = menu.find("form")
     assert form["method"] == "post" and form["action"] == "/logout"
     field = form.find("input", attrs={"type": "hidden"})

@@ -13,6 +13,7 @@
   </div>
   <section class="cq-panel" aria-labelledby="auth-title">
   <h1 id="auth-title">Đăng nhập</h1>
+  {% if notice_vi %}<p role="status">{{ notice_vi }}</p>{% endif %}
   {% if error_vi %}
   <div class="form-errors">
     <p role="alert">{{ error_vi }}</p>
@@ -22,13 +23,14 @@
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     <label>Email
-      <input type="email" name="email" value="{{ email }}" required autocomplete="username" autofocus>
+      <input type="email" name="email" value="{{ email }}" required autocomplete="username" maxlength="254" autofocus>
     </label>
     <label>Mật khẩu
-      <input type="password" name="password" required autocomplete="current-password">
+      <input type="password" name="password" required maxlength="128" autocomplete="current-password">
     </label>
     <button type="submit">Đăng nhập</button>
   </form>
+  <p><a href="/forgot-password">Quên mật khẩu?</a></p>
   <p>Chưa có tài khoản? <a href="/register{% if next %}?next={{ next|urlencode }}{% endif %}">Đăng ký</a></p>
   </section>
   </div>

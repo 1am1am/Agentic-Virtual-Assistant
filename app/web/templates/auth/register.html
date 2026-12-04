@@ -15,15 +15,20 @@
   </div>
   <section class="cq-panel" aria-labelledby="auth-title">
   <h1 id="auth-title">Đăng ký</h1>
+  {% if unavailable_vi %}<p role="status">{{ unavailable_vi }}</p>
+  {% elif notice_vi %}<p role="status">{{ notice_vi }}</p><p><a href="/register/confirm">Tôi đã có mã đăng ký</a></p>
+  {% else %}
+  {% if email_signup %}<p>Xác minh email trước khi đặt mật khẩu cho tài khoản CampusQuest.</p>{% endif %}
   {{ form_errors(errors, none, {"email": "Email", "display_name": "Tên hiển thị", "password": "Mật khẩu"}) }}
   <form method="post" action="/register">
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     <label>Email
-      <input type="email" name="email" value="{{ email }}" required autocomplete="username" autofocus
+      <input type="email" name="email" value="{{ email }}" required maxlength="254" autocomplete="username" autofocus
              {% if errors.email %}aria-invalid="true" aria-describedby="email-error"{% endif %}>
     </label>
     {% if errors.email %}<small id="email-error">{{ errors.email }}</small>{% endif %}
+    {% if not email_signup %}
     <label>Tên hiển thị (không bắt buộc)
       <input type="text" name="display_name" value="{{ display_name }}" maxlength="100" autocomplete="name"
              {% if errors.display_name %}aria-invalid="true" aria-describedby="display-name-error"{% endif %}>
@@ -34,8 +39,10 @@
              {% if errors.password %}aria-invalid="true" aria-describedby="password-error"{% endif %}>
     </label>
     {% if errors.password %}<small id="password-error">{{ errors.password }}</small>{% endif %}
-    <button type="submit">Đăng ký</button>
+    {% endif %}
+    <button type="submit">{{ "Gửi mã đăng ký" if email_signup else "Đăng ký" }}</button>
   </form>
+  {% endif %}
   <p>Đã có tài khoản? <a href="/login{% if next %}?next={{ next|urlencode }}{% endif %}">Đăng nhập</a></p>
   </section>
   </div>

@@ -111,6 +111,7 @@ Each task has one primary owner. "Dep" = task IDs. MS = must be done by that mil
 | T1.10 | Security pass: SSRF review with M9, OAuth/token handling review with M7, authz coverage, logging content | MS3 | planning/03 §8 checklist | D9–D10 | MS4 |
 | T1.11 | Backup/restore scripts, replay cache warming, `v1.0` tag, backup laptop | MS5 | Restore tested on the backup laptop | D11–D15 | MS5–MS7 |
 | T1.12 | Production on one VPS (plan "Production on a VPS (T1.12)", 2026-12-03; roadmap `05_Production_Roadmap_Plan.md` v1.1): VPS + domain + HTTPS (Caddy), production settings guard, production compose, backups and restore drill, public-exposure hardening, runbook, optional crawler slot | T1.11, CR T1.12.2 approved | `https://<DOMAIN>` live with HTTPS; `/internal/*` and `/dev/*` not public; nightly backup and a tested restore; rollback drill < 5 min; tag `v1.0` | after D15: Fri 04/12 → **Tue 08/12/2026** | after MS7 |
+| T1.15 | [Production account access and recovery](T1.15_Account_Security.md) | T1.5, Plan 3 RBAC | Verified signup, reset, session revocation and own-account settings | MVP | after MS7 |
 
 ### M2 — AI extraction
 

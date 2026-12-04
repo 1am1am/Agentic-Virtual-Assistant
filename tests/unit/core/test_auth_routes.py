@@ -26,7 +26,6 @@ from app.core.auth_routes import (
     DISPLAY_NAME_TOO_LONG_VI,
     EMAIL_TAKEN_VI,
     LOGIN_FAILED_VI,
-    locked_message_vi,
 )
 from app.core.deps import CSRF_FAILED_VI, require_user
 from app.core.security import (
@@ -399,7 +398,7 @@ def test_four_failures_do_not_lock_and_success_resets_the_counter(
     assert (user.failed_login_count, user.locked_until) == (0, None)
 
 
-def test_fifth_failure_locks_for_15_minutes_with_a_429_and_the_lock_is_stored(
+def test_fifth_failure_locks_for_15_minutes_with_generic_response(
     client: TestClient, factory: sessionmaker[Session]
 ) -> None:
     _make_user(factory)
@@ -407,9 +406,9 @@ def test_fifth_failure_locks_for_15_minutes_with_a_429_and_the_lock_is_stored(
         _post_login(client, password=WRONG)
     started = timeutil.now()
     response = _post_login(client, password=WRONG)
-    assert response.status_code == 429
-    assert locked_message_vi(15) in response.text
-    user = _user(factory)  # the 429 rolled the request transaction back; the lock must survive
+    assert response.status_code == 422
+    assert LOGIN_FAILED_VI in response.text
+    user = _user(factory)
     assert user.failed_login_count == 5
     assert started + timedelta(minutes=14) < user.locked_until < started + timedelta(minutes=16)
 
@@ -422,13 +421,13 @@ def test_correct_password_during_the_lock_is_rejected_and_changes_nothing(
         _post_login(client, password=WRONG)
     locked_until = _user(factory).locked_until
     response = _post_login(client, password=PASSWORD)
-    assert response.status_code == 429
+    assert response.status_code == 422
     assert not _is_logged_in(client)
     user = _user(factory)
     assert (user.failed_login_count, user.locked_until) == (5, locked_until)  # not extended
 
 
-def test_a_lock_message_says_how_long_to_wait(
+def test_a_locked_account_looks_like_an_unknown_account(
     client: TestClient, factory: sessionmaker[Session]
 ) -> None:
     _make_user(factory)
@@ -436,8 +435,8 @@ def test_a_lock_message_says_how_long_to_wait(
         _post_login(client, password=WRONG)
     with frozen_clock(timeutil.now() + timedelta(minutes=10)):
         response = _post_login(client)
-    assert response.status_code == 429
-    assert locked_message_vi(5) in response.text
+    assert response.status_code == 422
+    assert LOGIN_FAILED_VI in response.text
 
 
 def test_the_lock_ends_after_15_minutes(client: TestClient, factory: sessionmaker[Session]) -> None:

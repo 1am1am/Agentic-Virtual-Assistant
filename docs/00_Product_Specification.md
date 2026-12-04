@@ -247,8 +247,9 @@ Each table row: **ID — requirement and expected behavior | Priority | Dependen
 
 | ID | Requirement and behavior | P | Deps | Edge cases |
 |---|---|---|---|---|
-| AUTH-01 | Local accounts: email + password registration, login, logout; hashed passwords; session cookie. Accounts allow several demo personas on one machine. | P0 | — | Duplicate email; weak password (min 8 chars); expired session keeps the half-filled form client-side. |
-| AUTH-02 | Ownership checks: a user can only read/change their own profile, scores, calendar data, participations, notifications, evidence. No admin role. | P0 | AUTH-01 | Guessing another user's ID → 404. |
+| AUTH-01 | Email and password registration, login and logout with Argon2id and revocable sessions. Local accounts support demo personas. Public registration verifies mailbox access before creating the account. | P0 | — | Duplicate email, weak password, expired session, revoked session. |
+| AUTH-02 | Account settings, profile, scores, calendar data, participations, notifications and evidence are private to their owner. Admin routes require the current admin role. | P0 | AUTH-01 | A different user's data returns 404. Students cannot enter admin routes. |
+| AUTH-03 | T1.15 self-service password changes and student recovery through a verified mailbox. Admin recovery is an operator action. | MVP | AUTH-01/02 | Expired or used proof fails. Reset and change revoke existing sessions. |
 
 ### ING — Ingestion
 

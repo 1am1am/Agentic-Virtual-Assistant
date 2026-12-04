@@ -1,0 +1,17 @@
+# T1.15 production account policy; the T1.5 login lock stays unchanged.
+new_password_min_length: 15
+signup_minutes: 30
+verify_minutes: 30
+reset_minutes: 15
+sessions_per_user: 10
+admin_session_hours: 8
+requests_per_ip_per_minute: 15
+requests_total_per_minute: 120
+email_cooldown_seconds: 60
+blocked_passwords:
+  - "123456789012345"
+  - "passwordpassword"
+  - "password123456789"
+  - "qwertyuiopasdfgh"
+  - "1234567890abcdef"
+  - "campusquest12345"

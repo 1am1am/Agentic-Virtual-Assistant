@@ -33,6 +33,7 @@ from fastapi import FastAPI
 
 from app.config import Settings, get_settings
 from app.core import timeutil
+from app.core.accounts import purge_expired_auth_state
 from app.core.security import MIN_SECRET_KEY_LENGTH
 from app.modules.calendar import jobs as calendar_jobs
 from app.modules.drl import jobs as drl_jobs
@@ -42,6 +43,7 @@ from app.modules.verification import jobs as verification_jobs
 
 logger = logging.getLogger(__name__)
 
+AUTH_CLEANUP_JOB_ID = "auth-cleanup-expired"
 DRL_SWEEP_JOB_ID = "drl-sweep-unevaluated"
 SOURCE_LINKS_JOB_ID = "ingestion-source-links"
 CALENDAR_SYNC_JOB_ID = "calendar-sync-stale"
@@ -72,6 +74,10 @@ def _run_safely(name: str, work: Callable[[], object]) -> bool:
         logger.error("job %s failed: %s", name, type(exc).__name__)
         return False
     return True
+
+
+def run_auth_cleanup() -> bool:
+    return _run_safely(AUTH_CLEANUP_JOB_ID, purge_expired_auth_state)
 
 
 def run_drl_sweep() -> bool:
@@ -123,6 +129,15 @@ def register_jobs(scheduler: Any) -> None:
     Every job has a fixed id and ``replace_existing=True``; on a scheduler that is already started a
     second call replaces the jobs. (On a scheduler that is not started APScheduler keeps both pending.)
     """
+    scheduler.add_job(
+        run_auth_cleanup,
+        "interval",
+        hours=1,
+        id=AUTH_CLEANUP_JOB_ID,
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
     scheduler.add_job(
         run_drl_sweep,
         "interval",

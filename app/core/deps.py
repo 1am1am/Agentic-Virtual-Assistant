@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.contracts.common import CurrentUser
+from app.core.accounts import session_is_active
 from app.core.errors import AppError, UnauthenticatedError, ValidationError
 from app.core.security import CSRF_FIELD_NAME, CSRF_HEADER_NAME, read_session, verify_csrf
 from app.db import get_session_factory
@@ -67,7 +68,7 @@ def require_user(request: Request) -> CurrentUser:
         raise UnauthenticatedError()
     with get_session_factory()() as db:
         user = db.get(User, session.user_id)
-        if user is None or not user.is_active:
+        if user is None or not session_is_active(db, session, user):
             raise UnauthenticatedError()
         current = CurrentUser(id=user.id, email=user.email, display_name=user.display_name)
         user_role = user.role

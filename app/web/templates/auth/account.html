@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Tài khoản - CampusQuest{% endblock %}
+{% block content %}
+<main class="container" aria-labelledby="account-title">
+  <h1 id="account-title">Tài khoản</h1>
+  {% if notice_vi %}<p role="status">{{ notice_vi }}</p>{% endif %}
+  {% if error_vi %}<div class="form-errors"><p role="alert">{{ error_vi }}</p></div>{% endif %}
+  <div class="cq-auth-layout">
+    <section class="cq-panel" aria-labelledby="account-info">
+      <h2 id="account-info">Thông tin đăng nhập</h2>
+      <dl class="cq-account-facts">
+        <dt>Email</dt>
+        <dd>{{ account_email }}</dd>
+        <dt>Trạng thái email</dt>
+        <dd>{{ "Đã xác minh" if verified_at else "Chưa xác minh" }}</dd>
+        <dt>Vai trò</dt>
+        <dd>{{ "Quản trị viên" if role == "admin" else "Sinh viên" }}</dd>
+        <dt>Ngày tạo tài khoản</dt>
+        <dd>{{ created_at|vn_date }}</dd>
+        {% if password_changed_at %}
+        <dt>Đổi mật khẩu lần cuối</dt>
+        <dd>{{ password_changed_at|vn_date }}</dd>
+        {% endif %}
+      </dl>
+      {% if not verified_at and mail_ready %}
+      <form method="post" action="/account/email">
+        <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+        <button type="submit" class="outline">Gửi mã xác minh email</button>
+      </form>
+      <p><a href="/account/verify-email">Tôi đã có mã xác minh</a></p>
+      {% endif %}
+      <form method="post" action="/account">
+        <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+        <label>Tên hiển thị
+          <input name="display_name" maxlength="100" autocomplete="name" value="{{ display_name }}">
+        </label>
+        <button type="submit">Lưu thông tin</button>
+      </form>
+      <p><a href="/profile">Cập nhật hồ sơ sinh viên</a></p>
+    </section>
+    <section class="cq-panel" aria-labelledby="account-password">
+      <h2 id="account-password">Đổi mật khẩu</h2>
+      <p>Bạn sẽ đăng nhập lại trên các thiết bị sau khi đổi mật khẩu.</p>
+      <form method="post" action="/account/password">
+        <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+        <label>Mật khẩu hiện tại
+          <input type="password" name="current_password" required maxlength="128" autocomplete="current-password">
+        </label>
+        <label>Mật khẩu mới (ít nhất {{ password_min }} ký tự)
+          <input type="password" name="password" required minlength="{{ password_min }}" maxlength="128"
+                 autocomplete="new-password">
+        </label>
+        <label>Nhập lại mật khẩu mới
+          <input type="password" name="password_confirmation" required minlength="{{ password_min }}" maxlength="128"
+                 autocomplete="new-password">
+        </label>
+        <button type="submit">Đổi mật khẩu</button>
+      </form>
+    </section>
+  </div>
+</main>
+{% endblock %}

@@ -16,13 +16,14 @@ from uuid import UUID
 import pytest
 from sqlalchemy import Engine, insert, text
 
+from app.core.accounts import digest
 from app.db import session_factory_for
 from app.models.calendar import CalendarBusyInterval
 from app.models.catalog import ActivityRevision
 from app.models.drl_eval import ScoreEntry, TermTarget
 from app.models.ingestion import RawAnnouncement
 from app.models.notifications import Notification
-from app.models.platform import LLMCallLog
+from app.models.platform import AuthChallenge, AuthSession, LLMCallLog
 from app.models.profile import BusySlot, StudentProfile
 from app.models.recommendation import HiddenActivity
 from app.models.tracker import Evidence
@@ -49,6 +50,16 @@ def populate(engine: Engine, seed, email: str, term, version, evidence_dir: Path
     (evidence_dir / str(user)).mkdir(parents=True)
     (evidence_dir / key).write_bytes(b"pdf")
     with engine.begin() as connection:
+        connection.execute(
+            insert(AuthSession).values(
+                user_id=user, digest=digest(f"session:{user}"), role="user", expires_at=NOW
+            )
+        )
+        connection.execute(
+            insert(AuthChallenge).values(
+                user_id=user, digest=digest(f"challenge:{user}"), purpose="verify", expires_at=NOW
+            )
+        )
         connection.execute(insert(StudentProfile).values(user_id=user))
         connection.execute(
             insert(BusySlot).values(

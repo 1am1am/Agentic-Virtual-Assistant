@@ -2,6 +2,13 @@
 (function () {
   "use strict";
 
+  const mailCode = document.querySelector("[data-account-code]");
+  if (mailCode && location.hash) {
+    const code = location.hash.slice(1);
+    if (/^[A-Za-z0-9_-]{43}$/.test(code)) mailCode.value = code;
+    history.replaceState(history.state, "", location.pathname + location.search);
+  }
+
   const body = document.body;
   const region = document.getElementById("flash-region");
   let submitted = new WeakSet();
