@@ -8,7 +8,7 @@ from datetime import timedelta
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import AppEnv, Settings
@@ -311,6 +311,54 @@ def test_logout_revokes_server_session_and_roles_do_not_carry_over(
     assert client.get("/admin").status_code == 303
     assert _signin(client, csrf_for).status_code == 303
     assert client.get("/admin").status_code == 200
+
+
+@pytest.mark.parametrize("expired", [False, True], ids=["revoked", "expired"])
+def test_rejected_bell_request_returns_to_a_stable_login_page(
+    app: FastAPI,
+    make_user,
+    make_client,
+    csrf_for,
+    session_factory: sessionmaker[Session],
+    expired: bool,
+) -> None:
+    user_id = make_user(_EMAIL, _PASSWORD)
+    client = make_client()
+    assert _signin(client, csrf_for).status_code == 303
+    assert 'hx-get="/partials/bell"' in client.get("/login").text
+
+    with session_factory.begin() as db:
+        sessions = AuthSession.user_id == user_id
+        if expired:
+            db.execute(
+                update(AuthSession)
+                .where(sessions)
+                .values(expires_at=timeutil.now() - timedelta(seconds=1))
+            )
+        else:
+            db.execute(delete(AuthSession).where(sessions))
+
+    poll = client.get(
+        "/partials/bell",
+        headers={"HX-Request": "true", "HX-Current-URL": "http://testserver/activities"},
+    )
+    assert poll.status_code == 200
+    assert poll.headers["HX-Redirect"] == "/login?next=%2Factivities"
+    page = client.get(poll.headers["HX-Redirect"])
+    assert page.status_code == 200
+    shows_bell = 'hx-get="/partials/bell"' in page.text
+    assert not shows_bell
+    assert 'action="/logout"' not in page.text
+    assert 'name="next" value="/activities"' in page.text
+
+    guest = decode_session(client.cookies.get(SESSION_COOKIE_NAME), app.state.settings.secret_key)
+    assert guest is not None and guest.user_id is None
+    assert "set-cookie" not in client.get("/login").headers
+    assert _signin(client, csrf_for).status_code == 303
+    valid_poll = client.get("/partials/bell", headers={"HX-Request": "true"})
+    assert valid_poll.status_code == 200
+    assert "HX-Redirect" not in valid_poll.headers
+    assert 'id="notification-bell"' in valid_poll.text
 
 
 def test_old_signed_cookie_without_a_server_session_is_not_authorized(
