@@ -112,6 +112,22 @@ def validate_confirmation_answer(
         )
 
     if answer.duplicate_choice == "same":
+        highlighted = collect_highlighted_fields(tasks, activity_uncertain_fields)
+        confirmed_set = set(answer.confirmed_fields)
+        unconfirmed_new = [
+            field
+            for field in highlighted
+            if answer.field_choices.get(field) == "new" and field not in confirmed_set
+        ]
+        if unconfirmed_new:
+            raise_app_error(
+                ValidationError,
+                "Vui lòng xác nhận các giá trị mới còn chưa rõ trước khi áp dụng.",
+                details={
+                    f.value: "Giá trị mới này AI còn chưa chắc chắn; hãy xác nhận trước khi áp dụng."
+                    for f in unconfirmed_new
+                },
+            )
         return list(answer.confirmed_fields)
 
     highlighted = collect_highlighted_fields(tasks, activity_uncertain_fields)
@@ -133,6 +149,40 @@ def validate_confirmation_answer(
         if field not in all_confirmed:
             all_confirmed.append(field)
     return all_confirmed
+
+
+def validate_merge_conflict_choices(
+    conflicts: Sequence[FieldConflict],
+    field_choices: Mapping[ActivityField, Literal["existing", "new"]],
+    uncertain_fields: Sequence[UncertainField],
+    confirmed_fields: Sequence[ActivityField],
+) -> None:
+    """[pure] Ensure every merge conflict has an existing/new choice and uncertain new values are confirmed."""
+    missing = [c.field for c in conflicts if field_choices.get(c.field) not in ("existing", "new")]
+    if missing:
+        raise_app_error(
+            ValidationError,
+            "Vui lòng chọn giữ giá trị hiện tại hoặc lấy giá trị mới cho từng mục thay đổi.",
+            details={f.value: "Vui lòng chọn một phương án." for f in missing},
+        )
+    uncertain_set = {u.field for u in uncertain_fields}
+    confirmed_set = set(confirmed_fields)
+    unconfirmed_new = [
+        c.field
+        for c in conflicts
+        if field_choices.get(c.field) == "new"
+        and c.field in uncertain_set
+        and c.field not in confirmed_set
+    ]
+    if unconfirmed_new:
+        raise_app_error(
+            ValidationError,
+            "Vui lòng xác nhận các giá trị mới còn chưa rõ trước khi áp dụng.",
+            details={
+                f.value: "Giá trị mới này AI còn chưa chắc chắn; hãy xác nhận trước khi áp dụng."
+                for f in unconfirmed_new
+            },
+        )
 
 
 _POSTPONEMENT_SCHEDULE_FIELDS: frozenset[ActivityField] = frozenset(

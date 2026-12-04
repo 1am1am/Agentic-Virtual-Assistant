@@ -7,6 +7,7 @@ Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import lru_cache
@@ -267,6 +268,35 @@ def _safe_notify(
             payload=payload,
             due_at=None,
         )
+
+
+def _safe_dismiss_verification_notifications(
+    db: Session,
+    user_id: UUID,
+    task_ids: Sequence[UUID],
+) -> int:
+    """Call M4 `notifications.service.dismiss_verification_notifications` if implemented."""
+    unique_ids = list(dict.fromkeys(task_ids))
+    if not unique_ids:
+        return 0
+    dismiss_fn = getattr(_notifications_service, "dismiss_verification_notifications", None)
+    if not callable(dismiss_fn) or not hasattr(db, "execute"):
+        return 0
+    return int(dismiss_fn(db, user_id, unique_ids) or 0)
+
+
+def dismiss_notifications_for_tasks(
+    db: Session,
+    rows: Sequence[VerificationTask],
+) -> int:
+    """Dismiss `verification_needed` notifications for every closed task row, grouped by user."""
+    by_user: dict[UUID, list[UUID]] = {}
+    for row in rows:
+        by_user.setdefault(row.user_id, []).append(row.id)
+    total = 0
+    for uid, tids in by_user.items():
+        total += _safe_dismiss_verification_notifications(db, uid, tids)
+    return total
 
 
 def create_or_reuse_open_task(

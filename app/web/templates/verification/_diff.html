@@ -1,0 +1,32 @@
+{# Word-level diff macros (Jinja autoescaped plain text) | Owner: M9 #}
+
+{% macro render_diff_segments(segments) -%}
+  {%- for seg in segments -%}
+    {%- if seg.changed -%}<span class="cq-diff-mark">{{ seg.text }}</span>{%- else -%}{{ seg.text }}{%- endif -%}
+  {%- endfor -%}
+{%- endmacro %}
+
+{% macro diff_legend() -%}
+  <p class="diff-legend" role="note">
+    <span class="cq-diff-mark" aria-hidden="true">Chữ khác nhau</span>
+    <span>Phần được tô và gạch chân là chữ khác nhau giữa hai bản. Đây là nội dung trong thông báo.</span>
+  </p>
+{%- endmacro %}
+
+{% macro diff_full_text_details(pair, left_label, right_label) -%}
+  {%- if pair and pair.truncated -%}
+    <details class="diff-full-text">
+      <summary>Xem toàn văn hai bản</summary>
+      <div class="diff-full-grid">
+        <div>
+          <h4>{{ left_label }}</h4>
+          <p>{{ render_diff_segments(pair.left_full) }}</p>
+        </div>
+        <div>
+          <h4>{{ right_label }}</h4>
+          <p>{{ render_diff_segments(pair.right_full) }}</p>
+        </div>
+      </div>
+    </details>
+  {%- endif -%}
+{%- endmacro %}

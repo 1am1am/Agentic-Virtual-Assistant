@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,7 +18,7 @@ from starlette.requests import Request as StarletteRequest
 
 import app.modules.catalog.service as _catalog_service
 import app.modules.ingestion.service as _ingestion_service
-from app.contracts.activity import ActivityDTO
+from app.contracts.activity import ActivityDTO, FieldConflict
 from app.contracts.common import CurrentUser, UncertainField
 from app.contracts.enums import (
     ActivityField,
@@ -40,9 +40,14 @@ from app.core.deps import get_db, require_user
 from app.core.templating import templates
 from app.models.verification import VerificationTask
 from app.modules.verification import service as verification_service
+from app.modules.verification.diff import (
+    build_conflict_diffs,
+    build_duplicate_comparison_diffs,
+)
 from app.modules.verification.forms import (
     build_single_field_edit,
     parse_activity_edit_from_form,
+    validate_merge_conflict_choices,
 )
 from app.modules.verification.tasks import (
     NotFoundError,
@@ -128,6 +133,17 @@ def _is_conflict_only_view(view: ConfirmationView) -> bool:
     )
 
 
+def _has_duplicate_task(view: ConfirmationView) -> bool:
+    return any(t.type == VerificationTaskType.POSSIBLE_DUPLICATE for t in view.tasks)
+
+
+def _all_task_conflicts(view: ConfirmationView) -> list[FieldConflict]:
+    items: list[FieldConflict] = []
+    for task in view.tasks:
+        items.extend(task.payload.conflicts)
+    return items
+
+
 def _notice_targets(db: Session, view: ConfirmationView) -> dict[UUID, ActivityDTO]:
     """Load public details for targets on the user's open notice."""
     targets = {view.activity.id: view.activity}
@@ -138,31 +154,141 @@ def _notice_targets(db: Session, view: ConfirmationView) -> dict[UUID, ActivityD
     return targets
 
 
+def _render_closed_confirmation(
+    request: Request,
+    user: CurrentUser,
+    closed_state: verification_service.ClosedConfirmationState,
+) -> HTMLResponse:
+    return render_template(
+        "verification/closed.html",
+        {
+            "request": request,
+            "current_user": user,
+            "closed_state": closed_state,
+        },
+        status_code=200,
+    )
+
+
+def _confirm_context(
+    request: Request,
+    user: CurrentUser,
+    view: ConfirmationView,
+    *,
+    confirm_step: Literal["duplicate", "review"],
+    form_values: dict[str, Any] | None = None,
+    field_errors: dict[str, str] | None = None,
+    error_message_vi: str | None = None,
+) -> dict[str, Any]:
+    comparison_diffs = (
+        build_duplicate_comparison_diffs(view.candidate, view.activity)
+        if view.candidate is not None
+        else {}
+    )
+    return {
+        "request": request,
+        "current_user": user,
+        "view": view,
+        "confirm_step": confirm_step,
+        "has_duplicate_task": _has_duplicate_task(view),
+        "comparison_diffs": comparison_diffs,
+        "uncertain_map": _build_uncertain_map(view),
+        "field_labels": load_activity_field_labels(),
+        "form_values": form_values or {},
+        "field_errors": field_errors or {},
+        "error_message_vi": error_message_vi,
+    }
+
+
+def _conflict_context(
+    db: Session,
+    request: Request,
+    user: CurrentUser,
+    view: ConfirmationView,
+    *,
+    merge_mode: bool = False,
+    merge_conflicts: list[FieldConflict] | None = None,
+    form_values: dict[str, Any] | None = None,
+    field_errors: dict[str, str] | None = None,
+    error_message_vi: str | None = None,
+) -> dict[str, Any]:
+    conflicts_for_diff = (
+        merge_conflicts if merge_mode and merge_conflicts is not None else _all_task_conflicts(view)
+    )
+    return {
+        "request": request,
+        "current_user": user,
+        "view": view,
+        "merge_mode": merge_mode,
+        "merge_conflicts": merge_conflicts or [],
+        "conflict_diffs": build_conflict_diffs(conflicts_for_diff),
+        "notice_targets": {} if merge_mode else _notice_targets(db, view),
+        "uncertain_map": _build_uncertain_map(view),
+        "field_labels": load_activity_field_labels(),
+        "form_values": form_values or {},
+        "field_errors": field_errors or {},
+        "error_message_vi": error_message_vi,
+    }
+
+
 @router.get("/confirm/{activity_id}", response_class=HTMLResponse)
 def get_confirm_page(
     request: Request,
     activity_id: UUID,
+    choice: str | None = Query(default=None),
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
-    view = verification_service.get_confirmation_view(db, user.id, activity_id)
+    try:
+        view = verification_service.get_confirmation_view(db, user.id, activity_id)
+    except (NotFoundError, TaskClosedError):
+        closed_state = verification_service._get_closed_confirmation_state(db, user.id, activity_id)
+        if closed_state is not None:
+            return _render_closed_confirmation(request, user, closed_state)
+        raise
 
-    template_name = (
-        "verification/conflict.html"
-        if _is_conflict_only_view(view)
-        else "verification/confirm.html"
-    )
+    if _is_conflict_only_view(view):
+        return render_template(
+            "verification/conflict.html",
+            _conflict_context(db, request, user, view, merge_mode=False),
+        )
+
+    if _has_duplicate_task(view) and view.candidate is not None:
+        if choice == "same":
+            merge_conflicts = verification_service._get_merge_conflicts(
+                db, user.id, activity_id, view.candidate.id
+            )
+            if merge_conflicts:
+                return render_template(
+                    "verification/conflict.html",
+                    _conflict_context(
+                        db,
+                        request,
+                        user,
+                        view,
+                        merge_mode=True,
+                        merge_conflicts=merge_conflicts,
+                    ),
+                )
+        if choice == "different":
+            return render_template(
+                "verification/confirm.html",
+                _confirm_context(
+                    request,
+                    user,
+                    view,
+                    confirm_step="review",
+                    form_values={"duplicate_choice": "different"},
+                ),
+            )
+        return render_template(
+            "verification/confirm.html",
+            _confirm_context(request, user, view, confirm_step="duplicate"),
+        )
+
     return render_template(
-        template_name,
-        {
-            "request": request,
-            "current_user": user,
-            "view": view,
-            "notice_targets": _notice_targets(db, view),
-            "uncertain_map": _build_uncertain_map(view),
-            "field_labels": load_activity_field_labels(),
-            "error_message_vi": None,
-        },
+        "verification/confirm.html",
+        _confirm_context(request, user, view, confirm_step="review"),
     )
 
 
@@ -174,9 +300,24 @@ async def post_confirm_page(
     user: CurrentUser = Depends(require_user_dep),
 ) -> Response:
     form = await request.form()
+    try:
+        view_before = verification_service.get_confirmation_view(db, user.id, activity_id)
+    except (NotFoundError, TaskClosedError):
+        closed_state = verification_service._get_closed_confirmation_state(db, user.id, activity_id)
+        if closed_state is not None:
+            return _render_closed_confirmation(request, user, closed_state)
+        raise
+
     is_activity_raw = str(form.get("is_activity", "true")).lower()
     is_activity = is_activity_raw not in ("false", "0", "no")
 
+    if not is_activity:
+        verification_service.submit_confirmation(
+            db, user.id, activity_id, ConfirmationAnswer(is_activity=False)
+        )
+        return _redirect_or_hx(request, "/tasks")
+
+    confirm_step = str(form.get("confirm_step") or "").strip().lower()
     dup_raw = form.get("duplicate_choice")
     duplicate_choice: Literal["same", "different"] | None = (
         dup_raw if dup_raw in ("same", "different") else None  # type: ignore[assignment]
@@ -205,7 +346,99 @@ async def post_confirm_page(
                 except ValueError:
                     continue
 
-    view_before = verification_service.get_confirmation_view(db, user.id, activity_id)
+    # Step 1: Decide "Cùng hoạt động" or "Khác hoạt động" before opening follow-up screens.
+    if (
+        confirm_step == "duplicate"
+        and _has_duplicate_task(view_before)
+        and view_before.candidate is not None
+    ):
+        if duplicate_choice not in ("same", "different"):
+            return render_template(
+                "verification/confirm.html",
+                _confirm_context(
+                    request,
+                    user,
+                    view_before,
+                    confirm_step="duplicate",
+                    field_errors={"duplicate_choice": "Vui lòng chọn một phương án."},
+                    error_message_vi="Vui lòng chọn 'Cùng hoạt động' hoặc 'Khác hoạt động'.",
+                ),
+                status_code=422,
+            )
+        if duplicate_choice == "same":
+            merge_conflicts = verification_service._get_merge_conflicts(
+                db, user.id, activity_id, view_before.candidate.id
+            )
+            if merge_conflicts:
+                return _redirect_or_hx(request, f"/confirm/{activity_id}?choice=same")
+            result = verification_service.submit_confirmation(
+                db,
+                user.id,
+                activity_id,
+                ConfirmationAnswer(is_activity=True, duplicate_choice="same", field_choices={}),
+            )
+            return _redirect_or_hx(request, f"/activities/{result.activity_id}")
+
+        if _build_uncertain_map(view_before):
+            return _redirect_or_hx(request, f"/confirm/{activity_id}?choice=different")
+        result = verification_service.submit_confirmation(
+            db,
+            user.id,
+            activity_id,
+            ConfirmationAnswer(is_activity=True, duplicate_choice="different"),
+        )
+        return _redirect_or_hx(request, f"/activities/{result.activity_id}")
+
+    # Step 2a: Resolve M6 merge conflicts after choosing "Cùng hoạt động".
+    if (
+        confirm_step == "merge_conflicts"
+        and _has_duplicate_task(view_before)
+        and view_before.candidate is not None
+    ):
+        merge_conflicts = verification_service._get_merge_conflicts(
+            db, user.id, activity_id, view_before.candidate.id
+        )
+        uncertain_items = list(_build_uncertain_map(view_before).values())
+        try:
+            validate_merge_conflict_choices(
+                merge_conflicts,
+                field_choices,
+                uncertain_items,
+                confirmed_fields,
+            )
+            result = verification_service.submit_confirmation(
+                db,
+                user.id,
+                activity_id,
+                ConfirmationAnswer(
+                    is_activity=True,
+                    duplicate_choice="same",
+                    field_choices=field_choices,
+                    confirmed_fields=confirmed_fields,
+                ),
+            )
+        except ValidationError as exc:
+            return render_template(
+                "verification/conflict.html",
+                _conflict_context(
+                    db,
+                    request,
+                    user,
+                    view_before,
+                    merge_mode=True,
+                    merge_conflicts=merge_conflicts,
+                    form_values={
+                        **{
+                            f"choice_{field.value}": value for field, value in field_choices.items()
+                        },
+                        "confirmed_fields": [f.value for f in confirmed_fields],
+                    },
+                    field_errors=exc.details or {},
+                    error_message_vi=getattr(exc, "message_vi", str(exc)),
+                ),
+                status_code=422,
+            )
+        return _redirect_or_hx(request, f"/activities/{result.activity_id}")
 
     # Build ActivityEdit from form values that actually differ from view_before.activity
     form_dict: dict[str, Any] = {}
@@ -265,47 +498,56 @@ async def post_confirm_page(
         )
         result = verification_service.submit_confirmation(db, user.id, activity_id, answer)
     except ValidationError as exc:
-        template_name = (
-            "verification/conflict.html"
-            if _is_conflict_only_view(view_before)
-            else "verification/confirm.html"
-        )
-        return render_template(
-            template_name,
-            {
-                "request": request,
-                "current_user": user,
-                "view": view_before,
-                "form_values": {
-                    **{
-                        key: value
-                        for key in (
-                            "title",
-                            "summary",
-                            "organizer",
-                            "start_at",
-                            "end_at",
-                            "registration_deadline",
-                            "location_text",
-                            "campus_code",
-                            "online_platform",
-                            "format",
-                            "registration_url",
-                            "duplicate_choice",
-                            "notice_action",
-                            "notice_target_activity_id",
-                        )
-                        if isinstance(value := form.get(key), str)
-                    },
-                    **{f"choice_{field.value}": value for field, value in field_choices.items()},
-                    "confirmed_fields": confirmed_fields,
-                },
-                "field_errors": exc.details or {},
-                "notice_targets": _notice_targets(db, view_before),
-                "uncertain_map": _build_uncertain_map(view_before),
-                "field_labels": load_activity_field_labels(),
-                "error_message_vi": getattr(exc, "message_vi", str(exc)),
+        submitted_values = {
+            **{
+                key: value
+                for key in (
+                    "title",
+                    "summary",
+                    "organizer",
+                    "start_at",
+                    "end_at",
+                    "registration_deadline",
+                    "location_text",
+                    "campus_code",
+                    "online_platform",
+                    "format",
+                    "registration_url",
+                    "duplicate_choice",
+                    "notice_action",
+                    "notice_target_activity_id",
+                )
+                if isinstance(value := form.get(key), str)
             },
+            **{f"choice_{field.value}": value for field, value in field_choices.items()},
+            "confirmed_fields": [f.value for f in confirmed_fields],
+        }
+        if _is_conflict_only_view(view_before):
+            return render_template(
+                "verification/conflict.html",
+                _conflict_context(
+                    db,
+                    request,
+                    user,
+                    view_before,
+                    merge_mode=False,
+                    form_values=submitted_values,
+                    field_errors=exc.details or {},
+                    error_message_vi=getattr(exc, "message_vi", str(exc)),
+                ),
+                status_code=422,
+            )
+        return render_template(
+            "verification/confirm.html",
+            _confirm_context(
+                request,
+                user,
+                view_before,
+                confirm_step="review",
+                form_values=submitted_values,
+                field_errors=exc.details or {},
+                error_message_vi=getattr(exc, "message_vi", str(exc)),
+            ),
             status_code=422,
         )
 

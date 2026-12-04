@@ -23,6 +23,7 @@ from app.contracts.enums import (
 )
 from app.db import get_session_factory
 from app.models.verification import VerificationTask
+from app.modules.verification.tasks import dismiss_notifications_for_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +66,7 @@ def _expire_tasks_in_session(db: Session, now: datetime) -> int:
         return 0
 
     rejected_activities: set[UUID] = set()
-    expired_count = 0
+    expired_rows: list[VerificationTask] = []
 
     for task in due_tasks:
         try:
@@ -84,12 +85,14 @@ def _expire_tasks_in_session(db: Session, now: datetime) -> int:
                         "expire_tasks: reject_activity skipped/failed for activity_id=%s",
                         task.activity_id,
                     )
-            expired_count += 1
+            expired_rows.append(task)
         except Exception:
             logger.exception("expire_tasks: failed expiring task_id=%s", task.id)
 
     db.flush()
-    return expired_count
+    if expired_rows:
+        dismiss_notifications_for_tasks(db, expired_rows)
+    return len(expired_rows)
 
 
 _expire_tasks_in_session.__module__ = "app.modules.verification.tasks"

@@ -18,7 +18,7 @@ from app.contracts.enums import TaskStatus
 from app.contracts.events import ActivityMerged
 from app.db import get_session_factory
 from app.models.verification import VerificationTask
-from app.modules.verification.tasks import current_utc_now
+from app.modules.verification.tasks import current_utc_now, dismiss_notifications_for_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +58,8 @@ def close_merged_activity_tasks_in_session(
             "actor_user_id": str(event.actor_user_id),
         }
     db.flush()
+    if rows:
+        dismiss_notifications_for_tasks(db, rows)
     return len(rows)
 
 
