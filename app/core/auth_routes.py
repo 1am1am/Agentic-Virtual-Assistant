@@ -25,7 +25,7 @@ from app.core.accounts import (
     start_session,
     take_attempt,
 )
-from app.core.deps import get_app_settings, get_db, require_user
+from app.core.deps import get_app_settings, get_db, optional_user, require_user
 from app.core.errors import AppError, RateLimitedError
 from app.core.middleware import LOGIN_PATH, is_htmx, render_error
 from app.core.security import (
@@ -132,10 +132,14 @@ def _render_form(
     *,
     status: int = 200,
 ) -> Response:
-    """Render with an existing CSRF token or issue an anonymous cookie for the form."""
+    """Keep verified and anonymous sessions, and replace a rejected login session."""
 
     holder = Response()
-    request.state.session = ensure_session(request, holder, settings)
+    if getattr(request.state, "session", None) is None:
+        session = ensure_session(request, holder, settings)
+        if session.user_id is not None and optional_user(request) is None:
+            session = issue_session(holder, settings)
+        request.state.session = session
     response = templates.TemplateResponse(request, template, context, status_code=status)
     for key, value in holder.raw_headers:
         if key == b"set-cookie":

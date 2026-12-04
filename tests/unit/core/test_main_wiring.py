@@ -13,7 +13,7 @@ from uuid import uuid4
 
 import pytest
 from cryptography.fernet import Fernet
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from app import jobs
@@ -433,13 +433,14 @@ def _notification(read: bool = False) -> NotificationDTO:
 def _logged_in(
     build: Callable[[], FastAPI], monkeypatch: pytest.MonkeyPatch
 ) -> tuple[TestClient, str]:
-    """A client with a really signed session cookie and no database.
+    """Use the auth dependency's validated role state and a signed cookie for CSRF."""
 
-    ``require_user`` is replaced (it would open a DB session); the signed cookie is still real, so
-    ``base.html`` sees ``is_authenticated`` (it draws the bell slot) and ``csrf_protect`` runs for real.
-    """
+    def validated_user(request: Request) -> CurrentUser:
+        request.state.user_role = "user"
+        return USER
+
     app = build()
-    app.dependency_overrides[require_user] = lambda: USER
+    app.dependency_overrides[require_user] = validated_user
     app.dependency_overrides[get_db] = lambda: None
     monkeypatch.setitem(templates.env.globals, "regulation_footer", lambda: None)
     session = SessionData(csrf="c" * 43, user_id=USER.id)

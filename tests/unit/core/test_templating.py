@@ -45,13 +45,20 @@ def make_request(path: str = "/activities", session: SessionData | None = None) 
 # --------------------------------------------------------------------------- layout_context
 
 
-def test_a_session_with_a_user_is_authenticated() -> None:
+@pytest.mark.parametrize("role", ["user", "admin"])
+def test_a_validated_session_with_a_user_is_authenticated(role: str) -> None:
     request = make_request("/tracker", SessionData(csrf="c", user_id=USER_ID))
+    request.state.user_role = role
     assert layout_context(request) == {
         "is_authenticated": True,
-        "is_admin": False,
+        "is_admin": role == "admin",
         "current_path": "/tracker",
     }
+
+
+def test_a_signed_claim_without_authentication_hides_signed_in_controls() -> None:
+    request = make_request("/login", SessionData(csrf="c", user_id=USER_ID))
+    assert layout_context(request)["is_authenticated"] is False
 
 
 def test_an_anonymous_session_is_not_authenticated() -> None:
