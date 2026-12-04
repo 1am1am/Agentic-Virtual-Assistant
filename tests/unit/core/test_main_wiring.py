@@ -1,6 +1,7 @@
 """Wiring of create_app() (T1.4 parts 2-3): catalog runtime, drl and notifications routers, scheduler lifespan.
 
 Owner: M1 | Layer: test
+T1.12.4: the localhost redirect is off in production.
 No database is needed: create_app() must not touch it. The catalog bindings are module globals of
 M6's service, so each test starts from an unbound catalog (monkeypatch restores the old values).
 """
@@ -11,11 +12,12 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app import jobs
-from app.config import Settings
+from app.config import AppEnv, Settings
 from app.contracts.common import CurrentUser
 from app.contracts.enums import NotificationType
 from app.contracts.notifications import NotificationDTO, NotificationPayload
@@ -23,6 +25,7 @@ from app.contracts.recommendation import RecommendationList
 from app.core import events, timeutil
 from app.core.deps import get_db, require_user
 from app.core.errors import NotFoundError
+from app.core.middleware import LocalhostRedirectMiddleware, RequestContextMiddleware
 from app.core.security import (
     CSRF_HEADER_NAME,
     SESSION_COOKIE_NAME,
@@ -508,3 +511,65 @@ def test_mark_read_without_a_csrf_token_is_a_422(
     monkeypatch.setattr(notifications_web, "mark_read", lambda *a: pytest.fail("must not run"))
     assert client.post(f"/notifications/{uuid4()}/read").status_code == 422
     assert client.post("/notifications/read-all").status_code == 422
+
+
+# --- production wiring (T1.12.4) -------------------------------------------------------------------
+
+_FERNET_KEY = Fernet.generate_key().decode()
+
+
+def _production_settings() -> Settings:
+    """Valid production settings with every guarded field explicit (ignores .env and the shell)."""
+    return Settings(
+        _env_file=None,
+        app_env="production",  # type: ignore[arg-type]
+        secret_key=SECRET,
+        calendar_token_key=_FERNET_KEY,
+        public_base_url="https://campusquest.example.com",
+        llm_mode="real",
+        google_calendar_mode="real",
+    )
+
+
+def _non_production_settings(env: str) -> Settings:
+    return Settings(_env_file=None, app_env=env, secret_key=SECRET)  # type: ignore[arg-type]
+
+
+def _middleware_classes(app: FastAPI) -> list[type]:
+    """User middleware, outermost first (``add_middleware`` inserts at index 0)."""
+    return [middleware.cls for middleware in app.user_middleware]
+
+
+def test_production_does_not_add_the_localhost_redirect() -> None:
+    classes = _middleware_classes(create_app(_production_settings()))
+    assert LocalhostRedirectMiddleware not in classes
+    assert RequestContextMiddleware in classes
+
+
+@pytest.mark.parametrize("env", [AppEnv.DEVELOPMENT, AppEnv.DEMO])
+def test_outside_production_the_localhost_redirect_is_added(env: AppEnv) -> None:
+    classes = _middleware_classes(create_app(_non_production_settings(env)))
+    assert LocalhostRedirectMiddleware in classes
+
+
+@pytest.mark.parametrize("env", [AppEnv.DEVELOPMENT, AppEnv.PRODUCTION])
+def test_the_request_id_middleware_stays_outermost(env: AppEnv) -> None:
+    settings = _production_settings() if env == AppEnv.PRODUCTION else _non_production_settings(env)
+    assert _middleware_classes(create_app(settings))[0] is RequestContextMiddleware
+
+
+def test_production_does_not_redirect_127_0_0_1(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(templates.env.globals, "regulation_footer", lambda: None)  # no database
+    client = TestClient(create_app(_production_settings()), follow_redirects=False)
+    response = client.get("/login", headers={"host": "127.0.0.1"})
+    assert response.status_code == 200
+
+
+def test_development_still_redirects_127_0_0_1_to_localhost(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(templates.env.globals, "regulation_footer", lambda: None)  # no database
+    client = TestClient(create_app(_non_production_settings("development")), follow_redirects=False)
+    response = client.get("/login", headers={"host": "127.0.0.1"})
+    assert response.status_code == 307
+    assert response.headers["location"].startswith("http://localhost")
