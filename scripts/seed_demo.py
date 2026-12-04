@@ -1,10 +1,15 @@
 """Seed: --base (term, accounts sv1-sv4), --activities, --reset-demo. Owners M3 + M4 (base seed by M1).
 
-Owner: M3 | Layer: edge | Status: --base implemented (T1.8, M1); --activities and --reset-demo implemented (M3)
+Owner: M3 | Layer: edge | Status: --base implemented (T1.8, M1); --activities and --reset-demo implemented (M3); refuses to run in production (T1.12.3, M1)
 Composition root / edge code.
 Module doc: docs/modules/M03_AI_Quality_and_Safety.md
 
 Run from the repository root: ``python -m scripts.seed_demo --base`` (docs/planning/04 §5).
+
+Production guard (T1.12.3): with ``APP_ENV=production`` every option is refused (exit code 2)
+before any database or prompt, because the demo accounts share a known password and
+``--reset-demo`` deletes data. ``APP_ENV`` is read with ``app.config.read_app_env`` so the refusal
+also works when the other production settings are missing.
 
 ``--base`` makes the data every demo needs and nothing else:
 - the current term, through ``profile.service.get_current_term`` (M8 creates the default term of
@@ -49,6 +54,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.config import AppEnv, read_app_env
 from app.contracts.activity import ActivityEdit, ActivitySearchQuery
 from app.contracts.enums import (
     ActivityFormat,
@@ -480,7 +486,17 @@ def main(
     prompt: Callable[[str], str] = getpass.getpass,
     confirm: Callable[[str], str] = input,
 ) -> int:
-    """[script] Run the requested seed steps. Returns the process exit code (0 ok, 1 error, 2 usage)."""
+    """[script] Run the requested seed steps. Returns the process exit code (0 ok, 1 error, 2 usage).
+
+    In production it prints one English line to stderr and raises ``SystemExit(2)`` (T1.12.3).
+    """
+    if read_app_env() == AppEnv.PRODUCTION:
+        print(
+            "seed_demo refuses to run when APP_ENV=production: "
+            "it would create demo accounts or delete data on the live server.",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
     parser = build_parser()
     args = parser.parse_args(argv)
     if not (args.base or args.activities or args.reset_demo):
