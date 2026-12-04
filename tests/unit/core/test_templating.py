@@ -47,20 +47,12 @@ def make_request(path: str = "/activities", session: SessionData | None = None) 
 
 def test_a_session_with_a_user_is_authenticated() -> None:
     request = make_request("/tracker", SessionData(csrf="c", user_id=USER_ID))
-    assert layout_context(request) == {
-        "is_authenticated": True,
-        "is_admin": False,
-        "current_path": "/tracker",
-    }
+    assert layout_context(request) == {"is_authenticated": True, "current_path": "/tracker"}
 
 
 def test_an_anonymous_session_is_not_authenticated() -> None:
     request = make_request("/login", SessionData(csrf="c", user_id=None))
-    assert layout_context(request) == {
-        "is_authenticated": False,
-        "is_admin": False,
-        "current_path": "/login",
-    }
+    assert layout_context(request) == {"is_authenticated": False, "current_path": "/login"}
 
 
 def test_no_cookie_and_no_session_is_not_authenticated() -> None:
@@ -86,7 +78,7 @@ def test_csrf_context_still_returns_the_session_token() -> None:
 def test_the_layout_context_never_uses_a_key_a_route_is_likely_to_pass() -> None:
     # Starlette lets a context processor override the route's own context.
     keys = set(layout_context(make_request())) | set(csrf_context(make_request()))
-    assert keys == {"is_authenticated", "is_admin", "current_path", "csrf_token", "csrf_field_name"}
+    assert keys == {"is_authenticated", "current_path", "csrf_token", "csrf_field_name"}
 
 
 def test_both_processors_are_registered_on_the_shared_templates() -> None:

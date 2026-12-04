@@ -24,14 +24,13 @@ from app.models.base import (
 
 
 class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """A user account (student or admin)."""
+    """A student account (docs/02 §4.1). No role column: every user is a student."""
 
     __tablename__ = "users"
 
     email: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str]
     display_name: Mapped[str | None]
-    role: Mapped[str] = mapped_column(server_default=text("'user'"))
     is_active: Mapped[bool] = mapped_column(server_default=text("true"))
     failed_login_count: Mapped[int] = mapped_column(server_default=text("0"))
     locked_until: Mapped[datetime | None]
@@ -40,7 +39,6 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         # docs/02: email is stored lowercase. The login code lowercases it (M01 §7); this CHECK
         # makes a code path that forgets to do so fail instead of creating "A@x" next to "a@x".
         CheckConstraint("email = lower(email)", name="email_lowercase"),
-        CheckConstraint("role IN ('user', 'admin')", name="role"),
     )
 
 
