@@ -2,12 +2,12 @@
 
 | Item | Value |
 |---|---|
-| Project | CampusQuest Assistant (localhost web app for HCMUS ĐRL activities) |
+| Project | CampusQuest Assistant (web app for HCMUS ĐRL activities; localhost for development and the demo, one VPS for production) |
 | Owner | M1 (runtime), M4 (demonstration), M7 (Google Cloud project) |
-| Version | v1.3 (2026-11-14) — replaces the v1.0 "Deployment" plan; there is **no public hosting** (D-05) |
-| Related | `01_Architecture_Overview.md` §10, `03_Integration_and_Testing.md` §9 |
+| Version | v1.3.1 (2026-12-04) — v1.3 (2026-11-14) replaced the v1.0 "Deployment" plan; v1.3.1 adds §9 production on one VPS (D-05 amended) |
+| Related | `01_Architecture_Overview.md` §10, `03_Integration_and_Testing.md` §9, `05_Production_Roadmap_Plan.md`, `../notes/deploy-runbook.md` (written in T1.12.6) |
 
-> **Summary.** The app runs on a laptop with Docker Compose (app + PostgreSQL/pgvector), opened at `http://localhost:8000`. Every member runs the same setup for development. One **demo laptop** is used for milestone reviews and the final demo; a **backup laptop** holds the same commit and a fresh database dump. Gemini and Google Calendar need internet; both have offline fallbacks (`replay` cache, fake calendar) for emergencies.
+> **Summary.** The app runs on a laptop with Docker Compose (app + PostgreSQL/pgvector), opened at `http://localhost:8000`. Every member runs the same setup for development. One **demo laptop** is used for milestone reviews and the final demo; a **backup laptop** holds the same commit and a fresh database dump. Gemini and Google Calendar need internet; both have offline fallbacks (`replay` cache, fake calendar) for emergencies. **Production** (from 2026-12-04, T1.12) runs the same code on one VPS behind HTTPS: see §9.
 
 ---
 
@@ -19,6 +19,7 @@
 | CI (GitHub Actions) | Tests | Postgres service | `fake` | `fake` | — |
 | Demo laptop (`APP_ENV=demo`) | Milestones, final demo | Compose Postgres (named volume) | `real` (switch to `replay` in emergencies) | `real` | `http://localhost:8000` |
 | Backup laptop | Fallback | Restored from the latest dump | `real`/`replay` | `real`/`fake` | `http://localhost:8000` |
+| Production VPS (`APP_ENV=production`, §9) | Public use | Compose Postgres (named volume, no published port) | `real` | `real` | `https://<DOMAIN>` |
 
 ## 2. Setup (≤ 10 commands, in README)
 
@@ -134,3 +135,44 @@ Release: `git pull` on the demo laptop after each milestone; tag `ms2`, `mvp`, `
 - [ ] Backup video recorded (M4).
 - [ ] Final eval report and course report submitted (M3, M2).
 - [ ] Each member rehearsed their segment twice.
+
+
+## 9. Production on one VPS (v1.3.1, T1.12)
+
+Production is the same codebase on one server. Localhost stays the runtime for development, CI and the demo laptop. Plan: the task list "Production on a VPS (T1.12)" (2026-12-03); roadmap `05_Production_Roadmap_Plan.md` v1.1. Go-live: **Tue 08/12/2026**.
+
+**Services** (`docker-compose.prod.yml`, started with `make prod-up`):
+
+| Service | Role | Published ports |
+|---|---|---|
+| `db` | `pgvector/pgvector:pg16`, named volume `pgdata`, healthcheck | none |
+| `migrate` | one-shot `alembic upgrade head`; `app` starts only after it completes successfully | none |
+| `app` | the image of the `Dockerfile`; non-root; **one** uvicorn worker (`--proxy-headers`); APScheduler in-process | none (`expose 8000`) |
+| `caddy` | automatic HTTPS for `{$DOMAIN}`, reverse proxy to `app:8000`, request body cap 6 MB, security headers | `80`, `443` |
+| `crawler` (optional, profile `crawler`, off by default) | Facebook crawler slot, reaches the app at `http://app:8000` | none |
+
+**Rules**
+
+- `/internal/*` and `/dev/*` are never reachable from the Internet (Caddy returns 404). API docs (`/docs`, `/redoc`, `/openapi.json`) are off.
+- Migrations run as a separate step (`migrate` service or `make prod-migrate`), never at app start.
+- One worker only: in-RAM state (source links, LLM token bucket) and the scheduler assume one process; more workers need a new plan.
+- Secrets live only in `.env.production` on the server (`chmod 600`, git-ignored), generated on the server and never pasted into chats or commits.
+- Demo data never reaches production: `scripts.seed_demo` refuses to run, and the TEST regulation is never active (INV-9, M4 loader).
+- Sign-up is public at first; an email-domain restriction is optional (T1.12 Task 11).
+- Backups: nightly `pg_dump -Fc` to `backups/`, 7 days kept, one copy off the server; restore drilled before go-live (runbook).
+
+**Production variables** (names only; values are set on the server):
+
+| Variable | Production value |
+|---|---|
+| `APP_ENV` | `production` (the app refuses to start with weak settings: short `SECRET_KEY`, invalid `CALENDAR_TOKEN_KEY`, non-HTTPS or localhost `PUBLIC_BASE_URL`, fake modes) |
+| `LLM_MODE` / `GOOGLE_CALENDAR_MODE` | `real` / `real` |
+| `COOKIE_SECURE` | `true` (forced) |
+| `SECRET_KEY` | random, at least 16 characters |
+| `CALENDAR_TOKEN_KEY` | fixed Fernet key, identical across restarts |
+| `PUBLIC_BASE_URL`, `GOOGLE_OAUTH_REDIRECT_URI` | `https://<DOMAIN>` and `https://<DOMAIN>/calendar/oauth/callback` |
+| `SHOW_LLM_LOG_PAGE` | `false` (forced) |
+| `ALLOW_TEST_REGULATION` | `false` |
+| `LLM_MAX_CALLS_PER_MINUTE` | below the Gemini quota (protects it from sign-up abuse) |
+
+`APP_ENV=production` and the guard arrive with T1.12.3; until then this table describes the target, not the code.

@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Owner | M1 (Tech Lead); updated in stand-up |
-| Last update | 2026-11-30 |
+| Last update | 2026-12-04 |
 
 Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file tracks what is still **open** or **assumed**, and the GitHub setup status.
 
@@ -140,6 +140,28 @@ Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file trac
 | 2026-11-28 | T1.4 part 3: M4's `notifications/web.py` router is included in `create_app()` with `dependencies=[Depends(require_user)]` (`/notifications`, `/partials/bell`, `POST /notifications/{id}/read`, `POST /notifications/read-all`). M4 has no `handlers.py`, so nothing is registered. The e2e xfail of step 7 (`/notifications`) is removed; `AuthzCase` `notifications-mark-read` added (a foreign user gets the same 404 as for an unknown id). The bell slot of `base.html` needed no change: on pages without `unread_count` it fetches `/partials/bell` on `load`; on `/notifications` it is drawn with the count and only polls |
 | 2026-11-28 | T1.4 part 3: layering decision for the notification job: M4 re-exports `deliver_due_notifications` from `notifications/service.py` (M4 patch `fix(notifications): T4.6 re-export ...`), because `test_layering` lets `app/jobs.py` import only `service`, `handlers`, `jobs` or `web` of a package and `delivery.py` is none of them. A re-export does NOT change `signatures.txt` (`test_signatures` skips names whose `__module__` is another file). `app/jobs.py`: job id `notifications-deliver-due`, every 15 minutes, `replace_existing`, `max_instances=1`, `coalesce`, through `_run_safely`; `now` is read at each run; start-up run last, with `startup=True` |
 | 2026-11-28 | OPEN (M1 + M4): docs disagree on where the job lives: doc 03 §4.6 says `notifications/service.py`, `Module_IO_Rules.md` §10.4 says `notifications/jobs.py`, M04 §12 lists `{service,delivery,web}.py`. The code follows doc 03 and M04; correct IO §10.4 (the snapshot is unaffected) |
+
+## Production on one VPS (T1.12, decided 2026-12-03, recorded by CR T1.12.2 on 2026-12-04)
+
+| Decision | Value | Owner |
+|---|---|---|
+| Hosting | One VPS with Docker Compose and Caddy (HTTPS). Vercel and serverless dropped; no `RUNTIME` flag | Team / M1 |
+| Go-live | Tue 08/12/2026 | Team |
+| Sign-up | Public first; student-email restriction optional if time remains (T1.12 Task 11) | Team |
+| Facebook crawler | Same VPS, compose profile `crawler`, off by default, opt-in | Team; crawler author, M9, M6 |
+| Ground rules | `AGENTS.md` §1–2, `M01` §2 and §12, spec v1.2.1 (NG-6, D-05, I-24, I-27), planning 04 §9 and planning 01 (T1.12) amended; `/internal/*` and `/dev/*` are never public | M1 |
+| Contracts, schema | No change. `CONTRACTS_VERSION` unchanged; no migration | M1 |
+
+Open items for this CR:
+
+| Question | Owner | Status |
+|---|---|---|
+| VPS provider, plan and domain | Team | Open (T1.12 Task 1) |
+| Where do off-server backups go? Default assumption: `rsync` to the backup laptop | Team | Open |
+| M4 loader treats `production` like `demo` for INV-9 (TEST regulation never active) | M4 | Before T1.12 Task 6 |
+| `docs/planning/05_Production_Roadmap_Plan.md` v1.1 (VPS instead of Vercel) | M1 | Done in T1.12.2 |
+| Still say "localhost" without the production exception: `docs/01_Architecture_Overview.md` (P10, §10, ADR "public hosting out of scope"), `docs/README.md`, `docs/planning/03_Integration_and_Testing.md` | M1 | Not in the T1.12.2 file list; propose a follow-up edit in the same CR |
+| The plan names `docs/04_Local_Runtime_and_Demonstration.md`; the real path is `docs/planning/04_Local_Runtime_and_Demonstration.md` (edited there) | M1 | Ruling recorded |
 
 ## GitHub setup (repository `1am1am/Agentic-Virtual-Assistant`)
 
