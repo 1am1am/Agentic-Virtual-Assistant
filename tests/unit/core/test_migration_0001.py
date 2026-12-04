@@ -197,7 +197,9 @@ def test_the_migrated_schema_equals_the_one_built_from_the_models(
     from_models = _snapshot(pg_models_engine)
     for kind in migrated:
         m_set = {(r[0], *r[2:]) for r in migrated[kind]} if kind == "columns" else migrated[kind]
-        f_set = {(r[0], *r[2:]) for r in from_models[kind]} if kind == "columns" else from_models[kind]
+        f_set = (
+            {(r[0], *r[2:]) for r in from_models[kind]} if kind == "columns" else from_models[kind]
+        )
         assert m_set - f_set == set(), f"only in the migration: {kind}"
         assert f_set - m_set == set(), f"only in the models: {kind}"
     # the snapshot is not empty: it holds every column and constraint the models declare
