@@ -64,6 +64,7 @@ def layout_context(request: Request) -> dict[str, bool | str]:
     session = _session_of(request)
     return {
         "is_authenticated": session is not None and session.user_id is not None,
+        "is_admin": getattr(request.state, "user_role", None) == "admin",
         "current_path": request.url.path,
     }
 

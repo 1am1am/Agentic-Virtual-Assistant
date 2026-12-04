@@ -30,6 +30,9 @@
   ("ĐRL của tôi", ["/dashboard"]),
   ("Lịch", ["/calendar"]),
 ] -%}
+{%- if is_admin|default(false) -%}
+  {%- set nav_items = nav_items + [("Quản trị", ["/admin"])] -%}
+{%- endif -%}
 {%- set htmx_config = {
   "allowScriptTags": false,
   "timeout": 20000,
