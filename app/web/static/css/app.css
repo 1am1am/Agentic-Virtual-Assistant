@@ -761,6 +761,7 @@ details > summary { min-block-size: var(--cq-tap); }
 .auth-page { max-inline-size: 29rem; margin-inline: auto; padding-block: var(--cq-s5); }
 .auth-page .cq-panel { padding: clamp(var(--cq-s5), 4vw, var(--cq-s8)); box-shadow: var(--cq-shadow-label); }
 .auth-page form button { inline-size: 100%; }
+.cq-account-facts dd { margin-inline-start: 0; overflow-wrap: anywhere; }
 .cq-auth-layout { display: grid; align-items: center; gap: var(--cq-s4) var(--cq-s8); }
 .cq-auth-lead { padding: var(--cq-s3) 0; }
 .cq-auth-lead p { color: var(--cq-muted); font-size: var(--cq-text-sm); margin-block-end: var(--cq-s1); }

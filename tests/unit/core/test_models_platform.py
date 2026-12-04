@@ -49,12 +49,15 @@ def test_users_columns() -> None:
         "is_active": ("BOOLEAN", False),
         "failed_login_count": ("INTEGER", False),
         "locked_until": ("TIMESTAMP WITH TIME ZONE", True),
+        "email_verified_at": ("TIMESTAMP WITH TIME ZONE", True),
+        "password_changed_at": ("TIMESTAMP WITH TIME ZONE", True),
         "created_at": ("TIMESTAMP WITH TIME ZONE", False),
         "updated_at": ("TIMESTAMP WITH TIME ZONE", False),
     }
     assert list(_columns(User)) == [
         "id", "email", "password_hash", "display_name", "role", "is_active",
-        "failed_login_count", "locked_until", "created_at", "updated_at",
+        "failed_login_count", "locked_until", "email_verified_at", "password_changed_at",
+        "created_at", "updated_at",
     ]  # fmt: skip
 
 

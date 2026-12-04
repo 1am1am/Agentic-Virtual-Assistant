@@ -5,6 +5,8 @@ Shared platform code (owner M1). Any module may import it.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 """
 
+from email.errors import HeaderParseError
+from email.headerregistry import Address
 from enum import StrEnum
 from functools import lru_cache
 from typing import Literal, Self
@@ -39,11 +41,16 @@ class Settings(BaseSettings):
     .env.example works before every module's settings exist.
     """
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+    )
 
     app_env: AppEnv = AppEnv.DEVELOPMENT
-    database_url: str = "postgresql+psycopg://campusquest:campusquest@localhost:5432/campusquest"
-    secret_key: str = ""
+    database_url: str = Field(
+        default="postgresql+psycopg://campusquest:campusquest@localhost:5432/campusquest",
+        repr=False,
+    )
+    secret_key: str = Field(default="", repr=False)
     cookie_secure: bool = False
     public_base_url: str = "http://localhost:8000"
     llm_mode: LLMMode = "fake"
@@ -69,6 +76,57 @@ class Settings(BaseSettings):
     # of this variable from .env until M4 switches to this field).
     allow_test_regulation: bool = False
     feature_llm_change_summary: bool = False
+    auth_smtp_host: str = ""
+    auth_smtp_port: int = Field(default=587, ge=1, le=65535)
+    auth_smtp_mode: Literal["starttls", "tls", "plain"] = "starttls"
+    auth_smtp_username: str = Field(default="", repr=False)
+    auth_smtp_password: SecretStr = SecretStr("")
+    auth_mail_from: str = ""
+
+    @model_validator(mode="after")
+    def _check_auth_mail(self) -> Self:
+        """Validate opt-in account email without including configuration values in errors."""
+
+        username = self.auth_smtp_username
+        has_password = bool(self.auth_smtp_password.get_secret_value())
+        if not self.auth_smtp_host:
+            if self.auth_mail_from or username or has_password:
+                raise ValueError("AUTH_SMTP_HOST is required when account email is configured")
+            return self
+        if bool(username) != has_password:
+            raise ValueError(
+                "Set both AUTH_SMTP_USERNAME and AUTH_SMTP_PASSWORD, or leave both empty"
+            )
+        if self.auth_smtp_mode == "plain" and (
+            self.app_env == AppEnv.PRODUCTION
+            or self.auth_smtp_host not in {"localhost", "127.0.0.1", "::1"}
+            or username
+        ):
+            raise ValueError(
+                "Plain account SMTP is only allowed without credentials on local development"
+            )
+        try:
+            sender = Address(addr_spec=self.auth_mail_from)
+            base = urlsplit(self.public_base_url)
+            _ = base.port
+        except (ValueError, HeaderParseError):
+            raise ValueError(
+                "Account mail needs a valid AUTH_MAIL_FROM and PUBLIC_BASE_URL"
+            ) from None
+        if not self.auth_mail_from.isascii() or sender.addr_spec != self.auth_mail_from:
+            raise ValueError("AUTH_MAIL_FROM must be a single email address")
+        if (
+            base.scheme not in {"http", "https"}
+            or not base.hostname
+            or base.username is not None
+            or base.password is not None
+            or base.path not in {"", "/"}
+            or base.query
+            or base.fragment
+            or any(char.isspace() for char in self.public_base_url)
+        ):
+            raise ValueError("Account email needs PUBLIC_BASE_URL set to the app origin")
+        return self
 
     @field_validator("database_url")
     @classmethod
@@ -149,7 +207,9 @@ def _is_public_https_url(url: str) -> bool:
 class _EnvOnlySettings(BaseSettings):
     """Reads only APP_ENV, so it never trips the production guard of ``Settings``."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+    )
 
     app_env: AppEnv = AppEnv.DEVELOPMENT
 

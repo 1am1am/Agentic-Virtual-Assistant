@@ -36,7 +36,7 @@
 
 | Owner | Tables |
 |---|---|
-| M1 Platform | `users`, `llm_call_logs`, `llm_cache` |
+| M1 Platform | `users`, `auth_sessions`, `auth_challenges`, `auth_rate_limits`, `llm_call_logs`, `llm_cache` |
 | M9 Ingestion & verification | `raw_announcements`, `verification_tasks`, `activity_feedback` |
 | M2 Extraction | `extraction_runs` |
 | M6 Catalog | `activities`, `activity_sessions`, `activity_source_links`, `activity_revisions` |
@@ -100,9 +100,27 @@ erDiagram
 | is_active | boolean | default true |
 | failed_login_count | int | default 0 |
 | locked_until | timestamptz | null |
+| role | text | `user` (default) or `admin`, checked by 0002 |
+| email_verified_at | timestamptz | null until mailbox verification |
+| password_changed_at | timestamptz | null on legacy rows until the password is set |
 | created_at, updated_at | timestamptz | |
 
-No role column: every user is a student (spec §6.1).
+**auth_sessions**
+
+`digest` is a SHA-256 primary key for a random handle. `user_id` references users with
+ON DELETE CASCADE. `role` records the role at login and `expires_at` is indexed.
+
+**auth_challenges**
+
+`digest` is a SHA-256 primary key. `purpose` distinguishes signup, password reset
+and verification. Signup stores the canonical email until expiry. Other purposes
+reference the owning user with ON DELETE CASCADE. One current proof per purpose and
+target. `expires_at` is indexed.
+
+**auth_rate_limits**
+
+`bucket` is a keyed digest, `hits` is a positive count and `expires_at` is indexed.
+The application periodically purges expired authentication state.
 
 **llm_call_logs** (append-only)
 

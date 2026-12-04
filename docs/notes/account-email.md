@@ -1,0 +1,37 @@
+# Account email and password recovery (T1.15)
+
+## Deploy
+
+1. Configure the same database as the app and run `alembic upgrade head` before starting the
+   new app. Revision 0003 preserves 0002 accounts and their roles. Users sign in again once.
+2. Set `PUBLIC_BASE_URL` to the real app origin. Use HTTPS in production. Configure
+   `AUTH_SMTP_HOST`, `AUTH_SMTP_PORT`, `AUTH_SMTP_MODE`, `AUTH_MAIL_FROM` and, if the
+   relay requires it, `AUTH_SMTP_USERNAME` and `AUTH_SMTP_PASSWORD` in the runtime environment.
+   Choose `starttls` (normally 587) or `tls` (normally 465) as required by the relay. Keep
+   credentials in the server's ignored environment file and verify the sender with the provider.
+   Turn off link tracking for account mail. Admin sessions expire after eight hours by default.
+3. On production, public signup and recovery stay off until mail is configured. Existing
+   users can still sign in. They can verify their original address in Account to enable student
+   recovery. Their email remains the login identifier.
+4. Smoke-test mail with accounts your team controls. For a development-only SMTP sink listening
+   on loopback, use `AUTH_SMTP_MODE=plain` and omit SMTP credentials. Use an SMTP sink rather
+   than a real user mailbox in automated tests.
+
+## Manual verification
+
+- Register with a test mailbox. The first form asks only for email. Visit the received link,
+  set the display name and password, then sign in. Test a repeated link and an expired code.
+- From two browser profiles, sign in to the same test student account. Request password reset
+  and try both the old and new passwords. The previously signed-in profiles must ask for login.
+- Check an unknown and a known email get the same response, and that the SMTP inbox receives
+  a message only for an eligible account. Verify logs contain no addresses, passwords or codes
+  and that an email code appears in the browser form, not in a request URL.
+- Update the name in Account. Use a student to visit the admin area and confirm it is denied.
+  Confirm the Account page contains only the signed-in user's account data.
+- Use an active admin in a scratch environment to rehearse recovery. A trusted VPS operator
+  runs `python -m scripts.recover_admin` in the app runtime, using its configured database.
+  An operator supplies the identity and password interactively. Recovery revokes existing
+  sessions, preserves the role, and leaves student accounts alone.
+
+Transport and relay acceptance should be checked on the actual production domain with the
+team's SMTP relay. CI uses controlled mail delivery and Postgres scratch databases.

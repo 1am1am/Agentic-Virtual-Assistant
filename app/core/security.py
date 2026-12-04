@@ -10,8 +10,8 @@ What lives here
   make "unknown email" take as long as "wrong password".
 - Session: ONE signed cookie holds ``{csrf token, user id or None}``. An anonymous visitor gets a
   cookie too (only the CSRF token), so the login and register forms are CSRF-protected. Login and
-  logout issue a NEW cookie with a NEW token (no session fixation). The cookie is stateless: the
-  signature and a 7-day age limit are the only checks, so a stolen cookie works until it expires.
+  logout rotate or clear the cookie. A logged-in cookie carries an opaque handle that require_user
+  checks against the current database session.
 - CSRF: ``verify_csrf`` compares the submitted token with the one in the session.
 - Lockout: pure rules (``is_locked``, ``after_failure``, ``after_success``). The route reads and
   writes ``users.failed_login_count`` / ``users.locked_until`` and COMMITS before raising
@@ -26,8 +26,9 @@ thresholds (5 failures, 15 minutes) are fixed by the spec (docs/01 §9), so they
 import hashlib
 import hmac
 import math
+import re
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import lru_cache
 from uuid import UUID
@@ -130,10 +131,11 @@ def dummy_verify(password: str) -> None:
 
 @dataclass(frozen=True)
 class SessionData:
-    """Content of the signed cookie: the CSRF token, and the user id once logged in."""
+    """Signed CSRF state and, after login, the handle of a DB-backed session."""
 
-    csrf: str
+    csrf: str = field(repr=False)
     user_id: UUID | None = None
+    handle: str | None = field(default=None, repr=False)
 
 
 class _ClockSigner(TimestampSigner):
@@ -170,6 +172,18 @@ def new_csrf_token() -> str:
     return secrets.token_urlsafe(32)
 
 
+def new_auth_handle() -> str:
+    """Generate a 256-bit URL-safe browser session handle or email code."""
+
+    return secrets.token_urlsafe(32)
+
+
+def valid_auth_handle(value: str) -> bool:
+    """Accept the canonical handle shape before hashing or querying it."""
+
+    return re.fullmatch(r"[A-Za-z0-9_-]{43}", value) is not None
+
+
 def encode_session(data: SessionData, secret_key: str) -> str:
     """Return the signed, timestamped cookie value for ``data``.
 
@@ -178,6 +192,8 @@ def encode_session(data: SessionData, secret_key: str) -> str:
     True
     """
     payload = {"c": data.csrf, "u": str(data.user_id) if data.user_id is not None else None}
+    if data.handle is not None:
+        payload["s"] = data.handle
     return _serializer(secret_key).dumps(payload)
 
 
@@ -207,8 +223,11 @@ def decode_session(value: str | None, secret_key: str) -> SessionData | None:
         return SessionData(csrf=csrf)
     if not isinstance(raw_user, str):
         return None
+    handle = payload.get("s")
+    if handle is not None and (not isinstance(handle, str) or not valid_auth_handle(handle)):
+        return None
     try:
-        return SessionData(csrf=csrf, user_id=UUID(raw_user))
+        return SessionData(csrf=csrf, user_id=UUID(raw_user), handle=handle)
     except ValueError:
         return None
 
@@ -219,7 +238,11 @@ def read_session(request: Request, settings: Settings) -> SessionData | None:
 
 
 def issue_session(
-    response: Response, settings: Settings, *, user_id: UUID | None = None
+    response: Response,
+    settings: Settings,
+    *,
+    user_id: UUID | None = None,
+    handle: str | None = None,
 ) -> SessionData:
     """Start a NEW session on ``response``: new CSRF token, cookie set, data returned.
 
@@ -227,7 +250,7 @@ def issue_session(
     logout so an old token or cookie never survives a change of identity. Cookie: HttpOnly,
     SameSite=Lax, 7 days, ``Secure`` = ``settings.cookie_secure``.
     """
-    data = SessionData(csrf=new_csrf_token(), user_id=user_id)
+    data = SessionData(csrf=new_csrf_token(), user_id=user_id, handle=handle)
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=encode_session(data, settings.secret_key),

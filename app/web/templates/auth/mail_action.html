@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% set signup = action == "/register/confirm" %}
+{% set forgot = action == "/forgot-password" %}
+{% set verify = action == "/account/verify-email" %}
+{% set title_vi = "Hoàn tất đăng ký" if signup else "Quên mật khẩu" if forgot else "Xác minh email" if verify else "Đặt lại mật khẩu" %}
+{% block title %}{{ title_vi }} - CampusQuest{% endblock %}
+{% block content %}
+<main class="container auth-page">
+  <div class="cq-auth-layout">
+    <div class="cq-auth-lead">
+      <p>Hoạt động sinh viên HCMUS</p>
+      <strong>Lên lịch tham gia và theo dõi Điểm Rèn Luyện.</strong>
+    </div>
+    <section class="cq-panel" aria-labelledby="auth-title">
+      <h1 id="auth-title">{{ title_vi }}</h1>
+      {% if error_vi %}<div class="form-errors"><p role="alert">{{ error_vi }}</p></div>{% endif %}
+      {% if notice_vi %}<p role="status">{{ notice_vi }}</p>{% endif %}
+      {% if not mail_ready %}
+      <p>{{ unavailable_vi }}</p>
+      {% elif not (forgot and notice_vi) %}
+      {% if forgot %}
+      <p>Nhập email bạn dùng cho CampusQuest để nhận hướng dẫn đặt lại mật khẩu.</p>
+      {% else %}
+      <p>Dùng mã trong thư CampusQuest. Mỗi mã chỉ dùng được một lần.</p>
+      {% endif %}
+      <form method="post" action="{{ action }}">
+        <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+        {% if forgot %}
+        <label>Email
+          <input name="email" type="email" maxlength="254" required autocomplete="username">
+        </label>
+        {% else %}
+        <label>Mã xác nhận
+          <input name="auth_code" type="text" maxlength="43" required autocomplete="one-time-code"
+                 spellcheck="false" autocapitalize="none" data-account-code>
+        </label>
+        {% if signup %}
+        <label>Tên hiển thị (không bắt buộc)
+          <input name="display_name" type="text" maxlength="100" autocomplete="name">
+        </label>
+        {% endif %}
+        {% if not verify %}
+        <label>Mật khẩu mới (ít nhất {{ password_min }} ký tự)
+          <input name="password" type="password" required minlength="{{ password_min }}" maxlength="128"
+                 autocomplete="new-password">
+        </label>
+        <label>Nhập lại mật khẩu mới
+          <input name="password_confirmation" type="password" required minlength="{{ password_min }}" maxlength="128"
+                 autocomplete="new-password">
+        </label>
+        {% endif %}
+        {% endif %}
+        <button type="submit">{{ "Gửi hướng dẫn" if forgot else "Xác minh email" if verify else "Tạo tài khoản" if signup else "Lưu mật khẩu mới" }}</button>
+      </form>
+      {% endif %}
+      {% if verify %}
+      <p><a href="/account">Về tài khoản</a></p>
+      {% else %}
+      {% if signup %}<p><a href="/register">Yêu cầu mã đăng ký mới</a></p>{% endif %}
+      {% if not signup and not forgot %}<p><a href="/forgot-password">Yêu cầu mã đặt lại mới</a></p>{% endif %}
+      {% if forgot and notice_vi %}<p><a href="/reset-password">Tôi đã nhận được mã</a></p>{% endif %}
+      <p><a href="/login">Về trang đăng nhập</a></p>
+      {% endif %}
+    </section>
+  </div>
+</main>
+{% endblock %}

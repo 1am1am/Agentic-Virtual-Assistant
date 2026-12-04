@@ -55,6 +55,8 @@ DEFAULT_EVIDENCE_DIR = "data/evidence"
 
 # (table, owner column): rows deleted with the account (docs/02 §6). Fixed names, never user input.
 OWNED_TABLES: tuple[tuple[str, str], ...] = (
+    ("auth_sessions", "user_id"),
+    ("auth_challenges", "user_id"),
     ("student_profiles", "user_id"),
     ("busy_slots", "user_id"),
     ("calendar_connections", "user_id"),

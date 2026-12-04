@@ -47,6 +47,7 @@ from app.config import AppEnv, Settings, get_settings
 from app.contracts.drl import RegulationDTO
 from app.contracts.events import DomainEvent
 from app.core import events, timeutil
+from app.core.account_routes import router as account_router
 from app.core.admin_routes import router as admin_router
 from app.core.auth_routes import router as auth_router
 from app.core.deps import csrf_protect, require_user
@@ -205,6 +206,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestContextMiddleware)  # last added = outermost
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(auth_router)  # /login, /register (public) and /logout (require_user)
+    app.include_router(account_router)  # email proofs and signed-in account settings
     app.include_router(admin_router)  # /admin/* (require_admin)
     app.include_router(legal_router)  # /privacy, /terms (public)
     # /dev/llm-logs: login required here; the route itself answers 404 unless SHOW_LLM_LOG_PAGE.

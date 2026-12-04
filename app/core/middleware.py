@@ -173,7 +173,13 @@ def render_error(
         "details": list(details.values()) if details else [],
         "request_id": request_id_of(request),
     }
-    return templates.TemplateResponse(request, "error.html", context, status_code=status)
+    return templates.TemplateResponse(
+        request,
+        "error.html",
+        context,
+        status_code=status,
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
 
 
 # ----------------------------------------------------------------------- error handlers
