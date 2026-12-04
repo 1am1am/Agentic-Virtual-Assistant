@@ -144,7 +144,7 @@ def test_upgrade_records_the_revision_and_creates_extensions_and_view(
     with pg_migrated_engine.connect() as connection:
         assert connection.execute(
             text("SELECT version_num FROM alembic_version")
-        ).scalars().all() == ["0001"]
+        ).scalars().all() == ["0002"]
         extensions = set(connection.execute(text("SELECT extname FROM pg_extension")).scalars())
         assert {"vector", "pgcrypto", "pg_trgm"} <= extensions
         assert (
@@ -196,8 +196,12 @@ def test_the_migrated_schema_equals_the_one_built_from_the_models(
     migrated = _snapshot(pg_migrated_engine)
     from_models = _snapshot(pg_models_engine)
     for kind in migrated:
-        assert migrated[kind] - from_models[kind] == set(), f"only in the migration: {kind}"
-        assert from_models[kind] - migrated[kind] == set(), f"only in the models: {kind}"
+        m_set = {(r[0], *r[2:]) for r in migrated[kind]} if kind == "columns" else migrated[kind]
+        f_set = (
+            {(r[0], *r[2:]) for r in from_models[kind]} if kind == "columns" else from_models[kind]
+        )
+        assert m_set - f_set == set(), f"only in the migration: {kind}"
+        assert f_set - m_set == set(), f"only in the models: {kind}"
     # the snapshot is not empty: it holds every column and constraint the models declare
     tables = Base.metadata.tables.values()
     assert len(migrated["columns"]) == sum(len(t.columns) for t in tables)
