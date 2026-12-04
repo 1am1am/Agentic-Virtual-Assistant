@@ -23,6 +23,7 @@ Provide the running app skeleton on localhost, shared infrastructure (config, DB
 - LLM gateway: `generate_structured`, `generate_text` (P1), `embed_texts`, prompt loading, cache, call log, `real/fake/replay`, quota guard (T1.6: implemented in `app/llm/`).
 - `/dev/llm-logs` page (no content; `app/core/dev_routes.py`), the `llm` field of `/health`, `scripts/llm_smoke.py` (real-API check), `scripts/delete_user.py`, `make backup` / `make restore`.
 - Integration lead in Week 2: keeps `main` green, runs the demo-laptop setup with M4.
+- Production runtime (T1.12, after the demo): one VPS with Docker Compose (`db`, one-shot `migrate`, `app` with one uvicorn worker, `caddy`), production settings guard, backups and runbook (`docs/planning/04_Local_Runtime_and_Demonstration.md` §9, `docs/notes/deploy-runbook.md`). `/internal/*` and `/dev/*` are never public.
 
 Out of scope: module business logic, prompt wording, Google Calendar (M7).
 
@@ -92,6 +93,6 @@ None upstream. Downstream: every module. On Day 3 every module's `service.py` mu
 **Your task:** implement the platform, local runtime and LLM gateway above (Python 3.12, FastAPI sync routes, SQLAlchemy 2.0, Alembic, Pydantic v2, `google-genai`, Jinja2 + HTMX).
 **You may modify:** `app/core/**`, `app/llm/**`, `app/{main,config,db,jobs}.py`, `app/models/{__init__,base,platform}.py`, `alembic/**`, `app/web/templates/{base,error}.html`, `app/web/templates/{auth,dev}/**`, the M1 components (`flash`, `pagination`, `badge`, `empty_state`, `form_errors`), `app/web/static/**`, `app/web/filters.py`, `data/vocab/activity_fields.yaml`, root tooling files, `.github/**`, `AGENTS.md`, `CLAUDE.md`, `tests/unit/{core,llm}/**`, `scripts/{delete_user,llm_smoke}.py`, `tests/integration/test_llm_logs_page.py` (T1.6 exception).
 **Keep consistent:** `app/contracts/*` must match doc 03 exactly; tables must match doc 02. On any contradiction, stop and report it.
-**Do not:** add Celery/Redis/LangChain/a JS build or public-hosting config; call Gemini outside `app/llm`; log prompts, tokens or user data; weaken auth to make tests pass.
+**Do not:** add Celery/Redis/LangChain/a JS build, a serverless or multi-server hosting config, or any hosting file other than the single-VPS files of T1.12 (`docker-compose.prod.yml`, `Caddyfile`, `.env.production.example`, production `Makefile` targets); call Gemini outside `app/llm`; log prompts, tokens or user data; weaken auth to make tests pass.
 **Verify first:** `google-genai` method/config names with a 10-line smoke script (DEV-07).
 **Definition of done:** §11 passes in CI; `README.md` setup in ≤ 10 commands.

@@ -4,11 +4,11 @@
 |---|---|
 | Document | `docs/00_Product_Specification.md` |
 | Stage | **Stage 1 — Product Specification** |
-| Version | **1.2** (2026-11-13) — **approved** (all recommended decisions, incl. D-19 and D-20) |
+| Version | **1.2** (2026-11-13) — **approved** (all recommended decisions, incl. D-19 and D-20); **amended 2026-12-04** (production on one VPS, see revision history) |
 | Team | 9 university students, 3 weeks (~15 working days) |
 | Core language | **Python** [C] |
 | Development method | **All 9 members write code with AI coding assistants** [C]. A rule about *how* the team builds, not a requirement that each member builds an AI feature. |
-| Runtime environment | **Localhost only** [C]: the app runs on a team laptop with Docker Compose; no public web hosting. |
+| Runtime environment | **Localhost for development and the demo, one VPS for production** [C]: Docker Compose on a team laptop (development, demo); Docker Compose + Caddy (HTTPS) on one VPS for public use. `/internal/*` and `/dev/*` are never public. |
 | Stage 2 documents | **Regenerated for v1.2** (2026-11-13): see `README.md`. |
 
 ### Revision history
@@ -18,6 +18,7 @@
 | 1.0 | 2026-11-12 | First specification; approved with all recommended decisions. |
 | 1.1 | 2026-11-12 | "Every member uses AI" clarified as AI-assisted coding (DEV-01…DEV-09), not one AI component per member. |
 | **1.2** | 2026-11-13 | (1) **Localhost instead of web hosting** to reduce scale. (2) **Google Calendar integration** for personalization (busy-time import + add-to-calendar); **map/distance comparison deferred** (P2). (3) **No moderator team:** when the AI is unsure, the **user** checks and confirms the information; users can report wrong data. (4) **Chatbot removed.** Related simplifications: email notifications and scheduled source monitoring moved to P2. |
+| **1.2.1** | 2026-12-04 | **Production on one VPS** (team decisions of 2026-12-03): localhost stays the development and demo runtime; the app is also run publicly on one VPS behind HTTPS on a custom domain, go-live Tue 08/12/2026; public sign-up first (student-email restriction optional); a Facebook crawler may run on the same server. Changed: runtime row, §0 item 6, I-24 (scoped to development) and new I-27, NG-6, §6.7 Security, D-05. No functional requirement, contract, schema or migration changes. |
 
 **Tags used in this document:** **[C]** confirmed by the brief or the team · **[A]** assumption, to be checked · **[R]** recommendation · **[D-xx]** decision needing approval (§6.9.3).
 
@@ -60,7 +61,7 @@ Key design choices:
 3. **The user is the reviewer.** There is no moderator team. Uncertain fields, possible duplicates and conflicting updates are shown to the user, who confirms or corrects them. Other users can report wrong information.
 4. **Personal data never goes to the LLM.** Profiles, scores and calendar busy times are processed only by Python on the local machine.
 5. **Google Calendar for personalization:** import busy times (read-only) to detect conflicts; one click to add a tracked activity to the user's Google Calendar (which also gives phone reminders).
-6. **Small scale:** localhost, Docker Compose, no chatbot, no social-media scraping, no public hosting.
+6. **Small scale:** Docker Compose on localhost for development and the demo, one VPS for production (no serverless, no multi-server), no chatbot, no social-media scraping.
 7. **All 9 members build with AI coding assistants under one set of rules** (§3).
 
 **Biggest blockers:** (1) official HCMUS ĐRL regulation document not yet provided; (2) Gemini model ID/quota to confirm; (3) a Google Cloud project with OAuth set up for Google Calendar; (4) course rubric — the chatbot was removed, so confirm the course accepts a non-conversational assistant [D-02].
@@ -94,9 +95,10 @@ Key design choices:
 | I-21 | Evidence upload implies file security work. | Scope | P0: note/link only; file upload P1. |
 | I-22 | Course deliverables unknown. | Missing | Assume live demo + report [A-09]; confirm [D-16]. |
 | I-23 | All members code with AI assistants, with no rules for consistency or safety. | Missing | DEV-01…DEV-09 (§3.2) [D-18]. |
-| I-24 | **Localhost** means: no HTTPS, app only runs while the laptop is on, one machine holds all data. | Constraint (v1.2) | Reminders shown when the app is open + Google Calendar events for reliable reminders; scheduled jobs catch up on start; demo on the presenter's laptop with a backup laptop and a DB dump. |
+| I-24 | **Localhost** (development and demo) means: no HTTPS, app only runs while the laptop is on, one machine holds all data. | Constraint (v1.2) | Reminders shown when the app is open + Google Calendar events for reliable reminders; scheduled jobs catch up on start; demo on the presenter's laptop with a backup laptop and a DB dump. |
 | I-25 | **Google Calendar** access involves OAuth and personal data. | Privacy (v1.2) | Read-only **free/busy** data only (no event titles), stored as busy intervals; tokens encrypted; disconnect deletes everything; never sent to the LLM [D-19]. |
 | I-26 | Without moderators, wrong or spam activities can enter the shared catalog. | Quality (v1.2) | Field-level "AI / user-confirmed" labels, mandatory user confirmation of uncertain fields, user reports with a warning banner, full revision history (§6.6.5). |
+| I-27 | **Production on one VPS** (v1.2.1) is reachable from the Internet: weak settings, demo data and internal pages become real risks. | Security (v1.2.1) | `APP_ENV=production` refuses to start with a short `SECRET_KEY`, an invalid Fernet key, a non-HTTPS or localhost base URL, or fake LLM/calendar modes; demo seed and TEST regulation refuse to run; only the reverse proxy publishes ports; `/internal/*`, `/dev/*` and API docs are never public; one uvicorn worker; nightly backups with a tested restore. |
 
 ---
 
@@ -213,7 +215,7 @@ Ranking (REC-03), conflict detection (REC-02) and Google Calendar processing are
 | NG-3 | Integration with HCMUS official systems. | No access. |
 | NG-4 | Officially confirming or awarding ĐRL. | Only the university can. |
 | NG-5 | Inventing regulations, categories or points. | Prohibited [C]. |
-| NG-6 | **Public web hosting**, HTTPS deployment, multi-machine setup. | **v1.2:** localhost only. |
+| NG-6 | Serverless platforms, multi-server or multi-region hosting, autoscaling. | **v1.2.1:** one VPS for production, localhost for development and the demo. |
 | NG-7 | **Chatbot / conversational interface.** | **v1.2:** removed. |
 | NG-8 | **Moderator team / admin review queue.** | **v1.2:** users verify. |
 | NG-9 | Native mobile apps; training custom ML models; microservices. | Scope and time. |
@@ -615,7 +617,7 @@ JPEG/PNG/WebP/PDF ≤ 5 MB; type checked by content; random file names; stored o
 |---|---|
 | **Reliability** | Raw input saved before any LLM call; LLM timeout 30 s, 2 retries on 429/5xx; idempotent pipeline (hash + prompt version); scheduled jobs catch up on start; `pg_dump` before the demo. |
 | **Performance** (one laptop, ≤ 20 local users, ≤ 2,000 activities [A-05]) | Pages ≤ 1.5 s p95 (excluding LLM); text extraction ≤ 20 s p90, URL ≤ 30 s; recommendations ≤ 2 s; Google free/busy sync ≤ 10 s. |
-| **Security** (proportionate to localhost) | Argon2/bcrypt passwords; HttpOnly + SameSite cookies (Secure flag off on plain http localhost); CSRF tokens; ownership checks on every object; SSRF guard; HTML escaping; secrets only in `.env` (not committed); app binds to `127.0.0.1` by default. |
+| **Security** (localhost for development; stricter on the production VPS, I-27) | Argon2/bcrypt passwords; HttpOnly + SameSite cookies (Secure flag off on plain http localhost, always on in production over HTTPS); CSRF tokens; ownership checks on every object; SSRF guard; HTML escaping; secrets only in `.env` (not committed); app binds to `127.0.0.1` by default on localhost; in production only the reverse proxy publishes ports (80, 443) and the app and database publish none. |
 | **Privacy** | Only public announcement content goes to Gemini. Profiles, scores, schedules, **calendar data**, participations and evidence never do. Calendar: free/busy only, encrypted token, delete on disconnect. User-pasted timetable text (P1) only with a warning, not stored. Minimal profile fields (no student ID, phone, address, birth date). Account deletion removes all personal data. Team reads Gemini and Google API data terms [D-01]. |
 | **Maintainability** | Python 3.12, type hints, ruff, pytest; shared Pydantic contracts; ≥ 80% coverage for deterministic modules; prompts, vocabularies, rules, weights in data files; PR review for every merge (DEV-04). |
 | **Usability** | Vietnamese UI; labels *Từ thông báo / Ước tính / Chưa rõ / Đã xác nhận / Người dùng xác nhận / AI trích xuất* in text, not color only; responsive to 360 px; every AI field editable by the submitter before publishing; helpful empty states. |
@@ -749,7 +751,7 @@ JPEG/PNG/WebP/PDF ≤ 5 MB; type checked by content; random file names; stored o
 | D-02 | Chatbot | **Changed v1.2: removed.** Confirm the course accepts a non-conversational assistant. |
 | D-03 | Frontend | Approved: FastAPI + Jinja2 + HTMX. |
 | D-04 | Database | Approved: PostgreSQL 16 + pgvector in Docker Compose. |
-| D-05 | Hosting | **Changed v1.2: localhost only** (Docker Compose on the demo laptop; backup laptop). |
+| D-05 | Hosting | **Changed v1.2: localhost only** (Docker Compose on the demo laptop; backup laptop). **Amended v1.2.1 (2026-12-03/04): localhost for development and the demo; one VPS with Docker Compose and Caddy for production** (no Vercel or serverless; go-live Tue 08/12/2026). |
 | D-06 | Catalog visibility & review | **Changed v1.2: shared local catalog, user verification + user reports, no moderator.** |
 | D-07 | Authentication | Approved: local email + password accounts. |
 | D-08 | Regulation document | Approved: by Day 3; one owner + one reviewer. |
@@ -808,6 +810,12 @@ JPEG/PNG/WebP/PDF ≤ 5 MB; type checked by content; random file names; stored o
 | Auth | `argon2-cffi`, signed session cookies |
 | Testing / quality | `pytest`, fake LLM, `ruff`, pre-commit, GitHub Actions |
 | Run environment | **Docker Compose on localhost** (app + Postgres); `.env` for secrets; `pg_dump` backups |
+
+---
+
+## Amendment v1.2.1 (2026-12-04)
+
+Team decisions of 2026-12-03, recorded by change request T1.12.2: production runs on one VPS behind HTTPS (D-05 amended, NG-6 narrowed, I-27 added); public sign-up first; the Facebook crawler may share the server. Development and the demo stay on localhost. Contracts (`1.3.x`), schema and functional requirements are unchanged.
 
 ---
 

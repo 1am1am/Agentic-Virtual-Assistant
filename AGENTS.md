@@ -1,20 +1,20 @@
-# AI Coding Ground Rules — CampusQuest Assistant (v1.3)
+# AI Coding Ground Rules — CampusQuest Assistant (v1.3; amended 2026-12-04 by T1.12.2: production on one VPS)
 
 > This file, `AGENTS.md` at the repository root, is the **single source** of the AI coding rules (spec DEV-01). `CLAUDE.md` imports it; Codex, Cursor and GitHub Copilot read it directly (`.github/copilot-instructions.md` and `.cursor/rules/` point here). Edit only this file. Give your assistant this file + `docs/handoff/Module_IO_Rules.md` + your module document (`docs/modules/<yours>.md`) + `docs/03_API_and_Integration_Contracts.md` + the tables you own in `docs/02_Database_Design.md`.
 
 ## 1. What this project is
 
-CampusQuest Assistant is a **localhost** web application for HCMUS-VNU students. Students paste activity announcements (text or URL); Google Gemini extracts structured activity data; **when the AI is unsure, the submitting student confirms or corrects the fields** (there is no moderator); other students can report wrong information. The app estimates the **ĐRL** (Điểm Rèn Luyện, conduct score; 5 categories with maxima, total ≤ 100) each activity may give **using only the official regulation**, recommends activities that fit the student's remaining ĐRL needs and schedule (manual busy slots + **Google Calendar free/busy**), lets them add activities to Google Calendar, and tracks participation with in-app reminders. There is **no chatbot** and **no public hosting**. Built by 9 students in 3 weeks, all coding with AI assistants.
+CampusQuest Assistant is a web application for HCMUS-VNU students. It runs on **localhost** for development and the demo, and on **one VPS behind HTTPS** for production (`docs/planning/04_Local_Runtime_and_Demonstration.md` §9). Students paste activity announcements (text or URL); Google Gemini extracts structured activity data; **when the AI is unsure, the submitting student confirms or corrects the fields** (there is no moderator); other students can report wrong information. The app estimates the **ĐRL** (Điểm Rèn Luyện, conduct score; 5 categories with maxima, total ≤ 100) each activity may give **using only the official regulation**, recommends activities that fit the student's remaining ĐRL needs and schedule (manual busy slots + **Google Calendar free/busy**), lets them add activities to Google Calendar, and tracks participation with in-app reminders. There is **no chatbot**. `/internal/*` and `/dev/*` are never reachable from the Internet. Built by 9 students in 3 weeks, all coding with AI assistants.
 
 ## 2. Fixed technical stack (do not change)
 
 - Python 3.12; FastAPI with **sync** routes; Pydantic v2; SQLAlchemy 2.0 typed ORM; Alembic.
-- PostgreSQL 16 + pgvector, in Docker Compose on localhost.
+- PostgreSQL 16 + pgvector, in Docker Compose: localhost for development; one VPS for production (`docker-compose.prod.yml`, Caddy for HTTPS, one uvicorn worker).
 - Jinja2 + HTMX + Pico.css; **no JavaScript build, no React/Vue**; no JSON API in P0.
 - Gemini via `google-genai`, **only through `app/llm/gateway.py`**.
 - Google Calendar via `google-auth-oauthlib` / `google-api-python-client`, **only through `app/modules/calendar/google_client.py`**.
 - APScheduler in-process; FastAPI `BackgroundTasks` for the pipeline.
-- pytest, ruff, uv. No Celery, Redis, LangChain, microservices, new databases or hosting configs.
+- pytest, ruff, uv. No Celery, Redis, LangChain, microservices, new databases, serverless platforms or hosting setups other than the single-VPS Compose + Caddy files of T1.12.
 
 ## 3. Architecture rules
 
