@@ -45,6 +45,7 @@ def test_users_columns() -> None:
         "email": ("TEXT", False),
         "password_hash": ("TEXT", False),
         "display_name": ("TEXT", True),
+        "role": ("TEXT", False),
         "is_active": ("BOOLEAN", False),
         "failed_login_count": ("INTEGER", False),
         "locked_until": ("TIMESTAMP WITH TIME ZONE", True),
@@ -52,7 +53,7 @@ def test_users_columns() -> None:
         "updated_at": ("TIMESTAMP WITH TIME ZONE", False),
     }
     assert list(_columns(User)) == [
-        "id", "email", "password_hash", "display_name", "is_active",
+        "id", "email", "password_hash", "display_name", "role", "is_active",
         "failed_login_count", "locked_until", "created_at", "updated_at",
     ]  # fmt: skip
 
@@ -87,7 +88,12 @@ def test_llm_cache_columns() -> None:
 
 
 def test_declared_constraint_names() -> None:
-    assert _constraint_names(User) == {"pk_users", "uq_users_email", "ck_users_email_lowercase"}
+    assert _constraint_names(User) == {
+        "pk_users",
+        "uq_users_email",
+        "ck_users_email_lowercase",
+        "ck_users_role",
+    }
     assert _constraint_names(LLMCallLog) == {
         "pk_llm_call_logs",
         "fk_llm_call_logs_user_id_users",

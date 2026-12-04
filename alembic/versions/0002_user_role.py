@@ -21,13 +21,13 @@ def upgrade() -> None:
         "users",
         sa.Column(
             "role",
-            sa.String(),
+            sa.Text(),
             nullable=False,
             server_default=sa.text("'user'"),
         ),
     )
     op.create_check_constraint(
-        "ck_users_role",
+        "role",
         "users",
         "role IN ('user', 'admin')",
     )
