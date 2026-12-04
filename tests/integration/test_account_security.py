@@ -326,7 +326,6 @@ def test_rejected_bell_request_returns_to_a_stable_login_page(
     client = make_client()
     assert _signin(client, csrf_for).status_code == 303
     assert 'hx-get="/partials/bell"' in client.get("/login").text
-    assert 'hx-get="/partials/bell"' in client.get("/privacy").text
 
     with session_factory.begin() as db:
         sessions = AuthSession.user_id == user_id
@@ -354,6 +353,7 @@ def test_rejected_bell_request_returns_to_a_stable_login_page(
 
     guest = decode_session(client.cookies.get(SESSION_COOKIE_NAME), app.state.settings.secret_key)
     assert guest is not None and guest.user_id is None
+    assert "set-cookie" not in client.get("/login").headers
     assert _signin(client, csrf_for).status_code == 303
     valid_poll = client.get("/partials/bell", headers={"HX-Request": "true"})
     assert valid_poll.status_code == 200

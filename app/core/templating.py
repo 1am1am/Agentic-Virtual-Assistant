@@ -9,9 +9,9 @@ Lives in ``app/core`` (not ``app/web``) because ``app/core`` must not import upw
 filters (``vn_datetime``, ``field_label``, ...) and the ``regulation_footer`` global are registered on
 ``templates.env`` by ``app/main.py`` (``create_app``); until then ``regulation_footer()`` returns ``None``.
 
-Every template also gets ``is_authenticated`` (the request has a validated user session) and
-``current_path`` (for the active navigation link). Starlette lets a context processor override the
-route's own context, so a route must not pass a key of the same name.
+Every template also gets ``is_authenticated`` (the session names a user) and ``current_path`` (for the active
+navigation link). Starlette lets a context processor override the route's own context, so the processors
+only ever set the keys named here; a route must not pass a key of the same name.
 
 Every template gets ``csrf_token`` (the session's token, or ``""`` when there is no valid session)
 and ``csrf_field_name``. In a form: ``<input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">``.
@@ -56,11 +56,15 @@ def csrf_context(request: Request) -> dict[str, str]:
 
 
 def layout_context(request: Request) -> dict[str, bool | str]:
-    """Render signed-in controls only after the auth dependency validates the session."""
-    role = getattr(request.state, "user_role", None)
+    """Template context processor for ``base.html``: ``is_authenticated`` and ``current_path``.
+
+    ``is_authenticated`` only says that the session names a user; the login check itself is
+    ``require_user`` (a deleted or deactivated user is rejected there, not here).
+    """
+    session = _session_of(request)
     return {
-        "is_authenticated": role in {"user", "admin"},
-        "is_admin": role == "admin",
+        "is_authenticated": session is not None and session.user_id is not None,
+        "is_admin": getattr(request.state, "user_role", None) == "admin",
         "current_path": request.url.path,
     }
 
