@@ -4,11 +4,13 @@ No database and no network. Time is frozen with ``timeutil.frozen_clock`` (the c
 the same clock), so expiry is tested without sleeping.
 """
 
+import hashlib
 from datetime import UTC, datetime, timedelta
 from http.cookies import SimpleCookie
 from uuid import UUID
 
 import pytest
+from itsdangerous import BadSignature, URLSafeTimedSerializer
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -87,6 +89,24 @@ def test_session_round_trip_anonymous_and_logged_in() -> None:
         assert security.decode_session(security.encode_session(logged_in, KEY), KEY) == logged_in
 
 
+def test_legacy_stateless_and_database_backed_session_signatures_are_separate() -> None:
+    legacy = URLSafeTimedSerializer(
+        KEY,
+        salt="campusquest.session.v1",
+        signer=security._ClockSigner,
+        signer_kwargs={"key_derivation": "hmac", "digest_method": hashlib.sha256},
+    )
+    csrf = "a" * 43
+    with frozen_clock(T0):
+        old_cookie = legacy.dumps({"c": csrf, "u": str(USER_ID)})
+        new_cookie = security.encode_session(
+            SessionData(csrf=csrf, user_id=USER_ID, handle=security.new_auth_handle()), KEY
+        )
+        assert security.decode_session(old_cookie, KEY) is None
+        with pytest.raises(BadSignature):
+            legacy.loads(new_cookie)
+
+
 def test_session_is_valid_until_seven_days_and_expires_after() -> None:
     data = SessionData(csrf="a" * 43, user_id=USER_ID)
     with frozen_clock(T0):
@@ -108,7 +128,9 @@ def test_session_dated_in_the_future_is_rejected_not_a_crash() -> None:
 def test_tampered_signature_is_rejected() -> None:
     with frozen_clock(T0):
         value = security.encode_session(SessionData(csrf="a" * 43, user_id=USER_ID), KEY)
-        flipped = value[:-1] + ("A" if value[-1] != "A" else "B")
+        payload, signature = value.rsplit(".", 1)
+        swapped = "A" if signature[0] != "A" else "B"
+        flipped = f"{payload}.{swapped}{signature[1:]}"
         assert security.decode_session(flipped, KEY) is None
 
 

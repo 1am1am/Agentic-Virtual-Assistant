@@ -17,6 +17,14 @@
    on loopback, use `AUTH_SMTP_MODE=plain` and omit SMTP credentials. Use an SMTP sink rather
    than a real user mailbox in automated tests.
 
+## Roll back
+
+Stop the new app before running a schema downgrade. If reverting to any release before T1.15,
+rotate `SECRET_KEY` before starting that release so previously issued stateless cookies cannot
+be accepted again. Users will need to sign in. Keep `CALENDAR_TOKEN_KEY` unchanged so existing calendar tokens remain
+readable. Review the backup and rollback checks in the
+[production roadmap](../planning/05_Production_Roadmap_Plan.md).
+
 ## Manual verification
 
 - Register with a test mailbox. The first form asks only for email. Visit the received link,

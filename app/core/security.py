@@ -8,7 +8,7 @@ Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 What lives here
 - Passwords: ``hash_password`` / ``verify_password`` (Argon2id via argon2-cffi), ``dummy_verify`` to
   make "unknown email" take as long as "wrong password".
-- Session: ONE signed cookie holds ``{csrf token, user id or None}``. An anonymous visitor gets a
+- Session: ONE signed cookie holds CSRF state and an optional sign-in reference. An anonymous visitor gets a
   cookie too (only the CSRF token), so the login and register forms are CSRF-protected. Login and
   logout rotate or clear the cookie. A logged-in cookie carries an opaque handle that require_user
   checks against the current database session.
@@ -63,7 +63,8 @@ PASSWORD_TOO_LONG_VI = (
     f"Mật khẩu quá dài (tối đa {MAX_PASSWORD_LENGTH} ký tự). Vui lòng nhập mật khẩu ngắn hơn."
 )
 
-_SESSION_SALT = "campusquest.session.v1"
+# Separate database-backed cookies from the pre-T1.15 stateless format, including on rollback.
+_SESSION_SALT = "campusquest.session.v2"
 _MIN_CSRF_LENGTH = 16  # a session payload with a shorter token is rejected as malformed
 _EMAIL_FORBIDDEN_CHARS = frozenset('<>()[]\\,;:"')
 _MAX_EMAIL_LOCAL_LENGTH = 64
