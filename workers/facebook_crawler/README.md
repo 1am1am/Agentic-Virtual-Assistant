@@ -52,6 +52,48 @@ INGEST_WEBHOOK_URL=http://127.0.0.1:8900/internal/ingest/facebook python workers
 Bài đã gửi thành công được ghi vào `output/_sent.json`, nên chạy lại không gửi trùng. Muốn gửi lại từ
 đầu thì xoá file đó.
 
+## Chạy trên server Linux (không màn hình)
+
+Server chỉ **gửi đi** tới webhook của app, không nhận kết nối nào từ ngoài: không cần IP công khai hay
+mở cổng. Chromium vẫn chạy chế độ có cửa sổ, nhưng trên màn hình ảo (Xvfb). Không cần GPU. Nên dùng
+Ubuntu 24.04 (Python 3.12).
+
+**Cài một lần** (bằng user thường, không dùng root):
+
+```bash
+sudo apt update && sudo apt install -y git python3-venv xvfb x11vnc
+git clone https://github.com/1am1am/Agentic-Virtual-Assistant.git && cd Agentic-Virtual-Assistant
+git switch feat/facebook-crawler-worker        # khi đã gộp vào main thì bỏ dòng này
+python3 -m venv .venv-bot && source .venv-bot/bin/activate
+pip install -r workers/facebook_crawler/requirements.txt
+python -m playwright install --with-deps chromium   # cài thêm thư viện hệ thống, sẽ hỏi sudo
+cp workers/facebook_crawler/.env.example workers/facebook_crawler/.env
+chmod 600 workers/facebook_crawler/.env            # rồi điền URL webhook production và secret
+```
+
+**Đăng nhập Facebook trên server.** Không chép được `fb_profile/` từ Mac sang (cookie được mã hoá
+bằng keychain của máy), nên phải đăng nhập lại một lần trên server:
+
+1. Trên server: `workers/facebook_crawler/deploy/login_vnc.sh`
+2. Trên máy bạn: `ssh -L 5901:localhost:5901 <user>@<server>`
+3. Mở VNC viewer (macOS: Finder → Go → Connect to Server → `vnc://localhost:5901`), đăng nhập trong
+   cửa sổ Chromium, tự giải màn hình xác minh nếu có. Script tự thoát khi thấy "Dang nhap thanh cong".
+
+VNC chỉ nghe ở localhost của server, nên chỉ vào được qua SSH tunnel ở bước 2.
+
+**Thử một lần rồi đặt lịch:**
+
+```bash
+workers/facebook_crawler/deploy/run_daily.sh --dry-run     # cào, ghi outbox/, không gửi
+cat workers/facebook_crawler/output/_cron_logs/last_status.txt
+crontab -e    # dán dòng trong deploy/crontab.example, sửa đường dẫn và giờ
+```
+
+`run_daily.sh` chạy `run.py` trong `xvfb-run`, ghi log vào `output/_cron_logs/` (giữ 30 ngày), và
+không cho hai lần chạy chồng nhau hoặc chạy trong lúc đang đăng nhập qua VNC. Mỗi lần chạy ghi một
+dòng tóm tắt vào `output/_cron_logs/last_status.txt`. Khi dòng đó báo `CAN DANG NHAP LAI`, chạy lại
+`login_vnc.sh`; lần chạy sau sẽ tự tiếp tục.
+
 ## Hợp đồng gửi (Plan 4B)
 
 - Mỗi request một bài, `multipart/form-data`: phần `meta` (JSON) và tối đa 4 phần `image0`..`image3`.
@@ -85,7 +127,8 @@ nhiều lần trong ngày: Facebook dễ bắt xác minh hoặc khoá tài kho�
   cào có thể bị khoá; giao diện Facebook đổi bất cứ lúc nào làm crawler hỏng. App phải chạy bình thường
   khi không có dữ liệu Facebook. Nếu crawler bị chặn lặp lại, nên chuyển sang API chính thức (Graph API)
   hoặc dán tay.
-- **Dừng ngay:** Ctrl+C trong terminal đang chạy `run.py`. Không có tiến trình nền nào khác.
+- **Dừng ngay:** Ctrl+C trong terminal đang chạy `run.py`. Trên server: `pkill -f facebook_crawler/run.py`
+  để dừng lần đang chạy, và xoá dòng trong `crontab -e` để không chạy lại.
 - **Dừng hẳn:** xoá `INGEST_WEBHOOK_SECRET` trong `.env` (crawler không gửi được nữa), hoặc nhờ Tech Lead
   đổi khoá phía app. Xoá `fb_profile/` để bỏ phiên đăng nhập Facebook.
 - **Bí mật:** không commit `.env`, `fb_profile/` (chứa cookie Facebook), `output/`, `outbox/`.
@@ -111,3 +154,6 @@ Test không mở trình duyệt và không gọi mạng ngoài (server giả ch�
 | `run.py` | Cào rồi gửi, ghi sổ bài đã gửi |
 | `fake_receiver.py` | Server giả để thử |
 | `api_server.py` | Công cụ xem kết quả cào trên máy (không bắt buộc, không liên quan app) |
+| `deploy/run_daily.sh` | Chạy một lần trên server không màn hình (cron gọi file này) |
+| `deploy/login_vnc.sh` | Đăng nhập Facebook trên server qua VNC và SSH tunnel |
+| `deploy/crontab.example` | Dòng cron mẫu, mỗi ngày một lần |
