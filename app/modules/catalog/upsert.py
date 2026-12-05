@@ -439,6 +439,7 @@ def _new_manual_row(
     pending: bool,
     embedding: list[float] | None,
     timestamp: datetime,
+    initial_status: ActivityStatus | None = None,
 ) -> Any:
     """Prepare a new USER row and fresh children before any Session mutation.
 
@@ -458,10 +459,15 @@ def _new_manual_row(
         value = getattr(activity, name)
         payload[name] = value if isinstance(value, datetime) else _to_json_value(value)
     activity_id = uuid4()
+    resolved_status = (
+        ActivityStatus.PENDING_CONFIRMATION
+        if pending
+        else (initial_status or ActivityStatus.PUBLISHED)
+    )
     row = models.Activity(
         **payload,
         id=activity_id,
-        status=(ActivityStatus.PENDING_CONFIRMATION if pending else ActivityStatus.PUBLISHED).value,
+        status=resolved_status.value,
         reject_reason=None,
         merged_into_id=None,
         created_by=submitter_id,
@@ -533,6 +539,7 @@ def _new_extraction_row(
     canonical_url: str | None,
     embedding: list[float] | None,
     timestamp: datetime,
+    initial_status: ActivityStatus | None = None,
 ) -> Any:
     """Prepare owned parent and cascading children, all with explicit identity/time.
 
@@ -553,7 +560,7 @@ def _new_extraction_row(
     status = (
         ActivityStatus.PENDING_CONFIRMATION
         if activity.needs_user_confirmation
-        else ActivityStatus.PUBLISHED
+        else (initial_status or ActivityStatus.PUBLISHED)
     )
     row = models.Activity(
         **payload,

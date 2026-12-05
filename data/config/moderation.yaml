@@ -1,0 +1,10 @@
+# Policy duyệt bài (Plan 4A — 05_Production_Roadmap_Plan.md §3).
+# Đổi `mode` để thay đổi hành vi đăng bài: open | admin_review | hybrid.
+
+mode: admin_review
+auto_approve_min_independent_sources: 2
+min_account_age_hours: 24
+escalate_after_reports: 2
+trusted_sources: []
+per_source_mode:
+  facebook: admin_review

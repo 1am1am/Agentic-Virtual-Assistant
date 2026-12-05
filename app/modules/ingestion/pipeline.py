@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 import app.core.errors as _core_errors
 import app.modules.catalog.service as _catalog_service
 import app.modules.extraction.service as _extraction_service
+import app.modules.moderation.service as _moderation_service
 import app.modules.verification.service as _verification_service
 from app.contracts.activity import ActivityEdit, SessionEdit, UpsertOutcome
 from app.contracts.common import UncertainField
@@ -188,12 +189,32 @@ def plan_outcome_tasks_and_pipeline_outcome(
                 ),
             )
 
+        if outcome.status == ActivityStatus.PENDING_REVIEW:
+            return (
+                specs,
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.PENDING_REVIEW,
+                    activity_id=outcome.activity_id,
+                    message_vi="Đã tiếp nhận thông báo và chuyển sang hàng đợi quản trị viên duyệt.",
+                ),
+            )
+
         return (
             specs,
             PipelineOutcome(
                 kind=PipelineOutcomeKind.CREATED_PUBLISHED,
                 activity_id=outcome.activity_id,
                 message_vi="Đã tạo và công bố hoạt động thành công.",
+            ),
+        )
+
+    if outcome.status == ActivityStatus.PENDING_REVIEW:
+        return (
+            specs,
+            PipelineOutcome(
+                kind=PipelineOutcomeKind.PENDING_REVIEW,
+                activity_id=outcome.activity_id,
+                message_vi="Đã ghi nhận thông báo bổ sung cho hoạt động đang chờ quản trị viên duyệt.",
             ),
         )
 
@@ -484,11 +505,46 @@ def process_raw_announcement_in_session(
                     row.url,
                     batch_activity_count=batch_activity_count,
                 )
+                if (
+                    upsert_outcome.activity_id is not None
+                    and (
+                        upsert_outcome.created
+                        or upsert_outcome.status == ActivityStatus.PENDING_REVIEW
+                    )
+                    and upsert_outcome.status
+                    in (ActivityStatus.PUBLISHED, ActivityStatus.PENDING_REVIEW)
+                    and callable(getattr(_catalog_service, "get_activity_for_admin", None))
+                    and callable(getattr(_catalog_service, "moderate_activity_status", None))
+                    and (
+                        getattr(_catalog_service, "_is_moderation_ready", None) is None
+                        or _catalog_service._is_moderation_ready()
+                    )
+                ):
+                    moderated_status = _moderation_service.evaluate_submission_moderation(
+                        db,
+                        upsert_outcome.activity_id,
+                        source_kind=row.input_type,
+                        is_new_submission=upsert_outcome.created,
+                    )
+                    upsert_outcome = upsert_outcome.model_copy(update={"status": moderated_status})
                 task_specs, pipe_outcome = plan_outcome_tasks_and_pipeline_outcome(
                     upsert_outcome,
                     list(norm_activity.uncertain_fields),
                     norm_activity=norm_activity,
                 )
+                # Privacy guard (Plan 4A): if a non-owner merged into another user's PENDING_REVIEW
+                # activity, do not expose that foreign pending activity_id in the outcome link.
+                if (
+                    pipe_outcome.kind == PipelineOutcomeKind.PENDING_REVIEW
+                    and not upsert_outcome.created
+                    and pipe_outcome.activity_id is not None
+                    and callable(getattr(_catalog_service, "get_activity_for_admin", None))
+                ):
+                    pending_act = _catalog_service.get_activity_for_admin(
+                        db, pipe_outcome.activity_id
+                    )
+                    if row.submitted_by is None or pending_act.created_by != row.submitted_by:
+                        pipe_outcome = pipe_outcome.model_copy(update={"activity_id": None})
                 target_activity_id = getattr(upsert_outcome, "activity_id", None)
                 if row.submitted_by is not None and target_activity_id is not None:
                     for spec in task_specs:

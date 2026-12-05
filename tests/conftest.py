@@ -89,7 +89,7 @@ from app.modules.ingestion import sources as ingestion_sources
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 DEFAULT_NOW = "2026-11-12T09:00:00+07:00"
 # Module globals of app/modules/catalog/service.py that create_app() binds (M1, T1.4 part 2).
-CATALOG_BINDINGS = ("_read_runtime", "_source_io", "_mutation_io", "_upsert_io")
+CATALOG_BINDINGS = ("_read_runtime", "_source_io", "_mutation_io", "_upsert_io", "_moderation_io")
 
 
 class FixtureUser(FrozenModel):
@@ -125,6 +125,12 @@ def unbound_catalog_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     """Start every test with the catalog runtime unbound, whatever ran before (see module docstring)."""
     for name in CATALOG_BINDINGS:
         monkeypatch.setattr(catalog_service, name, None)
+
+
+@pytest.fixture(autouse=True)
+def default_open_moderation_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep legacy P0 tests in open mode unless a Plan 4A test sets MODERATION_MODE."""
+    monkeypatch.setenv("MODERATION_MODE", "open")
 
 
 @pytest.fixture(autouse=True)

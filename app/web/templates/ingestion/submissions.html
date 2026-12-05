@@ -1,0 +1,58 @@
+{# My submissions list (/submissions) | Owner: M9 | Plan 4A #}
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+
+{% block title %}Bài tôi đã gửi — CampusQuest{% endblock %}
+
+{% block content %}
+<main class="container cq-page-narrow">
+  <header>
+    <h1>Bài tôi đã gửi</h1>
+    <p>Theo dõi trạng thái các thông báo bạn đã gửi, bao gồm cả hoạt động đang chờ quản trị viên duyệt.</p>
+    <p><a href="/submit" role="button">Gửi thông báo mới</a></p>
+  </header>
+
+  {% if not submissions %}
+  <article>
+    <p>Bạn chưa gửi thông báo nào.</p>
+  </article>
+  {% else %}
+  {% for entry in submissions %}
+  <article>
+    <header>
+      <div>
+        <span class="badge">{{ entry.input_type_label }}</span>
+        <small>{{ entry.created_at | vn_datetime }}</small>
+      </div>
+      {% if entry.preview_text %}
+        <p>{{ entry.preview_text }}</p>
+      {% elif entry.url %}
+        <p>{{ entry.url }}</p>
+      {% endif %}
+    </header>
+
+    {% if entry.activities %}
+      <ul>
+        {% for act in entry.activities %}
+        <li>
+          {{ status_badge(act.status) }}
+          {% if act.can_view %}
+            <a href="/activities/{{ act.id }}">{{ act.title }}</a>
+          {% else %}
+            <span>{{ act.title }}</span>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p><small>Trạng thái xử lý: {{ entry.raw_status_label }}</small></p>
+    {% endif %}
+
+    <footer>
+      <a href="/submissions/{{ entry.raw_id }}">Xem chi tiết xử lý</a>
+    </footer>
+  </article>
+  {% endfor %}
+  {% endif %}
+</main>
+{% endblock %}

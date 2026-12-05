@@ -33,6 +33,7 @@ _ALLOWED_LINK_PREFIXES = (
     "/activities/",
     "/confirm/",
     "/reports/",
+    "/submissions",
     "/tracker",
     "/tasks",
     "/dashboard",
@@ -46,6 +47,7 @@ _TYPE_LABELS_VI: dict[NotificationType, str] = {
     NotificationType.ACTIVITY_CHANGED: "Hoạt động thay đổi",
     NotificationType.VERIFICATION_NEEDED: "Cần xác nhận",
     NotificationType.REPORT_RECEIVED: "Có người báo sai",
+    NotificationType.MODERATION_DECISION: "Kết quả duyệt bài",
 }
 
 

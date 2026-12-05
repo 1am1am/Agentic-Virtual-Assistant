@@ -44,6 +44,15 @@
             {% if out.activity_id %}
               <a href="/activities/{{ out.activity_id }}" role="button">Xem hoạt động</a>
             {% endif %}
+          {% elif kind == 'pending_review' %}
+            <strong>{{ icon("clock") }}Đã chuyển sang hàng đợi duyệt</strong>
+            <p>{{ out.message_vi }}</p>
+            <div class="status-actions">
+              {% if out.activity_id %}
+                <a href="/activities/{{ out.activity_id }}" role="button" class="secondary">Xem bài đang chờ duyệt</a>
+              {% endif %}
+              <a href="/submissions" role="button" class="outline">Bài tôi đã gửi</a>
+            </div>
           {% elif kind == 'needs_confirmation' or kind == 'merged_needs_confirmation' %}
             <strong>{{ icon("alert") }}Cần kiểm tra thông tin</strong>
             <p>{{ out.message_vi }}</p>

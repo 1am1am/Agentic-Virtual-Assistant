@@ -157,7 +157,7 @@ def test_enum_check_text_and_name() -> None:
     check = enum_check("status", ActivityStatus)
     assert check.name == "status_valid"
     assert check.sqltext.text == (
-        "status IN ('draft', 'pending_confirmation', 'published', 'rejected', 'cancelled')"
+        "status IN ('draft', 'pending_confirmation', 'pending_review', 'published', 'rejected', 'cancelled')"
     )
 
 

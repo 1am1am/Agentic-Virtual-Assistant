@@ -160,7 +160,9 @@ def test_no_m9_template_uses_unsafe_jinja_filter() -> None:
         _TEMPLATES_ROOT / "components" / "feedback_panel.html",
         _TEMPLATES_ROOT / "components" / "open_tasks.html",
     ]
-    assert len(m9_template_files) == 12  # + ingestion/sources.html (ING-03 option C)
+    assert (
+        len(m9_template_files) == 13
+    )  # + ingestion/sources.html (ING-03), ingestion/submissions.html (Plan 4A)
     for path in m9_template_files:
         content = path.read_text(encoding="utf-8")
         assert "|safe" not in content and "| safe" not in content, f"Unsafe filter in {path}"
