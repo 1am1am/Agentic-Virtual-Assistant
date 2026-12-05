@@ -32,7 +32,11 @@ RUN useradd --create-home --uid 1000 crawler \
 
 COPY --chown=crawler:crawler *.py pages.txt ./
 COPY --chown=crawler:crawler deploy/*.sh ./deploy/
-RUN chmod +x deploy/*.sh
+RUN chmod +x deploy/*.sh \
+    && mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix  # man hinh ao chay bang user thuong
+
+# Moi lan chay container la hostname moi: xoa khoa Chromium sot lai (xem deploy/run_daily.sh)
+ENV CLEAR_STALE_PROFILE_LOCK=1
 
 # Entrypoint chay bang root chi de sua quyen thu muc gan vao, roi chuyen sang user crawler
 ENTRYPOINT ["/app/deploy/docker_entrypoint.sh"]

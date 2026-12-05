@@ -24,9 +24,17 @@ if ! flock -n 9; then
   exit 1
 fi
 
+# Trong Docker moi lan chay la mot hostname moi, nen file khoa Chromium sot lai (lan truoc bi tat
+# ngang) bi coi la "may khac dang dung profile" va Chromium tu choi mo. Da giu khoa flock o tren,
+# nen khong co lan chay nao khac dang dung profile: xoa khoa cu la an toan.
+if [ "${CLEAR_STALE_PROFILE_LOCK:-0}" = "1" ]; then
+  rm -f "$CRAWLER/fb_profile/SingletonLock" "$CRAWLER/fb_profile/SingletonCookie" "$CRAWLER/fb_profile/SingletonSocket"
+fi
+
 XVFB_PID=""
 VNC_PID=""
 cleanup() {
+  [ -n "${VNC_PASSFILE:-}" ] && rm -f "$VNC_PASSFILE"
   [ -n "$VNC_PID" ] && kill "$VNC_PID" 2>/dev/null || true
   [ -n "$XVFB_PID" ] && kill "$XVFB_PID" 2>/dev/null || true
 }
@@ -37,10 +45,16 @@ XVFB_PID=$!
 sleep 1
 VNC_SCOPE=(-localhost)
 [ "${VNC_LOCALHOST_ONLY:-1}" = "0" ] && VNC_SCOPE=()
-x11vnc -display "$DISPLAY_NUM" "${VNC_SCOPE[@]}" -rfbport "$VNC_PORT" -forever -nopw -quiet &
+
+# Mat khau VNC ngau nhien moi lan (8 ky tu: gioi han cua VNC). Screen Sharing tren macOS bat buoc
+# co mat khau. Dat VNC_PASSWORD neu muon co dinh. Luu vao file, khong dua len dong lenh.
+VNC_PASSWORD="${VNC_PASSWORD:-$("$VENV/bin/python" -c 'import secrets; print(secrets.token_urlsafe(6)[:8])')}"
+VNC_PASSFILE="$(mktemp)"
+x11vnc -storepasswd "$VNC_PASSWORD" "$VNC_PASSFILE" >/dev/null 2>&1
+x11vnc -display "$DISPLAY_NUM" "${VNC_SCOPE[@]}" -rfbport "$VNC_PORT" -forever -rfbauth "$VNC_PASSFILE" -quiet &
 VNC_PID=$!
 
-echo "VNC dang mo o localhost:$VNC_PORT tren server."
+echo "VNC dang mo o localhost:$VNC_PORT tren server. Mat khau VNC: $VNC_PASSWORD"
 echo "Tren may ban: ssh -L $VNC_PORT:localhost:$VNC_PORT <user>@<server>, roi mo VNC viewer toi localhost:$VNC_PORT"
 cd "$CRAWLER"
 DISPLAY="$DISPLAY_NUM" "$VENV/bin/python" "$CRAWLER/browser_login.py" "$@"

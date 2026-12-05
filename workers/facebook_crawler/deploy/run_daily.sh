@@ -21,6 +21,13 @@ fi
 
 find "$LOG_DIR" -name '*.log' -mtime +30 -delete  # giu log 30 ngay
 
+# Trong Docker moi lan chay la mot hostname moi, nen file khoa Chromium sot lai (lan truoc bi tat
+# ngang) bi coi la "may khac dang dung profile" va Chromium tu choi mo. Da giu khoa flock o tren,
+# nen khong co lan chay nao khac dang dung profile: xoa khoa cu la an toan.
+if [ "${CLEAR_STALE_PROFILE_LOCK:-0}" = "1" ]; then
+  rm -f "$CRAWLER/fb_profile/SingletonLock" "$CRAWLER/fb_profile/SingletonCookie" "$CRAWLER/fb_profile/SingletonSocket"
+fi
+
 cd "$CRAWLER"
 status=0
 xvfb-run -a --server-args="-screen 0 1366x900x24" \
