@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from app.contracts.activity import FIELD_COLUMNS
 from app.contracts.enums import ActivityField as F
-from app.contracts.enums import RevisionReason, ValueSource
+from app.contracts.enums import ActivityStatus, DuplicateDecision, RevisionReason, ValueSource
 from app.modules.catalog import service
 from tests.unit.catalog import test_read_projection as fixtures
 from tests.unit.catalog import test_upsert_same as same
@@ -208,42 +208,59 @@ def test_identical_groups_are_source_only_and_keep_user_provenance(env, field, d
     assert len(db.sources) == 1 and db.flushed
 
 
-@pytest.mark.parametrize("gate", ["sessions", "pending"])
-def test_late_gate_discards_all_planned_fills_and_keeps_transaction(env, gate):
+def test_other_source_fills_empty_sessions_alongside_scalar_fills(env):
+    """When existing has no sessions, another source fills sessions alongside scalar fills."""
     row = same.target(
         env, canonical_url="https://other.example", summary=None, online_platform=None, end_at=None
     )
-    delta = {
-        "summary": "Fill",
-        "online_platform": "Meet",
-        "end_at": row.start_at + timedelta(hours=3),
-    }
-    delta.update(
-        {
-            "sessions": {
-                "sessions": [
-                    dict(
-                        label=None,
-                        start_at=None,
-                        start_has_time=False,
-                        end_at=None,
-                        location_text=None,
-                        campus_code=None,
-                    )
-                ]
-            },
-            "pending": {},
-        }[gate]
+    activity = same.incoming(
+        env,
+        row,
+        summary="Fill",
+        online_platform="Meet",
+        end_at=row.start_at + timedelta(hours=3),
+        sessions=[
+            dict(
+                label="Buổi bổ sung",
+                start_at=row.start_at,
+                start_has_time=True,
+                end_at=row.start_at + timedelta(hours=2),
+                location_text="Phòng B1",
+                campus_code=None,
+            )
+        ],
     )
-    if gate == "pending":
-        row.status = "pending_confirmation"
-        row.created_by = base.ACTOR
-    activity = same.incoming(env, row, **delta)
-    before = same.state(row)
     db = same.SameSession(env, [row], target_row=row)
-    with pytest.raises(RuntimeError, match="SAME update"):
-        base.upsert(db, activity)
-    same.assert_unwritten(env, db, row, before)
+    result = base.upsert(db, activity)
+    assert result.decision == DuplicateDecision.SAME
+    assert result.created is False
+    assert result.conflicts == []
+    assert F.SESSIONS in result.changed_fields
+    assert F.SUMMARY in result.changed_fields
+    assert row.summary == "Fill"
+    assert len(db.sources) == 1 and db.flushed
+
+
+def test_cross_source_match_against_owned_pending_downgrades_to_possible(env):
+    """Cross-source high-score match on submitter's own pending draft creates POSSIBLE instead of failing."""
+    row = same.target(
+        env,
+        canonical_url="https://other.example",
+        status=ActivityStatus.PENDING_CONFIRMATION,
+        created_by=base.ACTOR,
+        summary=None,
+    )
+    activity = same.incoming(env, row, summary="Fill")
+    before = same.state(row)
+    db = base.RecordingSession(env, [row])
+    result = base.upsert(db, activity)
+    assert result.decision == DuplicateDecision.POSSIBLE
+    assert result.created is True
+    assert result.status == ActivityStatus.PENDING_CONFIRMATION
+    assert result.candidate_activity_id == row.id
+    assert result.needs_user_confirmation is True
+    assert same.state(row) == before
+    env.publisher.assert_not_called()
 
 
 @pytest.mark.parametrize("gate", ["location", "start", "eligibility", "roles", "tags", "drl"])

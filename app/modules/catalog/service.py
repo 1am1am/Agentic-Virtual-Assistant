@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from threading import Lock
 from types import MappingProxyType
 from typing import Any, Literal, NoReturn
@@ -1845,6 +1845,28 @@ def _stage_content_edit(
         parent.embedding = None  # Never reuse a vector for an older title/summary.
 
 
+def _normalize_db_utc(value: Any) -> Any:
+    """Normalize aware datetimes read from PostgreSQL TIMESTAMPTZ columns to UTC.
+
+    PostgreSQL stores TIMESTAMPTZ as a UTC instant and psycopg returns values in
+    the connection's session TimeZone (for example Asia/Ho_Chi_Minh). Converting
+    aware datetimes to UTC preserves the exact instant while rejecting naive ones.
+    """
+    if isinstance(value, datetime):
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError(f"Datetime must be timezone-aware UTC: {value}")
+        if value.utcoffset() != timedelta(0):
+            return value.astimezone(UTC)
+        return value
+    if isinstance(value, dict):
+        return {k: _normalize_db_utc(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_normalize_db_utc(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_normalize_db_utc(item) for item in value)
+    return value
+
+
 def _snapshot_fields(row: Any, names: Sequence[str]) -> dict[str, Any]:
     """Copy only declared fields, rejecting absent or unloaded ORM attributes.
 
@@ -1866,6 +1888,7 @@ def _snapshot_fields(row: Any, names: Sequence[str]) -> dict[str, Any]:
         payload = {name: row[name] for name in names}
     else:
         payload = {name: getattr(row, name) for name in names}
+    payload = _normalize_db_utc(payload)
     _validate_finite_recursive(payload)
     return deepcopy(payload)
 
@@ -2091,7 +2114,7 @@ def _stage_notice_schedule(
         proposed[ActivityField.END] = {"end_at": activity.end_at}
     changes, display_changes = [], []
     for field, values in proposed.items():
-        old = {name: getattr(target, name) for name in values}
+        old = {name: _normalize_db_utc(getattr(target, name)) for name in values}
         if old == values:
             continue
         old_json, new_json = _to_json_value(old), _to_json_value(values)
@@ -2214,6 +2237,7 @@ def upsert_from_extraction(
         if scored
         else None
     )
+    downgrade_pending_same = False
     if best is not None and best[2] == DuplicateDecision.SAME:
         selected = next(feature for feature in features if feature.activity_id == best[0])
         selected_identity = next(
@@ -2242,54 +2266,60 @@ def upsert_from_extraction(
             if submitter_user_id is None or selected_identity["created_by"] != submitter_user_id:
                 raise RuntimeError("SAME update target changed; retry integration is pending")
             if not (canonical_url and canonical_url == selected.canonical_url):
-                raise RuntimeError("SAME update integration is pending: pending target lifecycle")
-        return _upsert_published_scalar_same(
-            db,
-            runtime,
-            io,
-            upsert_io,
-            clean,
-            incoming,
-            selected.activity_id,
-            canonical_url,
-            raw_announcement_id,
-            timestamp,
-            submitter_user_id=submitter_user_id,
-            url_shortcut_eligible=unique_url,
-        )
-    # Privacy guard (Plan 4A): never show another user's PENDING_REVIEW activity as POSSIBLE.
-    non_foreign_pending_scored = [
-        item
-        for item in scored
-        if not (
-            item[2] == DuplicateDecision.POSSIBLE
-            and any(
-                _snapshot_fields(getattr(row, "_mapping", row), ("id", "status", "created_by"))[
-                    "id"
-                ]
-                == item[0]
-                and _snapshot_fields(getattr(row, "_mapping", row), ("status",))["status"]
-                == ActivityStatus.PENDING_REVIEW
-                and (
-                    submitter_user_id is None
-                    or _snapshot_fields(getattr(row, "_mapping", row), ("created_by",))[
-                        "created_by"
-                    ]
-                    != submitter_user_id
-                )
-                for row in rows
+                downgrade_pending_same = True
+        if not downgrade_pending_same:
+            return _upsert_published_scalar_same(
+                db,
+                runtime,
+                io,
+                upsert_io,
+                clean,
+                incoming,
+                selected.activity_id,
+                canonical_url,
+                raw_announcement_id,
+                timestamp,
+                submitter_user_id=submitter_user_id,
+                url_shortcut_eligible=unique_url,
             )
+    if not downgrade_pending_same:
+        # Privacy guard (Plan 4A): never show another user's PENDING_REVIEW activity as POSSIBLE.
+        non_foreign_pending_scored = [
+            item
+            for item in scored
+            if not (
+                item[2] == DuplicateDecision.POSSIBLE
+                and any(
+                    _snapshot_fields(getattr(row, "_mapping", row), ("id", "status", "created_by"))[
+                        "id"
+                    ]
+                    == item[0]
+                    and _snapshot_fields(getattr(row, "_mapping", row), ("status",))["status"]
+                    == ActivityStatus.PENDING_REVIEW
+                    and (
+                        submitter_user_id is None
+                        or _snapshot_fields(getattr(row, "_mapping", row), ("created_by",))[
+                            "created_by"
+                        ]
+                        != submitter_user_id
+                    )
+                    for row in rows
+                )
+            )
+        ]
+        best = (
+            min(
+                non_foreign_pending_scored,
+                key=lambda item: (_DECISION_PRIORITY[item[2]], -item[1].total, item[0]),
+            )
+            if non_foreign_pending_scored
+            else None
         )
-    ]
-    best = (
-        min(
-            non_foreign_pending_scored,
-            key=lambda item: (_DECISION_PRIORITY[item[2]], -item[1].total, item[0]),
-        )
-        if non_foreign_pending_scored
-        else None
+    decision = (
+        DuplicateDecision.POSSIBLE
+        if downgrade_pending_same
+        else (best[2] if best else DuplicateDecision.DIFFERENT)
     )
-    decision = best[2] if best else DuplicateDecision.DIFFERENT
     pending = clean.needs_user_confirmation or decision == DuplicateDecision.POSSIBLE
     staged = clean.model_copy(update={"needs_user_confirmation": pending})
     initial_status = (

@@ -18,6 +18,9 @@
       <li><span aria-current="page">{{ activity.title }}</span></li>
     </ul>
   </nav>
+  {% if back_url %}
+    <p class="catalog-back-link"><a href="{{ back_url }}">Quay lại kết quả gửi thông báo</a></p>
+  {% endif %}
 
   <!-- Header with title, status and overall basis -->
   <header class="activity-header">
