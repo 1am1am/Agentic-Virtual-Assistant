@@ -1,0 +1,37 @@
+# Crawler Facebook chay bang Docker (README, muc "Chay bang Docker"). Chay trong workers/facebook_crawler/:
+#   docker compose build
+#   docker compose run --rm --service-ports login     # lan dau: dang nhap qua VNC localhost:5901
+#   docker compose run --rm crawler --dry-run         # thu, khong gui
+#   docker compose run --rm crawler                   # cao + gui (lich hang ngay goi lenh nay)
+#   docker compose run --rm crawler status            # dong tom tat lan chay gan nhat
+#
+# CANH BAO: "docker compose down -v" xoa volume fb_profile = mat phien dang nhap Facebook.
+name: campusquest-crawler
+
+x-crawler: &crawler
+  build: .
+  image: campusquest-facebook-crawler
+  env_file: .env              # INGEST_WEBHOOK_URL, INGEST_WEBHOOK_SECRET (chep tu .env.example)
+  volumes:
+    - fb_profile:/app/fb_profile          # phien dang nhap Facebook (cookie): khong bao gio commit
+    - ./docker-data/output:/app/output    # ket qua cao, so bai da gui, log: doc duoc tu may chu
+    - ./pages.txt:/app/pages.txt:ro       # sua danh sach page khong can build lai
+  shm_size: "1gb"                         # Chromium can /dev/shm lon hon 64 MB mac dinh
+  init: true
+  extra_hosts:
+    - "host.docker.internal:host-gateway" # gui toi app chay tren chinh may chu (Linux can dong nay)
+
+services:
+  crawler:
+    <<: *crawler
+    command: ["crawl"]
+
+  login:
+    <<: *crawler
+    command: ["login"]
+    ports:
+      - "127.0.0.1:5901:5901"   # chi may chu vao duoc; tu xa thi dung SSH tunnel hoac Remote Desktop
+    profiles: ["manual"]
+
+volumes:
+  fb_profile:

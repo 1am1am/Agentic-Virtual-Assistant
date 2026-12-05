@@ -64,7 +64,12 @@ def test_check_endpoint_rejects_insecure(url):
 
 
 @pytest.mark.parametrize(
-    "url", ["https://cq.example.id.vn/internal/ingest/facebook", "http://127.0.0.1:8900/x"]
+    "url",
+    [
+        "https://cq.example.id.vn/internal/ingest/facebook",
+        "http://127.0.0.1:8900/x",
+        "http://host.docker.internal:8000/internal/ingest/facebook",
+    ],
 )
 def test_check_endpoint_accepts(url):
     check_endpoint(url)

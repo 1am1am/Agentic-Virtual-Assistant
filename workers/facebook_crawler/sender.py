@@ -23,7 +23,8 @@ from payload import MAX_BODY_BYTES, ImagePart, Payload
 
 SIGNATURE_HEADER = "X-Signature"
 USER_AGENT = "CampusQuestFacebookCrawler/1.0 (university course project)"
-LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+# host.docker.internal: may chu cua container (app chay tren cung may voi crawler Docker)
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "host.docker.internal")
 
 
 class SendError(Exception):
@@ -49,7 +50,7 @@ def verify(body: bytes, secret: str, header: str | None) -> bool:
 
 
 def check_endpoint(url: str) -> None:
-    """Chi https, hoac http toi may local (de thu voi fake_receiver)."""
+    """Chi https, hoac http toi chinh may nay (fake_receiver, app chay local, may chu cua Docker)."""
     u = urlparse(url or "")
     if u.scheme == "https" and u.hostname:
         return

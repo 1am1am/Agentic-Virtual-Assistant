@@ -52,11 +52,83 @@ INGEST_WEBHOOK_URL=http://127.0.0.1:8900/internal/ingest/facebook python workers
 Bài đã gửi thành công được ghi vào `output/_sent.json`, nên chạy lại không gửi trùng. Muốn gửi lại từ
 đầu thì xoá file đó.
 
-## Chạy trên server Linux (không màn hình)
+## Chạy tự động mỗi ngày
 
-Server chỉ **gửi đi** tới webhook của app, không nhận kết nối nào từ ngoài: không cần IP công khai hay
-mở cổng. Chromium vẫn chạy chế độ có cửa sổ, nhưng trên màn hình ảo (Xvfb). Không cần GPU. Nên dùng
-Ubuntu 24.04 (Python 3.12).
+Máy chạy crawler chỉ **gửi đi** tới webhook của app (Vercel hoặc server), không nhận kết nối nào từ
+ngoài: không cần IP công khai hay mở cổng. Không cần GPU. Crawler **không** chạy trên Vercel.
+
+| Cách | Hợp khi |
+|---|---|
+| 1. Docker (khuyên dùng) | Mọi hệ điều hành; không phải cài Python, Chromium |
+| 2. Windows, không Docker | Máy Windows không muốn cài Docker Desktop |
+| 3. Linux, không Docker | Server Linux không muốn cài Docker |
+
+Cả ba cách đều cần đăng nhập Facebook **một lần trên chính máy đó**: không chép được `fb_profile/` từ
+máy khác.
+
+### Cách 1: Docker
+
+Cần Docker Desktop (Windows, macOS) hoặc Docker Engine (Linux), và một VNC viewer để đăng nhập lần đầu
+(macOS có sẵn; Windows: TightVNC Viewer hoặc RealVNC Viewer). Mọi lệnh chạy trong
+`workers/facebook_crawler/`:
+
+```bash
+cp .env.example .env                 # Windows: copy .env.example .env  — rồi điền URL webhook và secret
+docker compose build                 # lần đầu khoảng 5-10 phút, image khoảng 2 GB
+docker compose run --rm --service-ports login
+```
+
+Lệnh cuối mở Chromium trên màn hình ảo trong container. Mở VNC viewer tới `localhost:5901`, đăng nhập
+Facebook (tự giải màn hình xác minh nếu có). Container tự thoát khi thấy "Dang nhap thanh cong". Cổng
+VNC chỉ mở ở `127.0.0.1` của máy, máy khác không vào được; nếu máy ở xa thì dùng
+`ssh -L 5901:localhost:5901 <user>@<máy>` hoặc Remote Desktop.
+
+Thử rồi chạy thật:
+
+```bash
+docker compose run --rm crawler --dry-run     # cào, ghi outbox, không gửi
+docker compose run --rm crawler status        # dòng tóm tắt lần chạy gần nhất
+docker compose run --rm crawler               # cào + gửi
+```
+
+Kết quả, log và sổ bài đã gửi nằm ở `docker-data/output/` trên máy (đã gitignore). Sửa `pages.txt` không
+cần build lại. Sửa code thì chạy lại `docker compose build`. Gửi tới app chạy trên chính máy này thì
+dùng `INGEST_WEBHOOK_URL=http://host.docker.internal:<cổng>/internal/ingest/facebook`.
+
+Đặt lịch mỗi ngày:
+- **Windows:** `powershell -NoProfile -ExecutionPolicy Bypass -File deploy\register_task.ps1 -Docker`
+  (tạo task 07:10; đổi giờ bằng `-At 06:40`). Docker Desktop chỉ chạy khi user đã đăng nhập Windows,
+  nên đừng Sign out; khoá màn hình thì vẫn chạy.
+- **Linux:** `crontab -e`, thêm
+  `10 7 * * * cd /đường/dẫn/workers/facebook_crawler && docker compose run --rm crawler >/dev/null 2>&1`
+  (giờ theo múi giờ của server, xem `deploy/crontab.example`).
+
+> **Cảnh báo:** `docker compose down -v` xoá volume `fb_profile`, tức là mất phiên đăng nhập Facebook.
+
+### Cách 2: Windows, không Docker
+
+Cần Python 3.12 và Git for Windows (`winget install --id Python.Python.3.12 -e` và
+`winget install --id Git.Git -e`, rồi **đăng xuất và đăng nhập lại Windows** để PATH được nạp). Trong
+PowerShell, ở thư mục gốc repo:
+
+```powershell
+py -3.12 -m venv .venv-bot
+.\.venv-bot\Scripts\python.exe -m pip install -r workers\facebook_crawler\requirements.txt
+.\.venv-bot\Scripts\python.exe -m playwright install chromium
+copy workers\facebook_crawler\.env.example workers\facebook_crawler\.env
+powershell -NoProfile -ExecutionPolicy Bypass -File workers\facebook_crawler\deploy\login.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File workers\facebook_crawler\deploy\run_daily.ps1 --dry-run
+powershell -NoProfile -ExecutionPolicy Bypass -File workers\facebook_crawler\deploy\register_task.ps1
+```
+
+`Bypass` chỉ áp dụng cho đúng lần chạy đó, không đổi chính sách của máy. Task chạy khi user đang đăng
+nhập (khoá màn hình vẫn được), vì Chromium cần màn hình nền. Tắt chế độ ngủ khi cắm điện; nếu vào bằng
+Remote Desktop thì đừng thu nhỏ cửa sổ RDP lúc task đang chạy. Log và `last_status.txt` nằm ở
+`output\_cron_logs\`.
+
+### Cách 3: Linux, không Docker
+
+Chromium chạy chế độ có cửa sổ trên màn hình ảo (Xvfb). Nên dùng Ubuntu 24.04 (Python 3.12).
 
 **Cài một lần** (bằng user thường, không dùng root):
 
@@ -71,8 +143,7 @@ cp workers/facebook_crawler/.env.example workers/facebook_crawler/.env
 chmod 600 workers/facebook_crawler/.env            # rồi điền URL webhook production và secret
 ```
 
-**Đăng nhập Facebook trên server.** Không chép được `fb_profile/` từ Mac sang (cookie được mã hoá
-bằng keychain của máy), nên phải đăng nhập lại một lần trên server:
+**Đăng nhập Facebook trên server** (một lần):
 
 1. Trên server: `workers/facebook_crawler/deploy/login_vnc.sh`
 2. Trên máy bạn: `ssh -L 5901:localhost:5901 <user>@<server>`
@@ -127,11 +198,12 @@ nhiều lần trong ngày: Facebook dễ bắt xác minh hoặc khoá tài kho�
   cào có thể bị khoá; giao diện Facebook đổi bất cứ lúc nào làm crawler hỏng. App phải chạy bình thường
   khi không có dữ liệu Facebook. Nếu crawler bị chặn lặp lại, nên chuyển sang API chính thức (Graph API)
   hoặc dán tay.
-- **Dừng ngay:** Ctrl+C trong terminal đang chạy `run.py`. Trên server: `pkill -f facebook_crawler/run.py`
-  để dừng lần đang chạy, và xoá dòng trong `crontab -e` để không chạy lại.
+- **Dừng ngay:** Ctrl+C trong cửa sổ đang chạy. Docker: `docker compose down` (không thêm `-v`).
+  Windows: `Stop-ScheduledTask` / `Unregister-ScheduledTask -TaskName 'CampusQuest Facebook Crawler'`.
+  Linux: `pkill -f facebook_crawler/run.py` và xoá dòng trong `crontab -e`.
 - **Dừng hẳn:** xoá `INGEST_WEBHOOK_SECRET` trong `.env` (crawler không gửi được nữa), hoặc nhờ Tech Lead
   đổi khoá phía app. Xoá `fb_profile/` để bỏ phiên đăng nhập Facebook.
-- **Bí mật:** không commit `.env`, `fb_profile/` (chứa cookie Facebook), `output/`, `outbox/`.
+- **Bí mật:** không commit `.env`, `fb_profile/` (chứa cookie Facebook), `output/`, `outbox/`, `docker-data/`.
 
 ## Test
 
@@ -157,3 +229,7 @@ Test không mở trình duyệt và không gọi mạng ngoài (server giả ch�
 | `deploy/run_daily.sh` | Chạy một lần trên server không màn hình (cron gọi file này) |
 | `deploy/login_vnc.sh` | Đăng nhập Facebook trên server qua VNC và SSH tunnel |
 | `deploy/crontab.example` | Dòng cron mẫu, mỗi ngày một lần |
+| `Dockerfile`, `docker-compose.yml`, `.dockerignore` | Chạy bằng Docker (cách 1) |
+| `deploy/docker_entrypoint.sh` | Điểm vào container: `crawl`, `login`, `status`, `shell` |
+| `deploy/run_daily.ps1`, `deploy/login.ps1` | Chạy và đăng nhập trên Windows không Docker (cách 2) |
+| `deploy/register_task.ps1` | Tạo lịch Task Scheduler (thêm `-Docker` cho cách 1) |

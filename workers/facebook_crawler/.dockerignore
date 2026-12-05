@@ -1,0 +1,11 @@
+# Khong dua phien dang nhap, du lieu cao hay bi mat vao image
+fb_profile/
+output/
+outbox/
+received/
+docker-data/
+.env
+__pycache__/
+tests/
+*.png
+README.md

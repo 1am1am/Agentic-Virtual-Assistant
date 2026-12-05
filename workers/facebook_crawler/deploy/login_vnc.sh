@@ -7,6 +7,8 @@
 #    cua so Chromium. Script tu thoat khi thay "Dang nhap thanh cong".
 #
 # VNC chi nghe o localhost cua server (-localhost), nen chi vao duoc qua SSH tunnel o buoc 2.
+# Trong Docker: VNC_LOCALHOST_ONLY=0 de nghe trong container; docker-compose.yml chi mo cong do
+# o 127.0.0.1 cua may chu, nen ben ngoai van khong vao duoc.
 set -euo pipefail
 
 CRAWLER="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -33,7 +35,9 @@ trap cleanup EXIT
 Xvfb "$DISPLAY_NUM" -screen 0 1366x900x24 -nolisten tcp &
 XVFB_PID=$!
 sleep 1
-x11vnc -display "$DISPLAY_NUM" -localhost -rfbport "$VNC_PORT" -forever -nopw -quiet &
+VNC_SCOPE=(-localhost)
+[ "${VNC_LOCALHOST_ONLY:-1}" = "0" ] && VNC_SCOPE=()
+x11vnc -display "$DISPLAY_NUM" "${VNC_SCOPE[@]}" -rfbport "$VNC_PORT" -forever -nopw -quiet &
 VNC_PID=$!
 
 echo "VNC dang mo o localhost:$VNC_PORT tren server."

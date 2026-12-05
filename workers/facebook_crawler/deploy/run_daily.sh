@@ -2,6 +2,7 @@
 # Chay crawler mot lan tren server Linux khong man hinh. Cron goi file nay (xem crontab.example).
 # Chromium chay CO CUA SO tren man hinh ao (xvfb-run): headless bi Facebook dang xuat phien.
 # Tham so them duoc chuyen thang cho run.py, vi du: run_daily.sh --max-posts 10
+# Trong Docker, docker_entrypoint.sh goi file nay voi VENV=/usr/local.
 set -euo pipefail
 
 CRAWLER="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -32,4 +33,5 @@ else
   summary="$(grep -A1 'TONG KET' "$LOG" | tail -n1 || true)"
 fi
 echo "$(date -Is) exit=$status $summary log=$LOG" >"$LOG_DIR/last_status.txt"
+cat "$LOG_DIR/last_status.txt"
 exit "$status"
