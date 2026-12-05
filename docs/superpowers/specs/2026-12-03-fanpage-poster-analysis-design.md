@@ -1,5 +1,7 @@
 # Fanpage poster analysis — design
 
+> **Superseded 2026-12-05** by Planning 05 (Production Roadmap) Plan 4B: poster transcription and activity creation happen in M9's `process-ingest-queue` cron; the crawler is now an external worker (`workers/facebook_crawler/`) that pushes posts to `/internal/ingest/facebook`. The in-app `/fanpages` module this design builds on was removed. Kept for history only; do not implement.
+
 Status: **draft v3 (automatic analysis + automatic submission to the activity pipeline), waiting for approval** (nothing built yet) · Date: 2026-12-03 · Owner: fanpage bot team
 
 ## Intent and why

@@ -1,5 +1,7 @@
 # Fanpage Poster Analysis Implementation Plan
 
+> **Superseded 2026-12-05** by Planning 05 (Production Roadmap) Plan 4B: poster transcription and activity creation happen in M9's `process-ingest-queue` cron; the crawler is now an external worker (`workers/facebook_crawler/`) that pushes posts to `/internal/ingest/facebook`. The in-app `/fanpages` module this design builds on was removed. Kept for history only; do not implement.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Poster images of scraped Facebook posts are analysed automatically by Gemini; the event fields on the poster are compared with the post text and shown under each post; posts that look like activities are submitted automatically (post text + poster text) to the existing activity pipeline, where the catalog fills missing fields and merges duplicates.

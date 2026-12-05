@@ -1,0 +1,7 @@
+# Phien dang nhap Facebook (cookie) va du lieu cao: KHONG BAO GIO commit
+fb_profile/
+output/
+outbox/
+received/
+.env
+fanpage.png

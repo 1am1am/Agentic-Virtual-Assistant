@@ -66,7 +66,6 @@ NAV = [
     ("Theo dõi", "/tracker"),
     ("ĐRL của tôi", "/dashboard"),
     ("Lịch", "/calendar"),
-    ("Fanpage", "/fanpages"),
 ]
 
 
@@ -141,7 +140,7 @@ def test_anonymous_visitors_see_only_the_brand() -> None:
     assert page.find("form") is None
 
 
-def test_logged_in_users_get_the_seven_links_in_order() -> None:
+def test_logged_in_users_get_the_six_links_in_order() -> None:
     nav = soup(render(**AUTHED)).find("nav", attrs={"aria-label": "Điều hướng chính"})
     links = [(a.get_text(strip=True), a["href"]) for a in nav.find_all("a")]
     assert links == NAV
@@ -159,8 +158,6 @@ def test_logged_in_users_get_the_seven_links_in_order() -> None:
         ("/dashboard", "ĐRL của tôi"),
         ("/calendar", "Lịch"),
         ("/calendar/oauth/callback", "Lịch"),
-        ("/fanpages", "Fanpage"),
-        ("/fanpages/sab.ctda", "Fanpage"),
     ],
 )
 def test_the_current_section_is_marked_for_screen_readers_too(path: str, active: str) -> None:

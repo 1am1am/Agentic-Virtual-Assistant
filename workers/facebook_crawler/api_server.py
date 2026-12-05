@@ -4,7 +4,7 @@ API server: mot may giu phien dang nhap (fb_profile/) va chay bot, cac may khac 
 Cai dat & chay (tren may chay bot):
   pip install flask
   export SCRAPER_API_KEY="dat-mot-chuoi-bi-mat-dai"      # Windows: set SCRAPER_API_KEY=...
-  python api_server.py                                    # mac dinh 127.0.0.1:8800 (8000 la cua CampusQuest)
+  python api_server.py                                    # mac dinh 127.0.0.1:8800 (chi de xem local)
 
 Goi tu may khac (thay 192.168.1.10 bang IP may chay bot):
   # 1. Giao viec cao
@@ -52,8 +52,8 @@ JOBS_FILE = OUT_ROOT / "_jobs.json"
 
 
 def _key_from_dotenv() -> str:
-    """Doc rieng dong SCRAPER_API_KEY trong .env cua CampusQuest (cung key voi phia app)."""
-    env_file = ROOT.parent / ".env"
+    """Doc rieng dong SCRAPER_API_KEY trong workers/facebook_crawler/.env."""
+    env_file = ROOT / ".env"
     if not env_file.exists():
         return ""
     for line in env_file.read_text(encoding="utf-8").splitlines():

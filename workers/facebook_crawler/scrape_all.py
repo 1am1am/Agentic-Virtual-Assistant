@@ -2,8 +2,8 @@
 Cao lan luot tat ca fanpage trong pages.txt bang scrape_page_posts.py.
 
 Chay:
-  python run_all.py                        # doc pages.txt, mac dinh 20 bai/trang
-  python run_all.py --file my_pages.txt --max-posts 30 --headless
+  python scrape_all.py                        # doc pages.txt, mac dinh 20 bai/trang
+  python scrape_all.py --file my_pages.txt --max-posts 30 --headless
 
 Ket qua:
   output/<ten-trang>/posts.json, html/, images/   ket qua tung trang

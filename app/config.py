@@ -56,9 +56,6 @@ class Settings(BaseSettings):
     # of this variable from .env until M4 switches to this field).
     allow_test_regulation: bool = False
     feature_llm_change_summary: bool = False
-    # Bot cao fanpage (app/api_server.py, chay rieng). Chi app/modules/fanpage/client.py doc 2 truong nay.
-    scraper_api_url: str = "http://127.0.0.1:8800"
-    scraper_api_key: SecretStr = SecretStr("")
 
     @field_validator("database_url")
     @classmethod
