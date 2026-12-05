@@ -33,7 +33,7 @@ from sqlalchemy.sql.elements import (
     Grouping,
     Null,
 )
-from sqlalchemy.sql.operators import between_op, is_
+from sqlalchemy.sql.operators import between_op, in_op, is_
 
 from app.contracts.activity import UpsertOutcome
 from app.contracts.enums import ActivityField, ActivityStatus, DuplicateDecision, ValueSource
@@ -712,6 +712,8 @@ def eval_ast(node, values):
             return None
         if node.operator is between_op:
             return right[0] <= left <= right[1]
+        if node.operator is in_op:
+            return left in right
         if node.operator in (operator.eq, operator.gt):
             return node.operator(left, right)
         raise AssertionError(node.operator)
@@ -770,7 +772,7 @@ def test_executed_candidate_sql_visibility_blocking_order_limit_and_mutation(
         [cutoff, cutoff + timedelta(seconds=1)],
         [URL, None],
     ):
-        visible = status == ActivityStatus.PUBLISHED or (
+        visible = status in (ActivityStatus.PUBLISHED, ActivityStatus.PENDING_REVIEW) or (
             status == ActivityStatus.PENDING_CONFIRMATION and actor is not None and actor == creator
         )
         date_match = (

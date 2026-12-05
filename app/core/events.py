@@ -79,6 +79,32 @@ def publish(db: Session, event: DomainEvent) -> None:
     queue.append(_Pending(stamped, db.get_nested_transaction()))
 
 
+def discard_pending_events(
+    db: Session,
+    event_type: type[DomainEvent],
+    *,
+    activity_id: object | None = None,
+) -> int:
+    """Remove uncommitted events of ``event_type`` (optionally matching ``activity_id``) from ``db``."""
+    info = getattr(db, "info", None)
+    if not isinstance(info, dict):
+        return 0
+    queue: list[_Pending] | None = info.get(_QUEUE_KEY)
+    if not queue:
+        return 0
+    kept: list[_Pending] = []
+    removed = 0
+    for item in queue:
+        if type(item.event) is event_type and (
+            activity_id is None or getattr(item.event, "activity_id", None) == activity_id
+        ):
+            removed += 1
+            continue
+        kept.append(item)
+    info[_QUEUE_KEY] = kept
+    return removed
+
+
 def _is_within(transaction: SessionTransaction | None, ancestor: SessionTransaction) -> bool:
     """True if ``transaction`` is ``ancestor`` or nested (at any depth) inside it."""
     while transaction is not None:

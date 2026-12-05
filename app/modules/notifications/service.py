@@ -122,6 +122,15 @@ def _build_dedupe_key(
         assert payload.field is not None
         return f"report_received:{user_id}:{activity_id}:{payload.field.value}"
 
+    if type == NotificationType.MODERATION_DECISION:
+        if activity_id is None:
+            raise ValidationError(
+                "Thông báo kết quả duyệt bài cần mã hoạt động.",
+                details={"activity_id": "Thiếu activity_id."},
+            )
+        rev_part = str(payload.revision_id) if payload.revision_id is not None else "decision"
+        return f"moderation_decision:{user_id}:{activity_id}:{rev_part}"
+
     raise ValidationError(
         "Loại thông báo không được hỗ trợ.",
         details={"type": str(type)},

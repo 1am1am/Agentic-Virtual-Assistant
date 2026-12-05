@@ -50,6 +50,7 @@ from app.contracts.enums import (
 )
 from app.contracts.events import ActivityMerged, ActivityPublished, DomainEvent
 from app.contracts.extraction import EligibilityConstraints, NormalizedActivity
+from app.core import events as _core_events
 from app.core.errors import NoticeTargetNotFoundError
 from app.modules.catalog.config import DedupConfig
 from app.modules.catalog.config import load_dedup_config as load_dedup_config
@@ -125,6 +126,10 @@ __all__ = [
     "merge_into",
     "upsert_from_extraction",
     "create_manual_activity",
+    "get_activity_for_admin",
+    "list_pending_review_activities",
+    "list_activity_source_raw_ids",
+    "moderate_activity_status",
 ]
 
 _DECISION_PRIORITY: dict[DuplicateDecision, int] = {
@@ -371,7 +376,7 @@ def get_activity(db: Session, activity_id: UUID, *, viewer_user_id: UUID | None)
     # An identity-mapped object may contain unflushed state different from SQL.
     # Check that state too before fetching any private children.
     readable = identity["status"] in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED) or (
-        identity["status"] == ActivityStatus.PENDING_CONFIRMATION
+        identity["status"] in (ActivityStatus.PENDING_CONFIRMATION, ActivityStatus.PENDING_REVIEW)
         and viewer_id is not None
         and identity["created_by"] == viewer_id
     )
@@ -2157,6 +2162,7 @@ def upsert_from_extraction(
         if selected_identity["status"] not in (
             ActivityStatus.PUBLISHED,
             ActivityStatus.PENDING_CONFIRMATION,
+            ActivityStatus.PENDING_REVIEW,
         ):
             raise RuntimeError("SAME update target changed; retry integration is pending")
         if selected_identity["status"] == ActivityStatus.PENDING_CONFIRMATION:
@@ -2178,6 +2184,38 @@ def upsert_from_extraction(
             submitter_user_id=submitter_user_id,
             url_shortcut_eligible=unique_url,
         )
+    # Privacy guard (Plan 4A): never show another user's PENDING_REVIEW activity as POSSIBLE.
+    non_foreign_pending_scored = [
+        item
+        for item in scored
+        if not (
+            item[2] == DuplicateDecision.POSSIBLE
+            and any(
+                _snapshot_fields(getattr(row, "_mapping", row), ("id", "status", "created_by"))[
+                    "id"
+                ]
+                == item[0]
+                and _snapshot_fields(getattr(row, "_mapping", row), ("status",))["status"]
+                == ActivityStatus.PENDING_REVIEW
+                and (
+                    submitter_user_id is None
+                    or _snapshot_fields(getattr(row, "_mapping", row), ("created_by",))[
+                        "created_by"
+                    ]
+                    != submitter_user_id
+                )
+                for row in rows
+            )
+        )
+    ]
+    best = (
+        min(
+            non_foreign_pending_scored,
+            key=lambda item: (_DECISION_PRIORITY[item[2]], -item[1].total, item[0]),
+        )
+        if non_foreign_pending_scored
+        else None
+    )
     decision = best[2] if best else DuplicateDecision.DIFFERENT
     pending = clean.needs_user_confirmation or decision == DuplicateDecision.POSSIBLE
     staged = clean.model_copy(update={"needs_user_confirmation": pending})
@@ -2240,7 +2278,7 @@ def create_manual_activity(
         embed_texts=upsert_io.embed_texts,
         unavailable_errors=upsert_io.unavailable_errors,
     )
-    _, _, _, scored, _ = _rank_upsert_candidates(
+    _, _, rows, scored, _ = _rank_upsert_candidates(
         db,
         runtime,
         upsert_io,
@@ -2251,9 +2289,25 @@ def create_manual_activity(
         timestamp,
         fallback_on_missing_embedding=False,
     )
+    # Privacy guard (Plan 4A): never leak another user's PENDING_REVIEW activity in manual duplicate hints.
+    visible_scored = [
+        item
+        for item in scored
+        if not any(
+            _snapshot_fields(getattr(row, "_mapping", row), ("id",))["id"] == item[0]
+            and _snapshot_fields(getattr(row, "_mapping", row), ("status",))["status"]
+            == ActivityStatus.PENDING_REVIEW
+            and _snapshot_fields(getattr(row, "_mapping", row), ("created_by",))["created_by"]
+            != submitter_user_id
+            for row in rows
+        )
+    ]
     best = (
-        min(scored, key=lambda item: (_DECISION_PRIORITY[item[2]], -item[1].total, item[0]))
-        if scored
+        min(
+            visible_scored,
+            key=lambda item: (_DECISION_PRIORITY[item[2]], -item[1].total, item[0]),
+        )
+        if visible_scored
         else None
     )
     pending = best is not None and best[2] in (DuplicateDecision.POSSIBLE, DuplicateDecision.SAME)
@@ -2350,7 +2404,10 @@ def _rank_upsert_candidates(
             raise ValueError("Malformed candidate identity")
         if not isinstance(identity["status"], str):
             raise ValueError("Malformed candidate status")
-        visible = identity["status"] == ActivityStatus.PUBLISHED or (
+        visible = identity["status"] in (
+            ActivityStatus.PUBLISHED,
+            ActivityStatus.PENDING_REVIEW,
+        ) or (
             identity["status"] == ActivityStatus.PENDING_CONFIRMATION
             and submitter_user_id is not None
             and identity["created_by"] == submitter_user_id
@@ -2472,7 +2529,12 @@ def _upsert_published_scalar_same(
     if (
         identity["id"] != target_id
         or not isinstance(identity["id"], UUID)
-        or identity["status"] not in (ActivityStatus.PUBLISHED, ActivityStatus.PENDING_CONFIRMATION)
+        or identity["status"]
+        not in (
+            ActivityStatus.PUBLISHED,
+            ActivityStatus.PENDING_CONFIRMATION,
+            ActivityStatus.PENDING_REVIEW,
+        )
         or (identity["created_by"] is not None and not isinstance(identity["created_by"], UUID))
     ):
         raise RuntimeError("SAME update target changed; retry integration is pending")
@@ -2481,6 +2543,40 @@ def _upsert_published_scalar_same(
             raise RuntimeError("SAME update target changed; retry integration is pending")
         if not (canonical_url and canonical_url == parent.canonical_url):
             raise RuntimeError("SAME update integration is pending: pending target lifecycle")
+    if identity["status"] == ActivityStatus.PENDING_REVIEW:
+        # Cross-source or repeat SAME match on a PENDING_REVIEW activity: record the new source link
+        # for independent-source counting without leaking the pending row's fields as conflicts.
+        source = models.ActivitySourceLink
+        statement = pg_insert(source).values(
+            id=uuid4(),
+            activity_id=target_id,
+            raw_announcement_id=raw_id,
+            url=canonical_url,
+            **(
+                {}
+                if models.server_defaults
+                else {"first_seen_at": timestamp, "last_seen_at": timestamp}
+            ),
+        )
+        statement = statement.on_conflict_do_update(
+            index_elements=[source.activity_id, source.raw_announcement_id],
+            set_={"last_seen_at": timestamp},
+        )
+        db.execute(statement)
+        parent.last_retrieved_at = timestamp
+        db.flush()
+        return UpsertOutcome(
+            decision=DuplicateDecision.SAME,
+            activity_id=target_id,
+            created=False,
+            status=ActivityStatus.PENDING_REVIEW,
+            candidate_activity_id=None,
+            similarity=None,
+            changed_fields=[],
+            conflicts=[],
+            cancellation_conflict=False,
+            needs_user_confirmation=False,
+        )
     # Validate every parent content/provenance attribute before any target child
     # read. Explicitly supplied empty sessions/URLs are projection placeholders,
     # not queries or mutations. They are replaced with scoped rows below.
@@ -2614,3 +2710,228 @@ def _upsert_published_scalar_same(
     if event is not None:
         io.publish(db, event)
     return outcome
+
+
+# --- Plan 4A moderation catalog entrypoints -------------------------------------------------------
+
+
+def _is_moderation_ready() -> bool:
+    """Return True once the platform has bound catalog reads and mutations."""
+    return _read_runtime is not None and _mutation_io is not None
+
+
+_MODERATION_STATUS_LABELS_VI: dict[ActivityStatus, str] = {
+    ActivityStatus.DRAFT: "Bản nháp",
+    ActivityStatus.PENDING_CONFIRMATION: "Chờ xác nhận",
+    ActivityStatus.PENDING_REVIEW: "Chờ duyệt",
+    ActivityStatus.PUBLISHED: "Đã công bố",
+    ActivityStatus.REJECTED: "Đã từ chối",
+    ActivityStatus.CANCELLED: "Đã hủy",
+}
+
+
+def get_activity_for_admin(db: Session, activity_id: UUID) -> ActivityDTO:
+    """[service] Read any activity by ID for moderation/admin workflows (no public visibility filter)."""
+    runtime = _require_read_runtime()
+    models = runtime.models
+    requested_id = activity_id if isinstance(activity_id, UUID) else UUID(str(activity_id))
+    row = db.scalars(
+        select(models.Activity)
+        .where(models.Activity.id == requested_id)
+        .options(defer(models.Activity.embedding))
+    ).one_or_none()
+    if row is None:
+        _raise_activity_not_found(runtime)
+    sessions = db.scalars(_select_activity_sessions(models, row.id)).all()
+    urls = db.scalars(_select_activity_source_urls(models, row.id)).all()
+    bases = _read_overall_bases(db, runtime, [row.id])
+    return _activity_dto_from_row(
+        row, sessions=sessions, source_urls=urls, overall_basis=bases.get(row.id)
+    )
+
+
+def list_pending_review_activities(db: Session, *, limit: int = 50) -> list[ActivityDTO]:
+    """[service] List ``PENDING_REVIEW`` activities oldest-first for the admin moderation queue."""
+    if limit <= 0:
+        return []
+    runtime = _require_read_runtime()
+    models = runtime.models
+    rows = list(
+        db.scalars(
+            select(models.Activity)
+            .where(models.Activity.status == ActivityStatus.PENDING_REVIEW.value)
+            .options(defer(models.Activity.embedding))
+            .order_by(models.Activity.created_at.asc(), models.Activity.id.asc())
+            .limit(limit)
+        ).all()
+    )
+    if not rows:
+        return []
+    ids = [row.id for row in rows]
+    sessions: dict[UUID, list[Any]] = {aid: [] for aid in ids}
+    urls: dict[UUID, list[str]] = {aid: [] for aid in ids}
+    for srow in db.scalars(_select_sessions_for_activities(models, ids)).all():
+        if srow.activity_id in sessions:
+            sessions[srow.activity_id].append(srow)
+    for aid, url in db.execute(_select_source_urls_for_activities(models, ids)).all():
+        if aid in urls:
+            urls[aid].append(url)
+    return [
+        _activity_dto_from_row(
+            row, sessions=sessions[row.id], source_urls=urls[row.id], overall_basis=None
+        )
+        for row in rows
+    ]
+
+
+def list_activity_source_raw_ids(
+    db: Session, activity_ids: Sequence[UUID]
+) -> dict[UUID, list[UUID]]:
+    """[service] Return ``{activity_id: [raw_announcement_id, ...]}`` from ``activity_source_links``."""
+    unique_ids = list(
+        dict.fromkeys(aid if isinstance(aid, UUID) else UUID(str(aid)) for aid in activity_ids)
+    )
+    if not unique_ids:
+        return {}
+    runtime = _require_read_runtime()
+    source = runtime.models.ActivitySourceLink
+    rows = db.execute(
+        select(source.activity_id, source.raw_announcement_id)
+        .where(source.activity_id.in_(unique_ids))
+        .order_by(source.first_seen_at.asc(), source.id.asc())
+    ).all()
+    result: dict[UUID, list[UUID]] = {aid: [] for aid in unique_ids}
+    for aid, raw_id in rows:
+        if aid in result and raw_id not in result[aid]:
+            result[aid].append(raw_id)
+    return result
+
+
+def moderate_activity_status(
+    db: Session,
+    actor_user_id: UUID | None,
+    activity_id: UUID,
+    target_status: ActivityStatus,
+    *,
+    reject_reason: RejectReason | None = None,
+    note_vi: str | None = None,
+    emit_published_event: bool = True,
+) -> RevisionDTO | None:
+    """[service] Transition activity status for moderation (Plan 4A), optionally recording a revision.
+
+    Supported transitions:
+    - ``PUBLISHED -> PENDING_REVIEW`` (initial submission hold or report escalation)
+    - ``PENDING_REVIEW -> PUBLISHED`` (admin approval or hybrid auto-approval)
+    - ``PENDING_REVIEW -> REJECTED`` (admin rejection with ``ADMIN_REJECTED``)
+    Never commits; caller owns the transaction.
+    """
+    runtime = _require_read_runtime()
+    io = _mutation_io
+    if io is None or io.invalid_state_error_factory is None:
+        raise RuntimeError("Catalog mutation IO is not configured; M1 platform binding is pending")
+    requested_id = activity_id if isinstance(activity_id, UUID) else UUID(str(activity_id))
+    actor_id = (
+        actor_user_id
+        if actor_user_id is None or isinstance(actor_user_id, UUID)
+        else UUID(str(actor_user_id))
+    )
+    target = ActivityStatus(target_status)
+
+    models = runtime.models
+    parent = db.scalars(
+        select(models.Activity)
+        .where(models.Activity.id == requested_id)
+        .options(defer(models.Activity.embedding))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+    if parent is None:
+        _raise_activity_not_found(runtime)
+
+    old_status = ActivityStatus(parent.status)
+    if old_status == target:
+        return None
+
+    allowed = (
+        (old_status == ActivityStatus.PUBLISHED and target == ActivityStatus.PENDING_REVIEW)
+        or (old_status == ActivityStatus.PENDING_REVIEW and target == ActivityStatus.PUBLISHED)
+        or (old_status == ActivityStatus.PENDING_REVIEW and target == ActivityStatus.REJECTED)
+    )
+    if not allowed:
+        error = io.invalid_state_error_factory()
+        if not isinstance(error, Exception):
+            raise TypeError("invalid_state_error_factory must return an exception")
+        raise error
+
+    timestamp = io.now_fn()
+    if not isinstance(timestamp, datetime):
+        raise TypeError("now_fn must return a timezone-aware UTC datetime")
+    _validate_finite_recursive(timestamp)
+
+    # Initial submission hold (PUBLISHED -> PENDING_REVIEW with no note): no revision, drop queued event.
+    if (
+        old_status == ActivityStatus.PUBLISHED
+        and target == ActivityStatus.PENDING_REVIEW
+        and note_vi is None
+    ):
+        parent.status = target.value
+        parent.updated_at = timestamp
+        _core_events.discard_pending_events(db, ActivityPublished, activity_id=requested_id)
+        db.flush()
+        return None
+
+    raw_sources = _snapshot_fields(parent, ("field_sources",))["field_sources"]
+    sources = (
+        {ActivityField(f).value: ValueSource(s).value for f, s in raw_sources.items()}
+        if isinstance(raw_sources, Mapping)
+        else {}
+    )
+    val_source = ValueSource.USER if actor_id is not None else ValueSource.AI
+    change = FieldChange(field=ActivityField.STATUS, old=old_status.value, new=target.value)
+    display_changes = [
+        FieldChange(
+            field=ActivityField.STATUS,
+            old=_MODERATION_STATUS_LABELS_VI.get(old_status, old_status.value),
+            new=_MODERATION_STATUS_LABELS_VI.get(target, target.value),
+        )
+    ]
+    revision, result = _build_revision(
+        models,
+        io,
+        requested_id,
+        [change],
+        display_changes,
+        timestamp,
+        actor_id,
+        RevisionReason.ADMIN_MODERATION,
+        value_source=val_source,
+        source_raw_announcement_id=None,
+    )
+    if note_vi is not None and note_vi.strip():
+        revision.change_summary = note_vi.strip()
+        result = _revision_dto_from_row(revision)
+
+    parent.status = target.value
+    parent.updated_at = timestamp
+    sources[ActivityField.STATUS.value] = val_source.value
+    parent.field_sources = sources
+    if target == ActivityStatus.REJECTED:
+        parent.reject_reason = (reject_reason or RejectReason.ADMIN_REJECTED).value
+    elif target == ActivityStatus.PUBLISHED:
+        parent.reject_reason = None
+        if actor_id is not None:
+            parent.confirmed_by = actor_id
+            parent.confirmed_at = timestamp
+    elif target == ActivityStatus.PENDING_REVIEW:
+        _core_events.discard_pending_events(db, ActivityPublished, activity_id=requested_id)
+
+    _stage_revision(db, models, revision)
+    if models.server_defaults:
+        db.flush()
+        result = _revision_dto_from_row(revision)
+    else:
+        db.flush()
+
+    if target == ActivityStatus.PUBLISHED and emit_published_event:
+        io.publish(db, ActivityPublished(activity_id=requested_id, actor_user_id=actor_id))
+    return result

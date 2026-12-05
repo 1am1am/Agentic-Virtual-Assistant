@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request as StarletteRequest
 
 import app.modules.catalog.service as _catalog_service
+import app.modules.moderation.service as _moderation_service
 import app.modules.verification.service as _verification_service
 from app.contracts.common import CurrentUser
 from app.contracts.enums import (
@@ -245,6 +246,91 @@ def post_submit_poster(
     return _redirect_or_hx(request, f"/submissions/{submission.raw_announcement_id}")
 
 
+_INPUT_TYPE_LABELS_VI: dict[str, str] = {
+    InputType.TEXT.value: "Văn bản",
+    InputType.URL.value: "Đường dẫn",
+    InputType.POSTER.value: "Poster",
+}
+
+_RAW_STATUS_LABELS_VI: dict[str, str] = {
+    RawStatus.RECEIVED.value: "Đã tiếp nhận",
+    RawStatus.PROCESSING.value: "Đang phân tích",
+    RawStatus.DONE.value: "Đã xử lý",
+    RawStatus.FAILED.value: "Thất bại",
+}
+
+
+@router.get("/submissions", response_class=HTMLResponse)
+def list_my_submissions_page(
+    request: Request,
+    db: Session = Depends(get_db_dep),
+    user: CurrentUser = Depends(require_user_dep),
+) -> HTMLResponse:
+    """Render 'Bài tôi đã gửi': strictly the current user's own submissions and activity statuses."""
+    rows = list(
+        db.scalars(
+            select(RawAnnouncement)
+            .where(RawAnnouncement.submitted_by == user.id)
+            .order_by(RawAnnouncement.created_at.desc())
+            .limit(50)
+        ).all()
+    )
+    entries: list[dict[str, Any]] = []
+    for row in rows:
+        activities: list[dict[str, Any]] = []
+        seen_aids: set[UUID] = set()
+        for raw_out in row.outcome or []:
+            if not isinstance(raw_out, dict):
+                continue
+            aid_raw = raw_out.get("activity_id")
+            if not aid_raw:
+                continue
+            try:
+                aid = UUID(str(aid_raw))
+            except ValueError:
+                continue
+            if aid in seen_aids:
+                continue
+            seen_aids.add(aid)
+            try:
+                act = _catalog_service.get_activity(db, aid, viewer_user_id=user.id)
+                activities.append(
+                    {
+                        "id": act.id,
+                        "title": act.title,
+                        "status": act.status,
+                        "can_view": True,
+                    }
+                )
+            except Exception:
+                # Activity may have been rejected by admin or merged; still show non-clickable status.
+                activities.append(
+                    {
+                        "id": aid,
+                        "title": raw_out.get("message_vi") or "Hoạt động đã gửi",
+                        "status": "rejected",
+                        "can_view": False,
+                    }
+                )
+        raw_text = (row.raw_text or "").strip()
+        preview = (raw_text[:160] + "…") if len(raw_text) > 160 else raw_text
+        entries.append(
+            {
+                "raw_id": row.id,
+                "input_type_label": _INPUT_TYPE_LABELS_VI.get(row.input_type, row.input_type),
+                "raw_status_label": _RAW_STATUS_LABELS_VI.get(row.status, row.status),
+                "created_at": row.created_at,
+                "url": row.url,
+                "preview_text": preview,
+                "activities": activities,
+            }
+        )
+    return render_template(
+        "ingestion/submissions.html",
+        {"request": request, "current_user": user, "submissions": entries},
+    )
+
+
 @router.get("/submissions/{raw_id}", response_class=HTMLResponse)
 def get_submission_page(
     request: Request,
@@ -394,6 +480,15 @@ async def post_manual_activity_form(
             raw_announcement_id=from_raw_id,
         )
         return _redirect_or_hx(request, f"/confirm/{outcome.activity_id}")
+
+    if (
+        outcome.activity_id is not None
+        and callable(getattr(_catalog_service, "get_activity_for_admin", None))
+        and callable(getattr(_catalog_service, "moderate_activity_status", None))
+    ):
+        _moderation_service.evaluate_submission_moderation(
+            db, outcome.activity_id, source_kind="text"
+        )
 
     return _redirect_or_hx(request, f"/activities/{outcome.activity_id}")
 

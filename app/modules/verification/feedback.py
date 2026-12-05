@@ -16,6 +16,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as _catalog_service
+import app.modules.moderation.service as _moderation_service
+from app.contracts.activity import ActivityDTO
 from app.contracts.common import Suggestion
 from app.contracts.enums import (
     ActivityField,
@@ -185,10 +187,11 @@ def submit_feedback(
             activity_id=activity_id,
             submitter_user_id=activity.created_by,
             activity_title=activity.title,
+            activity_status=activity.status,
             field=field,
         )
 
-    return get_feedback_summary(db, activity_id, user_id)
+    return _build_feedback_summary(db, activity, user_id)
 
 
 def _evaluate_report_threshold(
@@ -197,10 +200,11 @@ def _evaluate_report_threshold(
     activity_id: UUID,
     submitter_user_id: UUID | None,
     activity_title: str,
+    activity_status: ActivityStatus,
     field: ActivityField,
 ) -> None:
     """Check if open wrong reports for `field` reached the threshold (2 distinct users; 20 when the
-    activity has no submitter, `report_threshold_for`)."""
+    activity has no submitter, `report_threshold_for`) and apply Plan 4A moderation escalation."""
     cfg = load_verification_config()
     threshold = report_threshold_for(cfg, submitter_user_id)
     stmt = select(ActivityFeedback).where(
@@ -211,6 +215,25 @@ def _evaluate_report_threshold(
     )
     open_rows = list(db.scalars(stmt).all())
     distinct_users = {row.user_id for row in open_rows}
+
+    # Plan 4A report escalation: applies only to PUBLISHED activities.
+    if (
+        activity_status == ActivityStatus.PUBLISHED
+        and callable(getattr(_catalog_service, "get_activity_for_admin", None))
+        and callable(getattr(_catalog_service, "moderate_activity_status", None))
+    ):
+        all_open_wrong = list(
+            db.scalars(
+                select(ActivityFeedback).where(
+                    ActivityFeedback.activity_id == activity_id,
+                    ActivityFeedback.kind == FeedbackKind.WRONG.value,
+                    ActivityFeedback.status == FeedbackStatus.OPEN.value,
+                )
+            ).all()
+        )
+        total_distinct_reporters = len({row.user_id for row in all_open_wrong})
+        _moderation_service.evaluate_report_escalation(db, activity_id, total_distinct_reporters)
+
     if len(distinct_users) < threshold:
         return
 
@@ -292,6 +315,15 @@ def get_feedback_summary(
 ) -> FeedbackSummary:
     """Build `FeedbackSummary` for an activity (`docs/03 §3.5, §4.5`)."""
     activity = _catalog_service.get_activity(db, activity_id, viewer_user_id=viewer_user_id)
+    return _build_feedback_summary(db, activity, viewer_user_id)
+
+
+def _build_feedback_summary(
+    db: Session,
+    activity: ActivityDTO,
+    viewer_user_id: UUID | None,
+) -> FeedbackSummary:
+    activity_id = activity.id
     cfg = load_verification_config()
 
     rows = list(

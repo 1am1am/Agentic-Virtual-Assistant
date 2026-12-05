@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as _catalog_service
 import app.modules.ingestion.service as _ingestion_service
+import app.modules.moderation.service as _moderation_service
 from app.contracts.activity import ActivityDTO, FieldConflict
 from app.contracts.enums import (
     ActivityField,
@@ -394,6 +395,10 @@ def submit_confirmation(
         )
         _mark_tasks_answered(open_rows, answer, now_dt)
         db.flush()
+        if callable(getattr(_catalog_service, "get_activity_for_admin", None)) and callable(
+            getattr(_catalog_service, "moderate_activity_status", None)
+        ):
+            _moderation_service.evaluate_submission_moderation(db, target_id)
         merged_target = _catalog_service.get_activity(db, target_id, viewer_user_id=user_id)
         return ConfirmationResult(
             activity_id=target_id,
@@ -410,6 +415,19 @@ def submit_confirmation(
     )
     _mark_tasks_answered(open_rows, answer, now_dt)
     db.flush()
+    final_status = published.status
+    if (
+        final_status == ActivityStatus.PUBLISHED
+        and callable(getattr(_catalog_service, "get_activity_for_admin", None))
+        and callable(getattr(_catalog_service, "moderate_activity_status", None))
+    ):
+        final_status = _moderation_service.evaluate_submission_moderation(db, published.id)
+    if final_status == ActivityStatus.PENDING_REVIEW:
+        return ConfirmationResult(
+            activity_id=published.id,
+            status=ActivityStatus.PENDING_REVIEW,
+            message_vi="Đã xác nhận thông tin. Hoạt động đã được chuyển sang hàng đợi quản trị viên duyệt.",
+        )
     return ConfirmationResult(
         activity_id=published.id,
         status=published.status,

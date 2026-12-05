@@ -2,6 +2,8 @@
 
 import hashlib
 import hmac
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -241,3 +243,28 @@ def purge_expired_auth_state() -> None:
         ):
             stale = select(key).where(model.expires_at <= now).with_for_update(skip_locked=True)
             db.execute(delete(model).where(key.in_(stale)))
+
+
+@dataclass(frozen=True)
+class UserAccountInfo:
+    """Minimal read-only account metadata used by moderation policy checks (L0)."""
+
+    user_id: UUID
+    email: str
+    created_at: datetime
+
+
+def get_users_moderation_info(db: Session, user_ids: Sequence[UUID]) -> dict[UUID, UserAccountInfo]:
+    """Return ``{user_id: UserAccountInfo}`` for the requested user IDs without exposing secrets."""
+    unique_ids = list(dict.fromkeys(user_ids))
+    if not unique_ids:
+        return {}
+    rows = db.scalars(select(User).where(User.id.in_(unique_ids))).all()
+    return {
+        row.id: UserAccountInfo(
+            user_id=row.id,
+            email=row.email,
+            created_at=row.created_at,
+        )
+        for row in rows
+    }

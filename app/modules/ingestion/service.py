@@ -17,7 +17,9 @@ from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as _catalog_service
 import app.modules.extraction.service as _extraction_service
+import app.modules.moderation.service as _moderation_service
 from app.contracts.enums import (
+    ActivityStatus,
     FetchStatus,
     InputType,
     PipelineOutcomeKind,
@@ -140,9 +142,40 @@ def _create_reused_previous_submission(
     db.add(new_row)
     db.flush()
 
+    updated_outcomes: list[PipelineOutcome] = []
     for aid in linked_activity_ids:
         with contextlib.suppress(Exception):
             _catalog_service.link_source(db, aid, new_row.id, canonical_url)
+        final_status: ActivityStatus | None = None
+        is_owner = True
+        if callable(getattr(_catalog_service, "get_activity_for_admin", None)) and callable(
+            getattr(_catalog_service, "moderate_activity_status", None)
+        ):
+            with contextlib.suppress(Exception):
+                final_status = _moderation_service.evaluate_submission_moderation(
+                    db,
+                    aid,
+                    source_kind=input_type.value,
+                )
+                act_dto = _catalog_service.get_activity_for_admin(db, aid)
+                is_owner = act_dto.created_by == user_id
+        if final_status == ActivityStatus.PENDING_REVIEW:
+            updated_outcomes.append(
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.PENDING_REVIEW,
+                    activity_id=aid if is_owner else None,
+                    message_vi="Đã ghi nhận thông báo bổ sung cho hoạt động đang chờ quản trị viên duyệt.",
+                )
+            )
+        else:
+            updated_outcomes.append(
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.REUSED_PREVIOUS,
+                    activity_id=aid,
+                    message_vi="Đã tái sử dụng kết quả trích xuất từ thông báo trùng nội dung trước đó.",
+                )
+            )
+    new_row.outcome = [o.model_dump(mode="json") for o in updated_outcomes]
 
     db.commit()
     return row_to_submission_dto(new_row)

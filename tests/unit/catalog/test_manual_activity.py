@@ -527,7 +527,7 @@ def test_matched_key_bigint_lock_and_actual_candidate_privacy_predicate(env):
         ],
         [cutoff, cutoff + timedelta(microseconds=1)],
     ):
-        visible = status == ActivityStatus.PUBLISHED or (
+        visible = status in (ActivityStatus.PUBLISHED, ActivityStatus.PENDING_REVIEW) or (
             status == ActivityStatus.PENDING_CONFIRMATION and creator == ACTOR
         )
         blocked = (start is not None and abs(start - edit.start_at) <= window) or (

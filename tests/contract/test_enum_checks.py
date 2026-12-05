@@ -63,7 +63,17 @@ def migration_checks(sources: list[str]) -> dict[str, tuple[str, ...]]:
     """Enum CHECKs after applying every migration source in order: full name → values."""
     checks: dict[str, tuple[str, ...]] = {}
     for source in sources:
-        for node in ast.walk(ast.parse(source)):
+        tree = ast.parse(source)
+        upgrade_fn = next(
+            (
+                stmt
+                for stmt in tree.body
+                if isinstance(stmt, ast.FunctionDef) and stmt.name == "upgrade"
+            ),
+            None,
+        )
+        root: ast.AST = upgrade_fn if upgrade_fn is not None else tree
+        for node in ast.walk(root):
             if not isinstance(node, ast.Call):
                 continue
             func = getattr(node.func, "attr", getattr(node.func, "id", None))
