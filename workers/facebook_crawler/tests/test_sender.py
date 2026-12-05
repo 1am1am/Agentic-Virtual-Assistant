@@ -56,7 +56,14 @@ def test_multipart_roundtrip():
 
 @pytest.mark.parametrize(
     "url",
-    ["http://example.com/hook", "ftp://x/y", "", "http://192.168.1.5/hook"],
+    [
+        "http://example.com/hook",
+        "ftp://x/y",
+        "",
+        "http://192.168.1.5/hook",
+        "http://app.evil.io/hook",
+        "http://campusquest.online/internal/ingest/facebook",
+    ],
 )
 def test_check_endpoint_rejects_insecure(url):
     with pytest.raises(PermanentSendError):
@@ -69,6 +76,7 @@ def test_check_endpoint_rejects_insecure(url):
         "https://cq.example.id.vn/internal/ingest/facebook",
         "http://127.0.0.1:8900/x",
         "http://host.docker.internal:8000/internal/ingest/facebook",
+        "http://app:8000/internal/ingest/facebook",
     ],
 )
 def test_check_endpoint_accepts(url):

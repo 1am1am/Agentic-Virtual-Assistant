@@ -1,0 +1,22 @@
+# Chi dung tren VPS production, CUNG MAY voi docker-compose.prod.yml cua app (project campusquest-prod).
+# Caddy tra 404 cho moi /internal* tu Internet (y do cua M1: webhook ingest chi goi tu ben trong VPS),
+# nen crawler goi thang container app qua mang noi bo cua Docker: http://app:8000/internal/ingest/facebook
+#
+# Dung kem file chinh:
+#   docker compose -f docker-compose.yml -f docker-compose.vps.yml run --rm crawler
+services:
+  crawler:
+    networks:
+      - default
+      - campusquest-prod
+    # Gioi han tai nguyen de Chromium khong lam app production cham hay bi tat vi het RAM
+    mem_limit: 1536m
+    cpus: "1.0"
+  login:
+    mem_limit: 1536m
+    cpus: "1.0"
+
+networks:
+  campusquest-prod:
+    external: true
+    name: campusquest-prod_default   # kiem tra bang: docker network ls | grep campusquest-prod

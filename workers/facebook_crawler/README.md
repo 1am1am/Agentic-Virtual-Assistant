@@ -60,6 +60,7 @@ ngoài: không cần IP công khai hay mở cổng. Không cần GPU. Crawler **
 | Cách | Hợp khi |
 |---|---|
 | 1. Docker (khuyên dùng) | Mọi hệ điều hành; không phải cài Python, Chromium |
+| 1b. Docker trên VPS production | Cùng máy với app: gửi qua mạng nội bộ, không bị Caddy chặn `/internal*` |
 | 2. Windows, không Docker | Máy Windows không muốn cài Docker Desktop |
 | 3. Linux, không Docker | Server Linux không muốn cài Docker |
 
@@ -104,6 +105,66 @@ dùng `INGEST_WEBHOOK_URL=http://host.docker.internal:<cổng>/internal/ingest/f
   (giờ theo múi giờ của server, xem `deploy/crontab.example`).
 
 > **Cảnh báo:** `docker compose down -v` xoá volume `fb_profile`, tức là mất phiên đăng nhập Facebook.
+
+### Cách 1b: Docker trên chính VPS production của app
+
+Caddy trên VPS trả **404 cho mọi `/internal*` từ Internet** (`Caddyfile`: các endpoint ingest "never
+reachable from the Internet"). Vì vậy crawler chạy trên cùng VPS gọi thẳng container `app` qua mạng
+nội bộ của Docker, không đi qua Caddy:
+
+```
+crawler ──http──► app:8000/internal/ingest/facebook      (mạng Docker campusquest-prod_default)
+```
+
+`http` ở đây không ra Internet nên không lộ dữ liệu; webhook vẫn kiểm tra chữ ký HMAC.
+
+**Trước khi làm:** hỏi M1. Đây là server production; Chromium cần thêm khoảng 1–2 GB RAM
+(`docker-compose.vps.yml` giới hạn crawler ở 1,5 GB và 1 CPU để không ảnh hưởng app).
+
+**Cài** (user `deploy`). Dùng **bản clone riêng**, đừng dùng `~/campusquest`: thư mục đó là bản đang
+chạy production, đổi nhánh ở đó sẽ đổi luôn code của app ở lần `make prod-up` sau.
+
+```bash
+git clone https://github.com/1am1am/Agentic-Virtual-Assistant ~/crawler
+cd ~/crawler && git switch feat/facebook-crawler-worker     # khi đã gộp vào main: git switch main
+cd workers/facebook_crawler
+docker network ls | grep campusquest-prod                   # phải thấy campusquest-prod_default
+cp .env.example .env && chmod 600 .env && nano .env
+alias dcc='docker compose -f docker-compose.yml -f docker-compose.vps.yml'
+dcc build
+```
+
+Trong `.env`:
+
+```
+INGEST_WEBHOOK_URL=http://app:8000/internal/ingest/facebook
+INGEST_WEBHOOK_SECRET=<cùng giá trị với biến secret webhook trong ~/campusquest/.env.production>
+```
+
+Tự gõ secret trong `nano`, không dán vào chat. Webhook do M9 làm (Plan 4B); trước khi có, app trả 404
+và crawler báo "bi tu choi: HTTP 404", nên chỉ chạy `--dry-run`.
+
+**Đăng nhập Facebook** (từ máy bạn mở đường hầm tới VPS, rồi mở VNC):
+
+```bash
+dcc run --rm --service-ports login                  # trên VPS, ghi lại "Mat khau VNC"
+ssh -L 5901:localhost:5901 deploy@campusquest.online  # trên máy bạn, terminal khác
+open vnc://localhost:5901                           # macOS; Windows dùng VNC Viewer
+```
+
+**Thử và đặt lịch:**
+
+```bash
+dcc run --rm crawler --dry-run
+dcc run --rm crawler status
+crontab -e
+# 10 7 * * * cd /home/deploy/crawler/workers/facebook_crawler && docker compose -f docker-compose.yml -f docker-compose.vps.yml run --rm crawler >/dev/null 2>&1
+```
+
+Cập nhật crawler: `cd ~/crawler && git pull && cd workers/facebook_crawler && dcc build`. Việc này
+không đụng tới app. Ngược lại, `make prod-up` của app cũng không đụng tới crawler; nếu bộ production
+bị dựng lại từ đầu (`down` rồi `up`), mạng `campusquest-prod_default` được tạo lại cùng tên nên
+crawler vẫn nối vào được.
 
 ### Cách 2: Windows, không Docker
 
@@ -230,6 +291,7 @@ Test không mở trình duyệt và không gọi mạng ngoài (server giả ch�
 | `deploy/login_vnc.sh` | Đăng nhập Facebook trên server qua VNC và SSH tunnel |
 | `deploy/crontab.example` | Dòng cron mẫu, mỗi ngày một lần |
 | `Dockerfile`, `docker-compose.yml`, `.dockerignore` | Chạy bằng Docker (cách 1) |
+| `docker-compose.vps.yml` | Thêm vào khi chạy trên VPS production: nối mạng `campusquest-prod_default`, giới hạn RAM/CPU (cách 1b) |
 | `deploy/docker_entrypoint.sh` | Điểm vào container: `crawl`, `login`, `status`, `shell` |
 | `deploy/run_daily.ps1`, `deploy/login.ps1` | Chạy và đăng nhập trên Windows không Docker (cách 2) |
 | `deploy/register_task.ps1` | Tạo lịch Task Scheduler (thêm `-Docker` cho cách 1) |
