@@ -13,7 +13,10 @@ DUMP_CHECK := pg_restore -l DUMPPATH | grep -q 'TABLE DATA public users '
 # Counts and the migration version only: no emails, no names, no tokens in the output.
 VERIFY_SQL := SELECT 'users=' || (SELECT count(*) FROM users) || ', activities=' || (SELECT count(*) FROM activities) || ', llm_cache=' || (SELECT count(*) FROM llm_cache) || ', alembic=' || coalesce((SELECT max(version_num) FROM alembic_version), 'none')
 
-.PHONY: dev up down test lint db-reset demo-seed backup restore
+# Production on the VPS (T1.12.5): docker-compose.prod.yml with the secrets of .env.production.
+PROD_COMPOSE = $(COMPOSE) -f docker-compose.prod.yml --env-file .env.production
+
+.PHONY: dev up down test lint db-reset demo-seed backup restore prod-env-check prod-up prod-down prod-logs prod-migrate
 
 # Database in Docker, app on the host with auto-reload (ADR-17).
 dev:
@@ -89,3 +92,27 @@ restore:
 	@echo "Restored from $(FILE). Row counts after the restore:"
 	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d $(DB_NAME) -tA -c "$(VERIFY_SQL)"
 	@echo "Run 'make up' (or 'make dev') to start the app again."
+
+# Stops a production command early when .env.production is missing or a secret is still empty.
+# Prints names only, never values.
+prod-env-check:
+	@test -f .env.production || { echo "Missing .env.production: copy .env.production.example and fill the secrets (chmod 600)."; exit 1; }
+	@for key in SECRET_KEY CALENDAR_TOKEN_KEY GEMINI_API_KEY POSTGRES_PASSWORD; do \
+		grep -q "^$$key=." .env.production || { echo "$$key is empty in .env.production."; exit 1; }; \
+	done
+
+# Build and start db, migrate (runs once), app and caddy. Check afterwards: make prod-logs.
+prod-up: prod-env-check
+	$(PROD_COMPOSE) up -d --build
+
+# Stops the containers and keeps the volumes (database and certificates). Never add -v here.
+prod-down:
+	$(PROD_COMPOSE) down
+
+# Follow the logs: make prod-logs, or make prod-logs SERVICE=app
+prod-logs:
+	$(PROD_COMPOSE) logs --tail=200 -f $(SERVICE)
+
+# Run the migrations on their own (the app never migrates at start).
+prod-migrate: prod-env-check
+	$(PROD_COMPOSE) run --rm migrate

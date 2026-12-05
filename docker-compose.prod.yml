@@ -1,0 +1,93 @@
+# CampusQuest Assistant: production runtime on the VPS (owner M1, T1.12.5).
+#   Start:    make prod-up        (checks .env.production, builds, starts everything)
+#   Migrate:  make prod-migrate   (the app never migrates by itself; `up` runs it once as well)
+#   Stop:     make prod-down      (keeps the volumes; never use `down -v` here)
+# Every command passes `--env-file .env.production`: that file feeds the ${...} values below,
+# and the services read it again through `env_file`. Secrets live only there (chmod 600, git-ignored).
+# Only `caddy` publishes ports. `db`, `migrate` and `app` are reachable inside this Compose
+# network only; that is what makes `--forwarded-allow-ips '*'` in the Dockerfile safe.
+# One app container and one uvicorn worker: in-RAM state and the scheduler assume one process.
+name: campusquest-prod
+
+# Shared by `migrate` and `app`, so both see the same database and the same public URLs.
+x-app-env-file: &app-env-file
+  - path: .env.production
+    # `docker compose config` must work on a machine without the real file. When the file is
+    # missing at run time, `make prod-env-check` stops first and the production guard in
+    # app/config.py refuses to start the app.
+    required: false
+
+x-app-environment: &app-environment
+  # Built from POSTGRES_PASSWORD so the password is written once (use `openssl rand -hex 24`).
+  DATABASE_URL: postgresql+psycopg://campusquest:${POSTGRES_PASSWORD}@db:5432/campusquest
+  # Derived from DOMAIN, so the base URL and the Google OAuth redirect URI cannot drift apart.
+  PUBLIC_BASE_URL: https://${DOMAIN}
+  GOOGLE_OAUTH_REDIRECT_URI: https://${DOMAIN}/calendar/oauth/callback
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: campusquest
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: campusquest
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campusquest -d campusquest"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  # One-off job: same image as `app`, runs the migrations and exits.
+  migrate:
+    build: .
+    image: campusquest-app:prod
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: *app-env-file
+    environment: *app-environment
+    restart: "no"
+
+  app:
+    build: .
+    image: campusquest-app:prod
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    env_file: *app-env-file
+    environment: *app-environment
+    expose:
+      - "8000"
+    healthcheck:
+      # urlopen raises on HTTP 503, so the check fails when /health reports a database error.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env.production}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

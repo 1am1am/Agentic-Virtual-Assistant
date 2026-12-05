@@ -12,7 +12,9 @@ htmlcov/
 # Secrets and local configuration
 .env
 .env.*
+.env.production
 !.env.example
+!.env.production.example
 
 # Local data (docs/planning/04 §5)
 backups/
