@@ -28,6 +28,13 @@ The framework tests itself (``test_framework_*``) with toy routes, including rou
 broken helper cannot pass silently. ``test_every_route_is_public_or_requires_login`` checks, for
 every route of the real app, that an anonymous request is redirected to /login (IO-65); a module
 router that was included without ``dependencies=[Depends(require_user)]`` fails it.
+
+ADMIN AREA (Planning 05, Plan 3 RBAC; M3)
+``test_every_admin_route_requires_admin`` checks that every ``/admin`` route of the real app passes
+through ``require_admin`` (an admin router must be included with
+``dependencies=[Depends(require_admin)]``). The ``test_admin_*`` tests then check the real role logic
+on the database: anonymous -> /login, regular user -> 403 (also for HTMX), admin -> 200, and any
+role change (promotion or demotion) logs the user out on the next request (T1.15 session role).
 """
 
 import re
@@ -40,6 +47,7 @@ from uuid import UUID
 import pytest
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
@@ -58,11 +66,12 @@ from app.contracts.enums import (
 from app.contracts.notifications import NotificationPayload
 from app.contracts.profile import BusySlotCreate
 from app.core import timeutil
-from app.core.deps import require_user
-from app.core.errors import NotFoundError, NotSubmitterError, UnauthenticatedError
+from app.core.deps import require_admin, require_user
+from app.core.errors import AppError, NotFoundError, NotSubmitterError, UnauthenticatedError
 from app.main import create_app
 from app.models.catalog import Activity
 from app.models.ingestion import RawAnnouncement
+from app.models.platform import User
 from app.modules.notifications import service as notifications_service
 from app.modules.profile import service as profile_service
 from app.modules.tracker import service as tracker_service
@@ -614,3 +623,188 @@ def test_a_module_router_included_with_require_user_passes_the_sweep() -> None:
         app
     )  # prefix and include seen
     assert unprotected_routes(app) == []
+
+
+# --------------------------------- Plan 3 RBAC: every /admin route needs require_admin (M3)
+
+ADMIN_PREFIX = "/admin"
+FORBIDDEN_VI = "Bạn không có quyền truy cập khu vực quản trị."
+ADMIN_EMAIL = "admin@example.com"
+
+
+def is_admin_path(path: str) -> bool:
+    """``/admin`` itself or anything below it; ``/administration`` is not the admin area."""
+    return path == ADMIN_PREFIX or path.startswith(ADMIN_PREFIX + "/")
+
+
+def admin_routes(app: FastAPI) -> list[tuple[str, str]]:
+    return [(method, path) for method, path in enumerate_routes(app) if is_admin_path(path)]
+
+
+def routes_without_admin_guard(app: FastAPI) -> list[str]:
+    """``/admin`` routes that a logged-in regular user reaches without passing ``require_admin``.
+
+    ``require_user`` is replaced by a regular user (so a route that only needs a login gets through)
+    and ``require_admin`` by a stub that records the call and answers 403. A route is reported when
+    the stub is never called: the route, or the router it belongs to, forgot
+    ``Depends(require_admin)`` or checks the role some other way. The real role logic is checked on
+    the database by the ``test_admin_*`` tests.
+    """
+    client = TestClient(app, follow_redirects=False, raise_server_exceptions=False)
+    match = re.search(r'name="csrf_token" value="([^"]*)"', client.get("/login").text)
+    assert match, "the login form has no CSRF token"
+    headers = {"X-CSRF-Token": match.group(1)}
+    reached: list[str] = []
+
+    def regular_user() -> CurrentUser:
+        return CurrentUser(id=UUID(SAMPLE_ID), email="user@example.com", display_name="user")
+
+    def recording_admin_guard(request: Request) -> CurrentUser:
+        reached.append(request.url.path)
+        raise AppError("forbidden", FORBIDDEN_VI, status=403)
+
+    problems: list[str] = []
+    app.dependency_overrides[require_user] = regular_user
+    app.dependency_overrides[require_admin] = recording_admin_guard
+    try:
+        for method, route_path in admin_routes(app):
+            reached.clear()
+            response = client.request(
+                method, PATH_PARAM.sub(SAMPLE_ID, route_path), headers=headers
+            )
+            if not reached:
+                problems.append(
+                    f"{method} {route_path} -> never reached require_admin "
+                    f"(got {response.status_code})"
+                )
+    finally:
+        app.dependency_overrides.pop(require_user, None)
+        app.dependency_overrides.pop(require_admin, None)
+    return problems
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("/admin", True),
+        ("/admin/moderation", True),
+        ("/admin/moderation/{activity_id}/approve", True),
+        ("/administration", False),
+        ("/profile/admin", False),
+        ("/", False),
+    ],
+)
+def test_is_admin_path(path: str, expected: bool) -> None:
+    assert is_admin_path(path) is expected
+
+
+def test_the_admin_sweep_sees_the_admin_area() -> None:
+    """Guard against a vacuous pass: the sweep must find at least the admin home page."""
+    assert ("GET", "/admin") in admin_routes(_bare_app())
+
+
+def test_every_admin_route_requires_admin() -> None:
+    assert routes_without_admin_guard(_bare_app()) == []
+
+
+def test_the_admin_sweep_flags_admin_routes_without_the_guard() -> None:
+    app = _bare_app()
+
+    @app.get("/admin/oops")
+    def oops() -> dict[str, bool]:
+        return {"ok": True}
+
+    @app.post("/admin/oops/{thing_id}", dependencies=[Depends(require_user)])
+    def oops_login_only(thing_id: str) -> dict[str, bool]:  # a login is not enough
+        return {"ok": True}
+
+    problems = routes_without_admin_guard(app)
+    assert len(problems) == 2
+    assert any(p.startswith("GET /admin/oops -> never reached require_admin") for p in problems)
+    assert any(
+        p.startswith("POST /admin/oops/{thing_id} -> never reached require_admin") for p in problems
+    )
+
+
+def test_an_admin_router_included_with_require_admin_passes_the_sweep() -> None:
+    """The way Plan 4 must include the moderation router."""
+    app = _bare_app()
+    router = APIRouter()
+
+    @router.get("/queue/{item_id}")
+    def read_item(item_id: str) -> dict[str, bool]:  # no per-route dependency on purpose
+        return {"ok": True}
+
+    @router.post("/queue")
+    def decide() -> dict[str, bool]:
+        return {"ok": True}
+
+    app.include_router(router, prefix="/admin", dependencies=[Depends(require_admin)])
+    assert ("GET", "/admin/queue/{item_id}") in admin_routes(app)
+    assert routes_without_admin_guard(app) == []
+
+
+@pytest.fixture
+def admin_client(make_user: Callable[..., UUID], login_as: Callable[..., TestClient]) -> TestClient:
+    """A client logged in as a user whose ``role`` is ``admin`` in the database."""
+    make_user(ADMIN_EMAIL, role="admin")
+    return login_as(ADMIN_EMAIL)
+
+
+def _admin_pages(app: FastAPI) -> list[str]:
+    """GET admin routes without path parameters: they can be opened as they are."""
+    return [path for method, path in admin_routes(app) if method == "GET" and "{" not in path]
+
+
+def test_admin_pages_answer_by_role(
+    app: FastAPI,
+    admin_client: TestClient,
+    login_as: Callable[..., TestClient],
+    make_client: Callable[..., TestClient],
+) -> None:
+    pages = _admin_pages(app)
+    assert pages, "no GET /admin page to check"
+    user = login_as("user@example.com")
+    anonymous = make_client()
+    for path in pages:
+        assert _is_login_redirect(anonymous.get(path)), f"anonymous GET {path} must go to /login"
+        assert _is_login_redirect(anonymous.get(path, headers=HTMX)), f"anonymous HTMX GET {path}"
+        mine = user.get(path)
+        assert mine.status_code == 403, f"regular user GET {path} got {mine.status_code}"
+        assert FORBIDDEN_VI in mine.text
+        assert user.get(path, headers=HTMX).status_code == 403, f"regular user HTMX GET {path}"
+        assert admin_client.get(path).status_code == 200, f"admin GET {path}"
+
+
+def test_admin_link_is_shown_to_admins_only(
+    admin_client: TestClient, login_as: Callable[..., TestClient]
+) -> None:
+    """Hiding the link is cosmetic (the server check is what protects), but users must not see it."""
+    user = login_as("user@example.com")
+    assert 'href="/admin"' not in user.get("/notifications").text
+    assert 'href="/admin"' in admin_client.get("/notifications").text
+
+
+def test_a_demoted_admin_is_logged_out_on_the_next_request(
+    admin_client: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    """T1.15: a session stores the role it was opened with; any role change revokes it."""
+    assert admin_client.get("/admin").status_code == 200
+    with session_factory() as db:
+        db.execute(update(User).where(User.email == ADMIN_EMAIL).values(role="user"))
+        db.commit()
+    assert _is_login_redirect(admin_client.get("/admin"))
+
+
+def test_a_promoted_user_must_log_in_again_to_get_in(
+    login_as: Callable[..., TestClient], session_factory: sessionmaker[Session]
+) -> None:
+    """Promotion also revokes the old session; the new session carries the admin role."""
+    email = "soon-admin@example.com"
+    user = login_as(email)
+    assert user.get("/admin").status_code == 403
+    with session_factory() as db:
+        db.execute(update(User).where(User.email == email).values(role="admin"))
+        db.commit()
+    assert _is_login_redirect(user.get("/admin"))
+    assert login_as(email).get("/admin").status_code == 200
