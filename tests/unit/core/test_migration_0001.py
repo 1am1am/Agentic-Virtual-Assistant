@@ -144,7 +144,7 @@ def test_upgrade_records_the_revision_and_creates_extensions_and_view(
     with pg_migrated_engine.connect() as connection:
         assert connection.execute(
             text("SELECT version_num FROM alembic_version")
-        ).scalars().all() == ["0003"]
+        ).scalars().all() == ["0004"]
         extensions = set(connection.execute(text("SELECT extname FROM pg_extension")).scalars())
         assert {"vector", "pgcrypto", "pg_trgm"} <= extensions
         assert (

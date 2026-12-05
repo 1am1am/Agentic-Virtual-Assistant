@@ -569,13 +569,16 @@ def test_select_dedup_candidates_visibility_scoping_known_submitter(
     sql, params = _compile_sql(stmt)
 
     # SQL structure:
-    # WHERE (activities.status = :published OR activities.status = :pending AND activities.created_by = :submitter)
+    # WHERE (activities.status IN (:shared) OR activities.status = :pending AND activities.created_by = :submitter)
     #   AND (activities.canonical_url = :url OR activities.start_at IS NULL AND activities.created_at > :unknown_since)
     assert "WHERE" in sql
-    assert "activities.status = %(status_1)s" in sql
+    assert "activities.status IN (" in sql
     assert "activities.status = %(status_2)s" in sql
     assert "activities.created_by = %(created_by_1)s" in sql
-    assert params["status_1"] == ActivityStatus.PUBLISHED.value
+    assert params["status_1"] == [
+        ActivityStatus.PUBLISHED.value,
+        ActivityStatus.PENDING_REVIEW.value,
+    ]
     assert params["status_2"] == ActivityStatus.PENDING_CONFIRMATION.value
     assert params["created_by_1"] == submitter_id
     assert params["canonical_url_1"] == canonical_url
@@ -599,9 +602,12 @@ def test_select_dedup_candidates_visibility_scoping_anonymous_submitter(
     sql, params = _compile_sql(stmt)
     where_sql = sql[sql.index("WHERE") :]
 
-    # Anonymous submitter (None): only published activities are matched
-    assert "activities.status = %(status_1)s" in where_sql
-    assert params["status_1"] == ActivityStatus.PUBLISHED.value
+    # Anonymous submitter (None): published and pending_review activities are matched (for dedup merge)
+    assert "activities.status IN (" in where_sql
+    assert params["status_1"] == [
+        ActivityStatus.PUBLISHED.value,
+        ActivityStatus.PENDING_REVIEW.value,
+    ]
     assert "pending_confirmation" not in params.values()
     assert "created_by" not in where_sql
 

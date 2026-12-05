@@ -1,0 +1,141 @@
+{# Admin moderation queue (/admin/moderation) | Owner: M9, M6 | Plan 4A #}
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge, confidence_badge %}
+{% from "components/icon.html" import icon %}
+
+{% block title %}Hàng đợi duyệt bài — Quản trị — CampusQuest{% endblock %}
+
+{% block content %}
+<main class="container cq-admin-moderation">
+  <header>
+    <p><a href="/admin">Khu vực quản trị</a></p>
+    <h1>Hàng đợi duyệt bài</h1>
+    <p>
+      Chế độ hiện tại: <strong>{{ mode_label_vi }}</strong>
+      {% if policy.mode == "hybrid" and policy.auto_approve_min_independent_sources %}
+        · Tự duyệt từ {{ policy.auto_approve_min_independent_sources }} nguồn độc lập
+      {% endif %}
+      · Tự ẩn sau {{ policy.escalate_after_reports }} báo cáo sai.
+    </p>
+  </header>
+
+  <nav aria-label="Lọc theo nguồn thông báo">
+    <ul>
+      {% for code, label in source_options %}
+      <li>
+        <a href="/admin/moderation{% if code != 'all' %}?source={{ code }}{% endif %}"
+           {% if source_filter == code %}aria-current="page" role="button"{% else %}role="button" class="secondary outline"{% endif %}>
+          {{ label }}
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </nav>
+
+  {% if error_message_vi %}
+  <article role="alert">
+    <strong>{{ icon("alert") }}Không thể thực hiện thao tác</strong>
+    <p>{{ error_message_vi }}</p>
+  </article>
+  {% endif %}
+
+  {% if not items %}
+  <article>
+    <h2>Không có bài chờ duyệt</h2>
+    <p>Tất cả thông báo thuộc bộ lọc hiện tại đã được xử lý.</p>
+  </article>
+  {% else %}
+  <p>Đang có <strong>{{ items | length }}</strong> hoạt động chờ duyệt.</p>
+
+  {% for item in items %}
+  {% set act = item.activity %}
+  <article id="moderation-item-{{ act.id }}" data-activity-id="{{ act.id }}">
+    <header>
+      <div>
+        {{ status_badge(act.status) }}
+        <span class="badge">{{ source_labels.get(item.source_kind, item.source_kind) }}</span>
+        {{ confidence_badge(act.confidence_level) }}
+      </div>
+      <h2>{{ act.title }}</h2>
+      <p>
+        <small>
+          Gửi lúc: {{ item.submitted_at | vn_datetime }}
+          {% if item.submitter_email %} · Người gửi: {{ item.submitter_email }}{% endif %}
+          · Số nguồn ghi nhận: {{ item.source_count }} (nguồn độc lập hợp lệ: {{ item.independent_source_count }})
+        </small>
+      </p>
+    </header>
+
+    <dl>
+      <div>
+        <dt>Đơn vị tổ chức</dt>
+        <dd>{{ act.organizer if act.organizer else "Chưa rõ" }}</dd>
+      </div>
+      <div>
+        <dt>Thời gian bắt đầu</dt>
+        <dd>
+          {% if act.start_at is not none %}
+            {% if act.start_has_time %}{{ act.start_at | vn_datetime }}{% else %}{{ act.start_at | vn_date }}{% endif %}
+          {% else %}
+            Chưa rõ
+          {% endif %}
+        </dd>
+      </div>
+      <div>
+        <dt>Địa điểm / Cơ sở</dt>
+        <dd>
+          {% if act.location_text %}{{ act.location_text }}{% endif %}
+          {% if act.campus_code %} ({{ act.campus_code | campus_label }}){% endif %}
+          {% if not act.location_text and not act.campus_code %}Chưa rõ{% endif %}
+        </dd>
+      </div>
+      <div>
+        <dt>Tóm tắt trích xuất</dt>
+        <dd>{{ act.summary if act.summary else "Chưa có mô tả." }}</dd>
+      </div>
+      {% if item.raw_url %}
+      <div>
+        <dt>Liên kết nguồn</dt>
+        <dd>{{ item.raw_url }}</dd>
+      </div>
+      {% endif %}
+    </dl>
+
+    {% if item.raw_text %}
+    <details>
+      <summary>Xem nội dung thông báo gốc</summary>
+      <pre>{{ item.raw_text }}</pre>
+    </details>
+    {% endif %}
+
+    <footer>
+      <div class="grid">
+        <form method="post" action="/admin/moderation/{{ act.id }}/approve">
+          <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+          <input type="hidden" name="source" value="{{ source_filter }}">
+          <label for="approve-note-{{ act.id }}">Ghi chú duyệt (tùy chọn)</label>
+          <input id="approve-note-{{ act.id }}" type="text" name="note_vi" maxlength="300" placeholder="Ví dụ: Đã kiểm tra từ fanpage Đoàn trường">
+          <button type="submit">Duyệt và công bố</button>
+        </form>
+
+        <form method="post" action="/admin/moderation/{{ act.id }}/reject">
+          <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+          <input type="hidden" name="source" value="{{ source_filter }}">
+          <label for="reject-preset-{{ act.id }}">Lý do từ chối (bắt buộc)</label>
+          <select id="reject-preset-{{ act.id }}" name="reason_preset" required>
+            <option value="">-- Chọn lý do từ chối --</option>
+            {% for code, label in reject_reason_presets %}
+            <option value="{{ code }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+          <label for="reject-reason-{{ act.id }}">Ghi chú thêm (tùy chọn; bắt buộc tối thiểu 10 ký tự nếu chọn Lý do khác)</label>
+          <input id="reject-reason-{{ act.id }}" type="text" name="reason_vi" maxlength="500" placeholder="Ví dụ: Đã có bài đăng chính thức ngày 02/12 hoặc thiếu giờ bắt đầu">
+          <button type="submit" class="secondary outline">Từ chối bài</button>
+        </form>
+      </div>
+    </footer>
+  </article>
+  {% endfor %}
+  {% endif %}
+</main>
+{% endblock %}

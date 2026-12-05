@@ -72,6 +72,8 @@ from app.modules.drl import handlers as drl_handlers
 from app.modules.drl import regulation as drl_regulation
 from app.modules.drl import web as drl_web
 from app.modules.ingestion import web as ingestion_web
+from app.modules.moderation import service as moderation_service
+from app.modules.moderation import web as moderation_web
 from app.modules.notifications import web as notifications_web
 from app.modules.profile import web as profile_web
 from app.modules.recommendation import handlers as recommendation_handlers
@@ -182,6 +184,9 @@ def _bind_platform() -> None:
         unavailable_errors=(LLMUnavailableError,),
         config=catalog_service.load_dedup_config(),
     )
+    catalog_service._bind_catalog_moderation(
+        resolve_initial_status=moderation_service.resolve_initial_status,
+    )
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -208,6 +213,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)  # /login, /register (public) and /logout (require_user)
     app.include_router(account_router)  # email proofs and signed-in account settings
     app.include_router(admin_router)  # /admin/* (require_admin)
+    app.include_router(moderation_web.router)  # /admin/moderation* (require_admin)
     app.include_router(legal_router)  # /privacy, /terms (public)
     # /dev/llm-logs: login required here; the route itself answers 404 unless SHOW_LLM_LOG_PAGE.
     app.include_router(dev_router, dependencies=[Depends(require_user)])
