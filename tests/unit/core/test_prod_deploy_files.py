@@ -1,4 +1,5 @@
-"""Production deployment files (T1.12.5): compose, Caddyfile, env template, Makefile, .gitignore.
+"""Production deployment files (T1.12.5, T1.14.7): compose, Caddyfile, env template, Makefile,
+backup and restore targets, runbook, .gitignore.
 
 Owner: M1 | Layer: test
 Plain text and YAML checks on files at the repository root: no Docker, no database, no network.
@@ -24,6 +25,7 @@ COMPOSE = yaml.safe_load(COMPOSE_PATH.read_text(encoding="utf-8"))["services"]
 CADDY = _read("Caddyfile")
 ENV = _read(".env.production.example")
 MAKEFILE = _read("Makefile")
+RUNBOOK = _read("docs/notes/deploy-runbook.md")
 
 
 def _env_keys(text: str) -> dict[str, str]:
@@ -45,6 +47,13 @@ def _recipe(target: str) -> str:
     match = re.search(rf"^{target}:.*\n((?:\t.*\n?)*)", MAKEFILE, re.MULTILINE)
     assert match, f"Makefile has no target {target}"
     return match.group(0)
+
+
+def _makefile_var(name: str) -> str:
+    """The value of a simple ``NAME := value`` (or ``=``) line of the Makefile."""
+    match = re.search(rf"^{name}\s*:?=\s*(\S+)\s*$", MAKEFILE, re.MULTILINE)
+    assert match, f"Makefile has no variable {name}"
+    return match.group(1)
 
 
 # --- docker-compose.prod.yml ---------------------------------------------------------------
@@ -194,7 +203,16 @@ def test_makefile_prod_compose_command() -> None:
 
 
 @pytest.mark.parametrize(
-    "target", ["prod-env-check", "prod-up", "prod-down", "prod-logs", "prod-migrate"]
+    "target",
+    [
+        "prod-env-check",
+        "prod-up",
+        "prod-down",
+        "prod-logs",
+        "prod-migrate",
+        "prod-backup",
+        "prod-restore",
+    ],
 )
 def test_makefile_prod_targets_are_declared(target: str) -> None:
     phony = " ".join(re.findall(r"^\.PHONY:(.*)$", MAKEFILE, re.MULTILINE))
@@ -215,8 +233,9 @@ def test_makefile_env_check_names_the_four_secrets() -> None:
 
 
 def test_makefile_prod_targets_use_the_prod_compose_command() -> None:
-    for target in ("prod-up", "prod-down", "prod-logs", "prod-migrate"):
+    for target in ("prod-up", "prod-down", "prod-logs", "prod-migrate", "prod-backup"):
         assert "$(PROD_COMPOSE)" in _recipe(target), target
+    assert "$(PROD_COMPOSE)" in _recipe("prod-restore")
 
 
 def test_makefile_prod_down_never_deletes_volumes() -> None:
@@ -226,6 +245,119 @@ def test_makefile_prod_down_never_deletes_volumes() -> None:
 
 def test_makefile_prod_migrate_runs_the_migrate_service() -> None:
     assert "run --rm migrate" in _recipe("prod-migrate")
+
+
+# --- Makefile: backup and restore (T1.14.7) ------------------------------------------------
+
+
+def test_makefile_database_names_match_the_prod_compose_file() -> None:
+    """The backup targets use DB_USER / DB_NAME; the compose file is where they are created."""
+    env = COMPOSE["db"]["environment"]
+    assert _makefile_var("DB_USER") == env["POSTGRES_USER"]
+    assert _makefile_var("DB_NAME") == env["POSTGRES_DB"]
+
+
+def test_makefile_prod_backup_dumps_in_custom_format_through_exec_t() -> None:
+    recipe = _recipe("prod-backup")
+    assert "$(PROD_COMPOSE) exec -T db pg_dump" in recipe  # -T: no TTY (cron)
+    assert " -Fc " in recipe
+    assert "-U $(DB_USER)" in recipe and "$(DB_NAME)" in recipe
+    assert "$(DUMP_CHECK)" in recipe  # the T1.11 check: an invalid dump is never kept
+    assert "$(DUMP_DIR)" in recipe
+
+
+def test_makefile_prod_backup_names_files_cq_with_a_utc_stamp() -> None:
+    assert re.search(
+        r"^PROD_DUMP_FILE\s*:=\s*cq-\$\(shell date -u \+%Y%m%d-%H%M\)\.dump$",
+        MAKEFILE,
+        re.MULTILINE,
+    )
+
+
+def test_makefile_prod_backup_publishes_the_file_only_after_the_checks() -> None:
+    recipe = _recipe("prod-backup")
+    assert ".part" in recipe
+    assert recipe.index("$(DUMP_CHECK)") < recipe.index("mv ")
+    assert "chmod 700 $(DUMP_DIR)" in recipe  # dumps hold account data
+    assert "chmod 600" in recipe
+
+
+def test_makefile_prod_backup_does_not_need_the_secrets_check() -> None:
+    """A missing Gemini key must not stop a backup."""
+    assert "prod-env-check" not in _recipe("prod-backup").splitlines()[0]
+
+
+def test_makefile_prod_restore_refuses_without_a_usable_file() -> None:
+    recipe = _recipe("prod-restore")
+    assert 'test -n "$(FILE)"' in recipe
+    assert 'test -f "$(FILE)"' in recipe
+    assert 'test -s "$(FILE)"' in recipe
+    assert "Usage: make prod-restore FILE=" in recipe
+
+
+def test_makefile_prod_restore_asks_for_the_database_name_before_changing_anything() -> None:
+    recipe = _recipe("prod-restore")
+    assert "read -r" in recipe and '"$$answer" = "$(DB_NAME)"' in recipe
+    assert recipe.index('test -s "$(FILE)"') < recipe.index("read -r")
+    for later in ("stop app", "DROP DATABASE", "pg_restore -U"):
+        assert recipe.index("read -r") < recipe.index(later), later
+
+
+def test_makefile_prod_restore_takes_a_safety_backup_before_it_drops_anything() -> None:
+    recipe = _recipe("prod-restore")
+    assert "SKIP_SAFETY" in recipe  # a new or empty database has nothing to dump
+    order = [
+        recipe.index("$(MAKE) prod-backup"),
+        recipe.index("stop app"),
+        recipe.index("DROP DATABASE"),
+        recipe.index("pg_restore -U"),
+    ]
+    assert order == sorted(order)
+
+
+def test_makefile_prod_restore_recreates_the_database_instead_of_cleaning_it() -> None:
+    recipe = _recipe("prod-restore")
+    assert "-d postgres" in recipe  # a database cannot be dropped from inside itself
+    assert "WITH (FORCE)" in recipe and "CREATE DATABASE" in recipe
+    assert "--clean" not in recipe  # dropping the vector extension under live tables is risky
+    assert "--single-transaction" in recipe and "--no-owner" in recipe
+
+
+@pytest.mark.parametrize("target", ["prod-backup", "prod-restore"])
+def test_makefile_backup_targets_never_delete_volumes(target: str) -> None:
+    recipe = _recipe(target)
+    assert "down -v" not in recipe and "--volumes" not in recipe and "volume rm" not in recipe
+
+
+# --- Runbook (T1.14.7) ---------------------------------------------------------------------
+
+
+def test_runbook_section_8_documents_backup_restore_and_the_token_key() -> None:
+    assert "TODO Task 7" not in RUNBOOK
+    for needle in (
+        "make prod-backup",
+        "make prod-restore FILE=",
+        "cq_restore_check",
+        "crontab",
+        "scp",
+        "CALENDAR_TOKEN_KEY",
+        "password manager",
+    ):
+        assert needle in RUNBOOK, needle
+
+
+def test_runbook_crontab_line_is_cron_safe() -> None:
+    """Cron has a small PATH, no aliases and treats an unescaped % as a newline."""
+    lines = [
+        line
+        for line in RUNBOOK.splitlines()
+        if re.match(r"^\d+ \d+ \* \* \* ", line) and "prod-backup" in line
+    ]
+    assert len(lines) == 1, lines
+    line = lines[0]
+    assert "%" not in line
+    assert "cd /home/deploy/campusquest &&" in line and "/usr/bin/make prod-backup" in line
+    assert "&& find" in line and "-mtime +7" in line  # clean up only after a good backup
 
 
 # --- .gitignore ----------------------------------------------------------------------------
@@ -247,6 +379,8 @@ def _git_check_ignore(path: str) -> int:
 def test_env_production_and_backups_are_git_ignored() -> None:
     assert _git_check_ignore(".env.production") == 0
     assert _git_check_ignore("backups/campusquest_20261205_000000.dump") == 0
+    assert _git_check_ignore("backups/cq-20261205-2000.dump") == 0
+    assert _git_check_ignore("backups/backup.log") == 0
 
 
 def test_the_env_templates_are_not_git_ignored() -> None:
