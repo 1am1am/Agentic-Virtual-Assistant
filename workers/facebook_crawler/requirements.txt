@@ -1,0 +1,9 @@
+# Dependency rieng cua crawler; KHONG them vao pyproject.toml cua app (giu bundle Vercel nhe).
+# Cai: python -m venv .venv-bot && source .venv-bot/bin/activate && pip install -r workers/facebook_crawler/requirements.txt
+#      python -m playwright install chromium
+playwright>=1.48
+Pillow>=10.4
+# Chi can neu dung api_server.py (cong cu xem local, khong bat buoc)
+flask>=3.0
+# Chay test cua worker
+pytest>=8

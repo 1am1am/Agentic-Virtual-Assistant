@@ -29,3 +29,6 @@ Thumbs.db
 
 # Reference binaries
 *.pdf
+
+# Crawler Facebook (workers/facebook_crawler/.gitignore lo phan con lai)
+.venv-bot/
