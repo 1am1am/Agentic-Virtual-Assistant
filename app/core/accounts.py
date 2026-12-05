@@ -96,6 +96,13 @@ def start_session(db: Session, user: User) -> str:
     return handle
 
 
+def account_is_active(db: Session, user_id: UUID) -> bool:
+    """Check an account's active state without returning its identity or session details."""
+    return (
+        db.scalar(select(User.id).where(User.id == user_id, User.is_active.is_(True))) is not None
+    )
+
+
 def session_is_active(db: Session, session: SessionData, user: User) -> bool:
     """Check expiry, owner and role against the current account."""
 

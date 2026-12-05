@@ -33,7 +33,7 @@ from app.models.verification import ActivityFeedback, VerificationTask
 ROOT = Path(__file__).resolve().parents[3]
 MIGRATION = ROOT / "alembic" / "versions" / "0001_initial.py"
 DOC_02 = ROOT / "docs" / "02_Database_Design.md"
-TABLE_COUNT = 31
+TABLE_COUNT = 35
 
 
 def _config(connection: Connection | None = None) -> Config:
@@ -144,7 +144,7 @@ def test_upgrade_records_the_revision_and_creates_extensions_and_view(
     with pg_migrated_engine.connect() as connection:
         assert connection.execute(
             text("SELECT version_num FROM alembic_version")
-        ).scalars().all() == ["0003"]
+        ).scalars().all() == ["0005"]
         extensions = set(connection.execute(text("SELECT extname FROM pg_extension")).scalars())
         assert {"vector", "pgcrypto", "pg_trgm"} <= extensions
         assert (
@@ -303,7 +303,12 @@ def test_every_enum_check_in_the_database_lists_exactly_the_current_enum_values(
     assert in_database == in_models  # same constraints, same values, same order
     # Each list is exactly one enum, or an enum followed by literal extras, or a plain list.
     known = _enum_value_lists()
-    plain = {"ck_calendar_connections_provider_valid": ("google",)}
+    plain = {
+        "ck_calendar_connections_provider_valid": ("google",),
+        "ck_discord_feed_entries_state_valid": ("queued", "posted", "needs_review", "unavailable"),
+        "ck_discord_dm_jobs_kind_valid": ("test", "changes", "reminders"),
+        "ck_discord_dm_jobs_state_valid": ("queued", "sent", "stopped"),
+    }
     for name, values in in_database.items():
         assert (
             values in known

@@ -225,6 +225,9 @@ def _account_form(
             "password_changed_at": user.password_changed_at,
             "password_min": auth_policy().new_password_min_length,
             "mail_ready": bool(settings.auth_smtp_host),
+            "discord_settings_enabled": getattr(
+                request.app.state, "discord_settings_enabled", False
+            ),
             "error_vi": error,
             "notice_vi": notice,
         },

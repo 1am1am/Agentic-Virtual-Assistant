@@ -14,10 +14,12 @@ import ast
 import importlib
 import inspect
 from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 
 import pytest
 
+from app.config import Settings
 from app.contracts import events as contract_events
 from app.contracts.events import (
     ActivityCancelled,
@@ -34,10 +36,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # §7.2: event → packages whose handlers.py subscribes to it.
 SUBSCRIBERS: dict[type[DomainEvent], frozenset[str]] = {
-    ActivityPublished: frozenset({"drl"}),
-    ActivityChanged: frozenset({"drl", "tracker"}),
-    ActivityCancelled: frozenset({"tracker"}),
-    ActivityMerged: frozenset({"tracker", "recommendation", "verification"}),
+    ActivityPublished: frozenset({"drl", "discord"}),
+    ActivityChanged: frozenset({"drl", "tracker", "discord"}),
+    ActivityCancelled: frozenset({"tracker", "discord"}),
+    ActivityMerged: frozenset({"tracker", "recommendation", "verification", "discord"}),
     RegulationActivated: frozenset({"drl"}),
     UserContextChanged: frozenset({"recommendation"}),
 }
@@ -97,13 +99,20 @@ def test_only_documented_packages_have_handlers() -> None:
 
 
 @pytest.mark.parametrize("package", PACKAGES)
-def test_handlers_subscribe_exactly_their_events(package: str, isolated_subscribers: None) -> None:
+def test_handlers_subscribe_exactly_their_events(
+    package: str, isolated_subscribers: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path = handlers_path(package)
     if is_skeleton(path):
         pytest.skip(f"app/modules/{package}/handlers.py is a skeleton (checked once implemented)")
     module = importlib.import_module(f"app.modules.{package}.handlers")
     register = getattr(module, "register", None)
     assert callable(register), f"{package}/handlers.py must define register() (IO-51)"
+    if package == "discord":
+        settings = Settings(_env_file=None)
+        assert subscriptions_of(partial(register, settings), module.__name__) == set()
+        monkeypatch.setattr(module, "feed_ready", lambda _: True)
+        register = partial(register, settings)
     assert subscriptions_of(register, module.__name__) == expected_events(package)
 
 

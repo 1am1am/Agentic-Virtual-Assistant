@@ -742,6 +742,17 @@ def list_revisions(db: Session, activity_id: UUID) -> list[RevisionDTO]:
     Owner-pending revision history cannot be exposed via this API without a
     separately approved viewer context in the contract.
     """
+    return _public_revisions(db, activity_id)
+
+
+def recent_public_revisions(db: Session, activity_id: UUID) -> list[RevisionDTO]:
+    """Read recent revisions of a public activity for asynchronous publication mirrors."""
+    return _public_revisions(db, activity_id, limit=50)
+
+
+def _public_revisions(
+    db: Session, activity_id: UUID, *, limit: int | None = None
+) -> list[RevisionDTO]:
     if activity_id is None:
         raise ValueError("activity_id is required and cannot be None")
     requested_id = activity_id if isinstance(activity_id, UUID) else UUID(str(activity_id))
@@ -765,6 +776,8 @@ def list_revisions(db: Session, activity_id: UUID) -> list[RevisionDTO]:
 
     # Query revisions ONLY scoped to authorized activity id
     stmt_rev = _select_activity_revisions(models, requested_id)
+    if limit is not None:
+        stmt_rev = stmt_rev.limit(limit)
     revisions = db.scalars(stmt_rev).all()
 
     # Validate each returned revision activity_id ownership via existing loadedness snapshot guard before projection

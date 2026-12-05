@@ -146,6 +146,10 @@ async def csrf_protect(request: Request) -> None:
     """
     if request.method in _SAFE_METHODS:
         return
+    # Only the registered Discord webhook authenticates by Ed25519 in place of a browser session.
+    discord_endpoint = getattr(request.app.state, "discord_interactions_endpoint", None)
+    if discord_endpoint is not None and request.scope.get("endpoint") is discord_endpoint:
+        return
     session = read_session(request, get_app_settings(request))
     if session is None:
         raise UnauthenticatedError()

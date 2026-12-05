@@ -68,6 +68,8 @@ from app.llm.gateway import embed_texts, llm_status
 from app.modules.calendar import web as calendar_web
 from app.modules.catalog import service as catalog_service
 from app.modules.catalog import web as catalog_web
+from app.modules.discord import handlers as discord_handlers
+from app.modules.discord import web as discord_web
 from app.modules.drl import handlers as drl_handlers
 from app.modules.drl import regulation as drl_regulation
 from app.modules.drl import web as drl_web
@@ -198,6 +200,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = cfg
     _bind_platform()
+    discord_web.configure(app, cfg)
+    discord_handlers.register(cfg)
     register_filters(templates.env)
     templates.env.globals["regulation_footer"] = regulation_footer
     register_error_handlers(app)

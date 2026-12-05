@@ -44,6 +44,7 @@
 | M5 Evaluation & scores | `drl_evaluations`, `drl_award_options`, `score_entries`, `term_targets`, view `activity_drl_filter` |
 | M7 Recommendation & calendar | `hidden_activities`, `calendar_connections`, `calendar_busy_intervals` |
 | M8 Profile, schedule, tracker | `terms`, `student_profiles`, `busy_slots`, `participations`, `evidence` |
+| Discord MVP | `discord_feed_entries`, `discord_oauth_requests`, `discord_links`, `discord_dm_jobs` |
 
 ---
 
@@ -59,6 +60,9 @@ erDiagram
   users ||--o{ term_targets : sets
   users ||--o{ participations : tracks
   users ||--o{ notifications : receives
+  users ||--o| discord_links : links
+  users ||--o| discord_oauth_requests : authorizes
+  discord_links ||--o{ discord_dm_jobs : queues
   users ||--o{ hidden_activities : hides
   users ||--o{ raw_announcements : submits
   users ||--o{ verification_tasks : answers
@@ -479,6 +483,16 @@ Added CHECK `kind_fields`: a weekly slot has `weekday`, `start_time` and `end_ti
 | UNIQUE | | (user_id, activity_id) |
 
 **evidence**: `id`, `participation_id` (FK CASCADE), `owner_id` (FK CASCADE), `kind` (`note`,`link`,`file`), `text_or_url`, `storage_key` (P1), `mime_type`, `size_bytes` (CHECK 0 to 5 MiB = 5,242,880 bytes), `sha256`, `created_at`.
+
+### 4.9 Discord MVP
+
+**discord_feed_entries**: One row per activity, guild and channel. Stores the card message ID, last rendered fingerprint, work generation, lease, retry status and create nonce. The activity ID is a reference without a database FK so the worker can withdraw a card after Catalog removes its source record.
+
+**discord_oauth_requests**: One expiring request per user. Stores the digest of the one-time state or confirmation reference, a session binding digest and the verified Discord ID once identified. The user FK cascades on deletion. OAuth access and refresh tokens remain transient.
+
+**discord_links**: Unique CampusQuest user and unique Discord identity, scoped to the configured app and guild. Stores the connection time, independent consent timestamps, latest test result and scan cursor. The user FK cascades on deletion.
+
+**discord_dm_jobs**: One job per link and source key. Stores a notification reference or test request key, kind, expiry, retry state and lease. The dispatcher rebuilds content at send time. The link FK cascades on deletion. The M4 source must still exist and be delivered to the linked user for a personal notice to be sent.
 
 ---
 

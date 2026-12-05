@@ -8,10 +8,11 @@ Module doc: docs/modules/M04_Regulation_and_Notifications.md
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -25,6 +26,8 @@ from app.modules.notifications.delivery import deliver_due_notifications
 __all__ = [
     "cancel_pending",
     "deliver_due_notifications",
+    "get_delivered_notification",
+    "page_delivered_notifications",
     "list_notifications",
     "mark_all_read",
     "mark_read",
@@ -253,6 +256,50 @@ def list_notifications(
     )
     rows = db.scalars(stmt).all()
     return [_to_dto(row) for row in rows]
+
+
+@dataclass(frozen=True)
+class DeliveredNotification:
+    """Delivery metadata for an owner-scoped mirror. Never marks a notification read."""
+
+    notification: NotificationDTO
+    delivered_at: datetime
+
+
+def _delivered_for(user_id: UUID):
+    return select(Notification).where(
+        Notification.user_id == user_id,
+        Notification.delivered_at.is_not(None),
+        Notification.cancelled.is_(False),
+    )
+
+
+def page_delivered_notifications(
+    db: Session,
+    user_id: UUID,
+    *,
+    since: datetime,
+    after: tuple[datetime, UUID] | None = None,
+    limit: int = 50,
+) -> list[DeliveredNotification]:
+    """Read a bounded, forward page including already-read rows for one owner."""
+    stmt = _delivered_for(user_id).where(
+        Notification.delivered_at >= _ensure_utc(since, field_name="since")
+    )
+    if after is not None:
+        stmt = stmt.where(tuple_(Notification.delivered_at, Notification.id) > tuple_(*after))
+    stmt = stmt.order_by(Notification.delivered_at, Notification.id).limit(max(0, min(limit, 100)))
+    return [DeliveredNotification(_to_dto(row), row.delivered_at) for row in db.scalars(stmt)]
+
+
+def get_delivered_notification(
+    db: Session,
+    user_id: UUID,
+    notification_id: UUID,
+) -> DeliveredNotification | None:
+    """A removed, cancelled, pending or foreign notification is absent."""
+    row = db.scalar(_delivered_for(user_id).where(Notification.id == notification_id))
+    return DeliveredNotification(_to_dto(row), row.delivered_at) if row else None
 
 
 def unread_count(db: Session, user_id: UUID) -> int:
