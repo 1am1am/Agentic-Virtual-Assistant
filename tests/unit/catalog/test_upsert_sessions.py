@@ -773,8 +773,8 @@ def test_flush_happens_before_event_publishing(env):
     env.publisher.side_effect = None
 
 
-def test_different_source_changed_sessions_gate_fails_prewrite_after_staged_fill(env):
-    """Different canonical URL with changed sessions fails prewrite even if earlier scalar fill was staged."""
+def test_different_source_changed_sessions_applies_scalar_fill_and_returns_conflict(env):
+    """Different canonical URL fills missing scalar fields and emits SESSIONS FieldConflict."""
     row = _make_target(env, summary=None, canonical_url="https://source-a.example")
     s0 = fixtures._make_valid_orm_session(env.models, row.id, position=0, label="B1")
     children = [s0]
@@ -788,29 +788,28 @@ def test_different_source_changed_sessions_gate_fails_prewrite_after_staged_fill
             campus_code=s0.campus_code,
         )
     ]
-    # Incoming provides a new summary (scalar fill candidate) plus differing sessions from a different source
     activity = _make_incoming(
         env, row, incoming_sessions, summary="Tóm tắt mới có thể điền được nếu hợp lệ"
     )
     db = SessionScriptedDB(env, [row], target_row=row, children=children, sessions=children)
-    before_state = same_helpers.state(row)
 
-    with pytest.raises(
-        RuntimeError, match="SAME update composite integration is pending: sessions"
-    ):
-        service.upsert_from_extraction(
-            db, base.RAW, activity, base.ACTOR, "https://source-b.example"
-        )
+    result = service.upsert_from_extraction(
+        db, base.RAW, activity, base.ACTOR, "https://source-b.example"
+    )
 
-    # Prove no writes were staged or committed to parent row or DB
-    assert row.summary is None  # Staged scalar fill was NOT written to parent row
+    assert result.decision == DuplicateDecision.SAME
+    assert result.created is False
+    assert result.changed_fields == [ActivityField.SUMMARY]
+    assert [c.field for c in result.conflicts] == [ActivityField.SESSIONS]
+    assert result.needs_user_confirmation is True
+    assert row.summary == "Tóm tắt mới có thể điền được nếu hợp lệ"
+    assert s0.label == "B1"
     assert db.deleted == []
     assert db.added_sessions == []
-    assert db.added_revisions == []
-    assert db.sources == []
-    assert db.flushed is False
-    assert same_helpers.state(row) == before_state
-    env.publisher.assert_not_called()
+    assert len(db.added_revisions) == 1
+    assert len(db.sources) == 1
+    assert db.flushed is True
+    env.publisher.assert_called_once()
 
 
 def test_invalid_incoming_session_end_precedes_start_fails_prewrite(env):

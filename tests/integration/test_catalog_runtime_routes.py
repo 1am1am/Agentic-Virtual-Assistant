@@ -140,3 +140,502 @@ def test_regulation_recheck_reaches_published_activity_without_end(
     drl_handlers.on_regulation_activated(RegulationActivated(regulation_version_id=uuid4()))
     assert [entry.args[1] for entry in evaluate.call_args_list] == [unknown_id, active_id]
     assert [entry.kwargs for entry in evaluate.call_args_list] == [{"force": True}, {"force": True}]
+
+
+def test_catalogue_handles_vietnam_pg_session_timezone(
+    make_user, login_as, session_factory, monkeypatch
+):
+    from datetime import UTC, datetime
+
+    from sqlalchemy import text
+
+    from app.contracts.activity import ActivitySearchQuery
+
+    monkeypatch.setattr(drl_handlers, "get_session_factory", lambda: session_factory)
+    monkeypatch.setattr(tracker_handlers, "session_factory", session_factory)
+    owner_id = make_user("vn-tz-owner@example.test")
+    owner = login_as("vn-tz-owner@example.test")
+    # 2026-12-10 00:00 Asia/Ho_Chi_Minh == 2026-12-09 17:00 UTC (date-only rule)
+    vn_midnight_utc = datetime(2026, 12, 9, 17, 0, tzinfo=UTC)
+    with session_factory.begin() as db:
+        db.execute(text("SET LOCAL TIME ZONE 'Asia/Ho_Chi_Minh'"))
+        created = service.create_manual_activity(
+            db,
+            owner_id,
+            None,
+            ActivityEdit(
+                title="Hội thảo múi giờ Việt Nam",
+                start_at=vn_midnight_utc,
+                start_has_time=False,
+                location_text="Phòng B201",
+            ),
+        )
+        aid = created.activity_id
+        service.apply_user_changes(
+            db,
+            owner_id,
+            aid,
+            ActivityEdit(location_text="Phòng B202"),
+            RevisionReason.SUBMITTER_EDIT,
+        )
+
+    with session_factory() as db:
+        db.execute(text("SET LOCAL TIME ZONE 'Asia/Ho_Chi_Minh'"))
+        dto = service.get_activity(db, aid, viewer_user_id=owner_id)
+        assert dto.start_at == vn_midnight_utc
+        assert dto.start_at is not None and dto.start_at.utcoffset() == timedelta(0)
+        assert [a.id for a in service.get_activities(db, [aid])] == [aid]
+        page = service.search_activities(db, ActivitySearchQuery(text="múi giờ", include_past=True))
+        assert [item.id for item in page.items] == [aid]
+        recs = service.list_recommendable_activities(db, timeutil.now())
+        assert any(item.id == aid for item in recs)
+        revs = service.list_revisions(db, aid)
+        assert len(revs) == 1
+        assert revs[0].created_at.utcoffset() == timedelta(0)
+
+    resp = owner.get(f"/activities/{aid}")
+    assert resp.status_code == 200
+    assert "Hội thảo múi giờ Việt Nam" in resp.text
+
+
+def test_different_source_session_change_emits_conflict_and_roundtrips_with_m9(
+    app, make_user, session_factory, monkeypatch
+):
+    from datetime import UTC, datetime
+
+    from app.contracts.enums import (
+        ActivityField,
+        AttendanceRequirement,
+        ConfidenceLevel,
+        DuplicateDecision,
+        RawStatus,
+    )
+    from app.contracts.extraction import (
+        EligibilityConstraints,
+        NormalizedActivity,
+        NormalizedSession,
+    )
+    from app.models.ingestion import RawAnnouncement
+    from app.modules.verification.forms import build_conflict_resolution_edit
+
+    monkeypatch.setattr(drl_handlers, "get_session_factory", lambda: session_factory)
+    monkeypatch.setattr(tracker_handlers, "session_factory", session_factory)
+    user_id = make_user("sessions-conflict@example.test")
+
+    day1_0800 = datetime(2026, 12, 12, 1, 0, tzinfo=UTC)
+    day1_0830 = datetime(2026, 12, 12, 1, 30, tzinfo=UTC)
+    day1_1000 = datetime(2026, 12, 12, 3, 0, tzinfo=UTC)
+    day2_0800 = datetime(2026, 12, 13, 1, 0, tzinfo=UTC)
+    day2_1000 = datetime(2026, 12, 13, 3, 0, tzinfo=UTC)
+
+    base_activity = NormalizedActivity(
+        title="Workshop Kỹ năng Dữ liệu 2026",
+        summary="Chuỗi hai buổi thực hành phân tích dữ liệu.",
+        organizer="CLB Dữ liệu",
+        format=None,
+        location_text="Phòng A204",
+        campus_code=None,
+        online_platform=None,
+        start_at=day1_0800,
+        start_has_time=True,
+        end_at=day2_1000,
+        sessions=[
+            NormalizedSession(
+                label="Buổi 1",
+                start_at=day1_0800,
+                start_has_time=True,
+                end_at=day1_1000,
+                location_text="Phòng A204",
+                campus_code=None,
+            ),
+            NormalizedSession(
+                label="Buổi 2",
+                start_at=day2_0800,
+                start_has_time=True,
+                end_at=day2_1000,
+                location_text="Phòng A204",
+                campus_code=None,
+            ),
+        ],
+        attendance_requirement=AttendanceRequirement.ALL_SESSIONS,
+        registration_url=None,
+        registration_deadline=None,
+        eligibility=EligibilityConstraints(),
+        roles_offered=[],
+        required_evidence=None,
+        tags=[],
+        explicit_drl=[],
+        is_past_event=False,
+        is_cancellation_notice=False,
+        year_inferred=False,
+        confidence_level=ConfidenceLevel.HIGH,
+        needs_user_confirmation=False,
+        missing_fields=[],
+        warnings=[],
+        uncertain_fields=[],
+        field_evidence={},
+    )
+    updated_activity = base_activity.model_copy(
+        update={
+            "sessions": [
+                NormalizedSession(
+                    label="Buổi 1",
+                    start_at=day1_0830,
+                    start_has_time=True,
+                    end_at=day1_1000,
+                    location_text="Phòng A204",
+                    campus_code=None,
+                ),
+                NormalizedSession(
+                    label="Buổi 2",
+                    start_at=day2_0800,
+                    start_has_time=True,
+                    end_at=day2_1000,
+                    location_text="Phòng A204",
+                    campus_code=None,
+                ),
+            ]
+        }
+    )
+
+    from datetime import date
+
+    with session_factory.begin() as db:
+        raw1 = RawAnnouncement(
+            id=uuid4(),
+            input_type="url",
+            submitted_by=user_id,
+            url="https://source-a.example/workshop",
+            raw_text="Workshop 2 buổi nguồn A",
+            content_hash=uuid4().hex,
+            reference_date=date(2026, 12, 1),
+            fetch_status="ok",
+            status=RawStatus.RECEIVED.value,
+            outcome=[],
+        )
+        raw2 = RawAnnouncement(
+            id=uuid4(),
+            input_type="url",
+            submitted_by=user_id,
+            url="https://source-b.example/workshop",
+            raw_text="Workshop 2 buổi nguồn B",
+            content_hash=uuid4().hex,
+            reference_date=date(2026, 12, 2),
+            fetch_status="ok",
+            status=RawStatus.RECEIVED.value,
+            outcome=[],
+        )
+        db.add_all([raw1, raw2])
+        db.flush()
+
+        first = service.upsert_from_extraction(
+            db, raw1.id, base_activity, user_id, raw1.url, batch_activity_count=1
+        )
+        assert first.created is True
+        assert first.status == ActivityStatus.PUBLISHED
+
+        second = service.upsert_from_extraction(
+            db, raw2.id, updated_activity, user_id, raw2.url, batch_activity_count=1
+        )
+        assert second.decision == DuplicateDecision.SAME
+        assert second.created is False
+        assert second.activity_id == first.activity_id
+        assert [c.field for c in second.conflicts] == [ActivityField.SESSIONS]
+        assert second.needs_user_confirmation is True
+
+        # Existing schedule stays intact before user chooses
+        before_choice = service.get_activity(db, first.activity_id, viewer_user_id=user_id)
+        assert before_choice.sessions[0].start_at == day1_0800
+        assert len(before_choice.source_urls) == 2
+
+        # M9 conflict builder parses the returned SESSIONS FieldConflict and M6 applies it
+        edit = build_conflict_resolution_edit(second.conflicts, {ActivityField.SESSIONS: "new"})
+        assert edit.sessions is not None and len(edit.sessions) == 2
+        rev = service.apply_user_changes(
+            db, user_id, first.activity_id, edit, RevisionReason.CONFLICT_RESOLUTION
+        )
+        assert rev is not None
+        after_choice = service.get_activity(db, first.activity_id, viewer_user_id=user_id)
+        assert after_choice.sessions[0].start_at == day1_0830
+        assert after_choice.sessions[1].start_at == day2_0800
+
+
+def test_detail_page_renders_only_safe_submission_back_link(
+    make_user, login_as, session_factory, monkeypatch
+):
+    monkeypatch.setattr(drl_handlers, "get_session_factory", lambda: session_factory)
+    monkeypatch.setattr(tracker_handlers, "session_factory", session_factory)
+    owner_id = make_user("backlink-owner@example.test")
+    owner = login_as("backlink-owner@example.test")
+    with session_factory.begin() as db:
+        created = service.create_manual_activity(
+            db,
+            owner_id,
+            None,
+            ActivityEdit(
+                title="Hội thảo kiểm back link",
+                start_at=timeutil.now() + timedelta(days=2),
+                start_has_time=True,
+            ),
+        )
+        aid = created.activity_id
+
+    raw_id = uuid4()
+    valid = owner.get(f"/activities/{aid}", params={"back": f"/submissions/{raw_id}"})
+    assert valid.status_code == 200
+    assert f'href="/submissions/{raw_id}"' in valid.text
+    assert "Quay lại kết quả gửi thông báo" in valid.text
+
+    for hostile in (
+        "https://evil.example/phish",
+        "//evil.example/submissions/1",
+        "/admin",
+        "/submissions",
+        "/submissions/../admin",
+    ):
+        resp = owner.get(f"/activities/{aid}", params={"back": hostile})
+        assert resp.status_code == 200
+        assert "Quay lại kết quả gửi thông báo" not in resp.text
+
+
+def test_different_source_format_equivalent_and_reordered_sessions_merge_without_conflict(
+    app, make_user, session_factory, monkeypatch
+):
+    from datetime import UTC, datetime
+
+    from app.contracts.enums import (
+        AttendanceRequirement,
+        ConfidenceLevel,
+        DuplicateDecision,
+        RawStatus,
+    )
+    from app.contracts.extraction import (
+        EligibilityConstraints,
+        NormalizedActivity,
+        NormalizedSession,
+    )
+    from app.models.ingestion import RawAnnouncement
+
+    monkeypatch.setattr(drl_handlers, "get_session_factory", lambda: session_factory)
+    monkeypatch.setattr(tracker_handlers, "session_factory", session_factory)
+    user_id = make_user("sessions-fmt@example.test")
+
+    d1_start = datetime(2026, 12, 12, 2, 0, tzinfo=UTC)
+    d1_end = datetime(2026, 12, 12, 3, 30, tzinfo=UTC)
+    d2_start = datetime(2026, 12, 13, 2, 0, tzinfo=UTC)
+    d2_end = datetime(2026, 12, 13, 3, 30, tzinfo=UTC)
+
+    act_a = NormalizedActivity(
+        title="Chuỗi chuyên đề Thực hành Dữ liệu 2026",
+        summary="Chuỗi hai chuyên đề phân tích dữ liệu.",
+        organizer="CLB Dữ liệu",
+        format=None,
+        location_text="Phòng A204",
+        campus_code="nvc",
+        online_platform=None,
+        start_at=d1_start,
+        start_has_time=True,
+        end_at=d2_end,
+        sessions=[
+            NormalizedSession(
+                label="Chuyên đề 1 — Làm sạch dữ liệu",
+                start_at=d1_start,
+                start_has_time=True,
+                end_at=d1_end,
+                location_text="Phòng A204",
+                campus_code="nvc",
+            ),
+            NormalizedSession(
+                label="Chuyên đề 2 — Vẽ biểu đồ",
+                start_at=d2_start,
+                start_has_time=True,
+                end_at=d2_end,
+                location_text="Phòng A204",
+                campus_code="nvc",
+            ),
+        ],
+        attendance_requirement=AttendanceRequirement.ALL_SESSIONS,
+        registration_url=None,
+        registration_deadline=None,
+        eligibility=EligibilityConstraints(),
+        roles_offered=[],
+        required_evidence=None,
+        tags=[],
+        explicit_drl=[],
+        is_past_event=False,
+        is_cancellation_notice=False,
+        year_inferred=False,
+        confidence_level=ConfidenceLevel.HIGH,
+        missing_fields=[],
+        warnings=[],
+        uncertain_fields=[],
+        needs_user_confirmation=False,
+        field_evidence={},
+    )
+    # Different source: reversed order + colon separator instead of em-dash
+    act_b = act_a.model_copy(
+        update={
+            "sessions": [
+                NormalizedSession(
+                    label="Chuyên đề 2: Vẽ biểu đồ",
+                    start_at=d2_start,
+                    start_has_time=True,
+                    end_at=d2_end,
+                    location_text="Phòng A204",
+                    campus_code="nvc",
+                ),
+                NormalizedSession(
+                    label="Chuyên đề 1: Làm sạch dữ liệu",
+                    start_at=d1_start,
+                    start_has_time=True,
+                    end_at=d1_end,
+                    location_text="Phòng A204",
+                    campus_code="nvc",
+                ),
+            ]
+        }
+    )
+
+    with session_factory.begin() as db:
+        raw_a = RawAnnouncement(
+            id=uuid4(),
+            input_type="text",
+            submitted_by=user_id,
+            raw_text="Bài A chuỗi chuyên đề",
+            reference_date=timeutil.now().date(),
+            fetch_status="not_applicable",
+            status=RawStatus.DONE.value,
+            outcome=[],
+        )
+        raw_b = RawAnnouncement(
+            id=uuid4(),
+            input_type="text",
+            submitted_by=user_id,
+            raw_text="Bài B chuỗi chuyên đề",
+            reference_date=timeutil.now().date(),
+            fetch_status="not_applicable",
+            status=RawStatus.DONE.value,
+            outcome=[],
+        )
+        db.add_all([raw_a, raw_b])
+        db.flush()
+
+        first = service.upsert_from_extraction(
+            db, raw_a.id, act_a, user_id, None, batch_activity_count=1
+        )
+        before_sessions = service.get_activity(
+            db, first.activity_id, viewer_user_id=user_id
+        ).sessions
+        second = service.upsert_from_extraction(
+            db, raw_b.id, act_b, user_id, None, batch_activity_count=1
+        )
+        after_sessions = service.get_activity(
+            db, first.activity_id, viewer_user_id=user_id
+        ).sessions
+
+        assert second.decision == DuplicateDecision.SAME
+        assert second.activity_id == first.activity_id
+        assert second.conflicts == []
+        assert second.needs_user_confirmation is False
+        assert [s.id for s in after_sessions] == [s.id for s in before_sessions]
+        assert [s.label for s in after_sessions] == [s.label for s in before_sessions]
+
+
+def test_submission_result_hides_refetch_button_without_source_url_and_links_back(
+    app, make_user, login_as, session_factory, monkeypatch
+):
+    from app.contracts.enums import PipelineOutcomeKind, RawStatus
+    from app.models.ingestion import RawAnnouncement
+
+    monkeypatch.setattr(drl_handlers, "get_session_factory", lambda: session_factory)
+    monkeypatch.setattr(tracker_handlers, "session_factory", session_factory)
+    user_id = make_user("refetch-btn@example.test")
+    client = login_as("refetch-btn@example.test")
+
+    with session_factory.begin() as db:
+        text_only = service.create_manual_activity(
+            db,
+            user_id,
+            None,
+            ActivityEdit(
+                title="Hoạt động không có URL nguồn",
+                start_at=timeutil.now() + timedelta(days=3),
+                start_has_time=True,
+            ),
+        )
+        raw_text_only = RawAnnouncement(
+            id=uuid4(),
+            input_type="text",
+            submitted_by=user_id,
+            raw_text="Dán lại hoạt động không URL",
+            reference_date=timeutil.now().date(),
+            fetch_status="not_applicable",
+            status=RawStatus.DONE.value,
+            outcome=[
+                {
+                    "kind": PipelineOutcomeKind.REUSED_PREVIOUS.value,
+                    "activity_id": str(text_only.activity_id),
+                    "message_vi": "Đã tái sử dụng kết quả trước đó.",
+                }
+            ],
+        )
+        db.add(raw_text_only)
+
+        with_url = service.create_manual_activity(
+            db,
+            user_id,
+            None,
+            ActivityEdit(
+                title="Hoạt động có URL nguồn",
+                start_at=timeutil.now() + timedelta(days=4),
+                start_has_time=True,
+            ),
+        )
+        raw_src = RawAnnouncement(
+            id=uuid4(),
+            input_type="url",
+            submitted_by=user_id,
+            url="https://fit.hcmus.edu.vn/su-kien-co-url",
+            raw_text="Thông báo từ trang khoa",
+            reference_date=timeutil.now().date(),
+            fetch_status="ok",
+            status=RawStatus.DONE.value,
+            outcome=[],
+        )
+        db.add(raw_src)
+        db.flush()
+        service.link_source(
+            db, with_url.activity_id, raw_src.id, "https://fit.hcmus.edu.vn/su-kien-co-url"
+        )
+        raw_with_url = RawAnnouncement(
+            id=uuid4(),
+            input_type="url",
+            submitted_by=user_id,
+            url="https://fit.hcmus.edu.vn/su-kien-co-url",
+            raw_text="Thông báo từ trang khoa",
+            reference_date=timeutil.now().date(),
+            fetch_status="ok",
+            status=RawStatus.DONE.value,
+            outcome=[
+                {
+                    "kind": PipelineOutcomeKind.MERGED.value,
+                    "activity_id": str(with_url.activity_id),
+                    "message_vi": "Đã gộp vào hoạt động có sẵn.",
+                }
+            ],
+        )
+        db.add(raw_with_url)
+        raw_text_id = raw_text_only.id
+        raw_url_id = raw_with_url.id
+        text_aid = text_only.activity_id
+        url_aid = with_url.activity_id
+
+    resp_no_url = client.get(f"/submissions/{raw_text_id}")
+    assert resp_no_url.status_code == 200
+    assert f"/activities/{text_aid}?back=/submissions/{raw_text_id}" in resp_no_url.text
+    assert "Kiểm tra cập nhật" not in resp_no_url.text
+
+    resp_has_url = client.get(f"/submissions/{raw_url_id}")
+    assert resp_has_url.status_code == 200
+    assert f"/activities/{url_aid}?back=/submissions/{raw_url_id}" in resp_has_url.text
+    assert "Kiểm tra cập nhật" in resp_has_url.text

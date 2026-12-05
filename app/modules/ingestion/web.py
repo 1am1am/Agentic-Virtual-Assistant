@@ -356,6 +356,27 @@ def list_my_submissions_page(
     )
 
 
+def _refetchable_activity_ids(db: Session, user_id: UUID, submission: Any) -> set[UUID]:
+    """Return IDs of merged/reused activities that actually have a source URL to refetch."""
+    refetchable: set[UUID] = set()
+    for out in getattr(submission, "outcomes", None) or []:
+        aid = getattr(out, "activity_id", None)
+        kind = getattr(out, "kind", None)
+        kind_val = kind.value if hasattr(kind, "value") else str(kind or "")
+        if aid is None or kind_val not in (
+            PipelineOutcomeKind.MERGED.value,
+            PipelineOutcomeKind.REUSED_PREVIOUS.value,
+        ):
+            continue
+        try:
+            act = _catalog_service.get_activity(db, aid, viewer_user_id=user_id)
+        except Exception:
+            continue
+        if act.canonical_url or act.source_urls:
+            refetchable.add(aid)
+    return refetchable
+
+
 @router.get("/submissions/{raw_id}", response_class=HTMLResponse)
 def get_submission_page(
     request: Request,
@@ -366,7 +387,12 @@ def get_submission_page(
     submission = ingestion_service.get_submission(db, user.id, raw_id)
     return render_template(
         "ingestion/submission.html",
-        {"request": request, "current_user": user, "submission": submission},
+        {
+            "request": request,
+            "current_user": user,
+            "submission": submission,
+            "refetchable_activity_ids": _refetchable_activity_ids(db, user.id, submission),
+        },
     )
 
 
@@ -380,7 +406,12 @@ def get_submission_status_partial(
     submission = ingestion_service.get_submission(db, user.id, raw_id)
     return render_template(
         "ingestion/status_partial.html",
-        {"request": request, "current_user": user, "submission": submission},
+        {
+            "request": request,
+            "current_user": user,
+            "submission": submission,
+            "refetchable_activity_ids": _refetchable_activity_ids(db, user.id, submission),
+        },
     )
 
 

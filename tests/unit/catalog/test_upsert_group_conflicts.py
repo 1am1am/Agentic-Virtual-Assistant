@@ -746,8 +746,8 @@ def test_m9_session_resolution_retains_campus_code_when_absent_from_session_edit
     assert session_row.location_text == "Phòng 102"
 
 
-def test_other_source_changed_sessions_remains_gated_due_to_lossy_session_edit(env):
-    """Different-source changed sessions remains strictly gated to prevent lossy transport."""
+def test_other_source_changed_sessions_returns_conflict_without_mutating_sessions(env):
+    """Different-source changed sessions returns FieldConflict and preserves existing sessions."""
     row = same.target(env, canonical_url="https://other.example")
     session_row = fixtures._make_valid_orm_session(env.models, activity_id=row.id)
     children = [session_row]
@@ -769,12 +769,20 @@ def test_other_source_changed_sessions_remains_gated_due_to_lossy_session_edit(e
     before = same.state(row)
     db = GroupConflictSession(env, [row], target_row=row, children=children, sessions=children)
 
-    with pytest.raises(
-        RuntimeError, match="SAME update composite integration is pending: sessions"
-    ):
-        base.upsert(db, activity)
-
-    same.assert_unwritten(env, db, row, before)
+    result = base.upsert(db, activity)
+    assert result.decision == DuplicateDecision.SAME
+    assert result.created is False
+    assert result.changed_fields == []
+    assert [c.field for c in result.conflicts] == [F.SESSIONS]
+    assert result.needs_user_confirmation is True
+    assert isinstance(result.conflicts[0].existing, list)
+    assert isinstance(result.conflicts[0].new, list)
+    assert result.conflicts[0].new[0]["label"] == "Buổi khác"
+    assert session_row.label == "Phiên sáng"
+    assert row.title == before["title"]
+    assert not db.added
+    assert len(db.sources) == 1
+    env.publisher.assert_not_called()
 
 
 def test_conflict_display_strings_use_vietnamese_labels_and_hide_internal_keys(env):

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import unicodedata
 from collections.abc import Callable, Mapping
 from copy import deepcopy
@@ -110,6 +111,58 @@ def _format_same_display(
     return "; ".join(displayed_claims) or _format_conflict_display(field, payload, field_labels)
 
 
+_FORMAT_SEPARATOR_RE = re.compile(r"\s*[\u2014\u2013\-:]\s*")
+_WHITESPACE_RE = re.compile(r"\s+")
+
+
+def _normalize_format_text(value: str | None) -> str | None:
+    """Pure formatting normalization (Unicode NFC, casefold, dash/colon separators, spaces).
+
+    Never expands abbreviations or alters words; used strictly to avoid spurious conflicts
+    from punctuation/whitespace variants such as ``Chuyên đề 1 — X`` vs ``Chuyên đề 1: X``.
+    """
+    if value is None:
+        return None
+    nfc = unicodedata.normalize("NFC", value).strip().casefold()
+    if not nfc:
+        return ""
+    unified = _FORMAT_SEPARATOR_RE.sub(" - ", nfc)
+    return _WHITESPACE_RE.sub(" ", unified).strip()
+
+
+def _normalized_session_key(session: Any) -> tuple[Any, ...]:
+    """Build an order-independent, format-normalized comparison key for a session."""
+    return (
+        _normalize_format_text(session.label),
+        session.start_at,
+        session.start_has_time,
+        session.end_at,
+        _normalize_format_text(session.location_text),
+        session.campus_code.strip().casefold()
+        if isinstance(session.campus_code, str)
+        else session.campus_code,
+    )
+
+
+def _sessions_equivalent_after_format_normalization(
+    existing_sessions: list[SessionDTO],
+    incoming_sessions: list[Any],
+) -> bool:
+    """True when both non-empty session lists form a unique 1-to-1 bijection after format normalization.
+
+    Preserves exact dates/times/campus_code and requires every session key in ``existing``
+    (and ``incoming``) to be unique so ambiguous pairs always fall back to confirmation.
+    """
+    if not existing_sessions or len(existing_sessions) != len(incoming_sessions):
+        return False
+    old_keys = [_normalized_session_key(s) for s in existing_sessions]
+    new_keys = [_normalized_session_key(s) for s in incoming_sessions]
+    # Require distinct keys on both sides so every session maps uniquely 1-to-1.
+    if len(set(old_keys)) != len(old_keys) or len(set(new_keys)) != len(new_keys):
+        return False
+    return set(old_keys) == set(new_keys)
+
+
 def _plan_scalar_same(
     existing: ActivityDTO,
     incoming: NormalizedActivity,
@@ -117,12 +170,14 @@ def _plan_scalar_same(
     same_url: bool,
     field_labels: Mapping[ActivityField, str],
 ) -> tuple[ActivityDTO, list[FieldChange], list[FieldConflict], list[FieldChange]]:
-    """Plan merges for scalar and representable grouped fields, gating unsupported session differences.
+    """Plan merges for scalar and representable grouped fields, including sessions.
 
     Null incoming values keep old values. Collections, unknown enum values and
-    strings retain their literal meaning; there is no normalization or B policy.
-    Session identity is excluded only from equality, preserving order and campus.
-    Conflict previews show the effective proposal while retaining raw values.
+    strings retain their literal meaning; no abbreviation expansion or AI calls
+    are performed. For different-source sessions: empty incoming keeps existing,
+    empty existing fills from incoming, unique 1-to-1 format-equivalent lists
+    keep existing IDs/order without conflict, and differing non-empty lists emit
+    a FieldConflict without mutating existing sessions.
     """
     payload = existing.model_dump(mode="python")
     changes, conflicts, displays = [], [], []
@@ -137,7 +192,30 @@ def _plan_scalar_same(
             if old_tuples == new_tuples:
                 continue
             if not same_url:
-                raise RuntimeError("SAME update composite integration is pending: sessions")
+                if not incoming.sessions:
+                    continue
+                if existing.sessions:
+                    if _sessions_equivalent_after_format_normalization(
+                        existing.sessions, incoming.sessions
+                    ):
+                        continue
+                    old_json = _to_json_value(existing.sessions)
+                    new_json = _to_json_value(incoming.sessions)
+                    conflicts.append(
+                        FieldConflict(
+                            field=ActivityField.SESSIONS,
+                            existing=old_json,
+                            new=new_json,
+                            existing_source=existing.field_sources[ActivityField.SESSIONS],
+                            existing_display_vi=_format_conflict_display(
+                                ActivityField.SESSIONS, {"sessions": old_json}, field_labels
+                            ),
+                            new_display_vi=_format_conflict_display(
+                                ActivityField.SESSIONS, {"sessions": new_json}, field_labels
+                            ),
+                        )
+                    )
+                    continue
             used_old_indices: set[int] = set()
             projected_sessions: list[SessionDTO] = []
             for inc in incoming.sessions:

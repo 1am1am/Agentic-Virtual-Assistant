@@ -38,6 +38,7 @@ from app.contracts.enums import (
 from app.core.deps import get_db, require_user
 from app.core.errors import LLMOutputInvalidError, LLMUnavailableError
 from app.core.templating import templates
+from app.core.urls import safe_next
 from app.llm import gateway
 from app.llm.prompts import PromptError, load_prompt
 from app.llm.schema import LLMResult
@@ -299,6 +300,14 @@ def build_catalog_list_context(
     }
 
 
+def _safe_submission_back_url(back: str | None) -> str | None:
+    """Allow only safe internal /submissions/<id> paths for the detail back link."""
+    if not back:
+        return None
+    candidate = safe_next(back, "")
+    return candidate if candidate.startswith("/submissions/") else None
+
+
 def build_catalog_detail_context(
     activity: ActivityDTO,
     *,
@@ -306,6 +315,7 @@ def build_catalog_detail_context(
     campus_names: Mapping[str, str] | None = None,
     tag_labels: Mapping[str, str] | None = None,
     role_labels: Mapping[str, str] | None = None,
+    back_url: str | None = None,
 ) -> dict[str, Any]:
     """Pure context helper for activity detail page (catalog/detail.html).
 
@@ -348,6 +358,7 @@ def build_catalog_detail_context(
         if role_labels is not None
         else dict(PARTICIPANT_ROLE_LABELS),
         "safe_public_url": safe_public_url,
+        "back_url": _safe_submission_back_url(back_url),
     }
 
 
@@ -421,11 +432,16 @@ def catalog_detail(
     activity_id: UUID,
     db: Annotated[Session, Depends(get_db)],
     user: Annotated[CurrentUser, Depends(require_user)],
+    back: str | None = None,
 ) -> HTMLResponse:
     """Render activity detail with submitter-only visibility for pending activities."""
     activity = service.get_activity(db, activity_id, viewer_user_id=user.id)
     context = build_catalog_detail_context(
-        activity, field_labels=_FIELD_LABELS, campus_names=_CAMPUSES, tag_labels=_TAGS
+        activity,
+        field_labels=_FIELD_LABELS,
+        campus_names=_CAMPUSES,
+        tag_labels=_TAGS,
+        back_url=back,
     )
     return templates.TemplateResponse(request, "catalog/detail.html", context)
 
