@@ -9,10 +9,11 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from cryptography.fernet import Fernet
 from sqlalchemy import JSON, MetaData, create_engine, func, select
 from sqlalchemy.orm import Session
 
-from app.config import Settings
+from app.config import AppEnv, Settings
 from app.contracts.enums import RegulationStatus
 from app.contracts.events import RegulationActivated
 from app.core import events
@@ -22,6 +23,7 @@ from app.modules.drl import regulation as api
 from app.modules.drl import regulation_loader as loader
 
 FIXTURE = Path(__file__).resolve().parents[3] / "data/regulation/TEST_fixture.yaml"
+OFFICIAL = Path(__file__).resolve().parents[3] / "data/regulation/hcmus_drl_tt40_2026.yaml"
 
 
 @pytest.fixture
@@ -136,6 +138,54 @@ def test_test_guard_and_override_at_both_activation_paths(db: Session, monkeypat
     )
     api.activate_version(db, version_id)
     assert api.get_active_regulation(db).id == version_id
+
+
+def _production_settings(*, allow_test_regulation: bool) -> Settings:
+    return Settings(
+        _env_file=None,
+        app_env=AppEnv.PRODUCTION,
+        secret_key="s" * 32,
+        calendar_token_key=Fernet.generate_key().decode(),
+        public_base_url="https://campusquest.example.com",
+        llm_mode="real",
+        google_calendar_mode="real",
+        allow_test_regulation=allow_test_regulation,
+    )
+
+
+@pytest.mark.parametrize("allow_test_regulation", [False, True])
+def test_production_always_blocks_test_regulation_activation(
+    db: Session, monkeypatch: pytest.MonkeyPatch, allow_test_regulation: bool
+) -> None:
+    version_id = api.load_regulation_file(db, FIXTURE, activate=False, approved_by="")
+    prod_settings = _production_settings(allow_test_regulation=allow_test_regulation)
+    monkeypatch.setenv("ALLOW_TEST_REGULATION", "true" if allow_test_regulation else "false")
+    monkeypatch.setattr(loader, "get_settings", lambda: prod_settings)
+    monkeypatch.setattr(
+        loader,
+        "_LoaderSettings",
+        lambda: type("Flags", (), {"allow_test_regulation": allow_test_regulation})(),
+    )
+
+    with pytest.raises(ValidationError, match="TEST.*production"):
+        api.activate_version(db, version_id)
+    with pytest.raises(ValidationError, match="TEST.*production"):
+        api.load_regulation_file(db, FIXTURE, activate=True, approved_by="M4,M5")
+    assert api.get_active_regulation(db) is None
+
+
+def test_production_allows_signed_official_regulation_activation(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prod_settings = _production_settings(allow_test_regulation=False)
+    monkeypatch.setattr(loader, "get_settings", lambda: prod_settings)
+
+    version_id = api.load_regulation_file(db, OFFICIAL, activate=True, approved_by="M4,M5")
+    active = api.get_active_regulation(db)
+    assert active is not None
+    assert active.id == version_id
+    assert active.code == "HCMUS-DRL-2026-COMBINED"
+    assert active.is_test_fixture is False
 
 
 def test_missing_version_returns_404(db: Session) -> None:

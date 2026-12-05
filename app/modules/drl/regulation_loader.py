@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from yaml.constructor import ConstructorError
 from yaml.nodes import MappingNode, ScalarNode
 
-from app.config import get_settings
+from app.config import AppEnv, get_settings
 from app.contracts.drl import CategoryDTO, RegulationDTO, RuleConditions, RuleDTO
 from app.contracts.enums import RegulationStatus
 from app.contracts.events import RegulationActivated
@@ -261,7 +261,12 @@ def _lock_versions(db: Session) -> None:
 
 def _activation_guard(is_test: bool, approved_by: str | None) -> None:
     if is_test:
-        if get_settings().app_env == "demo" and not _LoaderSettings().allow_test_regulation:
+        app_env = get_settings().app_env
+        if app_env == AppEnv.PRODUCTION:
+            raise AppValidationError(
+                "Không được kích hoạt quy chế TEST trong môi trường production."
+            )
+        if app_env == AppEnv.DEMO and not _LoaderSettings().allow_test_regulation:
             raise AppValidationError(
                 "Không được kích hoạt quy chế TEST trong demo khi ALLOW_TEST_REGULATION=false."
             )
