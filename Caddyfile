@@ -1,0 +1,16 @@
+# CampusQuest Assistant: Caddy reverse proxy on the VPS (owner M1, T1.12.5; Task 8 adds headers and the 413 page).
+# The site address comes from DOMAIN in the environment of the caddy service (docker-compose.prod.yml).
+# Caddy gets and renews the HTTPS certificate for it by itself: ports 80 and 443 must be open.
+{$DOMAIN} {
+	# Never reachable from the Internet: the internal ingest endpoints and the developer pages.
+	@internal path /internal /internal/* /dev /dev/*
+	respond @internal 404
+
+	# 6MB is above the app's 5 MiB poster limit, so the app's own Vietnamese error still shows for
+	# files between 5 and 6 MB. Caddy stops anything bigger before it reaches the app.
+	request_body {
+		max_size 6MB
+	}
+
+	reverse_proxy app:8000
+}
