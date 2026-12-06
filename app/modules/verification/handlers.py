@@ -14,11 +14,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import app.core.events as _core_events
-from app.contracts.enums import TaskStatus
+from app.contracts.enums import PipelineOutcomeKind, TaskStatus
 from app.contracts.events import ActivityMerged
 from app.db import get_session_factory
 from app.models.verification import VerificationTask
-from app.modules.verification.tasks import current_utc_now, dismiss_notifications_for_tasks
+from app.modules.verification.tasks import (
+    current_utc_now,
+    dismiss_notifications_for_tasks,
+    sync_submission_outcomes_for_activity,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +64,14 @@ def close_merged_activity_tasks_in_session(
     db.flush()
     if rows:
         dismiss_notifications_for_tasks(db, rows)
+        sync_submission_outcomes_for_activity(
+            db,
+            raw_ids=[r.raw_announcement_id for r in rows],
+            source_activity_id=event.from_activity_id,
+            new_kind=PipelineOutcomeKind.MERGED,
+            result_activity_id=event.into_activity_id,
+            message_vi="Đã gộp thông báo vào hoạt động đã có trong danh mục.",
+        )
     return len(rows)
 
 

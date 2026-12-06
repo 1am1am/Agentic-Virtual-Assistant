@@ -982,3 +982,264 @@ def test_closed_and_expired_links_show_status_to_owner_and_404_to_other_user(
         other_client.post(f"/confirm/{merged_id}", data={"is_activity": "true"}).status_code == 404
     )
     assert other_client.get(f"/confirm/{expired_id}").status_code == 404
+
+
+def test_confirmation_redirects_to_submission_and_syncs_multi_activity_status(
+    fixture_activities: dict[str, ActivityDTO],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Flow 4b: confirming/merging redirects to `/submissions/{raw_id}` with updated outcomes."""
+    now = datetime(2026, 11, 20, 8, 0, tzinfo=UTC)
+    owner = CurrentUser(id=uuid4(), email="owner.sync@example.test", display_name="Owner")
+    raw_id = uuid4()
+    pending_publish_id = uuid4()
+    pending_merge_id = uuid4()
+    target_id = uuid4()
+
+    target = fixture_activities["single_offline"].model_copy(
+        update={"id": target_id, "title": "Hoạt động gốc", "status": ActivityStatus.PUBLISHED}
+    )
+    pending_publish = target.model_copy(
+        update={
+            "id": pending_publish_id,
+            "created_by": owner.id,
+            "title": "Hoạt động 1 chờ xác nhận",
+            "status": ActivityStatus.PENDING_CONFIRMATION,
+            "uncertain_fields": [],
+        }
+    )
+    pending_merge = target.model_copy(
+        update={
+            "id": pending_merge_id,
+            "created_by": owner.id,
+            "title": "Hoạt động 2 nghi trùng",
+            "status": ActivityStatus.PENDING_CONFIRMATION,
+            "uncertain_fields": [],
+        }
+    )
+
+    session = CombinedFakeSession()
+    session.add(
+        RawAnnouncement(
+            id=raw_id,
+            input_type="text",
+            submitted_by=owner.id,
+            url=None,
+            raw_text="Thông báo có 2 hoạt động cần kiểm tra.",
+            content_hash="h-sync",
+            reference_date=date(2026, 11, 20),
+            extraction_prompt_version="extraction/v3",
+            fetch_status=FetchStatus.NOT_APPLICABLE.value,
+            fetch_error=None,
+            status=RawStatus.DONE.value,
+            outcome=[
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.NEEDS_CONFIRMATION,
+                    activity_id=pending_publish_id,
+                    message_vi="Hoạt động 1 cần kiểm tra.",
+                ).model_dump(mode="json"),
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.NEEDS_CONFIRMATION,
+                    activity_id=pending_merge_id,
+                    message_vi="Hoạt động 2 nghi trùng.",
+                ).model_dump(mode="json"),
+            ],
+            created_at=now,
+        )
+    )
+    session.add(
+        VerificationTask(
+            id=uuid4(),
+            type=VerificationTaskType.UNCERTAIN_FIELDS.value,
+            user_id=owner.id,
+            activity_id=pending_publish_id,
+            candidate_activity_id=None,
+            raw_announcement_id=raw_id,
+            payload={},
+            status=TaskStatus.OPEN.value,
+            answer=None,
+            answered_at=None,
+            created_at=now,
+            expires_at=now + timedelta(days=14),
+        )
+    )
+    session.add(
+        VerificationTask(
+            id=uuid4(),
+            type=VerificationTaskType.POSSIBLE_DUPLICATE.value,
+            user_id=owner.id,
+            activity_id=pending_merge_id,
+            candidate_activity_id=target_id,
+            raw_announcement_id=raw_id,
+            payload={},
+            status=TaskStatus.OPEN.value,
+            answer=None,
+            answered_at=None,
+            created_at=now,
+            expires_at=now + timedelta(days=14),
+        )
+    )
+
+    activities: dict[UUID, ActivityDTO] = {
+        target_id: target,
+        pending_publish_id: pending_publish,
+        pending_merge_id: pending_merge,
+    }
+    monkeypatch.setattr(
+        verification_web._catalog_service,
+        "get_activity",
+        lambda _db, aid, *, viewer_user_id=None: activities[aid],
+    )
+    monkeypatch.setattr(
+        verification_web.verification_service._catalog_service,
+        "get_activity",
+        lambda _db, aid, *, viewer_user_id=None: activities[aid],
+    )
+    monkeypatch.setattr(
+        ingestion_web._catalog_service,
+        "get_activity",
+        lambda _db, aid, *, viewer_user_id=None: activities[aid],
+    )
+    monkeypatch.setattr(
+        verification_web.verification_service._catalog_service,
+        "compare_for_merge",
+        lambda _db, _actor, _from, _into: [],
+    )
+    monkeypatch.setattr(
+        verification_web.verification_service._catalog_service,
+        "publish_activity",
+        lambda _db, _actor, aid, _edit, _conf: (
+            activities.__setitem__(
+                aid, activities[aid].model_copy(update={"status": ActivityStatus.PUBLISHED})
+            )
+            or activities[aid]
+        ),
+    )
+    monkeypatch.setattr(
+        verification_web.verification_service._catalog_service,
+        "merge_into",
+        lambda _db, _actor, _from, _into, _choices: None,
+    )
+
+    client = TestClient(_build_test_app(session, owner), follow_redirects=False)
+
+    # 1. Confirm activity 1 -> redirects to /submissions/{raw_id}, activity 1 published, activity 2 still pending
+    res1 = client.post(
+        f"/confirm/{pending_publish_id}",
+        data={"is_activity": "true", "title": pending_publish.title},
+    )
+    assert res1.status_code == 303
+    assert res1.headers["location"] == f"/submissions/{raw_id}"
+
+    page1 = client.get(f"/submissions/{raw_id}")
+    assert page1.status_code == 200
+    assert "Đã công bố hoạt động" in page1.text
+    assert f"/activities/{pending_publish_id}?back=/submissions/{raw_id}" in page1.text
+    assert f'href="/confirm/{pending_publish_id}"' not in page1.text
+    assert f'href="/confirm/{pending_merge_id}"' in page1.text
+
+    # 2. Confirm activity 2 as "same" (no conflicts) -> merges and redirects back to /submissions/{raw_id}
+    res2 = client.post(
+        f"/confirm/{pending_merge_id}",
+        data={"is_activity": "true", "confirm_step": "duplicate", "duplicate_choice": "same"},
+    )
+    assert res2.status_code == 303
+    assert res2.headers["location"] == f"/submissions/{raw_id}"
+
+    page2 = client.get(f"/submissions/{raw_id}")
+    assert page2.status_code == 200
+    assert "Cần kiểm tra thông tin" not in page2.text
+    assert f'href="/confirm/{pending_merge_id}"' not in page2.text
+    assert f"/activities/{target_id}?back=/submissions/{raw_id}" in page2.text
+    assert "Xem hoạt động đã có" in page2.text
+
+
+def test_get_submission_reconciles_stale_needs_confirmation_from_closed_tasks(
+    fixture_activities: dict[str, ActivityDTO],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Defensive read-side sync: stale `needs_confirmation` outcomes reflect already-closed tasks."""
+    now = datetime(2026, 11, 20, 8, 0, tzinfo=UTC)
+    owner = CurrentUser(id=uuid4(), email="owner.stale@example.test", display_name="Owner")
+    raw_id = uuid4()
+    merged_draft_id = uuid4()
+    target_id = uuid4()
+    expired_draft_id = uuid4()
+
+    target = fixture_activities["single_offline"].model_copy(
+        update={"id": target_id, "status": ActivityStatus.PUBLISHED}
+    )
+
+    session = CombinedFakeSession()
+    session.add(
+        RawAnnouncement(
+            id=raw_id,
+            input_type="text",
+            submitted_by=owner.id,
+            url=None,
+            raw_text="Thông báo cũ chưa được ghi đè outcome.",
+            content_hash="h-stale",
+            reference_date=date(2026, 11, 20),
+            extraction_prompt_version="extraction/v3",
+            fetch_status=FetchStatus.NOT_APPLICABLE.value,
+            fetch_error=None,
+            status=RawStatus.DONE.value,
+            outcome=[
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.NEEDS_CONFIRMATION,
+                    activity_id=merged_draft_id,
+                    message_vi="Cũ: nghi trùng.",
+                ).model_dump(mode="json"),
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.NEEDS_CONFIRMATION,
+                    activity_id=expired_draft_id,
+                    message_vi="Cũ: chưa rõ ngày.",
+                ).model_dump(mode="json"),
+            ],
+            created_at=now,
+        )
+    )
+    session.add(
+        VerificationTask(
+            id=uuid4(),
+            type=VerificationTaskType.POSSIBLE_DUPLICATE.value,
+            user_id=owner.id,
+            activity_id=merged_draft_id,
+            candidate_activity_id=target_id,
+            raw_announcement_id=raw_id,
+            payload={},
+            status=TaskStatus.ANSWERED.value,
+            answer={"is_activity": True, "duplicate_choice": "same"},
+            answered_at=now,
+            created_at=now,
+            expires_at=now + timedelta(days=14),
+        )
+    )
+    session.add(
+        VerificationTask(
+            id=uuid4(),
+            type=VerificationTaskType.UNCERTAIN_FIELDS.value,
+            user_id=owner.id,
+            activity_id=expired_draft_id,
+            candidate_activity_id=None,
+            raw_announcement_id=raw_id,
+            payload={},
+            status=TaskStatus.EXPIRED.value,
+            answer=None,
+            answered_at=None,
+            created_at=now,
+            expires_at=now + timedelta(days=14),
+        )
+    )
+
+    monkeypatch.setattr(
+        ingestion_web.ingestion_service._catalog_service,
+        "get_activity",
+        lambda _db, aid, *, viewer_user_id=None: target,
+    )
+
+    dto = ingestion_web.ingestion_service.get_submission(session, owner.id, raw_id)
+    assert [(o.kind, o.activity_id) for o in dto.outcomes] == [
+        (PipelineOutcomeKind.MERGED, target_id),
+        (PipelineOutcomeKind.FAILED, None),
+    ]

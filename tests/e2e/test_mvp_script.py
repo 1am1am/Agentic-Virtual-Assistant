@@ -668,11 +668,22 @@ def test_step3_uncertain_announcement_is_confirmed_by_the_submitter(
         },
     )
     assert response.status_code == 303, response.text
-    assert response.headers["location"] == f"/activities/{activity_id}"
+    assert response.headers["location"] == f"/submissions/{raw_id}"
+
+    after_sub = student.get(response.headers["location"])
+    assert after_sub.status_code == 200
+    assert "Cần kiểm tra thông tin" not in after_sub.text
+    assert f'href="/confirm/{activity_id}"' not in after_sub.text
+    assert f'href="/activities/{activity_id}?back=/submissions/{raw_id}"' in after_sub.text
+    assert "Xem hoạt động" in after_sub.text
 
     with session_factory() as db:
+        synced_sub = ingestion_service.get_submission(db, uid, UUID(raw_id))
         activity = catalog_service.get_activity(db, activity_id, viewer_user_id=uid)
         tasks = verification_service.list_open_tasks(db, uid)
+    assert [(o.kind, o.activity_id) for o in synced_sub.outcomes] == [
+        (PipelineOutcomeKind.CREATED_PUBLISHED, activity_id)
+    ]
     assert activity.status == ActivityStatus.PUBLISHED
     assert activity.start_at is not None and activity.start_at.year == 2026
     assert tasks == []
@@ -855,15 +866,34 @@ def test_step4_possible_duplicate_asks_same_or_different(
             },
         )
         assert response.status_code == 303, response.text
-        assert response.headers["location"] == f"/activities/{original_id}"
+        assert response.headers["location"] == f"/submissions/{second_raw}"
+        after_sub = second.get(response.headers["location"])
+        assert after_sub.status_code == 200
+        assert "Cần kiểm tra thông tin" not in after_sub.text
+        assert f'href="/confirm/{pending_id}"' not in after_sub.text
+        assert f'href="/activities/{original_id}?back=/submissions/{second_raw}"' in after_sub.text
         assert published_ids_titled(session_factory, title) == [original_id]
         with session_factory() as db:
+            synced_sub = ingestion_service.get_submission(db, second_uid, UUID(second_raw))
             kept = catalog_service.get_activity(db, original_id, viewer_user_id=second_uid)
+        assert [(o.kind, o.activity_id) for o in synced_sub.outcomes] == [
+            (PipelineOutcomeKind.MERGED, original_id)
+        ]
         assert kept.start_at is not None
         assert timeutil.to_local(kept.start_at).date().isoformat() == "2026-12-10"
     else:
-        # Complete data + "different" -> publishes immediately as a separate activity.
-        assert step1.headers["location"] == f"/activities/{pending_id}"
+        # Complete data + "different" -> publishes immediately and returns to /submissions/{raw_id}.
+        assert step1.headers["location"] == f"/submissions/{second_raw}"
+        after_sub = second.get(step1.headers["location"])
+        assert after_sub.status_code == 200
+        assert "Cần kiểm tra thông tin" not in after_sub.text
+        assert f'href="/confirm/{pending_id}"' not in after_sub.text
+        assert f'href="/activities/{pending_id}?back=/submissions/{second_raw}"' in after_sub.text
+        with session_factory() as db:
+            synced_sub = ingestion_service.get_submission(db, second_uid, UUID(second_raw))
+        assert [(o.kind, o.activity_id) for o in synced_sub.outcomes] == [
+            (PipelineOutcomeKind.CREATED_PUBLISHED, pending_id)
+        ]
         assert sorted(published_ids_titled(session_factory, title)) == sorted(
             [original_id, pending_id]
         )
@@ -1051,11 +1081,20 @@ def test_step4_same_choice_with_changed_session_time_shows_comparison_before_mer
         },
     )
     assert merged.status_code == 303
-    assert merged.headers["location"] == f"/activities/{original_id}"
+    assert merged.headers["location"] == f"/submissions/{second_raw}"
+    after_sub = second.get(merged.headers["location"])
+    assert after_sub.status_code == 200
+    assert "Cần kiểm tra thông tin" not in after_sub.text
+    assert f'href="/confirm/{pending_id}"' not in after_sub.text
+    assert f'href="/activities/{original_id}?back=/submissions/{second_raw}"' in after_sub.text
 
     with session_factory() as db:
+        synced_sub = ingestion_service.get_submission(db, second_uid, UUID(second_raw))
         updated = catalog_service.get_activity(db, original_id, viewer_user_id=second_uid)
         assert verification_service.list_open_tasks(db, second_uid) == []
+    assert [(o.kind, o.activity_id) for o in synced_sub.outcomes] == [
+        (PipelineOutcomeKind.MERGED, original_id)
+    ]
     assert len(updated.sessions) == 2
     assert updated.sessions[1].start_at is not None
     assert (

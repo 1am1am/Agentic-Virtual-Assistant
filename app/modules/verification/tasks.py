@@ -39,6 +39,7 @@ from app.contracts.notifications import NotificationPayload
 from app.contracts.verification import VerificationPayload, VerificationTaskDTO
 from app.core.timeutil import now as _timeutil_now
 from app.core.timeutil import to_local as _timeutil_to_local
+from app.models.ingestion import RawAnnouncement
 from app.models.verification import VerificationTask
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -559,3 +560,63 @@ def plan_outcome_tasks_and_pipeline_outcome(
             message_vi="Hoạt động này đã có",
         ),
     )
+
+
+_PENDING_SUBMISSION_OUTCOME_KINDS = frozenset(
+    {
+        PipelineOutcomeKind.NEEDS_CONFIRMATION.value,
+        PipelineOutcomeKind.MERGED_NEEDS_CONFIRMATION.value,
+    }
+)
+
+
+def sync_submission_outcomes_for_activity(
+    db: Session,
+    *,
+    raw_ids: Sequence[UUID | None],
+    source_activity_id: UUID,
+    new_kind: PipelineOutcomeKind,
+    result_activity_id: UUID | None,
+    message_vi: str,
+) -> int:
+    """Update stale `needs_confirmation` / `merged_needs_confirmation` entries on linked submissions.
+
+    Replaces only the outcome entry whose `activity_id == source_activity_id` and whose kind is
+    still awaiting confirmation, preserving other activities in multi-activity announcements.
+    Assigns a new list to `RawAnnouncement.outcome` so SQLAlchemy marks the JSONB column dirty.
+    """
+    unique_raw_ids = list(dict.fromkeys(rid for rid in raw_ids if rid is not None))
+    if not unique_raw_ids:
+        return 0
+
+    target_str = str(source_activity_id)
+    replacement = PipelineOutcome(
+        kind=new_kind,
+        activity_id=result_activity_id,
+        message_vi=message_vi,
+    ).model_dump(mode="json")
+
+    updated_rows = 0
+    for rid in unique_raw_ids:
+        row = db.scalars(select(RawAnnouncement).where(RawAnnouncement.id == rid)).first()
+        if row is None or not row.outcome:
+            continue
+        changed = False
+        new_outcomes: list[Any] = []
+        for item in row.outcome:
+            data = item.model_dump(mode="json") if isinstance(item, PipelineOutcome) else item
+            if (
+                isinstance(data, dict)
+                and str(data.get("activity_id") or "") == target_str
+                and str(data.get("kind") or "") in _PENDING_SUBMISSION_OUTCOME_KINDS
+            ):
+                new_outcomes.append(dict(replacement))
+                changed = True
+            else:
+                new_outcomes.append(item)
+        if changed:
+            row.outcome = new_outcomes
+            updated_rows += 1
+    if updated_rows:
+        db.flush()
+    return updated_rows

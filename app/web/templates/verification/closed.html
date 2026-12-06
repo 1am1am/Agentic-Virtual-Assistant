@@ -28,6 +28,9 @@
       {% if closed_state.result_activity_id %}
         <a href="/activities/{{ closed_state.result_activity_id }}" role="button">Xem hoạt động</a>
       {% endif %}
+      {% if closed_state.raw_announcement_id %}
+        <a href="/submissions/{{ closed_state.raw_announcement_id }}" role="button" class="secondary outline">Xem kết quả bài gửi</a>
+      {% endif %}
       <a href="/tasks" role="button" class="secondary outline">Danh sách cần kiểm tra</a>
       <a href="/activities" role="button" class="secondary outline">Danh mục hoạt động</a>
     </footer>

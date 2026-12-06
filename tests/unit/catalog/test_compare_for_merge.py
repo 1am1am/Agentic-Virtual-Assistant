@@ -89,3 +89,89 @@ def test_compare_activities_for_merge_ignores_missing_source_values_and_flags_di
     by_field = {c.field: c for c in conflicts}
     assert by_field[ActivityField.TITLE].existing_display_vi == "Hội thảo AI"
     assert by_field[ActivityField.TITLE].new_display_vi == "Hội thảo AI kiểm tự động"
+
+
+def test_compare_activities_for_merge_ignores_format_and_order_only_session_variants(
+    fixture_activities: dict[str, ActivityDTO],
+) -> None:
+    labels = load_activity_field_labels()
+    base = fixture_activities["single_offline"]
+    s1 = SessionDTO(
+        id=uuid4(),
+        label="Chuyên đề 1 — Kỹ năng nghiên cứu",
+        start_at=datetime(2026, 12, 10, 1, 0, tzinfo=UTC),
+        start_has_time=True,
+        end_at=datetime(2026, 12, 10, 3, 0, tzinfo=UTC),
+        location_text="Hội trường I — Cơ sở NVC",
+        campus_code="nvc",
+    )
+    s2 = SessionDTO(
+        id=uuid4(),
+        label="Chuyên đề 2: Thực hành",
+        start_at=datetime(2026, 12, 11, 1, 0, tzinfo=UTC),
+        start_has_time=True,
+        end_at=datetime(2026, 12, 11, 3, 0, tzinfo=UTC),
+        location_text="Phòng I.23",
+        campus_code="nvc",
+    )
+    existing = base.model_copy(update={"sessions": [s1, s2]})
+    # Reordered + dash/colon/whitespace/case variants, same dates/times/campus
+    pending = base.model_copy(
+        update={
+            "id": uuid4(),
+            "status": ActivityStatus.PENDING_CONFIRMATION,
+            "sessions": [
+                s2.model_copy(
+                    update={
+                        "id": uuid4(),
+                        "label": "  chuyên đề 2 -  Thực hành ",
+                        "campus_code": "NVC",
+                    }
+                ),
+                s1.model_copy(
+                    update={
+                        "id": uuid4(),
+                        "label": "Chuyên đề 1: Kỹ năng nghiên cứu",
+                        "location_text": "Hội trường I - Cơ sở NVC",
+                    }
+                ),
+            ],
+        }
+    )
+    assert service._compare_activities_for_merge(existing, pending, field_labels=labels) == []
+
+
+def test_compare_activities_for_merge_flags_ambiguous_duplicate_sessions(
+    fixture_activities: dict[str, ActivityDTO],
+) -> None:
+    labels = load_activity_field_labels()
+    base = fixture_activities["single_offline"]
+    dup = SessionDTO(
+        id=uuid4(),
+        label="Buổi 1",
+        start_at=datetime(2026, 12, 10, 1, 0, tzinfo=UTC),
+        start_has_time=True,
+        end_at=datetime(2026, 12, 10, 3, 0, tzinfo=UTC),
+        location_text="Phòng I.23",
+        campus_code="nvc",
+    )
+    existing = base.model_copy(
+        update={
+            "sessions": [
+                dup.model_copy(update={"id": uuid4(), "label": "Buổi 1 — AI"}),
+                dup.model_copy(update={"id": uuid4(), "label": "Buổi 1: AI"}),
+            ]
+        }
+    )
+    pending = base.model_copy(
+        update={
+            "id": uuid4(),
+            "status": ActivityStatus.PENDING_CONFIRMATION,
+            "sessions": [
+                dup.model_copy(update={"id": uuid4(), "label": "Buổi 1 - AI"}),
+                dup.model_copy(update={"id": uuid4(), "label": "Buổi 1: AI"}),
+            ],
+        }
+    )
+    conflicts = service._compare_activities_for_merge(existing, pending, field_labels=labels)
+    assert [c.field for c in conflicts] == [ActivityField.SESSIONS]

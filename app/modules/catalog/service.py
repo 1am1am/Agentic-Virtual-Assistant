@@ -103,6 +103,7 @@ from app.modules.catalog.upsert import (
     _new_extraction_row,
     _new_manual_row,
     _plan_scalar_same,
+    _sessions_equivalent_after_format_normalization,
     _validate_candidate_dates,
     _validate_unavailable_errors,
     _validated_extraction,
@@ -1574,6 +1575,8 @@ def _compare_activities_for_merge(
             old_tuples = [_session_content_tuple(s) for s in existing.sessions]
             new_tuples = [_session_content_tuple(s) for s in source.sessions]
             if old_tuples == new_tuples:
+                continue
+            if _sessions_equivalent_after_format_normalization(existing.sessions, source.sessions):
                 continue
             old_json = _to_json_value(existing.sessions)
             new_json = _to_json_value(source.sessions)

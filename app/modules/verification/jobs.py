@@ -17,13 +17,17 @@ from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as _catalog_service
 from app.contracts.enums import (
+    PipelineOutcomeKind,
     RejectReason,
     TaskStatus,
     VerificationTaskType,
 )
 from app.db import get_session_factory
 from app.models.verification import VerificationTask
-from app.modules.verification.tasks import dismiss_notifications_for_tasks
+from app.modules.verification.tasks import (
+    dismiss_notifications_for_tasks,
+    sync_submission_outcomes_for_activity,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +96,27 @@ def _expire_tasks_in_session(db: Session, now: datetime) -> int:
     db.flush()
     if expired_rows:
         dismiss_notifications_for_tasks(db, expired_rows)
+        for task in expired_rows:
+            if task.raw_announcement_id is None:
+                continue
+            if task.type in _REJECT_ON_EXPIRY_TYPES:
+                sync_submission_outcomes_for_activity(
+                    db,
+                    raw_ids=[task.raw_announcement_id],
+                    source_activity_id=task.activity_id,
+                    new_kind=PipelineOutcomeKind.FAILED,
+                    result_activity_id=None,
+                    message_vi="Yêu cầu xác nhận đã hết hạn và bản nháp đã được đóng.",
+                )
+            elif task.type == VerificationTaskType.CONFLICTING_UPDATE.value:
+                sync_submission_outcomes_for_activity(
+                    db,
+                    raw_ids=[task.raw_announcement_id],
+                    source_activity_id=task.activity_id,
+                    new_kind=PipelineOutcomeKind.MERGED,
+                    result_activity_id=task.activity_id,
+                    message_vi="Yêu cầu xác nhận cập nhật đã hết hạn; giữ nguyên thông tin hoạt động hiện tại.",
+                )
     return len(expired_rows)
 
 

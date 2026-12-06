@@ -32,6 +32,7 @@ from app.contracts.enums import (
 )
 from app.contracts.verification import (
     ConfirmationAnswer,
+    ConfirmationResult,
     ConfirmationView,
     ReportDecision,
     VerificationTaskDTO,
@@ -114,6 +115,26 @@ def _redirect_or_hx(request: Request, url: str) -> Response:
     if request.headers.get("HX-Request") == "true":
         return Response(status_code=200, headers={"HX-Redirect": url})
     return RedirectResponse(url=url, status_code=303)
+
+
+def _confirmation_raw_id(view: ConfirmationView) -> UUID | None:
+    return next(
+        (task.raw_announcement_id for task in view.tasks if task.raw_announcement_id is not None),
+        None,
+    )
+
+
+def _post_confirmation_redirect_url(
+    view: ConfirmationView,
+    result: ConfirmationResult,
+) -> str:
+    """Return `/submissions/{raw_id}` when the confirmation came from a submission, else activity/tasks."""
+    raw_id = _confirmation_raw_id(view)
+    if raw_id is not None:
+        return f"/submissions/{raw_id}"
+    if result.status == ActivityStatus.REJECTED or result.activity_id is None:
+        return "/tasks"
+    return f"/activities/{result.activity_id}"
 
 
 def _build_uncertain_map(view: ConfirmationView) -> dict[str, UncertainField]:
@@ -312,10 +333,10 @@ async def post_confirm_page(
     is_activity = is_activity_raw not in ("false", "0", "no")
 
     if not is_activity:
-        verification_service.submit_confirmation(
+        result = verification_service.submit_confirmation(
             db, user.id, activity_id, ConfirmationAnswer(is_activity=False)
         )
-        return _redirect_or_hx(request, "/tasks")
+        return _redirect_or_hx(request, _post_confirmation_redirect_url(view_before, result))
 
     confirm_step = str(form.get("confirm_step") or "").strip().lower()
     dup_raw = form.get("duplicate_choice")
@@ -377,7 +398,7 @@ async def post_confirm_page(
                 activity_id,
                 ConfirmationAnswer(is_activity=True, duplicate_choice="same", field_choices={}),
             )
-            return _redirect_or_hx(request, f"/activities/{result.activity_id}")
+            return _redirect_or_hx(request, _post_confirmation_redirect_url(view_before, result))
 
         if _build_uncertain_map(view_before):
             return _redirect_or_hx(request, f"/confirm/{activity_id}?choice=different")
@@ -387,7 +408,7 @@ async def post_confirm_page(
             activity_id,
             ConfirmationAnswer(is_activity=True, duplicate_choice="different"),
         )
-        return _redirect_or_hx(request, f"/activities/{result.activity_id}")
+        return _redirect_or_hx(request, _post_confirmation_redirect_url(view_before, result))
 
     # Step 2a: Resolve M6 merge conflicts after choosing "Cùng hoạt động".
     if (
@@ -438,7 +459,7 @@ async def post_confirm_page(
                 ),
                 status_code=422,
             )
-        return _redirect_or_hx(request, f"/activities/{result.activity_id}")
+        return _redirect_or_hx(request, _post_confirmation_redirect_url(view_before, result))
 
     # Build ActivityEdit from form values that actually differ from view_before.activity
     form_dict: dict[str, Any] = {}
@@ -551,9 +572,7 @@ async def post_confirm_page(
             status_code=422,
         )
 
-    if result.status == ActivityStatus.REJECTED or result.activity_id is None:
-        return _redirect_or_hx(request, "/tasks")
-    return _redirect_or_hx(request, f"/activities/{result.activity_id}")
+    return _redirect_or_hx(request, _post_confirmation_redirect_url(view_before, result))
 
 
 @router.get("/activities/{id}/edit", response_class=HTMLResponse)
