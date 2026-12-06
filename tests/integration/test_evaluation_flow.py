@@ -504,3 +504,285 @@ def test_sync_participation_scores_lifecycle_and_idempotency(
         db.commit()
         rows = list(db.scalars(select(ScoreEntry).where(ScoreEntry.participation_id == pid)).all())
         assert rows == []
+
+
+def test_award_option_category_id_persisted_and_filtered(
+    session_factory: sessionmaker,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify category_id persistence, readback, activity_drl_filter, and multi-version isolation."""
+    from uuid import UUID
+
+    from sqlalchemy import text
+
+    from app.contracts.drl import CategoryDTO, RegulationDTO, RuleDTO
+    from app.contracts.enums import (
+        ActivityStatus,
+        AttendanceRequirement,
+        ConfidenceLevel,
+        OrganizerLevel,
+        ParticipantRole,
+        RegulationStatus,
+        TermScope,
+    )
+    from app.models.catalog import Activity
+    from app.models.drl_eval import DrlAwardOption
+    from app.models.regulation import DrlCategory, DrlRule, RegulationVersion
+
+    reg1_id = uuid4()
+    reg2_id = uuid4()
+    cat1_c4_id = uuid4()
+    cat2_c4_id = uuid4()
+    rule1_id = uuid4()
+    act_est_id = uuid4()
+    act_exp_id = uuid4()
+    act_unk_id = uuid4()
+    now = datetime.now(UTC)
+
+    with session_factory() as db:
+        db.add_all(
+            [
+                RegulationVersion(
+                    id=reg1_id,
+                    code="REG-M5-V1",
+                    name="M5 Reg V1",
+                    is_test_fixture=True,
+                    term_scope=TermScope.SEMESTER.value,
+                    status=RegulationStatus.ARCHIVED.value,
+                ),
+                RegulationVersion(
+                    id=reg2_id,
+                    code="REG-M5-V2",
+                    name="M5 Reg V2",
+                    is_test_fixture=True,
+                    term_scope=TermScope.SEMESTER.value,
+                    status=RegulationStatus.ACTIVE.value,
+                ),
+            ]
+        )
+        db.flush()
+        db.add_all(
+            [
+                DrlCategory(
+                    id=cat1_c4_id,
+                    regulation_version_id=reg1_id,
+                    code="C4",
+                    name="C4 V1",
+                    max_points=25.0,
+                    position=1,
+                ),
+                DrlCategory(
+                    id=cat2_c4_id,
+                    regulation_version_id=reg2_id,
+                    code="C4",
+                    name="C4 V2",
+                    max_points=25.0,
+                    position=1,
+                ),
+                DrlRule(
+                    id=rule1_id,
+                    regulation_version_id=reg1_id,
+                    category_id=cat1_c4_id,
+                    code="R_C4_BLOOD",
+                    description="Hien mau tinh nguyen",
+                    conditions={"features_any": ["hien_mau"]},
+                    points_min=5.0,
+                    points_max=5.0,
+                    citation="Dieu 4.1",
+                    source_text="Hien mau tinh nguyen",
+                    specificity=1,
+                ),
+                Activity(
+                    id=act_est_id,
+                    title="Hien mau tinh nguyen",
+                    status=ActivityStatus.PUBLISHED.value,
+                    confidence_level=ConfidenceLevel.HIGH.value,
+                ),
+                Activity(
+                    id=act_exp_id,
+                    title="Hoat dong explicit",
+                    status=ActivityStatus.PUBLISHED.value,
+                    confidence_level=ConfidenceLevel.HIGH.value,
+                ),
+                Activity(
+                    id=act_unk_id,
+                    title="Hoat dong chua xac dinh",
+                    status=ActivityStatus.PUBLISHED.value,
+                    confidence_level=ConfidenceLevel.HIGH.value,
+                ),
+            ]
+        )
+        db.commit()
+
+    reg1_dto = RegulationDTO(
+        id=reg1_id,
+        code="REG-M5-V1",
+        name="M5 Reg V1",
+        is_test_fixture=True,
+        term_scope=TermScope.SEMESTER,
+        categories=[CategoryDTO(code="C4", name="C4 V1", max_points=25.0, position=1)],
+        features=[],
+        rules=[
+            RuleDTO(
+                id=rule1_id,
+                code="R_C4_BLOOD",
+                category_code="C4",
+                description="Hien mau tinh nguyen",
+                conditions={"features_any": ["hien_mau"]},
+                points_min=5.0,
+                points_max=5.0,
+                per_term_cap=None,
+                citation="Dieu 4.1",
+                source_text="Hien mau tinh nguyen",
+                specificity=1,
+            )
+        ],
+    )
+    reg2_dto = RegulationDTO(
+        id=reg2_id,
+        code="REG-M5-V2",
+        name="M5 Reg V2",
+        is_test_fixture=True,
+        term_scope=TermScope.SEMESTER,
+        categories=[CategoryDTO(code="C4", name="C4 V2", max_points=25.0, position=1)],
+        features=[],
+        rules=[],
+    )
+
+    def _make_act(aid: UUID, title: str, explicit_claims: list[ExplicitDRLClaim]) -> ActivityDTO:
+        return ActivityDTO(
+            id=aid,
+            title=title,
+            summary=None,
+            organizer=None,
+            format=ActivityFormat.OFFLINE,
+            campus_code=None,
+            start_at=now,
+            start_has_time=True,
+            end_at=None,
+            registration_deadline=None,
+            tags=[],
+            status=ActivityStatus.PUBLISHED,
+            overall_basis=None,
+            location_text=None,
+            online_platform=None,
+            sessions=[],
+            attendance_requirement=AttendanceRequirement.UNKNOWN,
+            registration_url=None,
+            eligibility=EligibilityConstraints(),
+            roles_offered=[ParticipantRole.PARTICIPANT],
+            required_evidence=None,
+            explicit_drl=explicit_claims,
+            confidence_level=ConfidenceLevel.HIGH,
+            missing_fields=[],
+            warnings=[],
+            uncertain_fields=[],
+            year_inferred=False,
+            field_evidence={},
+            field_sources={},
+            created_by=None,
+            confirmed_by=None,
+            confirmed_at=None,
+            canonical_url=None,
+            source_urls=[],
+            created_at=now,
+            updated_at=now,
+        )
+
+    acts = {
+        act_est_id: _make_act(act_est_id, "Hien mau tinh nguyen", []),
+        act_exp_id: _make_act(
+            act_exp_id,
+            "Hoat dong explicit",
+            [
+                ExplicitDRLClaim(
+                    category_text="C4",
+                    points_text="5 diem",
+                    points_min=5.0,
+                    points_max=5.0,
+                    applies_to_role=ParticipantRole.PARTICIPANT,
+                    combination_hint=None,
+                    excerpt="Cong 5 diem C4",
+                )
+            ],
+        ),
+        act_unk_id: _make_act(
+            act_unk_id,
+            "Hoat dong chua xac dinh",
+            [
+                ExplicitDRLClaim(
+                    category_text="khong ro",
+                    points_text="3 diem",
+                    points_min=3.0,
+                    points_max=3.0,
+                    applies_to_role=ParticipantRole.PARTICIPANT,
+                    combination_hint=None,
+                    excerpt="Cong 3 diem",
+                )
+            ],
+        ),
+    }
+
+    monkeypatch.setattr(
+        evaluation.catalog_service,
+        "get_activity",
+        lambda _db, aid, *, viewer_user_id=None: acts[aid],
+    )
+    monkeypatch.setattr(
+        evaluation.regulation_mod,
+        "get_regulation",
+        lambda _db, rid: reg1_dto if rid == reg1_id else reg2_dto,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        evaluation,
+        "tag_activity",
+        lambda act, _reg: (
+            ["hien_mau"] if act.id == act_est_id else [],
+            OrganizerLevel.UNKNOWN,
+            False,
+        ),
+    )
+
+    with session_factory() as db:
+        # 1. Estimated with category under reg1
+        monkeypatch.setattr(
+            evaluation.regulation_mod, "get_active_regulation", lambda _db: reg1_dto, raising=False
+        )
+        ev_est = evaluation.evaluate_activity(db, act_est_id, force=True)
+        assert ev_est is not None
+        assert ev_est.options[0].category_code == "C4"
+        assert ev_est.options[0].category_name == "C4 V1"
+
+        # 2. Explicit with category (rule_id=None) under reg2 (same category_code 'C4')
+        monkeypatch.setattr(
+            evaluation.regulation_mod, "get_active_regulation", lambda _db: reg2_dto, raising=False
+        )
+        ev_exp = evaluation.evaluate_activity(db, act_exp_id, force=True)
+        assert ev_exp is not None
+        assert ev_exp.options[0].category_code == "C4"
+        assert ev_exp.options[0].category_name == "C4 V2"
+
+        # 3. Unknown category -> category_id IS NULL
+        ev_unk = evaluation.evaluate_activity(db, act_unk_id, force=True)
+        assert ev_unk is not None
+        assert ev_unk.options[0].category_code is None
+        db.commit()
+
+        # Verify DB foreign keys point to the exact regulation_version's DrlCategory
+        opt_est = db.scalar(select(DrlAwardOption).where(DrlAwardOption.evaluation_id == ev_est.id))
+        opt_exp = db.scalar(select(DrlAwardOption).where(DrlAwardOption.evaluation_id == ev_exp.id))
+        opt_unk = db.scalar(select(DrlAwardOption).where(DrlAwardOption.evaluation_id == ev_unk.id))
+        assert opt_est is not None and opt_est.category_id == cat1_c4_id
+        assert opt_exp is not None and opt_exp.category_id == cat2_c4_id and opt_exp.rule_id is None
+        assert opt_unk is not None and opt_unk.category_id is None
+
+        # Verify activity_drl_filter view
+        filtered_ids = set(
+            db.scalars(
+                text("SELECT activity_id FROM activity_drl_filter WHERE category_code = 'C4'")
+            ).all()
+        )
+        assert act_est_id in filtered_ids
+        assert act_exp_id in filtered_ids
+        assert act_unk_id not in filtered_ids

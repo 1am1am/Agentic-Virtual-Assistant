@@ -112,14 +112,25 @@ def _row_to_evaluation_dto(
         db.scalars(select(DrlAwardOption).where(DrlAwardOption.evaluation_id == row.id)).all()
     )
 
+    list_cats = getattr(regulation_mod, "list_category_refs", None)
+    category_by_id = (
+        {cid: (code, name) for cid, code, name in list_cats(db, row.regulation_version_id)}
+        if callable(list_cats) and any(opt.category_id is not None for opt in option_rows)
+        else {}
+    )
+
     options: list[AwardOptionDTO] = []
     for opt in option_rows:
         rule = rule_by_id.get(opt.rule_id) if opt.rule_id is not None else None
-        cat_code = rule.category_code if rule is not None else None
-        cat_name = None
-        if reg is not None and cat_code is not None:
-            matched_cat = next((c for c in reg.categories if c.code == cat_code), None)
-            cat_name = matched_cat.name if matched_cat is not None else None
+        category = category_by_id.get(opt.category_id) if opt.category_id is not None else None
+        if category is not None:
+            cat_code, cat_name = category
+        else:
+            cat_code = rule.category_code if rule is not None else None
+            cat_name = None
+            if reg is not None and cat_code is not None:
+                matched_cat = next((c for c in reg.categories if c.code == cat_code), None)
+                cat_name = matched_cat.name if matched_cat is not None else None
 
         options.append(
             AwardOptionDTO(
@@ -225,13 +236,20 @@ def evaluate_activity(
     db.flush()
 
     rule_by_code = {r.code: r for r in regulation.rules}
+    list_cats = getattr(regulation_mod, "list_category_refs", None)
+    category_id_by_code = (
+        {code: cid for cid, code, _ in list_cats(db, regulation.id)} if callable(list_cats) else {}
+    )
     for opt in options:
         rule_id = rule_by_code[opt.rule_code].id if opt.rule_code in rule_by_code else None
+        category_id = (
+            category_id_by_code.get(opt.category_code) if opt.category_code is not None else None
+        )
         db.add(
             DrlAwardOption(
                 id=uuid4(),
                 evaluation_id=eval_id,
-                category_id=None,
+                category_id=category_id,
                 basis=opt.basis.value,
                 points_min=opt.points_min,
                 points_max=opt.points_max,
