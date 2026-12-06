@@ -16,31 +16,37 @@
     <p><a href="/settings/discord">Quay lại cài đặt</a></p>
   {% elif link %}
     <p>Đã liên kết với ID {{ link.discord_user_id }}.</p>
-    <p role="status">{{ test_status }}</p>
-    {% if can_dm %}
-    <form action="/settings/discord/test" method="post">
-      {{ csrf() }}
-      <button type="submit">Gửi tin nhắn thử</button>
-    </form>
-    {% endif %}
-    {% for key, label, enabled in groups %}
-      <form action="/settings/discord/consent" method="post">
+    <div id="discord-dm-controls" aria-live="polite"
+         {% if dm_test_pending %}
+         hx-get="/settings/discord" hx-trigger="every 3s"
+         hx-select="#discord-dm-controls" hx-swap="outerHTML"
+         {% endif %}>
+      <p>{{ test_status }}</p>
+      {% if can_dm %}
+      <form action="/settings/discord/test" method="post">
         {{ csrf() }}
-        <input type="hidden" name="group" value="{{ key }}">
-        <input type="hidden" name="enabled" value="{{ '0' if enabled else '1' }}">
-        <button type="submit"{% if not enabled and (not can_dm or link.test_result != 'ok') %} disabled{% endif %}>
-          {{ 'Tắt' if enabled else 'Bật' }} {{ label }}
-        </button>
+        <button type="submit"{% if dm_test_pending %} class="secondary" disabled{% endif %}>Gửi tin nhắn thử</button>
       </form>
-    {% endfor %}
-    {% if link.changes_since or link.reminders_since %}
-    <form action="/settings/discord/consent" method="post">
-      {{ csrf() }}
-      <input type="hidden" name="group" value="all">
-      <input type="hidden" name="enabled" value="0">
-      <button type="submit">Tắt mọi tin nhắn tự động</button>
-    </form>
-    {% endif %}
+      {% endif %}
+      {% for key, label, enabled in groups %}
+        <form action="/settings/discord/consent" method="post">
+          {{ csrf() }}
+          <input type="hidden" name="group" value="{{ key }}">
+          <input type="hidden" name="enabled" value="{{ '0' if enabled else '1' }}">
+          <button type="submit"{% if not enabled and (not can_dm or link.test_result != 'ok') %} class="secondary" disabled{% endif %}>
+            {{ 'Tắt' if enabled else 'Bật' }} {{ label }}
+          </button>
+        </form>
+      {% endfor %}
+      {% if link.changes_since or link.reminders_since %}
+        <form action="/settings/discord/consent" method="post">
+          {{ csrf() }}
+          <input type="hidden" name="group" value="all">
+          <input type="hidden" name="enabled" value="0">
+          <button type="submit">Tắt mọi tin nhắn tự động</button>
+        </form>
+      {% endif %}
+    </div>
     <details>
       <summary>Hủy liên kết Discord</summary>
       <p>CampusQuest sẽ xóa liên kết và lịch sử gửi tin trên web. Tin nhắn đã chuyển đến Discord vẫn nằm trong hộp thư Discord.</p>

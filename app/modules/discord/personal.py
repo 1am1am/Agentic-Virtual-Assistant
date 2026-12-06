@@ -256,7 +256,14 @@ def _record(db: Session, work: DMWork, result: Result, *, stage: str, first: boo
         job.outcome = "temporary"
     else:
         _set_terminal(link, job, "stopped", f"http_{result.status}")
-        logger.info("Discord DM ended (ref=%s status=%s)", job.id, result.status)
+        provider_code = result.body.get("code")
+        logger.info(
+            "Discord DM ended (ref=%s stage=%s status=%s provider_code=%s)",
+            job.id,
+            stage,
+            result.status,
+            provider_code if type(provider_code) is int else None,
+        )
 
 
 def dispatch(

@@ -20,7 +20,8 @@ STATUS_VI = {
     "ok": "Đã gửi DM thử thành công.",
     "queued": "Đang chờ kết quả gửi DM thử.",
     "blocked": "Chưa gửi được DM. Kiểm tra quyền nhận tin và tư cách thành viên máy chủ.",
-    "failed": "Chưa gửi được DM. Bạn có thể thử lại sau.",
+    "failed": "Chưa gửi được DM. Kiểm tra quyền nhận tin trên Discord rồi thử lại.",
+    "expired": "Chưa có kết quả gửi DM thử. Yêu cầu đã hết hạn, bạn có thể thử lại.",
     None: "Bạn chưa thử nhận DM.",
 }
 
@@ -52,12 +53,22 @@ def settings_page(
         (key, label, bool(getattr(link, field, None)))
         for key, (field, label) in links.GROUPS.items()
     ]
+    test_result = link.test_result if link else None
+    if (
+        link
+        and test_result == "queued"
+        and link.test_requested_at is not None
+        and link.test_requested_at + links.STATE_TTL <= timeutil.now()
+    ):
+        test_result = "expired"
+    can_dm = links.dm_ready(cfg)
     return _render(
         request,
         link=link,
         groups=groups,
-        can_dm=links.dm_ready(cfg),
-        test_status=STATUS_VI.get(link.test_result if link else None),
+        can_dm=can_dm,
+        dm_test_pending=can_dm and test_result == "queued",
+        test_status=STATUS_VI.get(test_result),
     )
 
 

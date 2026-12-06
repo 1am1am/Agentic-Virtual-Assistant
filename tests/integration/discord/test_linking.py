@@ -6,6 +6,8 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+import pytest
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -142,8 +144,12 @@ def test_link_oauth_is_session_bound_one_use_and_confirms_ownership(
     )
 
 
+@pytest.mark.parametrize(
+    ("provider_code", "expected_result"),
+    [(50007, "blocked"), (50013, "failed")],
+)
 def test_test_dm_dedupe_blocked_retest_and_disable(
-    staging, session_factory, make_user, csrf_for, freeze_now
+    staging, session_factory, make_user, csrf_for, freeze_now, provider_code, expected_result
 ):
     app, cfg, now, signing_key = staging
     user = make_user("linked@example.org", PASSWORD)
@@ -174,21 +180,36 @@ def test_test_dm_dedupe_blocked_retest_and_disable(
         return (
             httpx.Response(200, json={"id": "903"})
             if accessible[0]
-            else httpx.Response(403, json={"code": 50007})
+            else httpx.Response(403, json={"code": provider_code})
         )
 
     client = DiscordClient(cfg, httpx.MockTransport(provider))
     app.state.discord_client = client
     assert _signed_command(member, signing_key, now).json()["type"] == 5
     assert _signed_command(member, signing_key, now).json()["type"] == 5
+    pending = BeautifulSoup(member.get(ROOT).text, "html.parser").select_one("#discord-dm-controls")
+    assert pending["hx-trigger"] == "every 3s" and pending["hx-select"] == "#discord-dm-controls"
+    assert pending.select_one('form[action$="/test"] button')["disabled"] == ""
     assert personal.dispatch(session_factory, cfg, client) == 1
-    assert len(sent) == 1 and "Chưa gửi được DM" in member.get(ROOT).text
+    rejected = BeautifulSoup(member.get(ROOT).text, "html.parser").select_one(
+        "#discord-dm-controls"
+    )
+    assert len(sent) == 1 and "Chưa gửi được DM" in rejected.get_text()
+    assert not rejected.has_attr("hx-trigger")
+    assert rejected.select_one('form[action$="/consent"] button').has_attr("disabled")
+    with session_factory() as db:
+        assert links.find_link(db, cfg, user_id=user).test_result == expected_result
     assert _post(member, csrf_for, "consent", group="changes", enabled="1").status_code == 409
     later = freeze_now((now + timedelta(minutes=3)).isoformat())
     accessible[0] = True
     assert _signed_command(member, signing_key, later, interaction="889").json()["type"] == 5
     assert personal.dispatch(session_factory, cfg, client) == 1
-    assert "Đã gửi DM thử thành công" in member.get(ROOT).text
+    delivered = BeautifulSoup(member.get(ROOT).text, "html.parser").select_one(
+        "#discord-dm-controls"
+    )
+    assert "Đã gửi DM thử thành công" in delivered.get_text()
+    assert not delivered.has_attr("hx-trigger")
+    assert not delivered.select_one('form[action$="/consent"] button').has_attr("disabled")
     assert _post(member, csrf_for, "consent", group="changes", enabled="1").status_code == 303
     with session_factory.begin() as db:
         link = links.find_link(db, cfg, user_id=user)
@@ -211,3 +232,28 @@ def test_test_dm_dedupe_blocked_retest_and_disable(
     with session_factory() as db:
         assert db.scalar(select(DiscordLink)) is None
         assert db.scalar(select(DiscordDMJob)) is None
+
+
+def test_expired_dm_request_stops_polling_when_worker_is_delayed(
+    staging, session_factory, make_user, csrf_for, freeze_now
+):
+    app, cfg, now, _ = staging
+    email = "expired@example.org"
+    user = make_user(email, PASSWORD)
+    member = _client(app, csrf_for, email)
+    with session_factory.begin() as db:
+        db.add(
+            DiscordLink(
+                user_id=user,
+                discord_user_id="901",
+                app_id=cfg.discord_app_id,
+                guild_id=cfg.discord_guild_id,
+                linked_at=now,
+            )
+        )
+    assert _post(member, csrf_for, "test").status_code == 303
+    freeze_now((now + links.STATE_TTL).isoformat())
+    expired = BeautifulSoup(member.get(ROOT).text, "html.parser").select_one("#discord-dm-controls")
+    assert "Yêu cầu đã hết hạn" in expired.get_text()
+    assert not expired.has_attr("hx-trigger")
+    assert not expired.select_one('form[action$="/test"] button').has_attr("disabled")
