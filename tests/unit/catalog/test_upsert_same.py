@@ -389,9 +389,14 @@ def test_other_source_group_conflict_preserves_old_group_and_fills_summary(env, 
     before = state(row)
     db = SameSession(env, [row], target_row=row, children=children, sessions=children)
     if "sessions" in delta:
-        with pytest.raises(RuntimeError, match="SAME update composite.*sessions"):
-            base.upsert(db, activity)
-        assert_unwritten(env, db, row, before)
+        # Incoming sessions=[] from a different source keeps existing sessions without conflict.
+        result = base.upsert(db, activity)
+        assert result.decision == DuplicateDecision.SAME
+        assert not result.created
+        assert ActivityField.SUMMARY in result.changed_fields
+        assert ActivityField.SESSIONS not in result.changed_fields
+        assert result.conflicts == []
+        assert row.summary == "Would otherwise fill"
         return
     result = base.upsert(db, activity)
     assert result.decision == DuplicateDecision.SAME
@@ -480,19 +485,30 @@ def test_session_faithful_content_order_and_multiplicity_gate(env, change):
     env.publisher.assert_called_once()
     env.publisher.reset_mock()
 
-    # Retain explicit different-source prewrite gate
+    # Different-source session differences emit a SESSIONS FieldConflict without mutating sessions
     diff_row = target(env, canonical_url="https://other.example")
     diff_children = [
         fixtures._make_valid_orm_session(env.models, diff_row.id, position=i, label=str(i))
         for i in range(2)
     ]
+    diff_before_children = [state(s) for s in diff_children]
     diff_db = SameSession(
         env, [diff_row], target_row=diff_row, children=diff_children, sessions=diff_children
     )
-    diff_before = state(diff_row)
-    with pytest.raises(RuntimeError, match="SAME update composite.*sessions"):
-        base.upsert(diff_db, normalized_activity)
-    assert_unwritten(env, diff_db, diff_row, diff_before)
+    diff_result = base.upsert(diff_db, normalized_activity)
+    assert diff_result.decision == DuplicateDecision.SAME
+    assert diff_result.created is False
+    assert diff_result.changed_fields == []
+    if change == "order":
+        assert diff_result.conflicts == []
+        assert diff_result.needs_user_confirmation is False
+    else:
+        assert [c.field for c in diff_result.conflicts] == [ActivityField.SESSIONS]
+        assert diff_result.needs_user_confirmation is True
+    assert [state(s) for s in diff_children] == diff_before_children
+    assert not diff_db.added
+    assert len(diff_db.sources) == 1
+    env.publisher.assert_not_called()
 
 
 def test_identical_sessions_retain_ids_positions_and_do_not_add_or_delete(env):

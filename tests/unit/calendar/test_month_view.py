@@ -1,0 +1,777 @@
+"""Unit and route tests for Plan 5 month-view calendar (/calendar, day list, modal, settings)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, date, datetime
+from uuid import uuid4
+
+import pytest
+from bs4 import BeautifulSoup
+from fastapi.testclient import TestClient
+
+from app.config import Settings, get_settings
+from app.contracts.activity import ActivityDTO, ActivitySummaryDTO
+from app.contracts.common import CurrentUser, Interval, Page, PointRange
+from app.contracts.drl import AwardOptionDTO, EvaluationDTO, UsefulGain
+from app.contracts.enums import (
+    ActivityStatus,
+    ConfidenceLevel,
+    ConflictStatus,
+    DRLBasis,
+    EligibilityStatus,
+    IntervalKind,
+    OrganizerLevel,
+    OverallBasis,
+    ParticipantRole,
+    ParticipationStatus,
+)
+from app.contracts.profile import ConflictResult
+from app.contracts.recommendation import (
+    EligibilityResult,
+    RankComponents,
+    RecommendationItem,
+    RecommendationList,
+)
+from app.contracts.tracker import ParticipationDTO
+from app.core.deps import csrf_protect, get_db, require_user
+from app.core.errors import NotFoundError
+from app.core.templating import templates
+from app.main import create_app
+from app.modules.calendar import month_view
+from app.modules.calendar import web as calendar_web
+from tests.unit.calendar.conftest import CalEnv, make_activity, make_session, vn
+
+
+def _summary(activity: ActivityDTO) -> ActivitySummaryDTO:
+    return ActivitySummaryDTO.model_validate(
+        activity.model_dump(include=set(ActivitySummaryDTO.model_fields))
+    )
+
+
+def _evaluation(
+    activity_id,
+    *,
+    category_code: str = "C2",
+    category_name: str = "Học tập",
+    points_min: float = 5.0,
+    points_max: float = 5.0,
+    basis: DRLBasis = DRLBasis.EXPLICIT,
+) -> EvaluationDTO:
+    now = datetime(2026, 11, 1, tzinfo=UTC)
+    return EvaluationDTO(
+        id=uuid4(),
+        activity_id=activity_id,
+        regulation_version_id=uuid4(),
+        regulation_code="HCMUS-2026",
+        is_test_regulation=False,
+        evaluator_version="rules-1.0.0+drl_tagger/v2",
+        overall_basis=OverallBasis.EXPLICIT,
+        drl_features=[],
+        organizer_level=OrganizerLevel.UNIVERSITY,
+        options=[
+            AwardOptionDTO(
+                category_code=category_code,
+                category_name=category_name,
+                basis=basis,
+                points_min=points_min,
+                points_max=points_max,
+                role_condition=ParticipantRole.PARTICIPANT,
+                combination_group=1,
+                confidence=ConfidenceLevel.HIGH,
+                rule_code=f"{category_code}.RULE",
+                citation="Mục 1",
+                explanation="Điểm theo thông báo.",
+                evidence_excerpt=None,
+            )
+        ],
+        created_at=now,
+    )
+
+
+def _participation(
+    activity: ActivityDTO,
+    *,
+    status: ParticipationStatus = ParticipationStatus.PLANNED,
+    selected_session_ids: list | None = None,
+) -> ParticipationDTO:
+    now = datetime(2026, 11, 1, tzinfo=UTC)
+    return ParticipationDTO(
+        id=uuid4(),
+        activity=_summary(activity),
+        status=status,
+        role=ParticipantRole.PARTICIPANT,
+        selected_session_ids=selected_session_ids or [],
+        has_evidence=False,
+        status_history=[],
+        note=None,
+        allowed_transitions=[],
+        conflict=None,
+        created_at=now,
+        updated_at=now,
+    )
+
+
+def _recommendation(activity: ActivityDTO) -> RecommendationItem:
+    return RecommendationItem(
+        activity=_summary(activity),
+        rank_score=0.85,
+        components=RankComponents(
+            drl=0.9, preference=0.8, schedule=1.0, location=1.0, urgency=0.5, certainty=1.0
+        ),
+        useful_gain=UsefulGain(
+            min=5.0,
+            max=5.0,
+            by_category={"C2": PointRange(min=5.0, max=5.0)},
+            full_categories=[],
+            uncertain=False,
+        ),
+        conflict=ConflictResult(
+            status=ConflictStatus.NO_CONFLICT,
+            conflicts_with=[],
+            feasible_session_ids=[],
+            conflicting_session_ids=[],
+            message_vi="Không trùng lịch",
+        ),
+        eligibility=EligibilityResult(status=EligibilityStatus.ELIGIBLE, reasons_vi=[]),
+        reasons_vi=["Phù hợp sở thích."],
+        warnings_vi=[],
+    )
+
+
+# --- Pure unit tests for month_view.py -----------------------------------------------------------
+
+
+def test_parse_month_valid_and_fallback() -> None:
+    today = date(2026, 11, 12)
+    assert month_view.parse_month("2026-12", today) == (2026, 12)
+    assert month_view.parse_month(" 2027-01 ", today) == (2027, 1)
+    assert month_view.parse_month(None, today) == (2026, 11)
+    assert month_view.parse_month("", today) == (2026, 11)
+    assert month_view.parse_month("2026-13", today) == (2026, 11)
+    assert month_view.parse_month("2026-00", today) == (2026, 11)
+    assert month_view.parse_month("2026-1", today) == (2026, 11)
+    assert month_view.parse_month("2026/12", today) == (2026, 11)
+    assert month_view.parse_month("1800-01", today) == (2026, 11)
+
+
+def test_parse_layers_defaults_all_off_and_supports_formats() -> None:
+    assert "all" not in month_view.DEFAULT_LAYERS
+    assert isinstance(month_view.DEFAULT_LAYERS, frozenset)
+    assert set(month_view.DEFAULT_LAYERS) == {"tracked", "recommended", "busy"}
+    assert month_view.parse_layers(None) == month_view.DEFAULT_LAYERS
+    assert month_view.parse_layers([]) == month_view.DEFAULT_LAYERS
+    assert month_view.parse_layers([], submitted=True) == frozenset()
+    assert month_view.parse_layers(None, submitted=True) == frozenset()
+    assert month_view.parse_layers(["tracked", "busy"]) == frozenset({"tracked", "busy"})
+    assert month_view.parse_layers(["tracked,busy"]) == frozenset({"tracked", "busy"})
+    assert month_view.parse_layers(["tracked,all", "unknown"]) == frozenset({"tracked", "all"})
+    assert month_view.parse_layers(["bogus"], submitted=False) == month_view.DEFAULT_LAYERS
+    assert month_view.parse_layers(["bogus"], submitted=True) == frozenset()
+
+
+def test_month_grid_bounds_vn_tz_rollovers_and_leap_year() -> None:
+    dec = month_view.month_grid_bounds(2026, 12)
+    assert dec.month_start == date(2026, 12, 1)
+    assert dec.month_end == date(2026, 12, 31)
+    assert dec.grid_start == date(2026, 11, 30)  # Monday
+    assert dec.grid_start.weekday() == 0
+    assert dec.grid_end == date(2027, 1, 3)  # Sunday
+    assert dec.grid_end.weekday() == 6
+    assert dec.range_start_utc == datetime(2026, 11, 29, 17, 0, tzinfo=UTC)
+    assert dec.range_end_utc == datetime(2027, 1, 3, 17, 0, tzinfo=UTC)
+    assert dec.prev_month == "2026-11"
+    assert dec.next_month == "2027-01"
+    assert dec.current_month == "2026-12"
+    assert dec.month_label_vi == "Tháng 12 / 2026"
+
+    jan = month_view.month_grid_bounds(2026, 1)
+    assert jan.prev_month == "2025-12"
+    assert jan.next_month == "2026-02"
+
+    leap_feb = month_view.month_grid_bounds(2024, 2)
+    assert leap_feb.month_end == date(2024, 2, 29)
+    assert leap_feb.month_label_vi == "Tháng 02 / 2024"
+
+
+def test_select_day_pills_priority_and_10_event_overflow() -> None:
+    day = date(2026, 12, 5)
+    pills = [
+        month_view.CalendarPill(
+            layer="all",
+            kind="activity",
+            title=f"All {i}",
+            local_date=day,
+            start_at=vn(2026, 12, 5, 7 + (i % 5), 0).astimezone(UTC),
+            end_at=None,
+            has_time=True,
+            time_label=f"{7 + (i % 5):02d}:00",
+            time_range_label=f"{7 + (i % 5):02d}:00",
+            activity_id=uuid4(),
+        )
+        for i in range(6)
+    ]
+    pills.extend(
+        [
+            month_view.CalendarPill(
+                layer="recommended",
+                kind="activity",
+                title="Rec Late",
+                local_date=day,
+                start_at=vn(2026, 12, 5, 14, 0).astimezone(UTC),
+                end_at=None,
+                has_time=True,
+                time_label="14:00",
+                time_range_label="14:00",
+                activity_id=uuid4(),
+            ),
+            month_view.CalendarPill(
+                layer="recommended",
+                kind="activity",
+                title="Rec Early",
+                local_date=day,
+                start_at=vn(2026, 12, 5, 9, 0).astimezone(UTC),
+                end_at=None,
+                has_time=True,
+                time_label="09:00",
+                time_range_label="09:00",
+                activity_id=uuid4(),
+            ),
+            month_view.CalendarPill(
+                layer="busy",
+                kind="busy",
+                title="Bận",
+                local_date=day,
+                start_at=vn(2026, 12, 5, 10, 0).astimezone(UTC),
+                end_at=vn(2026, 12, 5, 12, 0).astimezone(UTC),
+                has_time=True,
+                time_label="10:00",
+                time_range_label="10:00–12:00",
+            ),
+            month_view.CalendarPill(
+                layer="tracked",
+                kind="activity",
+                title="Tracked Event",
+                local_date=day,
+                start_at=vn(2026, 12, 5, 16, 0).astimezone(UTC),
+                end_at=None,
+                has_time=True,
+                time_label="16:00",
+                time_range_label="16:00",
+                activity_id=uuid4(),
+            ),
+        ]
+    )
+    assert len(pills) == 10
+
+    cell_pills = month_view.select_day_pills(pills, max_visible=3)
+    assert [p.layer for p in cell_pills.visible] == ["tracked", "busy", "recommended"]
+    assert cell_pills.visible[2].title == "Rec Early"
+    assert cell_pills.overflow_count == 7
+    assert cell_pills.compact_overflow_count == 8
+    assert cell_pills.total_count == 10
+
+    compact = month_view.select_day_pills(pills, max_visible=2)
+    assert [p.layer for p in compact.visible] == ["tracked", "busy"]
+    assert compact.overflow_count == 8
+
+
+def test_build_month_grid_dedup_sessions_busy_and_category_colors() -> None:
+    bounds = month_view.month_grid_bounds(2026, 12)
+    s1 = make_session(
+        vn(2026, 12, 5, 8, 0).astimezone(UTC),
+        vn(2026, 12, 5, 10, 0).astimezone(UTC),
+        label="Buổi 1",
+    )
+    s2 = make_session(
+        vn(2026, 12, 12, 8, 0).astimezone(UTC),
+        vn(2026, 12, 12, 10, 0).astimezone(UTC),
+        label="Buổi 2",
+    )
+    multi = make_activity(title="Chuỗi Workshop", sessions=[s1, s2])
+    single = make_activity(
+        title="Hội thảo UTC Boundary",
+        start_at=datetime(2026, 12, 5, 17, 0, tzinfo=UTC),  # 2026-12-06 00:00 VN!
+        start_has_time=True,
+        end_at=datetime(2026, 12, 5, 19, 0, tzinfo=UTC),
+    )
+    cancelled = make_activity(
+        title="Đã hủy",
+        status=ActivityStatus.CANCELLED,
+        start_at=vn(2026, 12, 7, 9, 0).astimezone(UTC),
+        start_has_time=True,
+    )
+    undated = make_activity(title="Chưa rõ ngày", start_at=None, start_has_time=False)
+
+    activities_by_id = {
+        multi.id: multi,
+        single.id: single,
+        cancelled.id: cancelled,
+        undated.id: undated,
+    }
+    evals = {
+        multi.id: _evaluation(multi.id, category_code="C3"),
+    }
+
+    busy_intervals = [
+        Interval(
+            start=vn(2026, 12, 5, 13, 0).astimezone(UTC),
+            end=vn(2026, 12, 5, 15, 0).astimezone(UTC),
+            kind=IntervalKind.GOOGLE,
+            label="Secret Dentist Appointment",
+        ),
+        Interval(
+            start=vn(2026, 12, 5, 7, 0).astimezone(UTC),
+            end=vn(2026, 12, 5, 8, 0).astimezone(UTC),
+            kind=IntervalKind.CLASS,
+            label="Cấu trúc dữ liệu",
+        ),
+        # Must NEVER be rendered as gray "Bận"
+        Interval(
+            start=vn(2026, 12, 5, 8, 0).astimezone(UTC),
+            end=vn(2026, 12, 5, 10, 0).astimezone(UTC),
+            kind=IntervalKind.ACTIVITY,
+            label="Chuỗi Workshop",
+        ),
+    ]
+
+    grid = month_view.build_month_grid(
+        bounds=bounds,
+        today=date(2026, 12, 3),
+        active_layers=frozenset({"tracked", "recommended", "busy", "all"}),
+        participations=[_participation(multi)],
+        recommendations=[_recommendation(multi), _recommendation(single)],
+        catalog_activities=[
+            _summary(multi),
+            _summary(single),
+            _summary(cancelled),
+            _summary(undated),
+        ],
+        activities_by_id=activities_by_id,
+        evaluations_by_id=evals,
+        busy_intervals=busy_intervals,
+        max_visible=10,
+    )
+
+    by_date = {cell.date: cell for week in grid.weeks for cell in week}
+    dec5 = by_date[date(2026, 12, 5)].pills.visible
+    # Multi is deduplicated to tracked only (1 pill), plus 2 non-ACTIVITY busy pills (CLASS, GOOGLE)
+    assert len(dec5) == 3
+    assert dec5[0].layer == "tracked"
+    assert dec5[0].category_code == "C3"
+    assert dec5[0].color_class == "cq-cal-pill--c3"
+    assert dec5[0].session_id == s1.id
+
+    busy_pills = [p for p in dec5 if p.layer == "busy"]
+    assert len(busy_pills) == 2
+    assert all(p.title == "Bận" and p.color_class == "cq-cal-pill--busy" for p in busy_pills)
+    google_pill = next(p for p in busy_pills if p.interval_kind == IntervalKind.GOOGLE)
+    assert "Secret Dentist" not in google_pill.tooltip
+    assert google_pill.detail_text == "Lịch Google"
+    class_pill = next(p for p in busy_pills if p.interval_kind == IntervalKind.CLASS)
+    assert "Cấu trúc dữ liệu" in (class_pill.detail_text or "")
+
+    # Session 2 lands on Dec 12
+    dec12 = by_date[date(2026, 12, 12)].pills.visible
+    assert len(dec12) == 1
+    assert dec12[0].session_id == s2.id
+
+    # 17:00 UTC on Dec 5 -> 00:00 VN on Dec 6, fallback source color class
+    dec6 = by_date[date(2026, 12, 6)].pills.visible
+    assert len(dec6) == 1
+    assert dec6[0].layer == "recommended"
+    assert dec6[0].color_class == "cq-cal-pill--recommended"
+
+    # Cancelled & undated skipped
+    assert by_date[date(2026, 12, 7)].pills.total_count == 0
+
+    # Tracked participation with selected_session_ids shows only the selected session
+    part_selected = _participation(multi, selected_session_ids=[s2.id])
+    selected_grid = month_view.build_month_grid(
+        bounds=bounds,
+        today=date(2026, 12, 3),
+        active_layers=frozenset({"tracked"}),
+        participations=[part_selected],
+        activities_by_id={multi.id: multi},
+        evaluations_by_id=evals,
+    )
+    sel_by_date = {cell.date: cell for week in selected_grid.weeks for cell in week}
+    assert sel_by_date[date(2026, 12, 5)].pills.total_count == 0
+    assert sel_by_date[date(2026, 12, 12)].pills.total_count == 1
+    assert sel_by_date[date(2026, 12, 12)].pills.visible[0].session_id == s2.id
+
+
+# --- Route tests ---------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def month_client(
+    cal_env: CalEnv, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[TestClient, CurrentUser, dict[str, int]]]:
+    uid = cal_env.user()
+    user = CurrentUser(id=uid, email="sv.month@example.com", display_name="Sinh viên")
+    settings = Settings(
+        _env_file=None,
+        secret_key="m" * 32,
+        google_calendar_mode="fake",
+        calendar_token_key=get_settings().calendar_token_key.get_secret_value(),
+    )
+    app = create_app(settings)
+    monkeypatch.setitem(templates.env.globals, "regulation_footer", lambda: None)
+
+    def _db() -> Iterator:
+        session = cal_env.session()
+        try:
+            yield session
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    app.dependency_overrides[get_db] = _db
+    app.dependency_overrides[require_user] = lambda: user
+    app.dependency_overrides[csrf_protect] = lambda: None
+
+    calls = {
+        "participations": 0,
+        "recommendations": 0,
+        "busy": 0,
+        "search": 0,
+        "get_activities": 0,
+        "get_evals": 0,
+    }
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "list_participations",
+        lambda db, u, statuses=None: (
+            calls.__setitem__("participations", calls["participations"] + 1) or []
+        ),
+    )
+    monkeypatch.setattr(
+        calendar_web.recommendation_service,
+        "get_recommendations",
+        lambda db, u, filters=None: (
+            calls.__setitem__("recommendations", calls["recommendations"] + 1)
+            or RecommendationList(
+                items=[],
+                target_reached=False,
+                calendar_connected=False,
+                generated_at=datetime(2026, 11, 12, tzinfo=UTC),
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        calendar_web.profile_service,
+        "get_busy_intervals",
+        lambda db, u, s, e: calls.__setitem__("busy", calls["busy"] + 1) or [],
+    )
+    monkeypatch.setattr(
+        calendar_web.catalog_service,
+        "search_activities",
+        lambda db, q: (
+            calls.__setitem__("search", calls["search"] + 1)
+            or Page(items=[], total=0, page=1, page_size=200)
+        ),
+    )
+    monkeypatch.setattr(
+        calendar_web.catalog_service,
+        "get_activities",
+        lambda db, ids: calls.__setitem__("get_activities", calls["get_activities"] + 1) or [],
+    )
+    monkeypatch.setattr(
+        calendar_web.drl_service,
+        "get_current_evaluations",
+        lambda db, ids: calls.__setitem__("get_evals", calls["get_evals"] + 1) or {},
+    )
+    client = TestClient(app, follow_redirects=False)
+    yield client, user, calls
+
+
+def test_calendar_month_route_defaults_layers_and_htmx(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, calls = month_client
+    monkeypatch.setattr(
+        calendar_web.recommendation_service,
+        "get_recommendations",
+        lambda db, u, filters=None: (
+            calls.__setitem__("recommendations", calls["recommendations"] + 1)
+            or RecommendationList(
+                items=[],
+                target_reached=False,
+                calendar_connected=False,
+                generated_at=datetime(2026, 11, 12, tzinfo=UTC),
+            )
+        ),
+    )
+
+    resp = client.get("/calendar?month=2026-12")
+    assert resp.status_code == 200
+    assert "Tháng 12 / 2026" in resp.text
+    assert 'href="/calendar/settings"' in resp.text
+    assert "Cài đặt Google Calendar" in resp.text
+    assert calls["participations"] == 1
+    assert calls["recommendations"] == 1
+    assert calls["busy"] == 1
+    assert calls["search"] == 0  # `all` is OFF by default!
+
+    soup = BeautifulSoup(resp.text, "html.parser")
+    checked = {
+        inp["value"]
+        for inp in soup.find_all("input", attrs={"name": "layers", "type": "checkbox"})
+        if inp.has_attr("checked")
+    }
+    assert checked == {"tracked", "recommended", "busy"}
+    assert "all" not in checked
+
+    # HTMX grid swap sets HX-Push-Url and omits full page shell
+    htmx_resp = client.get(
+        "/calendar?month=2027-01&layers=tracked,all",
+        headers={"HX-Request": "true", "HX-Target": "calendar-grid-region"},
+    )
+    assert htmx_resp.status_code == 200
+    assert "<html" not in htmx_resp.text
+    assert "Tháng 01 / 2027" in htmx_resp.text
+    assert htmx_resp.headers["HX-Push-Url"] == "/calendar?month=2027-01&layers=tracked,all"
+    assert calls["search"] == 1
+
+    # Submitted with none checked -> 0 layer queries
+    before = dict(calls)
+    empty_layers = client.get("/calendar?month=2026-12&layers_submitted=true")
+    assert empty_layers.status_code == 200
+    assert calls == before
+
+
+def test_calendar_month_zero_n_plus_one_10_events_and_xss(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, calls = month_client
+    acts = [
+        make_activity(
+            title=f"<script>alert(1)</script> Event {i}" if i == 0 else f"Event {i}",
+            start_at=vn(2026, 12, 5, 7 + (i % 8), 0).astimezone(UTC),
+            start_has_time=True,
+            end_at=vn(2026, 12, 5, 8 + (i % 8), 0).astimezone(UTC),
+        )
+        for i in range(10)
+    ]
+    evals = {acts[0].id: _evaluation(acts[0].id, category_code="C1")}
+
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "list_participations",
+        lambda db, u, statuses=None: [_participation(acts[0])],
+    )
+    monkeypatch.setattr(
+        calendar_web.catalog_service,
+        "search_activities",
+        lambda db, q: (
+            calls.__setitem__("search", calls["search"] + 1)
+            or Page(items=[_summary(a) for a in acts], total=10, page=1, page_size=200)
+        ),
+    )
+    monkeypatch.setattr(
+        calendar_web.catalog_service,
+        "get_activities",
+        lambda db, ids: calls.__setitem__("get_activities", calls["get_activities"] + 1) or acts,
+    )
+    monkeypatch.setattr(
+        calendar_web.drl_service,
+        "get_current_evaluations",
+        lambda db, ids: calls.__setitem__("get_evals", calls["get_evals"] + 1) or evals,
+    )
+    monkeypatch.setattr(
+        calendar_web.profile_service,
+        "get_busy_intervals",
+        lambda db, u, s, e: [
+            Interval(
+                start=vn(2026, 12, 5, 9, 0).astimezone(UTC),
+                end=vn(2026, 12, 5, 10, 0).astimezone(UTC),
+                kind=IntervalKind.ACTIVITY,
+                label="Duplicate Activity",
+            ),
+            Interval(
+                start=vn(2026, 12, 5, 11, 0).astimezone(UTC),
+                end=vn(2026, 12, 5, 12, 0).astimezone(UTC),
+                kind=IntervalKind.GOOGLE,
+                label="Private Google Title",
+            ),
+        ],
+    )
+
+    resp = client.get("/calendar?month=2026-12&layers=tracked,busy,all")
+    assert resp.status_code == 200
+    assert calls["get_activities"] == 1
+    assert calls["get_evals"] == 1
+    assert "<script>alert(1)</script>" not in resp.text
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in resp.text
+    assert "Private Google Title" not in resp.text
+    assert "Duplicate Activity" not in resp.text
+
+    soup = BeautifulSoup(resp.text, "html.parser")
+    dec5_cell = soup.find("div", attrs={"data-date": "2026-12-05"})
+    assert dec5_cell is not None
+    assert len(dec5_cell.find_all(class_="cq-cal-pill")) == 3
+    more = dec5_cell.find(class_="cq-cal-more")
+    assert more is not None
+    assert "+8 khác" in more.get_text()  # 10 activities + 1 Google busy = 11 total -> +8 desktop!
+
+
+def test_calendar_day_route_validation_and_modal_links(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = month_client
+    bad = client.get("/calendar/day/2026-02-30")
+    assert bad.status_code == 422
+
+    act = make_activity(
+        title="Hội thảo Ngày 5",
+        start_at=vn(2026, 12, 5, 8, 0).astimezone(UTC),
+        start_has_time=True,
+        end_at=vn(2026, 12, 5, 10, 0).astimezone(UTC),
+    )
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "list_participations",
+        lambda db, u, statuses=None: [_participation(act)],
+    )
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activities", lambda db, ids: [act])
+    monkeypatch.setattr(
+        calendar_web.profile_service,
+        "get_busy_intervals",
+        lambda db, u, s, e: [
+            Interval(
+                start=vn(2026, 12, 5, 13, 0).astimezone(UTC),
+                end=vn(2026, 12, 5, 15, 0).astimezone(UTC),
+                kind=IntervalKind.GOOGLE,
+                label="Top Secret Google",
+            )
+        ],
+    )
+
+    resp = client.get("/calendar/day/2026-12-05")
+    assert resp.status_code == 200
+    assert "Hội thảo Ngày 5" in resp.text
+    assert f"/calendar/modal/activity/{act.id}" in resp.text
+    assert "Bận" in resp.text
+    assert "Lịch Google" in resp.text
+    assert "Top Secret Google" not in resp.text
+
+
+def test_calendar_activity_modal_track_and_tracked_states(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = month_client
+    sess = make_session(
+        vn(2026, 12, 5, 8, 0).astimezone(UTC),
+        vn(2026, 12, 5, 10, 0).astimezone(UTC),
+        label="Ca sáng",
+    )
+    act = make_activity(title="<script>alert(1)</script> Workshop", sessions=[sess])
+    ev = _evaluation(
+        act.id, category_code="C2", category_name="Học tập", points_min=5, points_max=5
+    )
+
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activity", lambda db, aid, **kw: act)
+    monkeypatch.setattr(
+        calendar_web.drl_service, "get_current_evaluations", lambda db, ids: {act.id: ev}
+    )
+    monkeypatch.setattr(
+        calendar_web.profile_service,
+        "check_conflict",
+        lambda db, u, a, selected_session_ids=None: ConflictResult(
+            status=ConflictStatus.NO_CONFLICT,
+            conflicts_with=[],
+            feasible_session_ids=[],
+            conflicting_session_ids=[],
+            message_vi="Không trùng lịch",
+        ),
+    )
+
+    # Not yet tracked -> shows real POST /tracker/track/{id} form + CSRF field + .ics
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "get_participation_for_activity",
+        lambda db, u, aid: None,
+    )
+    resp = client.get(f"/calendar/modal/activity/{act.id}?session_id={sess.id}")
+    assert resp.status_code == 200
+    assert "<script>alert(1)</script>" not in resp.text
+    assert "&lt;script&gt;alert(1)&lt;/script&gt; Workshop" in resp.text
+    assert f'action="/tracker/track/{act.id}"' in resp.text
+    assert 'name="csrf_token"' in resp.text
+    assert "Theo dõi" in resp.text
+    assert f"/activities/{act.id}/calendar.ics?session_id={sess.id}" in resp.text
+    assert "https://calendar.google.com/calendar/render?" in resp.text
+    assert "C2 — Học tập" in resp.text
+
+    # Already tracked -> shows status + link to /tracker
+    part = _participation(act, status=ParticipationStatus.REGISTERED)
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "get_participation_for_activity",
+        lambda db, u, aid: part,
+    )
+    tracked_resp = client.get(f"/calendar/modal/activity/{act.id}")
+    assert tracked_resp.status_code == 200
+    assert "Đã đăng ký" in tracked_resp.text
+    assert f"/tracker#p-{part.id}" in tracked_resp.text
+
+    # Unknown session -> 404
+    assert client.get(f"/calendar/modal/activity/{act.id}?session_id={uuid4()}").status_code == 404
+
+    # Unknown activity -> 404
+    def _missing(db, aid, **kw):
+        del db, aid, kw
+        raise NotFoundError()
+
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activity", _missing)
+    assert client.get(f"/calendar/modal/activity/{uuid4()}").status_code == 404
+
+
+def test_calendar_10_event_day_renders_plus_7_and_compact_plus_8(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = month_client
+    acts = [
+        make_activity(
+            title=f"Sự kiện {i}",
+            start_at=vn(2026, 12, 10, 7 + (i % 9), 0).astimezone(UTC),
+            start_has_time=True,
+        )
+        for i in range(10)
+    ]
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "list_participations",
+        lambda db, u, statuses=None: [_participation(a) for a in acts],
+    )
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activities", lambda db, ids: acts)
+
+    resp = client.get("/calendar?month=2026-12&layers=tracked")
+    assert resp.status_code == 200
+    soup = BeautifulSoup(resp.text, "html.parser")
+    dec10 = soup.find("div", attrs={"data-date": "2026-12-10"})
+    assert dec10 is not None
+    assert len(dec10.find_all(class_="cq-cal-pill")) == 3
+    assert dec10.find(class_="cq-cal-more-desktop").get_text(strip=True) == "+7 khác"
+    assert dec10.find(class_="cq-cal-more-compact").get_text(strip=True) == "+8 khác"
+
+
+def test_recommendation_templates_link_to_calendar_settings() -> None:
+    rec_list_src = (
+        templates.env.loader.get_source(templates.env, "recommendation/list.html")[0]
+        if templates.env.loader is not None
+        else ""
+    )
+    home_src = (
+        templates.env.loader.get_source(templates.env, "recommendation/home.html")[0]
+        if templates.env.loader is not None
+        else ""
+    )
+    assert 'href="/calendar/settings"' in rec_list_src
+    assert 'href="/calendar"' not in rec_list_src
+    assert 'href="/calendar/settings"' in home_src
+    assert 'href="/calendar"' not in home_src

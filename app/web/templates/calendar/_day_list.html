@@ -1,0 +1,56 @@
+{# Day full event list modal fragment | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (Plan 5) #}
+{% from "components/icon.html" import icon %}
+<div class="cq-cal-modal__header">
+  <div>
+    <h2 id="calendar-modal-title">{{ day | vn_date }}</h2>
+    <p class="cq-muted">{{ pills | length }} mục trong ngày</p>
+  </div>
+  <button type="button" class="secondary outline cq-cal-modal__close" data-modal-close aria-label="Đóng hộp thoại">
+    {{ icon("x", label="Đóng") }}
+  </button>
+</div>
+
+<div class="cq-cal-modal__content">
+  {% if pills %}
+    <ul class="cq-cal-day-list">
+      {% for pill in pills %}
+        <li class="cq-cal-day-item">
+          {% if pill.kind == "activity" %}
+            <button type="button"
+                    class="cq-cal-day-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}"
+                    hx-get="{{ pill.modal_url }}"
+                    hx-target="#calendar-modal-body"
+                    hx-swap="innerHTML">
+              <span class="cq-cal-day-pill__time">{{ pill.time_range_label }}</span>
+              <span class="cq-cal-day-pill__body">
+                <strong>{{ pill.title }}</strong>
+                {% if pill.session_label %}<small> · {{ pill.session_label }}</small>{% endif %}
+              </span>
+              <span class="cq-cal-day-pill__meta">
+                {% if pill.category_code %}<span class="badge cq-cal-cat-badge">{{ pill.category_code }}</span>{% endif %}
+                <span class="badge badge-outline">{{ pill.layer_label }}</span>
+              </span>
+            </button>
+          {% else %}
+            <div class="cq-cal-day-pill {{ pill.color_class }} cq-cal-pill--layer-busy">
+              <span class="cq-cal-day-pill__time">{{ pill.time_range_label }}</span>
+              <span class="cq-cal-day-pill__body">
+                <strong>{{ pill.title }}</strong>
+                {% if pill.detail_text %}<small> · {{ pill.detail_text }}</small>{% endif %}
+              </span>
+              <span class="cq-cal-day-pill__meta">
+                <span class="badge badge-outline">Lịch bận</span>
+              </span>
+            </div>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="cq-muted">Không có hoạt động hay lịch bận nào trong ngày này.</p>
+  {% endif %}
+</div>
+
+<div class="cq-cal-modal__actions">
+  <button type="button" class="secondary outline" data-modal-close>Đóng</button>
+</div>

@@ -878,7 +878,6 @@ def test_invalid_parent_id_fails_before_child_queries(models: Any, bad_id: Any) 
         ("2026-11-25T10:00:00Z", TypeError, "Activity end_at must be a datetime or None"),
         (True, TypeError, "Activity end_at must be a datetime or None"),
         (datetime(2026, 11, 25, 10, 0, 0), ValueError, "timezone-aware UTC"),
-        (datetime(2026, 11, 25, 17, 0, 0, tzinfo=VN_TZ), ValueError, "timezone-aware UTC"),
     ],
 )
 def test_invalid_loaded_end_at_timestamp_fails_before_child_queries(
@@ -894,6 +893,28 @@ def test_invalid_loaded_end_at_timestamp_fails_before_child_queries(
     with pytest.raises(err_type, match=match_str):
         service.list_recommendable_activities(db, FIXED_NOW)
     assert len(db.calls) == 1  # 0 child queries
+
+
+def test_aware_non_utc_loaded_end_at_normalizes_to_utc(models: Any) -> None:
+    bind(models)
+    vn_start = (FIXED_NOW + timedelta(hours=1)).astimezone(VN_TZ)
+    vn_end = (FIXED_NOW + timedelta(hours=3)).astimezone(VN_TZ)
+    row = fixtures._make_valid_orm_activity(
+        models, status="published", start_at=vn_start, end_at=vn_end
+    )
+
+    db = ScriptedSession(
+        [
+            ("scalars", [row]),
+            ("scalars", []),
+            ("execute", []),
+            ("execute", []),
+        ]
+    )
+    items = service.list_recommendable_activities(db, FIXED_NOW)
+    assert len(items) == 1
+    assert items[0].end_at == FIXED_NOW + timedelta(hours=3)
+    assert items[0].end_at is not None and items[0].end_at.utcoffset() == timedelta(0)
 
 
 def test_duplicate_parent_id_raises_value_error(models: Any) -> None:

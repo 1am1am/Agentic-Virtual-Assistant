@@ -1,0 +1,44 @@
+# CampusQuest Assistant: Caddy reverse proxy on the VPS (owner M1, T1.12.5; T1.14.8 adds the security headers and the 413 page).
+# The site address comes from DOMAIN in the environment of the caddy service (docker-compose.prod.yml).
+# Caddy gets and renews the HTTPS certificate for it by itself: ports 80 and 443 must be open.
+
+# Security headers (T1.14.8), one snippet used twice: by the site and by the error route below, because
+# the response of an error route may not keep the headers of the main route.
+# HSTS starts at one day: a browser keeps it for the whole max-age and a server cannot clear it, so a
+# broken certificate would lock people out that long. No includeSubDomains and no preload on purpose.
+# Raise max-age in a later, deliberate change once go-live is stable (the test pins an upper bound).
+# No Content-Security-Policy yet: the inline hx-headers and the HTMX config would need nonces.
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=86400"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}
+
+{$DOMAIN} {
+	import security_headers
+
+	# Never reachable from the Internet: the internal ingest endpoints and the developer pages.
+	@internal path /internal /internal/* /dev /dev/*
+	respond @internal 404
+
+	# 6MB is above the app's 5 MiB poster limit, so the app's own Vietnamese error still shows for
+	# files between 5 and 6 MB. Caddy stops anything bigger before it reaches the app.
+	request_body {
+		max_size 6MB
+	}
+
+	reverse_proxy app:8000
+
+	# A body above max_size ends in a 413 error; answer it with a short Vietnamese text instead of a bare page.
+	handle_errors {
+		import security_headers
+
+		@too_large expression {err.status_code} == 413
+		handle @too_large {
+			header Content-Type "text/plain; charset=utf-8"
+			respond "Tệp quá lớn. Hãy chọn tệp nhỏ hơn 5 MB (với ảnh: chụp lại ở độ phân giải thấp hơn)." 413
+		}
+	}
+}

@@ -60,11 +60,17 @@ EXPECTED_ENUMS: dict[str, dict[str, str]] = {
     "ActivityStatus": {
         "DRAFT": "draft",
         "PENDING_CONFIRMATION": "pending_confirmation",
+        "PENDING_REVIEW": "pending_review",
         "PUBLISHED": "published",
         "REJECTED": "rejected",
         "CANCELLED": "cancelled",
     },
-    "RejectReason": {"NOT_ACTIVITY": "not_activity", "EXPIRED": "expired", "MERGED": "merged"},
+    "RejectReason": {
+        "NOT_ACTIVITY": "not_activity",
+        "EXPIRED": "expired",
+        "MERGED": "merged",
+        "ADMIN_REJECTED": "admin_rejected",
+    },
     "AttendanceRequirement": {
         "ALL_SESSIONS": "all_sessions",
         "ANY_ONE_SESSION": "any_one_session",
@@ -152,6 +158,7 @@ EXPECTED_ENUMS: dict[str, dict[str, str]] = {
         "REPORT_CORRECTION": "report_correction",
         "SUBMITTER_EDIT": "submitter_edit",
         "CANCELLATION": "cancellation",
+        "ADMIN_MODERATION": "admin_moderation",
     },
     "NotificationType": {
         "REMINDER_DEADLINE": "reminder_deadline",
@@ -160,9 +167,11 @@ EXPECTED_ENUMS: dict[str, dict[str, str]] = {
         "TIME_UNKNOWN": "time_unknown",
         "VERIFICATION_NEEDED": "verification_needed",
         "REPORT_RECEIVED": "report_received",
+        "MODERATION_DECISION": "moderation_decision",
     },
     "PipelineOutcomeKind": {
         "CREATED_PUBLISHED": "created_published",
+        "PENDING_REVIEW": "pending_review",
         "NEEDS_CONFIRMATION": "needs_confirmation",
         "MERGED": "merged",
         "MERGED_NEEDS_CONFIRMATION": "merged_needs_confirmation",

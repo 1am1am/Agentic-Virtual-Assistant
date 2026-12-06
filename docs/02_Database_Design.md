@@ -36,7 +36,7 @@
 
 | Owner | Tables |
 |---|---|
-| M1 Platform | `users`, `llm_call_logs`, `llm_cache` |
+| M1 Platform | `users`, `auth_sessions`, `auth_challenges`, `auth_rate_limits`, `llm_call_logs`, `llm_cache` |
 | M9 Ingestion & verification | `raw_announcements`, `verification_tasks`, `activity_feedback` |
 | M2 Extraction | `extraction_runs` |
 | M6 Catalog | `activities`, `activity_sessions`, `activity_source_links`, `activity_revisions` |
@@ -100,9 +100,27 @@ erDiagram
 | is_active | boolean | default true |
 | failed_login_count | int | default 0 |
 | locked_until | timestamptz | null |
+| role | text | `user` (default) or `admin`, checked by 0002 |
+| email_verified_at | timestamptz | null until mailbox verification |
+| password_changed_at | timestamptz | null on legacy rows until the password is set |
 | created_at, updated_at | timestamptz | |
 
-No role column: every user is a student (spec §6.1).
+**auth_sessions**
+
+`digest` is a SHA-256 primary key for a random handle. `user_id` references users with
+ON DELETE CASCADE. `role` records the role at login and `expires_at` is indexed.
+
+**auth_challenges**
+
+`digest` is a SHA-256 primary key. `purpose` distinguishes signup, password reset
+and verification. Signup stores the canonical email until expiry. Other purposes
+reference the owning user with ON DELETE CASCADE. One current proof per purpose and
+target. `expires_at` is indexed.
+
+**auth_rate_limits**
+
+`bucket` is a keyed digest, `hits` is a positive count and `expires_at` is indexed.
+The application periodically purges expired authentication state.
 
 **llm_call_logs** (append-only)
 
@@ -227,8 +245,8 @@ The submitter's own feedback on their activity is rejected by the service.
 | required_evidence | text | null |
 | tags | text[] | interest tags, default `{}` |
 | explicit_drl | jsonb | list of `ExplicitDRLClaim`, default `[]` |
-| status | text | CHECK in (`draft`,`pending_confirmation`,`published`,`rejected`,`cancelled`); index |
-| reject_reason | text | null: `not_activity`, `expired`, `merged` |
+| status | text | CHECK in (`draft`,`pending_confirmation`,`pending_review`,`published`,`rejected`,`cancelled`); index |
+| reject_reason | text | null: `not_activity`, `expired`, `merged`, `admin_rejected` |
 | merged_into_id | uuid | FK activities SET NULL, null |
 | confidence_level | text | CHECK in (`high`,`medium`,`low`) |
 | missing_fields | text[] | |
@@ -283,7 +301,7 @@ Indexes: `(status, start_at)`, `(created_by, status)`, `(canonical_url)`, GIN `t
 | change_summary | text | null (template in P0; LLM sentence in P1) |
 | source_raw_announcement_id | uuid | FK SET NULL |
 | changed_by | uuid | FK users SET NULL; null = system |
-| reason | text | CHECK in (`merge`,`refetch`,`user_confirmation`,`conflict_resolution`,`report_correction`,`submitter_edit`,`cancellation`) |
+| reason | text | CHECK in (`merge`,`refetch`,`user_confirmation`,`conflict_resolution`,`report_correction`,`submitter_edit`,`cancellation`,`admin_moderation`) |
 | created_at | timestamptz | |
 
 ### 4.5 Regulation & notifications (M4)
@@ -321,7 +339,7 @@ Partial unique index: one `active` row.
 | id | uuid | PK |
 | user_id | uuid | FK users CASCADE |
 | activity_id | uuid | FK activities CASCADE, null |
-| type | text | CHECK in (`reminder_deadline`,`reminder_start`,`activity_changed`,`time_unknown`,`verification_needed`,`report_received`) |
+| type | text | CHECK in (`reminder_deadline`,`reminder_start`,`activity_changed`,`time_unknown`,`verification_needed`,`report_received`,`moderation_decision`) |
 | title_vi, message_vi | text | not null |
 | payload | jsonb | `NotificationPayload` |
 | dedupe_key | text | unique; built by the notifications service from type + payload ids (v1.3) |
@@ -477,7 +495,7 @@ Added CHECK `kind_fields`: a weekly slot has `weekday`, `start_time` and `end_ti
 | INV-7 | No duplicate notifications | UNIQUE `dedupe_key` |
 | INV-8 | Valid busy ranges | CHECK |
 | INV-9 | A test regulation cannot be active when `APP_ENV=demo` unless `ALLOW_TEST_REGULATION=true` | Loader (M4) + UI banner |
-| INV-10 | A `pending_confirmation` activity is visible only to `created_by` | M6 service + authz test |
+| INV-10 | A `pending_confirmation` activity is visible only to `created_by`; a `pending_review` activity is visible only to `created_by` and `admin` | M6 service + authz test |
 | INV-11 | A `user`-sourced field is changed only by a user action or a same-URL re-fetch | M6 merge policy + unit tests |
 | INV-12 | One open verification task per (user, type, activity), per reported field for `report_resolution` (§4.2); one feedback per (user, activity, field, kind) | Partial unique index with `coalesce(payload ->> 'report_field', '')` / UNIQUE |
 | INV-13 | No calendar event titles or details in the database | Schema has no such columns; test |

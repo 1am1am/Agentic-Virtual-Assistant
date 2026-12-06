@@ -212,8 +212,7 @@ def test_known_viewer_compilation(orm_bundle: _CatalogModelsBundle) -> None:
     compiled = stmt.compile(dialect=PG_DIALECT)
     sql_text = str(compiled)
 
-    assert "activities.status IN" in sql_text
-    assert "activities.status = %(status_2)s" in sql_text
+    assert sql_text.count("activities.status IN") == 2
     assert "activities.created_by = %(created_by_1)s" in sql_text
     assert viewer_id in compiled.params.values()
 
@@ -262,6 +261,12 @@ def test_known_viewer_compilation(orm_bundle: _CatalogModelsBundle) -> None:
             True,
             False,
         ),  # Anonymous viewer, NULL creator
+        # Pending review (Plan 4A): readable ONLY when viewer is known AND creator == viewer
+        (ActivityStatus.PENDING_REVIEW, True, False, False, True),
+        (ActivityStatus.PENDING_REVIEW, False, False, False, False),
+        (ActivityStatus.PENDING_REVIEW, False, True, False, False),
+        (ActivityStatus.PENDING_REVIEW, False, False, True, False),
+        (ActivityStatus.PENDING_REVIEW, False, True, True, False),
         # Draft: never readable
         (ActivityStatus.DRAFT, True, False, False, False),
         (ActivityStatus.DRAFT, False, False, True, False),

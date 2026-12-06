@@ -46,10 +46,15 @@ ALLOWED: dict[str, frozenset[str]] = {
     "calendar": frozenset(),
     "catalog": frozenset({"quality"}),
     "drl.service": frozenset({"quality", "drl.regulation", "catalog"}),
+    "moderation": frozenset({"catalog", "notifications"}),
     "profile": frozenset({"calendar", "catalog"}),
     "tracker": frozenset({"catalog", "drl.service", "notifications", "profile", "calendar"}),
-    "ingestion": frozenset({"extraction", "catalog", "notifications", "quality", "verification"}),
-    "verification": frozenset({"extraction", "catalog", "notifications", "quality", "ingestion"}),
+    "ingestion": frozenset(
+        {"extraction", "catalog", "moderation", "notifications", "quality", "verification"}
+    ),
+    "verification": frozenset(
+        {"extraction", "catalog", "moderation", "notifications", "quality", "ingestion"}
+    ),
     "recommendation": frozenset(
         {
             "catalog",
@@ -68,7 +73,7 @@ MODEL_OWNERS: dict[str, frozenset[str]] = {
     "catalog": frozenset({"catalog"}),
     "drl_eval": frozenset({"drl.service"}),
     "extraction": frozenset({"extraction"}),
-    "ingestion": frozenset({"ingestion", "verification"}),  # M9 owns both
+    "ingestion": frozenset({"ingestion", "verification", "moderation"}),  # M9 owns all three
     "notifications": frozenset({"notifications"}),
     "platform": frozenset(),  # M1 tables: app/core only
     "profile": frozenset({"profile", "tracker"}),  # M8 owns both (IO-04)

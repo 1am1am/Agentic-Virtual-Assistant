@@ -1,0 +1,69 @@
+{#- Public privacy policy & Google API Services disclosure (/privacy).
+    Owner: M7 / M1 | Conventions: docs/modules/Frontend_and_User_Interface.md
+    Static legal page: show_regulation_footer=false so anonymous visits make zero DB queries. -#}
+{% extends "base.html" %}
+{% set show_regulation_footer = false %}
+{% block title %}Chính sách quyền riêng tư - CampusQuest{% endblock %}
+{% block content %}
+<main class="container cq-page-narrow">
+  <header class="cq-page-head">
+    <h1>Chính sách quyền riêng tư</h1>
+    <p>Giải thích rõ cách CampusQuest thu thập, bảo vệ và xóa dữ liệu tài khoản cùng quyền truy cập Google Calendar.</p>
+  </header>
+
+  <div class="cq-stack">
+    <section class="cq-panel">
+      <h2>1. Mục đích của CampusQuest</h2>
+      <p>CampusQuest là trợ lý hỗ trợ sinh viên Trường Đại học Khoa học Tự nhiên — ĐHQG TP.HCM (HCMUS) tìm kiếm hoạt động phù hợp, ước lượng Điểm Rèn Luyện (ĐRL) theo quy chế hiện hành và kiểm tra trùng lịch trước khi đăng ký tham gia.</p>
+    </section>
+
+    <section class="cq-panel">
+      <h2>2. Dữ liệu Google Calendar được truy cập</h2>
+      <p>Khi bạn chủ động nhấn kết nối Google Calendar (qua OAuth 2.0 với PKCE), CampusQuest chỉ yêu cầu đúng hai quyền tối thiểu sau:</p>
+      <ul>
+        <li><code>https://www.googleapis.com/auth/calendar.freebusy</code> (<code>calendar.freebusy</code>): chỉ đọc các khoảng thời gian bận/rảnh (free/busy) để đối chiếu trùng giờ với hoạt động.</li>
+        <li><code>https://www.googleapis.com/auth/calendar.calendarlist.readonly</code> (<code>calendar.calendarlist.readonly</code>): chỉ đọc danh sách tên các lịch của bạn để bạn chọn lịch muốn kiểm tra trùng giờ.</li>
+      </ul>
+      <p><strong>Quyền chỉ đọc rảnh/bận — không đọc chi tiết sự kiện:</strong> CampusQuest <strong>không</strong> đọc tiêu đề sự kiện, mô tả, địa điểm, danh sách người tham dự hay tệp đính kèm, và <strong>không</strong> có quyền tạo, chỉnh sửa hoặc xóa bất kỳ sự kiện nào trên Google Calendar của bạn.</p>
+    </section>
+
+    <section class="cq-panel">
+      <h2>3. Lưu trữ và bảo mật dữ liệu</h2>
+      <ul>
+        <li><strong>Mã hóa token:</strong> Google OAuth refresh token được mã hóa bằng thuật toán đối xứng có xác thực <strong>Fernet</strong> trước khi lưu vào cơ sở dữ liệu. Khóa mã hóa được quản lý riêng trên máy chủ.</li>
+        <li><strong>Khoảng bận 60 ngày:</strong> Hệ thống chỉ lưu các khoảng thời gian bận (<code>start_at</code>, <code>end_at</code>, <code>calendar_id</code>) trong khung <strong>60 ngày</strong> tính từ thời điểm đồng bộ để tính cảnh báo trùng lịch; mỗi lần đồng bộ lại sẽ thay thế dữ liệu khoảng bận cũ.</li>
+        <li><strong>Dữ liệu tài khoản khác:</strong> Email đăng nhập, mật khẩu (băm bằng Argon2id), hồ sơ học tập (khoa, cơ sở, sở thích, khung giờ bận thủ công) và danh sách hoạt động theo dõi chỉ dùng để cá nhân hóa trải nghiệm của bạn.</li>
+      </ul>
+    </section>
+
+    <section class="cq-panel">
+      <h2>4. Quyền thu hồi và xóa dữ liệu</h2>
+      <p>Bạn có toàn quyền ngắt kết nối và xóa toàn bộ dữ liệu Google Calendar bất kỳ lúc nào:</p>
+      <ul>
+        <li>Trong CampusQuest: mở trang cài đặt Lịch Google (<a href="/calendar/settings">/calendar/settings</a>) và nhấn nút <strong>"Ngắt kết nối"</strong>. Hệ thống sẽ cố gắng thu hồi token phía Google, đồng thời xóa ngay kết nối và toàn bộ khoảng bận 60 ngày đã lưu trong cơ sở dữ liệu.</li>
+        <li>Tại tài khoản Google: truy cập <a href="https://myaccount.google.com/permissions" rel="noopener noreferrer">https://myaccount.google.com/permissions</a> để thu hồi quyền truy cập của CampusQuest bất kỳ lúc nào.</li>
+      </ul>
+      <p>Nếu không muốn kết nối Google Calendar, bạn vẫn có thể nhập lịch học và lịch bận thủ công trong trang Hồ sơ (<a href="/profile">/profile</a>).</p>
+    </section>
+
+    <section class="cq-panel">
+      <h2>5. Tuân thủ Google API Services User Data Policy (Limited Use)</h2>
+      <p>Việc sử dụng và truyền dữ liệu nhận được từ Google APIs của CampusQuest tuân thủ hoàn toàn <strong>Google API Services User Data Policy</strong>, bao gồm các yêu cầu <strong>Limited Use</strong>:</p>
+      <ul>
+        <li>Dữ liệu Google Calendar chỉ được dùng để kiểm tra trùng lịch và hiển thị khoảng bận cho chính bạn trong CampusQuest.</li>
+        <li>Không bán dữ liệu người dùng, không sử dụng cho quảng cáo, không chia sẻ hoặc chuyển giao cho bên thứ ba, và không sử dụng dữ liệu Google Calendar để huấn luyện mô hình AI tổng quát.</li>
+      </ul>
+    </section>
+
+    <section class="cq-panel">
+      <h2>6. Liên hệ</h2>
+      <p>Mọi thắc mắc hoặc yêu cầu hỗ trợ về quyền riêng tư vui lòng liên hệ nhóm phát triển CampusQuest (HCMUS) qua repository chính thức trên GitHub: <a href="https://github.com/1am1am/Agentic-Virtual-Assistant" rel="noopener noreferrer">https://github.com/1am1am/Agentic-Virtual-Assistant</a>.</p>
+    </section>
+
+    <div class="cq-cluster">
+      <a href="/" role="button" class="outline">Về trang chủ</a>
+      <a href="/terms">Xem Điều khoản sử dụng</a>
+    </div>
+  </div>
+</main>
+{% endblock %}

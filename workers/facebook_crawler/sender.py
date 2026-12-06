@@ -23,10 +23,7 @@ from payload import MAX_BODY_BYTES, ImagePart, Payload
 
 SIGNATURE_HEADER = "X-Signature"
 USER_AGENT = "CampusQuestFacebookCrawler/1.0 (university course project)"
-# host.docker.internal: may chu cua container (app chay tren cung may voi crawler Docker).
-# app: container app cua docker-compose.prod.yml, goi qua mang noi bo Docker tren VPS
-# (docker-compose.vps.yml); khong di ra Internet nen http khong lo du lieu.
-LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "host.docker.internal", "app")
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 
 class SendError(Exception):
@@ -52,15 +49,13 @@ def verify(body: bytes, secret: str, header: str | None) -> bool:
 
 
 def check_endpoint(url: str) -> None:
-    """Chi https, hoac http toi chinh may nay (fake_receiver, app chay local, may chu cua Docker)."""
+    """Chi https, hoac http toi may local (de thu voi fake_receiver)."""
     u = urlparse(url or "")
     if u.scheme == "https" and u.hostname:
         return
     if u.scheme == "http" and u.hostname in LOCAL_HOSTS:
         return
-    raise PermanentSendError(
-        f"INGEST_WEBHOOK_URL phai la https, hoac http toi may nay / container app: {url!r}"
-    )
+    raise PermanentSendError(f"INGEST_WEBHOOK_URL phai la https (hoac http://127.0.0.1): {url!r}")
 
 
 def encode_multipart(

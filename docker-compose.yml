@@ -25,6 +25,9 @@ services:
 
   app:
     build: .
+    # The image no longer migrates at start (T1.12.4, for production): the demo laptop still does,
+    # here. Same server command as the Dockerfile, without the proxy flags (no proxy on the laptop).
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --workers 1"]
     depends_on:
       db:
         condition: service_healthy

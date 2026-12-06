@@ -17,12 +17,13 @@ Provide the running app skeleton on localhost, shared infrastructure (config, DB
 - Repository, tooling (uv, ruff, pytest, pre-commit, secret scan), CI (GitHub Actions with a Postgres service), `Dockerfile`, `docker-compose.yml` (app + `pgvector/pgvector:pg16`, ports bound to `127.0.0.1`), `Makefile`, `.env.example`.
 - `create_app()`, routers, static files, `base.html` (navbar with bell partial, open-tasks partial slot, flash messages, footer with regulation version), HTMX + CSRF setup, error pages.
 - Settings, DB engine/session, `get_db`, initial Alembic migration (every table in doc 02).
-- Auth: register, login, logout, Argon2, signed session cookie (`COOKIE_SECURE=false` on http), login rate limit, `require_user`, authz test framework. No roles.
+- Auth: verified signup and password recovery in production, sign in and out, Argon2id, revocable browser sessions, rate limits, and ownership checks. Plan 3 defines student and admin roles. [T1.15](../planning/T1.15_Account_Security.md) adds account settings and SMTP configuration.
 - `AppError` hierarchy, request ID middleware, logging config, event bus, `timeutil`, `encrypt_secret`/`decrypt_secret` (Fernet), `canonicalize_url`/`activity_url`/`safe_next` (`app/core/urls.py`), `load_fixture` for stubs (`app/core/stubs.py`).
 - Contracts v1.3 in `app/contracts/` and the change process; `AGENTS.md` (single source of the AI rules) and `data/vocab/activity_fields.yaml`.
 - LLM gateway: `generate_structured`, `generate_text` (P1), `embed_texts`, prompt loading, cache, call log, `real/fake/replay`, quota guard (T1.6: implemented in `app/llm/`).
 - `/dev/llm-logs` page (no content; `app/core/dev_routes.py`), the `llm` field of `/health`, `scripts/llm_smoke.py` (real-API check), `scripts/delete_user.py`, `make backup` / `make restore`.
 - Integration lead in Week 2: keeps `main` green, runs the demo-laptop setup with M4.
+- Production runtime (T1.12, after the demo): one VPS with Docker Compose (`db`, one-shot `migrate`, `app` with one uvicorn worker, `caddy`), production settings guard, backups and runbook (`docs/planning/04_Local_Runtime_and_Demonstration.md` §9, `docs/notes/deploy-runbook.md`). `/internal/*` and `/dev/*` are never public.
 
 Out of scope: module business logic, prompt wording, Google Calendar (M7).
 
@@ -89,9 +90,13 @@ None upstream. Downstream: every module. On Day 3 every module's `service.py` mu
 - `make backup` + `make restore` round trip tested once (Day 11).
 
 ## 12. AI coding assistant handoff
+
+T1.15 adds M1-owned account settings, SMTP delivery, tests under core/integration,
+the 0003 M1 migration and the auth policy in `data/config/auth.yaml`. Review its
+schema changes with the Tech Lead. See [account email operations](../notes/account-email.md).
 **Your task:** implement the platform, local runtime and LLM gateway above (Python 3.12, FastAPI sync routes, SQLAlchemy 2.0, Alembic, Pydantic v2, `google-genai`, Jinja2 + HTMX).
 **You may modify:** `app/core/**`, `app/llm/**`, `app/{main,config,db,jobs}.py`, `app/models/{__init__,base,platform}.py`, `alembic/**`, `app/web/templates/{base,error}.html`, `app/web/templates/{auth,dev}/**`, the M1 components (`flash`, `pagination`, `badge`, `empty_state`, `form_errors`), `app/web/static/**`, `app/web/filters.py`, `data/vocab/activity_fields.yaml`, root tooling files, `.github/**`, `AGENTS.md`, `CLAUDE.md`, `tests/unit/{core,llm}/**`, `scripts/{delete_user,llm_smoke}.py`, `tests/integration/test_llm_logs_page.py` (T1.6 exception).
 **Keep consistent:** `app/contracts/*` must match doc 03 exactly; tables must match doc 02. On any contradiction, stop and report it.
-**Do not:** add Celery/Redis/LangChain/a JS build or public-hosting config; call Gemini outside `app/llm`; log prompts, tokens or user data; weaken auth to make tests pass.
+**Do not:** add Celery/Redis/LangChain/a JS build, a serverless or multi-server hosting config, or any hosting file other than the single-VPS files of T1.12 (`docker-compose.prod.yml`, `Caddyfile`, `.env.production.example`, production `Makefile` targets); call Gemini outside `app/llm`; log prompts, tokens or user data; weaken auth to make tests pass.
 **Verify first:** `google-genai` method/config names with a 10-line smoke script (DEV-07).
 **Definition of done:** §11 passes in CI; `README.md` setup in ≤ 10 commands.

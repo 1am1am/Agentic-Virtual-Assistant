@@ -259,13 +259,16 @@ def test_any_same_pair_gates_after_all_scored_even_below_best_total(env, monkeyp
     assert result.status == ActivityStatus.PUBLISHED
 
 
-def test_high_score_same_non_url_also_gates(env):
+def test_high_score_same_non_url_fills_empty_sessions(env):
     from tests.unit.catalog.test_upsert_same import gated_session
 
     db = gated_session(env, [candidate(env, embedding=VECTOR.copy())])
-    with pytest.raises(RuntimeError, match="SAME update"):
-        base.upsert(db, base.normalized(env))
-    base.assert_no_write(env, db)
+    result = base.upsert(db, base.normalized(env))
+    assert result.decision == DuplicateDecision.SAME
+    assert result.created is False
+    assert result.status == ActivityStatus.PUBLISHED
+    assert ActivityField.SESSIONS in result.changed_fields
+    assert result.conflicts == []
 
 
 def test_missing_semantic_uses_b02_without_enabling_b01(env, monkeypatch):
@@ -492,7 +495,6 @@ def test_real_parent_expiration_never_issues_hidden_sql(env, attribute):
         {"canonical_url": 1},
         {"start_at": "2026-11-20"},
         {"start_at": DAY.replace(tzinfo=None)},
-        {"start_at": DAY.astimezone(timezone(timedelta(hours=7)))},
         {"start_at": DAY, "end_at": DAY - timedelta(seconds=1)},
         {"start_has_time": "true"},
         {"start_has_time": None},

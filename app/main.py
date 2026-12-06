@@ -1,6 +1,6 @@
 """App factory create_app(): routers, static files, middleware, event handler and job registration.
 
-Owner: M1 | Layer: edge | Status: partial (T1.5 chunks B+C: middleware, error handlers, CSRF, static files, no API docs, auth router; T1.6: /health llm field, /dev/llm-logs router; T1.7 chunk B: template filters and the regulation footer global; T1.4 part 1: profile + tracker routers; T1.4 part 2: catalog read/source/mutation binding, drl router + handlers, scheduler lifespan; bug bash #2: M9 ingestion + verification and M6 catalog routers, catalog upsert binding, optional change-summary hook; T1.4 part 3: M4 notifications router; M7: calendar + recommendation routers & handlers)
+Owner: M1 | Layer: edge | Status: partial (T1.5 chunks B+C: middleware, error handlers, CSRF, static files, no API docs, auth router; T1.6: /health llm field, /dev/llm-logs router; T1.7 chunk B: template filters and the regulation footer global; T1.4 part 1: profile + tracker routers; T1.4 part 2: catalog read/source/mutation binding, drl router + handlers, scheduler lifespan; bug bash #2: M9 ingestion + verification and M6 catalog routers, catalog upsert binding, optional change-summary hook; T1.4 part 3: M4 notifications router; M7: calendar + recommendation routers & handlers; T1.12.4: no localhost redirect in production)
 Composition root / edge code.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 
@@ -14,7 +14,9 @@ Wiring rules (IO-65)
 - No JSON API in P0 (ADR-02), so ``/docs``, ``/redoc`` and ``/openapi.json`` are switched off
   (they would be unauthenticated pages).
 - Middleware order: ``add_middleware`` makes the last one added the outermost, so the request ID
-  wraps everything, including the localhost redirect.
+  wraps everything, including the localhost redirect. The localhost redirect is added only outside
+  production (T1.12.4): behind the proxy the public host is the domain, and nobody opens the app on
+  127.0.0.1 there. The request-ID middleware is always added.
 - Catalog runtime: ``_bind_platform()`` binds M6's reads, source IO, mutations and the upsert runtime with M1's
   clock, event queue, error classes, URL canonicalizer, field labels, gateway ``embed_texts``, the dedup config
   (``catalog_service.load_dedup_config``, re-exported by M6) and M6's optional change-summary hook. It runs on every
@@ -41,14 +43,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from app.config import Settings, get_settings
+from app.config import AppEnv, Settings, get_settings
 from app.contracts.drl import RegulationDTO
 from app.contracts.events import DomainEvent
 from app.core import events, timeutil
+from app.core.account_routes import router as account_router
+from app.core.admin_routes import router as admin_router
 from app.core.auth_routes import router as auth_router
 from app.core.deps import csrf_protect, require_user
 from app.core.dev_routes import router as dev_router
 from app.core.errors import InvalidStateError, LLMUnavailableError, NotFoundError, ValidationError
+from app.core.legal_routes import router as legal_router
 from app.core.logging import configure_logging
 from app.core.middleware import (
     LocalhostRedirectMiddleware,
@@ -67,6 +72,8 @@ from app.modules.drl import handlers as drl_handlers
 from app.modules.drl import regulation as drl_regulation
 from app.modules.drl import web as drl_web
 from app.modules.ingestion import web as ingestion_web
+from app.modules.moderation import service as moderation_service
+from app.modules.moderation import web as moderation_web
 from app.modules.notifications import web as notifications_web
 from app.modules.profile import web as profile_web
 from app.modules.recommendation import handlers as recommendation_handlers
@@ -177,6 +184,9 @@ def _bind_platform() -> None:
         unavailable_errors=(LLMUnavailableError,),
         config=catalog_service.load_dedup_config(),
     )
+    catalog_service._bind_catalog_moderation(
+        resolve_initial_status=moderation_service.resolve_initial_status,
+    )
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -196,10 +206,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_filters(templates.env)
     templates.env.globals["regulation_footer"] = regulation_footer
     register_error_handlers(app)
-    app.add_middleware(LocalhostRedirectMiddleware)
+    if cfg.app_env != AppEnv.PRODUCTION:  # T1.12.4: the cookie/OAuth host rule is a local-run rule
+        app.add_middleware(LocalhostRedirectMiddleware)
     app.add_middleware(RequestContextMiddleware)  # last added = outermost
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(auth_router)  # /login, /register (public) and /logout (require_user)
+    app.include_router(account_router)  # email proofs and signed-in account settings
+    app.include_router(admin_router)  # /admin/* (require_admin)
+    app.include_router(moderation_web.router)  # /admin/moderation* (require_admin)
+    app.include_router(legal_router)  # /privacy, /terms (public)
     # /dev/llm-logs: login required here; the route itself answers 404 unless SHOW_LLM_LOG_PAGE.
     app.include_router(dev_router, dependencies=[Depends(require_user)])
     # M8 (profile + tracker): module routers behind the central login check; event subscribers.
@@ -226,7 +241,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # "Gửi thông báo này" form posts to /submit/url above.
     app.include_router(ingestion_web.sources_router, dependencies=[Depends(require_user)])
     verification_handlers.register()
-    # M7 (recommendation): /, /recommendations, hide / not interested, /partials/for-me/{id}; handlers.
+    # M7 (recommendation): / (public landing when anonymous, home when signed in),
+    # /recommendations, hide / not interested, /partials/for-me/{id}; handlers.
+    app.include_router(recommendation_web.public_router)
     app.include_router(recommendation_web.router, dependencies=[Depends(require_user)])
     recommendation_handlers.register()
 

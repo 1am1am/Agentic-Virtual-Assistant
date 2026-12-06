@@ -85,6 +85,7 @@ def test_notice_confirmation_form(
         if case in {"legacy", "ordinary"}:
             task.payload = {"cancellation": case == "legacy"}
         task_id = task.id
+        raw_id = raw.id
         original_id, alt_id = original.id, alternate.id
         mixed_id = UUID(raw.outcome[1]["activity_id"]) if case == "mixed-link" else None
 
@@ -136,7 +137,16 @@ def test_notice_confirmation_form(
 
     confirmed = client.post(path, data=data)
     assert confirmed.status_code == 303
-    assert confirmed.headers["location"] == f"/activities/{target}"
+    assert confirmed.headers["location"] == f"/submissions/{raw_id}"
+    submission_page = client.get(confirmed.headers["location"])
+    assert submission_page.status_code == 200
+    assert f"/activities/{target}?back=/submissions/{raw_id}" in submission_page.text
+    if case != "mixed-link":
+        assert "Cần kiểm tra thông tin" not in submission_page.text
+    else:
+        # Activity 2 in the mixed announcement still awaits confirmation while activity 1 is resolved.
+        assert f'href="/confirm/{mixed_id}"' in submission_page.text
+        assert f'href="/confirm/{anchor_id}"' not in submission_page.text
     with session_factory() as db:
         saved = db.get(Activity, target)
         expected_status = "cancelled" if action == "cancel" else "published"

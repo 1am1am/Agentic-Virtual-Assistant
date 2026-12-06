@@ -42,6 +42,7 @@ class ActivityStatus(StrEnum):
     # DRAFT is not used by P0 flows; it stays for spec §6.6.9 compatibility.
     DRAFT = "draft"
     PENDING_CONFIRMATION = "pending_confirmation"
+    PENDING_REVIEW = "pending_review"
     PUBLISHED = "published"
     REJECTED = "rejected"
     CANCELLED = "cancelled"
@@ -51,6 +52,7 @@ class RejectReason(StrEnum):
     NOT_ACTIVITY = "not_activity"
     EXPIRED = "expired"
     MERGED = "merged"
+    ADMIN_REJECTED = "admin_rejected"
 
 
 class AttendanceRequirement(StrEnum):
@@ -184,6 +186,7 @@ class RevisionReason(StrEnum):
     REPORT_CORRECTION = "report_correction"
     SUBMITTER_EDIT = "submitter_edit"
     CANCELLATION = "cancellation"
+    ADMIN_MODERATION = "admin_moderation"
 
 
 class NotificationType(StrEnum):
@@ -193,10 +196,12 @@ class NotificationType(StrEnum):
     TIME_UNKNOWN = "time_unknown"
     VERIFICATION_NEEDED = "verification_needed"
     REPORT_RECEIVED = "report_received"
+    MODERATION_DECISION = "moderation_decision"
 
 
 class PipelineOutcomeKind(StrEnum):
     CREATED_PUBLISHED = "created_published"
+    PENDING_REVIEW = "pending_review"
     NEEDS_CONFIRMATION = "needs_confirmation"
     MERGED = "merged"
     MERGED_NEEDS_CONFIRMATION = "merged_needs_confirmation"

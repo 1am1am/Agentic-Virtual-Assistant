@@ -325,7 +325,7 @@ def test_the_lockout_survives_across_browsers_and_is_stored_in_the_database(
     make_user(EMAIL, PASSWORD)
     for _ in range(5):
         _login(make_client(), password="wrong-password-1")  # a new browser each time
-    assert _login(make_client()).status_code == 429
+    assert _login(make_client()).status_code == 422
     with session_factory() as db:
         user = db.scalar(select(User).where(User.email == EMAIL))
         assert user is not None and user.failed_login_count == 5

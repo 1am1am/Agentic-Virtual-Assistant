@@ -17,16 +17,19 @@ from starlette.responses import Response
 from app.config import Settings
 from app.contracts.common import CurrentUser
 from app.core import deps, security
-from app.core.deps import CSRF_FAILED_VI, get_app_settings, get_db, require_user
+from app.core.accounts import digest
+from app.core.deps import CSRF_FAILED_VI, get_app_settings, get_db, optional_user, require_user
+from app.core.errors import UnauthenticatedError
 from app.core.security import SESSION_COOKIE_NAME
 from app.core.timeutil import frozen_clock, now
 from app.main import create_app
-from app.models.platform import User
+from app.models.platform import AuthSession, User
 
 KEY = "k" * 32
 SETTINGS = Settings(_env_file=None, secret_key=KEY)
 USER_ID = UUID("00000000-0000-0000-0000-0000000000aa")
 OTHER_ID = UUID("00000000-0000-0000-0000-0000000000bb")
+SESSION_HANDLE = "x" * 43
 HTMX = {"HX-Request": "true"}
 
 
@@ -46,8 +49,15 @@ class _FakeSession:
     def __exit__(self, *exc_info: object) -> None:
         self.close()
 
-    def get(self, model: type, pk: UUID) -> User | None:
-        assert model is User
+    def get(self, model: type, pk: UUID | str) -> User | AuthSession | None:
+        if model is AuthSession:
+            assert isinstance(pk, str)
+            if pk == digest(SESSION_HANDLE):
+                return AuthSession(
+                    digest=pk, user_id=USER_ID, role="user", expires_at=now() + timedelta(hours=1)
+                )
+            return None
+        assert model is User and isinstance(pk, UUID)
         return self.users.get(pk)
 
     def commit(self) -> None:
@@ -69,13 +79,16 @@ def _user(user_id: UUID = USER_ID, *, active: bool = True, name: str | None = "K
         password_hash="x",
         display_name=name,
         is_active=active,
+        role="user",
     )
 
 
 def _session_headers(user_id: UUID | None) -> tuple[dict[str, str], str]:
     """(Cookie header, CSRF token) of a fresh session for ``user_id`` (None = anonymous)."""
     response = Response()
-    data = security.issue_session(response, SETTINGS, user_id=user_id)
+    data = security.issue_session(
+        response, SETTINGS, user_id=user_id, handle=SESSION_HANDLE if user_id else None
+    )
     value = SimpleCookie(response.headers["set-cookie"])[SESSION_COOKIE_NAME].value
     return {"cookie": f"{SESSION_COOKIE_NAME}={value}"}, data.csrf
 
@@ -404,3 +417,58 @@ def test_login_post_style_flow_a_valid_anonymous_session_can_post_to_open_routes
     """The login and register forms are POSTs from an anonymous session: they must pass CSRF."""
     headers, csrf = _session_headers(None)
     assert client.post("/open", headers=headers, data={"csrf_token": csrf}).status_code == 200
+
+
+# ---------------------------------------------------------------------------- optional_user
+
+
+def test_optional_user_returns_none_or_current_user_from_session(
+    app: FastAPI, fake_db: _FakeSession
+) -> None:
+    @app.get("/maybe-me")
+    def maybe_me(user: CurrentUser | None = Depends(optional_user)) -> dict[str, object]:
+        return {"email": user.email if user else None}
+
+    client = TestClient(app, follow_redirects=False)
+    assert client.get("/maybe-me").json() == {"email": None}
+    assert client.get(
+        "/maybe-me", headers={"cookie": f"{SESSION_COOKIE_NAME}=forged.value"}
+    ).json() == {"email": None}
+
+    headers, _ = _session_headers(USER_ID)
+    assert client.get("/maybe-me", headers=headers).json() == {"email": "khang@example.com"}
+
+    fake_db.users[USER_ID] = _user(active=False)
+    assert client.get("/maybe-me", headers=headers).json() == {"email": None}
+
+
+def test_optional_user_honours_require_user_overrides(app: FastAPI) -> None:
+    @app.get("/maybe-me")
+    def maybe_me(user: CurrentUser | None = Depends(optional_user)) -> dict[str, object]:
+        return {"email": user.email if user else None}
+
+    overridden = CurrentUser(id=USER_ID, email="override@example.com", display_name="Override")
+    client = TestClient(app, follow_redirects=False)
+
+    app.dependency_overrides[require_user] = lambda: overridden
+    assert client.get("/maybe-me").json() == {"email": "override@example.com"}
+
+    app.dependency_overrides[require_user] = lambda u=overridden: u
+    assert client.get("/maybe-me").json() == {"email": "override@example.com"}
+
+    seen_paths: list[str] = []
+
+    def one_param_override(request: Request) -> CurrentUser:
+        seen_paths.append(request.url.path)
+        return overridden
+
+    app.dependency_overrides[require_user] = one_param_override
+    assert client.get("/maybe-me").json() == {"email": "override@example.com"}
+    assert seen_paths == ["/maybe-me"]
+
+    def failing_override(request: Request) -> CurrentUser:
+        del request
+        raise UnauthenticatedError()
+
+    app.dependency_overrides[require_user] = failing_override
+    assert client.get("/maybe-me").json() == {"email": None}

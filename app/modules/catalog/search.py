@@ -58,7 +58,12 @@ def _activity_read_visibility_clause(
         return or_(
             models.Activity.status.in_(public_statuses),
             and_(
-                models.Activity.status == ActivityStatus.PENDING_CONFIRMATION.value,
+                models.Activity.status.in_(
+                    [
+                        ActivityStatus.PENDING_CONFIRMATION.value,
+                        ActivityStatus.PENDING_REVIEW.value,
+                    ]
+                ),
                 models.Activity.created_by == v_id,
             ),
         )
@@ -446,24 +451,26 @@ def _dedup_candidate_visibility_clause(
     models: _CatalogModelsBundle,
     submitter_id: UUID | None,
 ) -> ColumnElement[bool] | BinaryExpression:
-    """Build candidate visibility clause for dedup matching (M06/DB9 baseline).
+    """Build candidate visibility clause for dedup matching (M06/DB9 + Plan 4A).
 
     SEPARATE from public read visibility:
-    - Matches published activities.
+    - Matches published activities and pending_review activities (for cross-user independent source
+      counting in hybrid mode; foreign pending_review candidates are never shown as POSSIBLE).
     - Matches pending_confirmation activities ONLY for the same known submitter (created_by == submitter_id).
     - EXCLUDES cancelled, draft, and rejected (B06 not enabled).
-    - submitter_id=None never matches NULL creator pending rows.
+    - submitter_id=None never matches NULL creator pending_confirmation rows.
     """
+    shared_statuses = [ActivityStatus.PUBLISHED.value, ActivityStatus.PENDING_REVIEW.value]
     if submitter_id is not None:
         s_id = submitter_id if isinstance(submitter_id, UUID) else UUID(str(submitter_id))
         return or_(
-            models.Activity.status == ActivityStatus.PUBLISHED.value,
+            models.Activity.status.in_(shared_statuses),
             and_(
                 models.Activity.status == ActivityStatus.PENDING_CONFIRMATION.value,
                 models.Activity.created_by == s_id,
             ),
         )
-    return models.Activity.status == ActivityStatus.PUBLISHED.value
+    return models.Activity.status.in_(shared_statuses)
 
 
 def _select_canonical_url_candidate_ids(

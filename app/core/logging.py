@@ -35,12 +35,14 @@ _HEADER_RE = re.compile(
 # key=value, key: value, "key": "value", 'key': 'value'.
 _KEY_VALUE_RE = re.compile(
     r"(?i)\b(password|passwd|pwd|secret|secret_key|client_secret|calendar_token_key|token|"
-    r"access_token|refresh_token|id_token|csrf_token|api_key|apikey|cq_session)\b"
+    r"access_token|refresh_token|id_token|csrf_token|api_key|apikey|cq_session|auth_code|"
+    r"auth_smtp_password|current_password|password_confirmation)\b"
     r"""(["']?\s*[:=]\s*)(\[REDACTED\]|"[^"]*"|'[^']*'|[^\s,;&)}\]]+)"""
 )
 # Sensitive query parameters; "code", "state" and "key" only count inside a URL query.
 _QUERY_RE = re.compile(
-    r"(?i)(?<=[?&])(code|state|key|token|access_token|refresh_token|id_token|client_secret|password)"
+    r"(?i)(?<=[?&])(code|state|key|token|access_token|refresh_token|id_token|client_secret|"
+    r"email|auth_code|password|current_password|password_confirmation)"
     r"""=(?:\[REDACTED\]|[^&\s"']*)"""
 )
 _BEARER_RE = re.compile(r"(?i)\b(Bearer)\s+[A-Za-z0-9._~+/=-]+")

@@ -30,6 +30,9 @@
   ("ĐRL của tôi", ["/dashboard"]),
   ("Lịch", ["/calendar"]),
 ] -%}
+{%- if is_admin|default(false) -%}
+  {%- set nav_items = nav_items + [("Quản trị", ["/admin"])] -%}
+{%- endif -%}
 {%- set htmx_config = {
   "allowScriptTags": false,
   "timeout": 20000,
@@ -67,8 +70,10 @@
         <details class="dropdown site-user">
           <summary>Tài khoản</summary>
           <ul>
+            <li><a href="/account">Tài khoản</a></li>
             <li><a href="/profile">Hồ sơ</a></li>
             <li><a href="/tasks">Hoạt động cần kiểm tra</a></li>
+            <li><a href="/submissions">Bài tôi đã gửi</a></li>
             <li><a href="/notifications">Thông báo</a></li>
             <li><a href="/regulation">Quy định ĐRL</a></li>
             <li>
@@ -110,6 +115,7 @@
   <div id="content" tabindex="-1">{% block content %}{% endblock %}</div>
   <footer class="site-footer container">
     <p>CampusQuest Assistant · HCMUS</p>
+    <p><a href="/privacy">Chính sách quyền riêng tư</a> · <a href="/terms">Điều khoản sử dụng</a></p>
     {% if authed and regulation is not none %}
     <p>Quy định ĐRL đang áp dụng: {{ regulation.name }} <small>({{ regulation.code }})</small></p>
     {% elif authed and show_regulation_footer|default(true) %}

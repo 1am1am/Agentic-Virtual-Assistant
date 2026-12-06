@@ -45,6 +45,7 @@ from uuid import UUID
 
 import httpx
 import pytest
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -668,11 +669,22 @@ def test_step3_uncertain_announcement_is_confirmed_by_the_submitter(
         },
     )
     assert response.status_code == 303, response.text
-    assert response.headers["location"] == f"/activities/{activity_id}"
+    assert response.headers["location"] == f"/submissions/{raw_id}"
+
+    after_sub = student.get(response.headers["location"])
+    assert after_sub.status_code == 200
+    assert "Cần kiểm tra thông tin" not in after_sub.text
+    assert f'href="/confirm/{activity_id}"' not in after_sub.text
+    assert f'href="/activities/{activity_id}?back=/submissions/{raw_id}"' in after_sub.text
+    assert "Xem hoạt động" in after_sub.text
 
     with session_factory() as db:
+        synced_sub = ingestion_service.get_submission(db, uid, UUID(raw_id))
         activity = catalog_service.get_activity(db, activity_id, viewer_user_id=uid)
         tasks = verification_service.list_open_tasks(db, uid)
+    assert [(o.kind, o.activity_id) for o in synced_sub.outcomes] == [
+        (PipelineOutcomeKind.CREATED_PUBLISHED, activity_id)
+    ]
     assert activity.status == ActivityStatus.PUBLISHED
     assert activity.start_at is not None and activity.start_at.year == 2026
     assert tasks == []
@@ -811,36 +823,283 @@ def test_step4_possible_duplicate_asks_same_or_different(
     assert "Hai thông báo này có phải cùng một hoạt động không?" in confirm.text
     assert 'name="duplicate_choice" value="same"' in confirm.text
     assert 'name="duplicate_choice" value="different"' in confirm.text
+    assert 'name="confirm_step" value="duplicate"' in confirm.text
+    assert "extracted-fields-panel" not in confirm.text  # Step 1 asks Cùng/Khác before edit form
+    assert (
+        "Phần được tô và gạch chân là chữ khác nhau giữa hai bản. Đây là nội dung trong thông báo."
+        in confirm.text
+    )
 
-    response = second.post(
+    # Before answering: the submitter has a verification notification on /notifications and the bell.
+    assert any(
+        kind == NotificationType.VERIFICATION_NEEDED and link == f"/confirm/{pending_id}"
+        for kind, link in notifications_of(session_factory, second_uid)
+    )
+    assert 'data-unread-count="1"' in second.get("/partials/bell").text
+
+    step1 = second.post(
         f"/confirm/{pending_id}",
         data={
             "csrf_token": csrf_for(second),
             "is_activity": "true",
+            "confirm_step": "duplicate",
             "duplicate_choice": choice,
-            "title": title,
-            "location_text": "Hội trường I, cơ sở Nguyễn Văn Cừ",
-            "start_at": "2026-12-11T08:00",
-            "end_at": "2026-12-11T11:00",
-            "confirmed_fields": ["title", "location_text", "start_at", "end_at"],
         },
     )
-    assert response.status_code == 303, response.text
+    assert step1.status_code == 303, step1.text
 
-    with session_factory() as db:
-        assert verification_service.list_open_tasks(db, second_uid) == []
     if choice == "same":
-        assert response.headers["location"] == f"/activities/{original_id}"
+        # Different day -> M6 returns START/END conflicts -> Step 2a asks Giữ giá trị hiện tại / Lấy giá trị mới.
+        assert step1.headers["location"] == f"/confirm/{pending_id}?choice=same"
+        step2_page = second.get(step1.headers["location"])
+        assert step2_page.status_code == 200
+        assert "Giữ giá trị hiện tại" in step2_page.text
+        assert "Lấy giá trị mới" in step2_page.text
+        response = second.post(
+            f"/confirm/{pending_id}",
+            data={
+                "csrf_token": csrf_for(second),
+                "is_activity": "true",
+                "confirm_step": "merge_conflicts",
+                "duplicate_choice": "same",
+                "choice_start": "existing",
+                "choice_end": "existing",
+            },
+        )
+        assert response.status_code == 303, response.text
+        assert response.headers["location"] == f"/submissions/{second_raw}"
+        after_sub = second.get(response.headers["location"])
+        assert after_sub.status_code == 200
+        assert "Cần kiểm tra thông tin" not in after_sub.text
+        assert f'href="/confirm/{pending_id}"' not in after_sub.text
+        assert f'href="/activities/{original_id}?back=/submissions/{second_raw}"' in after_sub.text
         assert published_ids_titled(session_factory, title) == [original_id]
         with session_factory() as db:
+            synced_sub = ingestion_service.get_submission(db, second_uid, UUID(second_raw))
             kept = catalog_service.get_activity(db, original_id, viewer_user_id=second_uid)
-        assert kept.start_at is not None  # merging never moves the existing activity's day
+        assert [(o.kind, o.activity_id) for o in synced_sub.outcomes] == [
+            (PipelineOutcomeKind.MERGED, original_id)
+        ]
+        assert kept.start_at is not None
         assert timeutil.to_local(kept.start_at).date().isoformat() == "2026-12-10"
     else:
-        assert response.headers["location"] == f"/activities/{pending_id}"
+        # Complete data + "different" -> publishes immediately and returns to /submissions/{raw_id}.
+        assert step1.headers["location"] == f"/submissions/{second_raw}"
+        after_sub = second.get(step1.headers["location"])
+        assert after_sub.status_code == 200
+        assert "Cần kiểm tra thông tin" not in after_sub.text
+        assert f'href="/confirm/{pending_id}"' not in after_sub.text
+        assert f'href="/activities/{pending_id}?back=/submissions/{second_raw}"' in after_sub.text
+        with session_factory() as db:
+            synced_sub = ingestion_service.get_submission(db, second_uid, UUID(second_raw))
+        assert [(o.kind, o.activity_id) for o in synced_sub.outcomes] == [
+            (PipelineOutcomeKind.CREATED_PUBLISHED, pending_id)
+        ]
         assert sorted(published_ids_titled(session_factory, title)) == sorted(
             [original_id, pending_id]
         )
+
+    with session_factory() as db:
+        assert verification_service.list_open_tasks(db, second_uid) == []
+    # Verification notification is dismissed from /notifications and bell unread count drops to 0.
+    assert not any(
+        kind == NotificationType.VERIFICATION_NEEDED and link == f"/confirm/{pending_id}"
+        for kind, link in notifications_of(session_factory, second_uid)
+    )
+    assert "data-unread-count=" not in second.get("/partials/bell").text
+    # Old confirmation link shows "Đã xử lý" for the owner (GET & POST), 404 for another user.
+    revisit = second.get(f"/confirm/{pending_id}")
+    assert revisit.status_code == 200 and "Đã xử lý" in revisit.text
+    repost = second.post(
+        f"/confirm/{pending_id}",
+        data={
+            "csrf_token": csrf_for(second),
+            "confirm_step": "duplicate",
+            "duplicate_choice": "different",
+        },
+    )
+    assert repost.status_code == 200 and "Đã xử lý" in repost.text
+    assert student.get(f"/confirm/{pending_id}").status_code == 404
+
+
+SESSION_ACTIVITY_TEXT = (
+    "Khoa CNTT tổ chức Chuỗi Workshop Kỹ năng mềm E2E gồm 2 buổi tại phòng I.23: "
+    "Buổi 1 lúc 08:00-10:00 ngày 14/12/2026 và Buổi 2 lúc 08:00-10:00 ngày 16/12/2026."
+)
+SESSION_CHANGED_TEXT = (
+    "[Thông báo cập nhật buổi] Chuỗi Workshop Kỹ năng mềm E2E tại phòng I.23: "
+    "Buổi 1 lúc 08:00-10:00 ngày 15/12/2026 và Buổi 2 đổi sang 13:30-15:30 ngày 17/12/2026."
+)
+SESSION_ACTIVITY_ANSWER = {
+    "is_activity": True,
+    "detection_reason": "Chuỗi workshop 2 buổi có đầy đủ lịch.",
+    "activities": [
+        llm_activity(
+            title="Chuỗi Workshop Kỹ năng mềm E2E",
+            summary="Chuỗi workshop 2 buổi thực hành kỹ năng mềm cho sinh viên.",
+            organizer="Khoa CNTT",
+            format="offline",
+            location_text="Phòng I.23, cơ sở Nguyễn Văn Cừ",
+            campus_hint="Nguyễn Văn Cừ",
+            overall_start="2026-12-14T08:00",
+            overall_end="2026-12-16T10:00",
+            sessions=[
+                {
+                    "label": "Buổi 1",
+                    "start": "2026-12-14T08:00",
+                    "end": "2026-12-14T10:00",
+                    "location_text": "Phòng I.23",
+                },
+                {
+                    "label": "Buổi 2",
+                    "start": "2026-12-16T08:00",
+                    "end": "2026-12-16T10:00",
+                    "location_text": "Phòng I.23",
+                },
+            ],
+            activity_tags=["workshop_skills"],
+            field_evidence={
+                "title": "Chuỗi Workshop Kỹ năng mềm E2E",
+                "overall_start": "08:00-10:00 ngày 14/12/2026",
+                "location_text": "phòng I.23",
+            },
+        )
+    ],
+}
+SESSION_CHANGED_ANSWER = {
+    "is_activity": True,
+    "detection_reason": "Chuỗi workshop 2 buổi có buổi 1 và buổi 2 đổi lịch.",
+    "activities": [
+        llm_activity(
+            title="Chuỗi Workshop Kỹ năng mềm E2E",
+            summary="Chuỗi workshop 2 buổi thực hành kỹ năng mềm cho sinh viên.",
+            organizer="Khoa CNTT",
+            format="offline",
+            location_text="Phòng I.23, cơ sở Nguyễn Văn Cừ",
+            campus_hint="Nguyễn Văn Cừ",
+            overall_start="2026-12-15T08:00",
+            overall_end="2026-12-17T15:30",
+            sessions=[
+                {
+                    "label": "Buổi 1",
+                    "start": "2026-12-15T08:00",
+                    "end": "2026-12-15T10:00",
+                    "location_text": "Phòng I.23",
+                },
+                {
+                    "label": "Buổi 2",
+                    "start": "2026-12-17T13:30",
+                    "end": "2026-12-17T15:30",
+                    "location_text": "Phòng I.23",
+                },
+            ],
+            activity_tags=["workshop_skills"],
+            field_evidence={
+                "title": "Chuỗi Workshop Kỹ năng mềm E2E",
+                "overall_start": "08:00-10:00 ngày 15/12/2026",
+                "location_text": "phòng I.23",
+            },
+        )
+    ],
+}
+
+
+def test_step4_same_choice_with_changed_session_time_shows_comparison_before_merging(
+    pipeline_on_test_db: None,
+    student: TestClient,
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+    make_user: Callable[..., UUID],
+    login_as: Callable[..., TestClient],
+    active_test_regulation: None,
+) -> None:
+    """M9+M6 integration: choosing 'Cùng hoạt động' when a session changed time does NOT merge
+    immediately; M9 receives M6's SESSIONS diff, renders old/new times, and applies the chosen new
+    session schedule on submit."""
+    FakeLLM.register(
+        LLMPurpose.EXTRACTION,
+        lambda r: "Chuỗi Workshop Kỹ năng mềm E2E gồm 2 buổi" in r.user_content,
+        SESSION_ACTIVITY_ANSWER,
+    )
+    FakeLLM.register(
+        LLMPurpose.EXTRACTION,
+        lambda r: "Thông báo cập nhật buổi" in r.user_content,
+        SESSION_CHANGED_ANSWER,
+    )
+
+    first_raw = submit_text(student, csrf_for, SESSION_ACTIVITY_TEXT)
+    with session_factory() as db:
+        first_uid = user_id(session_factory, "sv.e2e@example.com")
+        original_id = (
+            ingestion_service.get_submission(db, first_uid, UUID(first_raw)).outcomes[0].activity_id
+        )
+    assert original_id is not None
+
+    second_uid = make_user(SECOND_STUDENT)
+    second = login_as(SECOND_STUDENT)
+    second_raw = submit_text(second, csrf_for, SESSION_CHANGED_TEXT)
+    with session_factory() as db:
+        sub = ingestion_service.get_submission(db, second_uid, UUID(second_raw))
+    assert [o.kind for o in sub.outcomes] == [PipelineOutcomeKind.NEEDS_CONFIRMATION]
+    pending_id = sub.outcomes[0].activity_id
+    assert pending_id is not None and pending_id != original_id
+
+    # Step 1: pick "same" -> redirects to Step 2a (?choice=same) instead of merging silently.
+    step1 = second.post(
+        f"/confirm/{pending_id}",
+        data={
+            "csrf_token": csrf_for(second),
+            "is_activity": "true",
+            "confirm_step": "duplicate",
+            "duplicate_choice": "same",
+        },
+    )
+    assert step1.status_code == 303
+    assert step1.headers["location"] == f"/confirm/{pending_id}?choice=same"
+
+    # Step 2a: M9 displays M6's SESSIONS conflict with old 08:00 16/12 vs new 13:30 17/12.
+    step2 = second.get(step1.headers["location"])
+    assert step2.status_code == 200
+    assert 'data-conflict-field="sessions"' in step2.text
+    step2_plain = BeautifulSoup(step2.text, "html.parser").get_text()
+    assert "08:00 16/12/2026" in step2_plain
+    assert "13:30 17/12/2026" in step2_plain
+    assert "cq-diff-mark" in step2.text
+
+    # Confirm choosing the new session schedule -> merges and updates the target's session 2.
+    merged = second.post(
+        f"/confirm/{pending_id}",
+        data={
+            "csrf_token": csrf_for(second),
+            "is_activity": "true",
+            "confirm_step": "merge_conflicts",
+            "duplicate_choice": "same",
+            "choice_start": "new",
+            "choice_end": "new",
+            "choice_sessions": "new",
+        },
+    )
+    assert merged.status_code == 303
+    assert merged.headers["location"] == f"/submissions/{second_raw}"
+    after_sub = second.get(merged.headers["location"])
+    assert after_sub.status_code == 200
+    assert "Cần kiểm tra thông tin" not in after_sub.text
+    assert f'href="/confirm/{pending_id}"' not in after_sub.text
+    assert f'href="/activities/{original_id}?back=/submissions/{second_raw}"' in after_sub.text
+
+    with session_factory() as db:
+        synced_sub = ingestion_service.get_submission(db, second_uid, UUID(second_raw))
+        updated = catalog_service.get_activity(db, original_id, viewer_user_id=second_uid)
+        assert verification_service.list_open_tasks(db, second_uid) == []
+    assert [(o.kind, o.activity_id) for o in synced_sub.outcomes] == [
+        (PipelineOutcomeKind.MERGED, original_id)
+    ]
+    assert len(updated.sessions) == 2
+    assert updated.sessions[1].start_at is not None
+    assert (
+        timeutil.to_local(updated.sessions[1].start_at).strftime("%H:%M %d/%m/%Y")
+        == "13:30 17/12/2026"
+    )
 
 
 CORRECT_LOCATION = "Hội trường II, cơ sở Nguyễn Văn Cừ"
@@ -1183,25 +1442,32 @@ def test_step1_google_calendar_connect(
     csrf_for: Callable[[TestClient], str],
     session_factory: sessionmaker[Session],
 ) -> None:
-    """Spec step 1 (Google Calendar, M7): connect (fake), preview shows busy times only, disconnect clears rows."""
+    """Spec step 1 (Google Calendar, M7): connect (fake) at /calendar/settings, month view on /calendar, disconnect clears rows."""
     freeze_now()
     client = make_client()
     register(client, csrf_for, "sv.cal.e2e@example.com")
     uid = user_id(session_factory, "sv.cal.e2e@example.com")
     connect_resp = client.post(
-        "/calendar/connect", data={"csrf_token": csrf_for(client), "next": "/calendar"}
+        "/calendar/connect", data={"csrf_token": csrf_for(client), "next": "/calendar/settings"}
     )
     assert connect_resp.status_code == 303
     assert "/calendar/oauth/callback" in connect_resp.headers["location"]
     callback_url = urlsplit(connect_resp.headers["location"])
     cb_resp = client.get(f"{callback_url.path}?{callback_url.query}")
     assert cb_resp.status_code == 303
-    assert cb_resp.headers["location"].startswith("/calendar")
+    assert cb_resp.headers["location"].startswith("/calendar/settings")
 
-    page = client.get("/calendar")
+    page = client.get("/calendar/settings")
     assert page.status_code == 200
     assert "Đang hoạt động" in page.text
     assert "Lịch Google" in page.text
+    assert 'href="/calendar"' in page.text
+
+    month_page = client.get("/calendar?month=2026-12")
+    assert month_page.status_code == 200
+    assert "Lịch hoạt động" in month_page.text
+    assert "Tháng 12 / 2026" in month_page.text
+    assert 'href="/calendar/settings"' in month_page.text
 
     with session_factory() as db:
         conn = db.get(CalendarConnection, uid)
@@ -1214,6 +1480,7 @@ def test_step1_google_calendar_connect(
 
     disc = client.post("/calendar/disconnect", data={"csrf_token": csrf_for(client)})
     assert disc.status_code == 303
+    assert disc.headers["location"] == "/calendar/settings?notice=disconnected"
     with session_factory() as db:
         assert db.get(CalendarConnection, uid) is None
         assert (
@@ -1261,7 +1528,7 @@ def test_step6_recommendations_with_calendar_conflict(
 
     # Connect Google Calendar (fake fixture puts busy block every Saturday 07:00-12:00 VN).
     connect_resp = client.post(
-        "/calendar/connect", data={"csrf_token": csrf_for(client), "next": "/calendar"}
+        "/calendar/connect", data={"csrf_token": csrf_for(client), "next": "/calendar/settings"}
     )
     assert connect_resp.status_code == 303
     callback_url = urlsplit(connect_resp.headers["location"])
@@ -1276,6 +1543,22 @@ def test_step6_recommendations_with_calendar_conflict(
             ingestion_service.get_submission(db, uid, UUID(raw_conflict)).outcomes[0].activity_id
         )
     assert ok_id is not None and conflict_id is not None
+
+    cal_page = client.get("/calendar?month=2026-12")
+    assert cal_page.status_code == 200
+    assert "Tháng 12 / 2026" in cal_page.text
+    assert "Bận" in cal_page.text
+    assert "Ngày hội Hiến máu Thứ Bảy E2E" in cal_page.text
+
+    day_page = client.get("/calendar/day/2026-12-05")
+    assert day_page.status_code == 200
+    assert "Lịch Google" in day_page.text
+    assert "Ngày hội Hiến máu Thứ Bảy E2E" in day_page.text
+
+    modal_page = client.get(f"/calendar/modal/activity/{conflict_id}")
+    assert modal_page.status_code == 200
+    assert "Trùng lịch" in modal_page.text
+    assert f'action="/tracker/track/{conflict_id}"' in modal_page.text
 
     rec_page = client.get("/recommendations")
     assert rec_page.status_code == 200

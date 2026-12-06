@@ -98,9 +98,14 @@ def test_documented_public_signatures_and_pure_identity():
         "publish_activity",
         "set_cancelled",
         "reject_activity",
+        "compare_for_merge",
         "merge_into",
         "upsert_from_extraction",
         "create_manual_activity",
+        "get_activity_for_admin",
+        "list_pending_review_activities",
+        "list_activity_source_raw_ids",
+        "moderate_activity_status",
     }
     assert service.decide is dedup.decide
     assert service.dedup_features is dedup.dedup_features

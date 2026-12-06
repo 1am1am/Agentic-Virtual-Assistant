@@ -861,7 +861,7 @@ class NotificationPayload(BaseModel):
 | IO-62 | A route parses form data into a contract input DTO in `web.py`, calls services, and renders a template. No business rules in routes or templates. |
 | IO-63 | Full pages extend `base.html`. Partials (`/partials/...`) return a fragment only, accept only path IDs and the current user, and render their own empty and error state ("Không tải được phần này"). One failing partial never breaks the page. |
 | IO-64 | Form errors → status 422 with the same form re-rendered and `details` shown per field. HTMX success → a fragment; non-HTMX success → redirect (303). |
-| IO-65 | Every POST checks CSRF. Every route except `/login`, `/register`, `/health` (and the `/static` files) requires `require_user`. `app/main.py` enforces both: a global CSRF dependency, and every module router is included with `dependencies=[Depends(require_user)]`; `tests/integration/test_authz.py` fails when a route skips it (T1.5). |
+| IO-65 | Every POST checks CSRF. Public routes are `/`, `/login`, `/register`, `/register/confirm`, `/forgot-password`, `/reset-password`, `/health`, `/privacy`, `/terms` and static assets. All other routes require `require_user`. `app/main.py` enforces both: a global CSRF dependency, and every module router is included with `dependencies=[Depends(require_user)]`; `tests/integration/test_authz.py` fails when a route skips it (T1.5). |
 
 ### 14.2 Cross-module UI events (`HX-Trigger`) `[v1.3]`
 

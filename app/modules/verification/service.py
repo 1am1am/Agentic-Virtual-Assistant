@@ -8,6 +8,7 @@ Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
@@ -16,12 +17,14 @@ from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as _catalog_service
 import app.modules.ingestion.service as _ingestion_service
+import app.modules.moderation.service as _moderation_service
 from app.contracts.activity import ActivityDTO, FieldConflict
 from app.contracts.enums import (
     ActivityField,
     ActivityStatus,
     FeedbackKind,
     NoticeKind,
+    PipelineOutcomeKind,
     RejectReason,
     RevisionReason,
     TaskStatus,
@@ -52,8 +55,10 @@ from app.modules.verification.tasks import (
     ValidationError,
     create_or_reuse_open_task,
     current_utc_now,
+    dismiss_notifications_for_tasks,
     raise_app_error,
     row_to_task_dto,
+    sync_submission_outcomes_for_activity,
 )
 
 __all__ = [
@@ -67,6 +72,25 @@ __all__ = [
     "answer_report",
     "expire_tasks",
 ]
+
+_CONFIRMATION_TASK_TYPES = (
+    VerificationTaskType.UNCERTAIN_FIELDS.value,
+    VerificationTaskType.POSSIBLE_DUPLICATE.value,
+    VerificationTaskType.CONFLICTING_UPDATE.value,
+)
+
+
+@dataclass(frozen=True)
+class ClosedConfirmationState:
+    """Summary shown when the task owner revisits or resubmits a closed `/confirm/{id}` link."""
+
+    activity_id: UUID
+    status: TaskStatus
+    status_label_vi: str
+    message_vi: str
+    result_activity_id: UUID | None = None
+    result_activity_title: str | None = None
+    raw_announcement_id: UUID | None = None
 
 
 def create_task(
@@ -122,17 +146,162 @@ def _load_open_activity_tasks_for_user(
             VerificationTask.user_id == user_id,
             VerificationTask.activity_id == activity_id,
             VerificationTask.status == TaskStatus.OPEN.value,
-            VerificationTask.type.in_(
-                (
-                    VerificationTaskType.UNCERTAIN_FIELDS.value,
-                    VerificationTaskType.POSSIBLE_DUPLICATE.value,
-                    VerificationTaskType.CONFLICTING_UPDATE.value,
-                )
-            ),
+            VerificationTask.type.in_(_CONFIRMATION_TASK_TYPES),
         )
         .order_by(VerificationTask.created_at.asc())
     )
     return list(db.scalars(stmt).all())
+
+
+def _load_user_confirmation_tasks(
+    db: Session,
+    user_id: UUID,
+    activity_id: UUID,
+) -> list[VerificationTask]:
+    stmt = (
+        select(VerificationTask)
+        .where(
+            VerificationTask.user_id == user_id,
+            VerificationTask.activity_id == activity_id,
+            VerificationTask.type.in_(_CONFIRMATION_TASK_TYPES),
+        )
+        .order_by(VerificationTask.created_at.desc())
+    )
+    return list(db.scalars(stmt).all())
+
+
+def _try_visible_activity(
+    db: Session,
+    user_id: UUID,
+    target_id: UUID | None,
+) -> ActivityDTO | None:
+    if target_id is None:
+        return None
+    try:
+        return _catalog_service.get_activity(db, target_id, viewer_user_id=user_id)
+    except Exception:
+        return None
+
+
+def _get_closed_confirmation_state(
+    db: Session,
+    user_id: UUID,
+    activity_id: UUID,
+) -> ClosedConfirmationState | None:
+    """Return closed state (`Đã xử lý` / `Đã hết hạn`) for the owner's closed confirmation task, or `None`."""
+    rows = _load_user_confirmation_tasks(db, user_id, activity_id)
+    if not rows:
+        return None
+    if any(r.status == TaskStatus.OPEN.value for r in rows):
+        return None
+
+    closed_rows = [
+        r for r in rows if r.status in (TaskStatus.ANSWERED.value, TaskStatus.EXPIRED.value)
+    ]
+    if not closed_rows:
+        return None
+
+    raw_announcement_id = next(
+        (r.raw_announcement_id for r in closed_rows if r.raw_announcement_id is not None),
+        None,
+    )
+    answered_rows = [r for r in closed_rows if r.status == TaskStatus.ANSWERED.value]
+    if not answered_rows:
+        return ClosedConfirmationState(
+            activity_id=activity_id,
+            status=TaskStatus.EXPIRED,
+            status_label_vi="Đã hết hạn",
+            message_vi="Yêu cầu xác nhận này đã hết hạn và bản nháp đã được đóng.",
+            raw_announcement_id=raw_announcement_id,
+        )
+
+    answered_rows.sort(
+        key=lambda r: (
+            r.answered_at or r.created_at,
+            r.candidate_activity_id is not None,
+        ),
+        reverse=True,
+    )
+    primary = answered_rows[0]
+    answer_data = primary.answer if isinstance(primary.answer, dict) else {}
+    candidate_id = next(
+        (r.candidate_activity_id for r in answered_rows if r.candidate_activity_id is not None),
+        None,
+    )
+
+    if answer_data.get("is_activity") is False:
+        return ClosedConfirmationState(
+            activity_id=activity_id,
+            status=TaskStatus.ANSWERED,
+            status_label_vi="Đã xử lý",
+            message_vi="Bạn đã đánh dấu thông báo này không phải hoạt động và loại bỏ bản nháp.",
+            raw_announcement_id=raw_announcement_id,
+        )
+
+    merged_into_raw = answer_data.get("merged_into_id")
+    if answer_data.get("duplicate_choice") == "same" or merged_into_raw:
+        target_id = candidate_id
+        if target_id is None and merged_into_raw:
+            try:
+                target_id = UUID(str(merged_into_raw))
+            except ValueError:
+                target_id = None
+        visible = _try_visible_activity(db, user_id, target_id)
+        return ClosedConfirmationState(
+            activity_id=activity_id,
+            status=TaskStatus.ANSWERED,
+            status_label_vi="Đã xử lý",
+            message_vi="Bạn đã xác nhận cùng hoạt động và gộp nguồn vào hoạt động đã có.",
+            result_activity_id=visible.id if visible is not None else None,
+            result_activity_title=visible.title if visible is not None else None,
+            raw_announcement_id=raw_announcement_id,
+        )
+
+    notice_action = answer_data.get("notice_action")
+    if notice_action in ("cancel", "postpone", "keep"):
+        target_id = activity_id
+        raw_target = answer_data.get("notice_target_activity_id")
+        if raw_target:
+            try:
+                target_id = UUID(str(raw_target))
+            except ValueError:
+                target_id = activity_id
+        visible = _try_visible_activity(db, user_id, target_id)
+        msg_map = {
+            "cancel": "Bạn đã xác nhận hủy hoạt động theo thông báo cập nhật.",
+            "postpone": "Bạn đã xử lý thông báo tạm hoãn cho hoạt động này.",
+            "keep": "Bạn đã giữ nguyên thông tin hoạt động hiện tại.",
+        }
+        return ClosedConfirmationState(
+            activity_id=activity_id,
+            status=TaskStatus.ANSWERED,
+            status_label_vi="Đã xử lý",
+            message_vi=msg_map[str(notice_action)],
+            result_activity_id=visible.id if visible is not None else None,
+            result_activity_title=visible.title if visible is not None else None,
+            raw_announcement_id=raw_announcement_id,
+        )
+
+    visible = _try_visible_activity(db, user_id, activity_id)
+    return ClosedConfirmationState(
+        activity_id=activity_id,
+        status=TaskStatus.ANSWERED,
+        status_label_vi="Đã xử lý",
+        message_vi="Yêu cầu xác nhận này đã được xử lý xong.",
+        result_activity_id=visible.id if visible is not None else None,
+        result_activity_title=visible.title if visible is not None else None,
+        raw_announcement_id=raw_announcement_id,
+    )
+
+
+def _get_merge_conflicts(
+    db: Session,
+    user_id: UUID,
+    activity_id: UUID,
+    target_activity_id: UUID,
+) -> list[FieldConflict]:
+    """Ask M6 which fields differ between pending `activity_id` and `target_activity_id`."""
+    return _catalog_service.compare_for_merge(db, user_id, activity_id, target_activity_id)
 
 
 def get_confirmation_view(
@@ -141,7 +310,15 @@ def get_confirmation_view(
     activity_id: UUID,
 ) -> ConfirmationView:
     """[service] Load `ConfirmationView` for `/confirm/{activity_id}` (submitter / task owner only)."""
-    activity = _catalog_service.get_activity(db, activity_id, viewer_user_id=user_id)
+    try:
+        activity = _catalog_service.get_activity(db, activity_id, viewer_user_id=user_id)
+    except NotFoundError:
+        if _get_closed_confirmation_state(db, user_id, activity_id) is not None:
+            raise_app_error(
+                TaskClosedError,
+                "Yêu cầu xác nhận cho hoạt động này đã được xử lý hoặc đã hết hạn.",
+            )
+        raise
     open_rows = _load_open_activity_tasks_for_user(db, user_id, activity_id)
 
     if not open_rows and activity.created_by != user_id:
@@ -201,6 +378,7 @@ def get_confirmation_view(
 
 
 def _mark_tasks_answered(
+    db: Session,
     rows: list[VerificationTask],
     answer: ConfirmationAnswer,
     now_dt: datetime,
@@ -210,6 +388,9 @@ def _mark_tasks_answered(
         row.status = TaskStatus.ANSWERED.value
         row.answer = dumped
         row.answered_at = now_dt
+    db.flush()
+    if rows:
+        dismiss_notifications_for_tasks(db, rows)
 
 
 def submit_confirmation(
@@ -222,6 +403,11 @@ def submit_confirmation(
     open_rows = _load_open_activity_tasks_for_user(db, user_id, activity_id)
 
     if not open_rows:
+        if _get_closed_confirmation_state(db, user_id, activity_id) is not None:
+            raise_app_error(
+                TaskClosedError,
+                "Yêu cầu xác nhận này đã được trả lời hoặc đã hết hạn.",
+            )
         any_task = db.scalars(
             select(VerificationTask).where(VerificationTask.activity_id == activity_id)
         ).first()
@@ -249,17 +435,26 @@ def submit_confirmation(
         )
 
     task_dtos = [row_to_task_dto(r) for r in open_rows]
+    raw_ids = [r.raw_announcement_id for r in open_rows if r.raw_announcement_id is not None]
     now_dt = current_utc_now()
 
     # Case 1: Submitter says "Không phải hoạt động"
     if not answer.is_activity:
         _catalog_service.reject_activity(db, user_id, activity_id, RejectReason.NOT_ACTIVITY)
-        _mark_tasks_answered(open_rows, answer, now_dt)
-        db.flush()
+        _mark_tasks_answered(db, open_rows, answer, now_dt)
+        msg_vi = "Đã đánh dấu không phải hoạt động và loại khỏi danh mục."
+        sync_submission_outcomes_for_activity(
+            db,
+            raw_ids=raw_ids,
+            source_activity_id=activity_id,
+            new_kind=PipelineOutcomeKind.NOT_ACTIVITY,
+            result_activity_id=None,
+            message_vi=msg_vi,
+        )
         return ConfirmationResult(
             activity_id=activity_id,
             status=ActivityStatus.REJECTED,
-            message_vi="Đã đánh dấu không phải hoạt động và loại khỏi danh mục.",
+            message_vi=msg_vi,
         )
 
     # Case 2: Conflicting update on an already published activity
@@ -277,12 +472,20 @@ def submit_confirmation(
             conflict_tasks,
         )
         if notice_decision == "ignore_target":
-            _mark_tasks_answered(open_rows, answer, now_dt)
-            db.flush()
+            _mark_tasks_answered(db, open_rows, answer, now_dt)
+            msg_vi = "Đã ghi nhận thông báo không áp dụng cho hoạt động này; giữ nguyên thông tin hiện tại."
+            sync_submission_outcomes_for_activity(
+                db,
+                raw_ids=raw_ids,
+                source_activity_id=activity_id,
+                new_kind=PipelineOutcomeKind.MERGED,
+                result_activity_id=activity_id,
+                message_vi=msg_vi,
+            )
             return ConfirmationResult(
                 activity_id=activity_id,
                 status=activity.status,
-                message_vi="Đã ghi nhận thông báo không áp dụng cho hoạt động này; giữ nguyên thông tin hiện tại.",
+                message_vi=msg_vi,
             )
 
         notice_task = next((task for task in conflict_tasks if task.payload.notice_kind), None)
@@ -303,12 +506,20 @@ def submit_confirmation(
         if notice_decision == "cancel":
             if target.status != ActivityStatus.CANCELLED:
                 _catalog_service.set_cancelled(db, user_id, target_activity_id, raw_id_for_cancel)
-            _mark_tasks_answered(open_rows, answer, now_dt)
-            db.flush()
+            _mark_tasks_answered(db, open_rows, answer, now_dt)
+            msg_vi = "Đã xác nhận hủy hoạt động theo thông báo cập nhật."
+            sync_submission_outcomes_for_activity(
+                db,
+                raw_ids=raw_ids,
+                source_activity_id=activity_id,
+                new_kind=PipelineOutcomeKind.MERGED,
+                result_activity_id=target_activity_id,
+                message_vi=msg_vi,
+            )
             return ConfirmationResult(
                 activity_id=target_activity_id,
                 status=ActivityStatus.CANCELLED,
-                message_vi="Đã xác nhận hủy hoạt động theo thông báo cập nhật.",
+                message_vi=msg_vi,
             )
 
         if notice_decision == "postpone" and notice_task is not None:
@@ -326,22 +537,40 @@ def submit_confirmation(
                     postpone_edit,
                     RevisionReason.CONFLICT_RESOLUTION,
                 )
-                _mark_tasks_answered(open_rows, answer, now_dt)
-                db.flush()
+                _mark_tasks_answered(db, open_rows, answer, now_dt)
                 updated = _catalog_service.get_activity(
                     db, target_activity_id, viewer_user_id=user_id
+                )
+                msg_vi = "Đã xác nhận tạm hoãn và cập nhật lịch mới cho hoạt động."
+                sync_submission_outcomes_for_activity(
+                    db,
+                    raw_ids=raw_ids,
+                    source_activity_id=activity_id,
+                    new_kind=PipelineOutcomeKind.MERGED,
+                    result_activity_id=target_activity_id,
+                    message_vi=msg_vi,
                 )
                 return ConfirmationResult(
                     activity_id=target_activity_id,
                     status=updated.status,
-                    message_vi="Đã xác nhận tạm hoãn và cập nhật lịch mới cho hoạt động.",
+                    message_vi=msg_vi,
                 )
-            _mark_tasks_answered(open_rows, answer, now_dt)
-            db.flush()
+            _mark_tasks_answered(db, open_rows, answer, now_dt)
+            msg_vi = (
+                "Đã ghi nhận thông báo tạm hoãn; giữ nguyên lịch hiện tại cho đến khi có lịch mới."
+            )
+            sync_submission_outcomes_for_activity(
+                db,
+                raw_ids=raw_ids,
+                source_activity_id=activity_id,
+                new_kind=PipelineOutcomeKind.MERGED,
+                result_activity_id=target_activity_id,
+                message_vi=msg_vi,
+            )
             return ConfirmationResult(
                 activity_id=target_activity_id,
                 status=target.status,
-                message_vi="Đã ghi nhận thông báo tạm hoãn; giữ nguyên lịch hiện tại cho đến khi có lịch mới.",
+                message_vi=msg_vi,
             )
 
         edit = build_conflict_resolution_edit(
@@ -357,13 +586,21 @@ def submit_confirmation(
                 edit,
                 RevisionReason.CONFLICT_RESOLUTION,
             )
-        _mark_tasks_answered(open_rows, answer, now_dt)
-        db.flush()
+        _mark_tasks_answered(db, open_rows, answer, now_dt)
         updated = _catalog_service.get_activity(db, activity_id, viewer_user_id=user_id)
+        msg_vi = "Đã cập nhật thông tin hoạt động theo lựa chọn của bạn."
+        sync_submission_outcomes_for_activity(
+            db,
+            raw_ids=raw_ids,
+            source_activity_id=activity_id,
+            new_kind=PipelineOutcomeKind.MERGED,
+            result_activity_id=activity_id,
+            message_vi=msg_vi,
+        )
         return ConfirmationResult(
             activity_id=activity_id,
             status=updated.status,
-            message_vi="Đã cập nhật thông tin hoạt động theo lựa chọn của bạn.",
+            message_vi=msg_vi,
         )
 
     # Case 3: Pending activity confirmation (duplicate choice + uncertain fields)
@@ -392,13 +629,43 @@ def submit_confirmation(
             target_id,
             sanitize_field_choices_for_catalog(answer.field_choices),
         )
-        _mark_tasks_answered(open_rows, answer, now_dt)
+        _mark_tasks_answered(db, open_rows, answer, now_dt)
         db.flush()
+        if callable(getattr(_catalog_service, "get_activity_for_admin", None)) and callable(
+            getattr(_catalog_service, "moderate_activity_status", None)
+        ):
+            _moderation_service.evaluate_submission_moderation(
+                db, target_id, is_new_submission=False
+            )
         merged_target = _catalog_service.get_activity(db, target_id, viewer_user_id=user_id)
+        if merged_target.status == ActivityStatus.PENDING_REVIEW:
+            merged_msg = "Đã gộp thông báo vào hoạt động đang chờ quản trị viên duyệt."
+            sync_submission_outcomes_for_activity(
+                db,
+                raw_ids=raw_ids,
+                source_activity_id=activity_id,
+                new_kind=PipelineOutcomeKind.PENDING_REVIEW,
+                result_activity_id=target_id,
+                message_vi=merged_msg,
+            )
+            return ConfirmationResult(
+                activity_id=target_id,
+                status=merged_target.status,
+                message_vi=merged_msg,
+            )
+        merged_msg = "Đã gộp thông báo vào hoạt động đã có trong danh mục."
+        sync_submission_outcomes_for_activity(
+            db,
+            raw_ids=raw_ids,
+            source_activity_id=activity_id,
+            new_kind=PipelineOutcomeKind.MERGED,
+            result_activity_id=target_id,
+            message_vi=merged_msg,
+        )
         return ConfirmationResult(
             activity_id=target_id,
             status=merged_target.status,
-            message_vi="Đã gộp thông báo vào hoạt động đã có trong danh mục.",
+            message_vi=merged_msg,
         )
 
     published = _catalog_service.publish_activity(
@@ -408,12 +675,51 @@ def submit_confirmation(
         answer.edit,
         confirmed_fields,
     )
-    _mark_tasks_answered(open_rows, answer, now_dt)
+    _mark_tasks_answered(db, open_rows, answer, now_dt)
     db.flush()
+    final_status = published.status
+    if (
+        final_status == ActivityStatus.PUBLISHED
+        and callable(getattr(_catalog_service, "get_activity_for_admin", None))
+        and callable(getattr(_catalog_service, "moderate_activity_status", None))
+        and (
+            getattr(_catalog_service, "_is_moderation_ready", None) is None
+            or not _catalog_service._is_moderation_ready()
+        )
+    ):
+        final_status = _moderation_service.evaluate_submission_moderation(
+            db, published.id, is_new_submission=True
+        )
+    if final_status == ActivityStatus.PENDING_REVIEW:
+        review_msg = (
+            "Đã xác nhận thông tin. Hoạt động đã được chuyển sang hàng đợi quản trị viên duyệt."
+        )
+        sync_submission_outcomes_for_activity(
+            db,
+            raw_ids=raw_ids,
+            source_activity_id=activity_id,
+            new_kind=PipelineOutcomeKind.PENDING_REVIEW,
+            result_activity_id=published.id,
+            message_vi=review_msg,
+        )
+        return ConfirmationResult(
+            activity_id=published.id,
+            status=ActivityStatus.PENDING_REVIEW,
+            message_vi=review_msg,
+        )
+    published_msg = "Đã xác nhận và công bố hoạt động thành công."
+    sync_submission_outcomes_for_activity(
+        db,
+        raw_ids=raw_ids,
+        source_activity_id=activity_id,
+        new_kind=PipelineOutcomeKind.CREATED_PUBLISHED,
+        result_activity_id=published.id,
+        message_vi=published_msg,
+    )
     return ConfirmationResult(
         activity_id=published.id,
-        status=published.status,
-        message_vi="Đã xác nhận và công bố hoạt động thành công.",
+        status=final_status,
+        message_vi=published_msg,
     )
 
 

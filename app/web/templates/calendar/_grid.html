@@ -1,0 +1,104 @@
+{# Month calendar grid partial | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (Plan 5) #}
+{% if is_htmx|default(false) %}
+<input type="hidden" id="calendar-month-input" name="month" value="{{ grid.bounds.current_month }}" hx-swap-oob="outerHTML">
+{% endif %}
+<div class="cq-cal-shell" data-canonical-url="{{ canonical_url }}">
+  <div class="cq-cal-toolbar">
+    <h2 class="cq-cal-month-title">{{ grid.bounds.month_label_vi }}</h2>
+    <nav class="cq-cal-nav" aria-label="Điều hướng tháng">
+      <a href="{{ prev_url }}"
+         role="button"
+         class="secondary outline"
+         hx-get="{{ prev_url }}"
+         hx-target="#calendar-grid-region"
+         hx-swap="innerHTML">← Tháng trước</a>
+      <a href="{{ today_url }}"
+         role="button"
+         class="secondary outline"
+         hx-get="{{ today_url }}"
+         hx-target="#calendar-grid-region"
+         hx-swap="innerHTML">Tháng này</a>
+      <a href="{{ next_url }}"
+         role="button"
+         class="secondary outline"
+         hx-get="{{ next_url }}"
+         hx-target="#calendar-grid-region"
+         hx-swap="innerHTML">Tháng sau →</a>
+    </nav>
+  </div>
+
+  {% if not grid.has_any_events %}
+    <div class="empty-state cq-cal-empty-banner" role="status">
+      <strong class="empty-state-title">Chưa có sự kiện nào trong {{ grid.bounds.month_label_vi }}</strong>
+      <p class="empty-state-hint">Thử bật thêm lớp hiển thị ở trên hoặc chuyển sang tháng khác.</p>
+    </div>
+  {% endif %}
+
+  <div class="cq-cal-weekdays" aria-hidden="true">
+    {% for short_label, full_label in weekday_headers %}
+      <div class="cq-cal-weekday"><abbr title="{{ full_label }}">{{ short_label }}</abbr></div>
+    {% endfor %}
+  </div>
+
+  <div class="cq-cal-grid" role="region" aria-label="Lưới lịch {{ grid.bounds.month_label_vi }}">
+    {% for week in grid.weeks %}
+      {% for cell in week %}
+        <div class="cq-cal-cell{% if not cell.in_month %} is-outside-month{% endif %}{% if cell.is_today %} is-today{% endif %}{% if cell.pills.total_count == 0 %} is-empty-day{% endif %}"
+             data-date="{{ cell.day_iso }}">
+          <div class="cq-cal-cell__head">
+            <span class="cq-cal-day-weekday">{{ cell.weekday_full_vi }}, </span>
+            <span class="cq-cal-day-num">{{ cell.day_num }}</span>
+            <span class="cq-cal-day-month-mobile">/{{ "%02d"|format(cell.date.month) }}</span>
+            {% if cell.is_today %}
+              <span class="cq-cal-today-tag">Hôm nay</span>
+            {% endif %}
+          </div>
+
+          {% if cell.pills.visible %}
+            <ul class="cq-cal-cell__pills">
+              {% for pill in cell.pills.visible %}
+                <li>
+                  {% if pill.kind == "activity" %}
+                    <button type="button"
+                            class="cq-cal-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}"
+                            hx-get="{{ pill.modal_url }}"
+                            hx-target="#calendar-modal-body"
+                            hx-swap="innerHTML"
+                            title="{{ pill.tooltip }}"
+                            data-layer="{{ pill.layer }}"
+                            data-activity-id="{{ pill.activity_id }}">
+                      {% if pill.time_label %}<span class="cq-cal-pill__time">{{ pill.time_label }}</span>{% endif %}
+                      <span class="cq-cal-pill__title">{{ pill.title }}</span>
+                      {% if pill.category_code %}<span class="cq-cal-pill__cat">{{ pill.category_code }}</span>{% endif %}
+                    </button>
+                  {% else %}
+                    <div class="cq-cal-pill {{ pill.color_class }} cq-cal-pill--layer-busy"
+                         title="{{ pill.tooltip }}"
+                         data-layer="busy">
+                      {% if pill.time_label %}<span class="cq-cal-pill__time">{{ pill.time_label }}</span>{% endif %}
+                      <span class="cq-cal-pill__title">{{ pill.title }}</span>
+                    </div>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% elif cell.is_today %}
+            <p class="cq-cal-mobile-empty">Không có lịch</p>
+          {% endif %}
+
+          {% if cell.pills.overflow_count > 0 or cell.pills.compact_overflow_count > 0 %}
+            <button type="button"
+                    class="cq-cal-more{% if cell.pills.overflow_count == 0 %} cq-cal-more--compact-only{% endif %}"
+                    hx-get="{{ cell.day_url }}"
+                    hx-target="#calendar-modal-body"
+                    hx-swap="innerHTML"
+                    aria-label="Xem tất cả {{ cell.pills.total_count }} mục ngày {{ cell.day_iso }}">
+              {% if cell.pills.overflow_count > 0 %}<span class="cq-cal-more-desktop">+{{ cell.pills.overflow_count }} khác</span>{% endif %}
+              {% if cell.pills.compact_overflow_count > 0 %}<span class="cq-cal-more-compact">+{{ cell.pills.compact_overflow_count }} khác</span>{% endif %}
+            </button>
+          {% endif %}
+        </div>
+      {% endfor %}
+    {% endfor %}
+  </div>
+</div>

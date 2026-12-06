@@ -1,5 +1,5 @@
 {# activity_card(activity, extras=None) | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
-{% from "components/badge.html" import basis_badge %}
+{% from "components/badge.html" import basis_badge, status_badge %}
 {% macro activity_card(activity, extras=None) %}
 <article class="activity-card" data-activity-id="{{ activity.id }}">
   {#- Time column of the activity tray. vn_datetime prints "Thứ Bảy, 21/11/2026 · 07:30" (Frontend §5); the
@@ -31,20 +31,7 @@
     </h3>
     <div class="activity-meta-badges">
       {% if activity.status %}
-        {% set st = activity.status.value if activity.status.value is defined else activity.status %}
-        {% if st == 'cancelled' %}
-          <span class="badge badge-status-cancelled">Đã hủy</span>
-        {% elif st == 'draft' %}
-          <span class="badge badge-status-draft">Bản nháp</span>
-        {% elif st == 'pending_confirmation' %}
-          <span class="badge badge-status-pending">Chờ xác nhận</span>
-        {% elif st == 'rejected' %}
-          <span class="badge badge-status-rejected">Đã từ chối</span>
-        {% elif st == 'published' %}
-          <span class="badge badge-status-published">Đã công bố</span>
-        {% else %}
-          <span class="badge badge-status-unknown">Chưa rõ</span>
-        {% endif %}
+        {{ status_badge(activity.status) }}
       {% endif %}
 
       {% if activity.overall_basis == "mixed" %}

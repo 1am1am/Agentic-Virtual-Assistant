@@ -5,5 +5,3 @@ outbox/
 received/
 .env
 fanpage.png
-# Du lieu cua ban chay Docker (output gan ra may chu)
-docker-data/

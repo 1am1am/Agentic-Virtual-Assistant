@@ -1,6 +1,7 @@
 """scripts/seed_demo.py --base: accounts, password rules, orchestration (no database).
 
 Owner: M1 | Layer: test
+T1.12.3: the script refuses to run when APP_ENV=production.
 The two profile.service calls and the user lookup are replaced, so nothing here opens a database.
 """
 
@@ -127,3 +128,31 @@ def test_reset_demo_without_the_exact_word_is_cancelled_and_touches_no_database(
     """--reset-demo asks to type RESET; anything else stops before opening a session (M3)."""
     assert seed_demo.main(["--reset-demo"], confirm=lambda _: answer) == 1
     assert "Đã huỷ" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "argv", [["--base"], ["--activities"], ["--reset-demo", "--yes"], ["--reset-demo"]]
+)
+def test_seed_refuses_in_production(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], argv: list[str]
+) -> None:
+    """T1.12.3: no demo accounts (known password) and no demo reset on the production server."""
+    monkeypatch.setenv("APP_ENV", "production")
+
+    def boom(*_: object, **__: object) -> None:
+        raise AssertionError("must refuse before any database or confirmation prompt")
+
+    monkeypatch.setattr(seed_demo, "get_session_factory", boom)
+    monkeypatch.setattr(seed_demo, "_run_reset", boom)
+    monkeypatch.setattr(seed_demo, "_run_activities", boom)
+    with pytest.raises(SystemExit) as exc:
+        seed_demo.main(argv, environ={seed_demo.PASSWORD_ENV: "mat-khau-demo-1"}, confirm=boom)  # type: ignore[arg-type]
+    assert exc.value.code == 2  # same code as the usage error
+    err = capsys.readouterr().err
+    assert "production" in err and "mat-khau" not in err
+
+
+def test_seed_is_not_refused_in_demo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The refusal is only for production: in demo the normal flow (here: cancel at RESET) runs."""
+    monkeypatch.setenv("APP_ENV", "demo")
+    assert seed_demo.main(["--reset-demo"], confirm=lambda _: "no") == 1

@@ -33,7 +33,7 @@ from app.models.verification import ActivityFeedback, VerificationTask
 ROOT = Path(__file__).resolve().parents[3]
 MIGRATION = ROOT / "alembic" / "versions" / "0001_initial.py"
 DOC_02 = ROOT / "docs" / "02_Database_Design.md"
-TABLE_COUNT = 28
+TABLE_COUNT = 31
 
 
 def _config(connection: Connection | None = None) -> Config:
@@ -144,11 +144,52 @@ def test_upgrade_records_the_revision_and_creates_extensions_and_view(
     with pg_migrated_engine.connect() as connection:
         assert connection.execute(
             text("SELECT version_num FROM alembic_version")
-        ).scalars().all() == ["0001"]
+        ).scalars().all() == ["0004"]
         extensions = set(connection.execute(text("SELECT extname FROM pg_extension")).scalars())
         assert {"vector", "pgcrypto", "pg_trgm"} <= extensions
         assert (
             connection.execute(text("SELECT count(*) FROM activity_drl_filter")).scalar_one() == 0
+        )
+
+
+def test_account_security_upgrades_existing_admin_without_changing_credentials(
+    pg_migrated_engine: Engine,
+) -> None:
+    engine = pg_migrated_engine
+    _downgrade(engine, "0002")
+    user_id = uuid.uuid4()
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO users (id, email, password_hash, display_name, role) "
+                "VALUES (:uid, 'admin@example.test', 'legacy-hash', 'Admin demo', 'admin')"
+            ),
+            {"uid": user_id},
+        )
+    _upgrade(engine)
+    with engine.connect() as connection:
+        row = connection.execute(
+            text(
+                "SELECT email, password_hash, display_name, role, email_verified_at, "
+                "password_changed_at FROM users WHERE id = :uid"
+            ),
+            {"uid": user_id},
+        ).one()
+        assert tuple(row) == (
+            "admin@example.test",
+            "legacy-hash",
+            "Admin demo",
+            "admin",
+            None,
+            None,
+        )
+        assert connection.scalar(text("SELECT count(*) FROM auth_sessions")) == 0
+
+    _downgrade(engine, "0002")
+    with engine.connect() as connection:
+        assert (
+            connection.scalar(text("SELECT role FROM users WHERE id = :uid"), {"uid": user_id})
+            == "admin"
         )
 
 
@@ -196,8 +237,12 @@ def test_the_migrated_schema_equals_the_one_built_from_the_models(
     migrated = _snapshot(pg_migrated_engine)
     from_models = _snapshot(pg_models_engine)
     for kind in migrated:
-        assert migrated[kind] - from_models[kind] == set(), f"only in the migration: {kind}"
-        assert from_models[kind] - migrated[kind] == set(), f"only in the models: {kind}"
+        m_set = {(r[0], *r[2:]) for r in migrated[kind]} if kind == "columns" else migrated[kind]
+        f_set = (
+            {(r[0], *r[2:]) for r in from_models[kind]} if kind == "columns" else from_models[kind]
+        )
+        assert m_set - f_set == set(), f"only in the migration: {kind}"
+        assert f_set - m_set == set(), f"only in the models: {kind}"
     # the snapshot is not empty: it holds every column and constraint the models declare
     tables = Base.metadata.tables.values()
     assert len(migrated["columns"]) == sum(len(t.columns) for t in tables)

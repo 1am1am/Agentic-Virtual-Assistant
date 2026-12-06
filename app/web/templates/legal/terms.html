@@ -1,0 +1,49 @@
+{#- Public terms of service (/terms).
+    Owner: M7 / M1 | Conventions: docs/modules/Frontend_and_User_Interface.md
+    Static legal page: show_regulation_footer=false so anonymous visits make zero DB queries. -#}
+{% extends "base.html" %}
+{% set show_regulation_footer = false %}
+{% block title %}Điều khoản sử dụng - CampusQuest{% endblock %}
+{% block content %}
+<main class="container cq-page-narrow">
+  <header class="cq-page-head">
+    <h1>Điều khoản sử dụng</h1>
+    <p>Quy định cơ bản khi sử dụng ứng dụng CampusQuest Assistant dành cho sinh viên HCMUS.</p>
+  </header>
+
+  <div class="cq-stack">
+    <section class="cq-panel">
+      <h2>1. Phạm vi dịch vụ và miễn trừ dự án học tập</h2>
+      <p>CampusQuest là công cụ hỗ trợ học tập và lập kế hoạch do nhóm sinh viên Trường Đại học Khoa học Tự nhiên — ĐHQG TP.HCM (HCMUS) phát triển. Ứng dụng <strong>không phải cổng thông tin chính thức của Nhà trường</strong>.</p>
+      <ul>
+        <li>Các gợi ý hoạt động, trạng thái theo dõi và bảng tính Điểm Rèn Luyện (ĐRL) — bao gồm điểm "Tiềm năng", "Dự kiến" và đề xuất phân loại tiêu chí — <strong>chỉ mang tính chất tham khảo</strong>.</li>
+        <li>Kết quả ĐRL chính thức hoàn toàn căn cứ theo quyết định xét duyệt và công bố chính thức của Phòng Công tác Sinh viên / Hội đồng ĐRL Nhà trường.</li>
+      </ul>
+    </section>
+
+    <section class="cq-panel">
+      <h2>2. Trách nhiệm của người dùng</h2>
+      <ul>
+        <li>Bảo mật thông tin đăng nhập (email, mật khẩu) và không chia sẻ tài khoản cho người khác.</li>
+        <li>Khi gửi thông báo hoạt động hoặc báo cáo chỉnh sửa thông tin, cần cung cấp nội dung trung thực, liên quan đến hoạt động sinh viên, không đăng spam hoặc thông tin nhạy cảm cá nhân của người khác.</li>
+        <li>Luôn kiểm tra lại thời gian, địa điểm, hạn đăng ký và yêu cầu minh chứng tại thông báo gốc của đơn vị tổ chức trước khi tham gia.</li>
+      </ul>
+    </section>
+
+    <section class="cq-panel">
+      <h2>3. Kết nối Google Calendar và quyền ngắt kết nối</h2>
+      <p>Tính năng kết nối Google Calendar hoàn toàn tự nguyện. Bạn có quyền ngắt kết nối và xóa toàn bộ dữ liệu khoảng bận đã đồng bộ bất kỳ lúc nào bằng nút <strong>"Ngắt kết nối"</strong> tại <a href="/calendar">/calendar</a> (hoặc <code>/calendar/settings</code>) hoặc qua <a href="https://myaccount.google.com/permissions" rel="noopener noreferrer">Google Account Permissions</a>.</p>
+    </section>
+
+    <section class="cq-panel">
+      <h2>4. Thay đổi và liên hệ</h2>
+      <p>Nhóm phát triển có thể cập nhật tính năng và nội dung điều khoản trong quá trình vận hành thử nghiệm học kỳ. Thông tin chi tiết về dữ liệu cá nhân được nêu tại <a href="/privacy">Chính sách quyền riêng tư</a>. Phản hồi vui lòng gửi tại GitHub: <a href="https://github.com/1am1am/Agentic-Virtual-Assistant" rel="noopener noreferrer">https://github.com/1am1am/Agentic-Virtual-Assistant</a>.</p>
+    </section>
+
+    <div class="cq-cluster">
+      <a href="/" role="button" class="outline">Về trang chủ</a>
+      <a href="/privacy">Xem Chính sách quyền riêng tư</a>
+    </div>
+  </div>
+</main>
+{% endblock %}

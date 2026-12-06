@@ -176,7 +176,15 @@ def test_user_menu_has_a_post_logout_form_with_the_csrf_field() -> None:
     menu = soup(render(**AUTHED)).find("details", class_="site-user")
     assert menu.find("summary").get_text(strip=True) == "Tài khoản"
     labels = [a.get_text(strip=True) for a in menu.find_all("a")]
-    assert labels == ["Hồ sơ", "Hoạt động cần kiểm tra", "Thông báo", "Quy định ĐRL"]
+    assert labels == [
+        "Tài khoản",
+        "Hồ sơ",
+        "Hoạt động cần kiểm tra",
+        "Bài tôi đã gửi",
+        "Thông báo",
+        "Quy định ĐRL",
+    ]
+    assert menu.find("a", href="/account").get_text(strip=True) == "Tài khoản"
     form = menu.find("form")
     assert form["method"] == "post" and form["action"] == "/logout"
     field = form.find("input", attrs={"type": "hidden"})
@@ -235,6 +243,17 @@ def test_anonymous_pages_do_not_show_the_regulation_line(regulation: dict[str, o
     regulation["value"] = REGULATION_OFFICIAL
     footer = soup(render()).find("footer").get_text(" ", strip=True)
     assert "Quy chế ĐRL 2026" not in footer and "Chưa có quy định" not in footer
+
+
+def test_footer_links_privacy_and_terms_for_anonymous_and_logged_in_users(
+    regulation: dict[str, object],
+) -> None:
+    regulation["value"] = None
+    for context in ({}, AUTHED):
+        footer = soup(render(**context)).find("footer")
+        links = {a["href"]: a.get_text(strip=True) for a in footer.find_all("a")}
+        assert links["/privacy"] == "Chính sách quyền riêng tư"
+        assert links["/terms"] == "Điều khoản sử dụng"
 
 
 def test_a_page_can_skip_the_regulation_lookup(regulation: dict[str, object]) -> None:

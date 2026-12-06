@@ -367,9 +367,9 @@ def test_activity_dto_session_date_only_validation(orm_bundle: Any) -> None:
         )
 
 
-def test_activity_dto_rejects_naive_or_non_utc_datetimes(orm_bundle: Any) -> None:
-    """Naive or non-UTC datetimes fail immediately."""
-    # 1. Naive start_at
+def test_activity_dto_rejects_naive_and_normalizes_aware_db_datetimes(orm_bundle: Any) -> None:
+    """Naive datetimes fail immediately; aware PostgreSQL TIMESTAMPTZ values normalize to UTC."""
+    # 1. Naive start_at -> rejected
     act_naive_start = _make_valid_orm_activity(
         orm_bundle,
         start_at=datetime(2026, 11, 25, 8, 0, 0),  # no tzinfo
@@ -377,15 +377,20 @@ def test_activity_dto_rejects_naive_or_non_utc_datetimes(orm_bundle: Any) -> Non
     with pytest.raises(ValueError, match="timezone-aware UTC"):
         _activity_dto_from_row(act_naive_start, sessions=[], source_urls=[], overall_basis=None)
 
-    # 2. Non-UTC offset start_at (+07:00)
+    # 2. Aware non-UTC offset start_at (+07:00 from PG session TimeZone) -> normalized to UTC
+    vn_start = datetime(2026, 11, 25, 15, 0, 0, tzinfo=ZoneInfo("Asia/Ho_Chi_Minh"))
+    vn_end = datetime(2026, 11, 25, 17, 0, 0, tzinfo=ZoneInfo("Asia/Ho_Chi_Minh"))
     act_offset_start = _make_valid_orm_activity(
         orm_bundle,
-        start_at=datetime(2026, 11, 25, 8, 0, 0, tzinfo=ZoneInfo("Asia/Ho_Chi_Minh")),
+        start_at=vn_start,
+        end_at=vn_end,
     )
-    with pytest.raises(ValueError, match="timezone-aware UTC"):
-        _activity_dto_from_row(act_offset_start, sessions=[], source_urls=[], overall_basis=None)
+    dto = _activity_dto_from_row(act_offset_start, sessions=[], source_urls=[], overall_basis=None)
+    assert dto.start_at == datetime(2026, 11, 25, 8, 0, 0, tzinfo=UTC)
+    assert dto.start_at.utcoffset() == timedelta(0)
+    assert dto.end_at == datetime(2026, 11, 25, 10, 0, 0, tzinfo=UTC)
 
-    # 3. Naive created_at
+    # 3. Naive created_at -> rejected
     act_naive_created = _make_valid_orm_activity(
         orm_bundle,
         created_at=datetime(2026, 11, 20, 10, 0, 0),
@@ -393,7 +398,7 @@ def test_activity_dto_rejects_naive_or_non_utc_datetimes(orm_bundle: Any) -> Non
     with pytest.raises(ValueError, match="timezone-aware UTC"):
         _activity_dto_from_row(act_naive_created, sessions=[], source_urls=[], overall_basis=None)
 
-    # 4. Naive session start_at
+    # 4. Naive session start_at -> rejected
     act_orm = _make_valid_orm_activity(orm_bundle)
     s_naive = _make_valid_orm_session(
         orm_bundle,

@@ -42,8 +42,17 @@
             <strong>{{ icon("check") }}Đã công bố hoạt động</strong>
             <p>{{ out.message_vi }}</p>
             {% if out.activity_id %}
-              <a href="/activities/{{ out.activity_id }}" role="button">Xem hoạt động</a>
+              <a href="/activities/{{ out.activity_id }}?back=/submissions/{{ submission.raw_announcement_id }}" role="button">Xem hoạt động</a>
             {% endif %}
+          {% elif kind == 'pending_review' %}
+            <strong>{{ icon("clock") }}Đã chuyển sang hàng đợi duyệt</strong>
+            <p>{{ out.message_vi }}</p>
+            <div class="status-actions">
+              {% if out.activity_id %}
+                <a href="/activities/{{ out.activity_id }}?back=/submissions/{{ submission.raw_announcement_id }}" role="button" class="secondary">Xem bài đang chờ duyệt</a>
+              {% endif %}
+              <a href="/submissions" role="button" class="outline">Bài tôi đã gửi</a>
+            </div>
           {% elif kind == 'needs_confirmation' or kind == 'merged_needs_confirmation' %}
             <strong>{{ icon("alert") }}Cần kiểm tra thông tin</strong>
             <p>{{ out.message_vi }}</p>
@@ -54,11 +63,13 @@
             <strong>{{ icon("info") }}{{ out.message_vi }}</strong>
             {% if out.activity_id %}
               <div class="status-actions">
-                <a href="/activities/{{ out.activity_id }}" role="button" class="secondary">Xem hoạt động đã có</a>
+                <a href="/activities/{{ out.activity_id }}?back=/submissions/{{ submission.raw_announcement_id }}" role="button" class="secondary">Xem hoạt động đã có</a>
+                {% if refetchable_activity_ids is not defined or out.activity_id in refetchable_activity_ids %}
                 <form method="post" action="/activities/{{ out.activity_id }}/refetch" class="inline-form">
                   <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
                   <button type="submit" class="outline">Kiểm tra cập nhật</button>
                 </form>
+                {% endif %}
               </div>
             {% endif %}
           {% elif kind == 'notice_target_not_found' %}

@@ -159,7 +159,7 @@ def test_read_visibility_clause_known_viewer(orm_bundle: _CatalogModelsBundle) -
     # Literal SQL shows clean boolean logic
     literal_sql = _compile_literal_sql(stmt)
     assert (
-        "activities.status IN ('published', 'cancelled') OR activities.status = 'pending_confirmation' AND activities.created_by = "
+        "activities.status IN ('published', 'cancelled') OR activities.status IN ('pending_confirmation', 'pending_review') AND activities.created_by = "
         in literal_sql
     )
     assert str(viewer_id) in literal_sql
@@ -256,7 +256,7 @@ def test_dedup_candidate_visibility_excludes_cancelled(
     clause_anon = _dedup_candidate_visibility_clause(orm_bundle, submitter_id=None)
     stmt_anon = Select(orm_bundle.Activity).where(clause_anon)
     literal_anon = _compile_literal_sql(stmt_anon)
-    assert "activities.status = 'published'" in literal_anon
+    assert "activities.status IN ('published', 'pending_review')" in literal_anon
     assert "cancelled" not in literal_anon
     assert "pending_confirmation" not in literal_anon
 
@@ -265,7 +265,7 @@ def test_dedup_candidate_visibility_excludes_cancelled(
     stmt_known = Select(orm_bundle.Activity).where(clause_known)
     literal_known = _compile_literal_sql(stmt_known)
     assert (
-        "activities.status = 'published' OR activities.status = 'pending_confirmation' AND activities.created_by = "
+        "activities.status IN ('published', 'pending_review') OR activities.status = 'pending_confirmation' AND activities.created_by = "
         in literal_known
     )
     # Strictly excludes cancelled
@@ -494,6 +494,12 @@ def test_visibility_truth_table_via_actual_sql_ast(
         (ActivityStatus.PENDING_CONFIRMATION, creator_id, None, False, False),
         (ActivityStatus.PENDING_CONFIRMATION, None, None, False, False),
         (ActivityStatus.PENDING_CONFIRMATION, None, creator_id, False, False),
+        # 3b. Pending review (Plan 4A): readable ONLY by matching creator; dedup candidate for cross-source merge
+        (ActivityStatus.PENDING_REVIEW, creator_id, creator_id, True, True),
+        (ActivityStatus.PENDING_REVIEW, creator_id, other_viewer_id, False, True),
+        (ActivityStatus.PENDING_REVIEW, creator_id, None, False, True),
+        (ActivityStatus.PENDING_REVIEW, None, None, False, True),
+        (ActivityStatus.PENDING_REVIEW, None, creator_id, False, True),
         # 4. Draft: never readable, never dedup candidate
         (ActivityStatus.DRAFT, creator_id, creator_id, False, False),
         (ActivityStatus.DRAFT, creator_id, None, False, False),

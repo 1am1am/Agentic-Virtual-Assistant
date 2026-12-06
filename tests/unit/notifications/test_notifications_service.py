@@ -394,3 +394,72 @@ def test_mark_read_mark_all_read_and_ownership_isolation(db: Session, freeze_now
 
 def test_service_reexports_deliver_due_notifications_for_app_jobs() -> None:
     assert service.deliver_due_notifications is delivery.deliver_due_notifications
+
+
+def test_dismiss_verification_notifications_removes_closed_tasks_and_keeps_open_and_others(
+    db: Session, freeze_now
+) -> None:
+    freeze_now("2026-11-23T11:00:00+07:00")
+    user_a, user_b = uuid4(), uuid4()
+    aid_closed, aid_open = uuid4(), uuid4()
+    task_dup, task_uncertain, task_open, task_other_user = uuid4(), uuid4(), uuid4(), uuid4()
+
+    # Two tasks closed together for one confirmation form
+    for tid in (task_dup, task_uncertain):
+        service.notify(
+            db,
+            user_a,
+            NotificationType.VERIFICATION_NEEDED,
+            aid_closed,
+            "Cần xác nhận",
+            "Kiểm tra hoạt động.",
+            payload=NotificationPayload(task_id=tid, link=f"/confirm/{aid_closed}"),
+        )
+    # Another open verification task for user_a
+    service.notify(
+        db,
+        user_a,
+        NotificationType.VERIFICATION_NEEDED,
+        aid_open,
+        "Yêu cầu khác đang mở",
+        "Vẫn phải hiện.",
+        payload=NotificationPayload(task_id=task_open, link=f"/confirm/{aid_open}"),
+    )
+    # A non-verification notification for user_a
+    service.notify(
+        db,
+        user_a,
+        NotificationType.ACTIVITY_CHANGED,
+        aid_closed,
+        "Hoạt động thay đổi",
+        "Đổi địa điểm.",
+        payload=NotificationPayload(revision_id=uuid4()),
+    )
+    # Another user's verification notification
+    service.notify(
+        db,
+        user_b,
+        NotificationType.VERIFICATION_NEEDED,
+        aid_closed,
+        "Của user B",
+        "Không được xóa.",
+        payload=NotificationPayload(task_id=task_other_user, link=f"/confirm/{aid_closed}"),
+    )
+
+    assert service.unread_count(db, user_a) == 4
+    assert len(service.list_notifications(db, user_a)) == 4
+
+    # Dismissing both closed task_ids removes them from list and bell count
+    dismissed = service.dismiss_verification_notifications(db, user_a, [task_dup, task_uncertain])
+    assert dismissed == 2
+    assert service.unread_count(db, user_a) == 2
+    remaining_a = service.list_notifications(db, user_a)
+    assert len(remaining_a) == 2
+    remaining_task_ids = {n.payload.task_id for n in remaining_a}
+    assert task_open in remaining_task_ids
+    assert task_dup not in remaining_task_ids
+    assert task_uncertain not in remaining_task_ids
+
+    # User B's notification is untouched, and dismissing user_b's task as user_a is a no-op
+    assert service.dismiss_verification_notifications(db, user_a, [task_other_user]) == 0
+    assert service.unread_count(db, user_b) == 1

@@ -36,14 +36,15 @@ class FakeScheduler:
 def test_register_jobs_adds_each_job_once_per_id() -> None:
     scheduler = FakeScheduler()
     jobs.register_jobs(scheduler)
-    assert len(scheduler.added) == 4  # 3 module jobs + the ING-03 source links (last)
+    assert len(scheduler.added) == 5
     expected = [
+        (jobs.run_auth_cleanup, jobs.AUTH_CLEANUP_JOB_ID, {"hours": 1}),
         (jobs.run_drl_sweep, jobs.DRL_SWEEP_JOB_ID, {"hours": 1}),
         (jobs.run_expire_tasks, jobs.VERIFICATION_EXPIRE_JOB_ID, {"hours": 1}),
         (jobs.run_deliver_notifications, jobs.NOTIFICATIONS_DELIVER_JOB_ID, {"minutes": 15}),
     ]
     for (args, kwargs), (function, job_id, interval) in zip(
-        scheduler.added[:3], expected, strict=True
+        scheduler.added[:4], expected, strict=True
     ):
         assert args == (function, "interval")
         assert kwargs == {
@@ -54,14 +55,14 @@ def test_register_jobs_adds_each_job_once_per_id() -> None:
             "coalesce": True,
         }
     ids = [kwargs["id"] for _, kwargs in scheduler.added]
-    assert len(set(ids)) == 4
+    assert len(set(ids)) == 5
 
 
 def test_register_jobs_adds_the_source_links_check_every_three_hours() -> None:
     """ING-03 option C: the listing pages are read every `interval_hours` of sources.yaml (3)."""
     scheduler = FakeScheduler()
     jobs.register_jobs(scheduler)
-    args, kwargs = scheduler.added[3]
+    args, kwargs = scheduler.added[-1]
     assert args == (jobs.run_source_links, "interval")
     assert kwargs == {
         "hours": 3,
@@ -261,7 +262,7 @@ def test_lifespan_starts_and_stops_the_scheduler(monkeypatch: pytest.MonkeyPatch
         async with jobs.lifespan(_app_with("s" * 32)):
             assert scheduler.started
             assert scheduler.shutdown_args is None
-            assert len(scheduler.added) == 4
+            assert len(scheduler.added) == 5
 
     asyncio.run(run())
     assert started == [True]

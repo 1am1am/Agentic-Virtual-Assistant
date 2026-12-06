@@ -8,6 +8,7 @@ Module doc: docs/modules/M04_Regulation_and_Notifications.md
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -25,6 +26,7 @@ from app.modules.notifications.delivery import deliver_due_notifications
 __all__ = [
     "cancel_pending",
     "deliver_due_notifications",
+    "dismiss_verification_notifications",
     "list_notifications",
     "mark_all_read",
     "mark_read",
@@ -121,6 +123,15 @@ def _build_dedupe_key(
             )
         assert payload.field is not None
         return f"report_received:{user_id}:{activity_id}:{payload.field.value}"
+
+    if type == NotificationType.MODERATION_DECISION:
+        if activity_id is None:
+            raise ValidationError(
+                "Thông báo kết quả duyệt bài cần mã hoạt động.",
+                details={"activity_id": "Thiếu activity_id."},
+            )
+        rev_part = str(payload.revision_id) if payload.revision_id is not None else "decision"
+        return f"moderation_decision:{user_id}:{activity_id}:{rev_part}"
 
     raise ValidationError(
         "Loại thông báo không được hỗ trợ.",
@@ -224,6 +235,35 @@ def cancel_pending(
             Notification.activity_id == activity_id,
             Notification.type.in_(type_values),
             Notification.delivered_at.is_(None),
+            Notification.cancelled.is_(False),
+        )
+        .values(cancelled=True)
+    )
+    result = db.execute(stmt)
+    return int(result.rowcount or 0)
+
+
+def dismiss_verification_notifications(
+    db: Session,
+    user_id: UUID,
+    task_ids: Sequence[UUID],
+) -> int:
+    """Remove delivered or pending `verification_needed` notifications for closed `task_ids`.
+
+    Marks matching notifications `cancelled=True` so they disappear from both
+    `list_notifications` and `unread_count` (bell badge) while leaving other open tasks
+    and other notification types intact. Never commits the session.
+    """
+    unique_ids = list(dict.fromkeys(task_ids))
+    if not unique_ids:
+        return 0
+    dedupe_keys = [f"verification_needed:{tid}" for tid in unique_ids]
+    stmt = (
+        update(Notification)
+        .where(
+            Notification.user_id == user_id,
+            Notification.type == NotificationType.VERIFICATION_NEEDED.value,
+            Notification.dedupe_key.in_(dedupe_keys),
             Notification.cancelled.is_(False),
         )
         .values(cancelled=True)

@@ -19,6 +19,7 @@ from app.modules.drl.regulation_loader import (
     activate_version,
     get_active_regulation,
     get_regulation,
+    list_category_refs,
     load_regulation_file,
 )
 from app.modules.drl.retrieval import retrieve_rule_passages
@@ -34,6 +35,7 @@ __all__ = [
     "activate_version",
     "get_active_regulation",
     "get_regulation",
+    "list_category_refs",
     "load_regulation_file",
     "map_category_alias",
     "check_explicit_claims",

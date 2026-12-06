@@ -838,3 +838,117 @@ def test_merge_into_strips_legacy_status_field_choice_per_io_26(
     )
     assert res.activity_id == candidate_id
     assert merged_choices_seen == [{ActivityField.LOCATION: "new"}]
+
+
+def test_merge_requires_confirmation_for_uncertain_new_value_and_dismisses_all_closed_task_notifications(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Uncertain new value selected in merge requires confirmation, and closing multiple tasks dismisses every task_id."""
+    from app.modules.verification import tasks as tasks_mod
+
+    session = FakeVerificationSession()
+    user_id = uuid4()
+    pending_id = uuid4()
+    candidate_id = uuid4()
+    t0 = datetime(2026, 11, 19, 8, 0, tzinfo=UTC)
+    uf = [
+        UncertainField(
+            field=ActivityField.START,
+            code=UncertaintyCode.YEAR_INFERRED,
+            message_vi="Năm suy đoán 2026",
+        )
+    ]
+    pending_act = _make_activity_dto(
+        pending_id,
+        created_by=user_id,
+        status=ActivityStatus.PENDING_CONFIRMATION,
+        uncertain=uf,
+    )
+    candidate_act = _make_activity_dto(
+        candidate_id,
+        created_by=user_id,
+        status=ActivityStatus.PUBLISHED,
+    )
+    dup_task = VerificationTask(
+        id=uuid4(),
+        type=VerificationTaskType.POSSIBLE_DUPLICATE.value,
+        user_id=user_id,
+        activity_id=pending_id,
+        candidate_activity_id=candidate_id,
+        raw_announcement_id=None,
+        payload=VerificationPayload().model_dump(mode="json"),
+        status=TaskStatus.OPEN.value,
+        answer=None,
+        answered_at=None,
+        created_at=t0,
+        expires_at=t0 + timedelta(days=14),
+    )
+    uncertain_task = VerificationTask(
+        id=uuid4(),
+        type=VerificationTaskType.UNCERTAIN_FIELDS.value,
+        user_id=user_id,
+        activity_id=pending_id,
+        candidate_activity_id=None,
+        raw_announcement_id=None,
+        payload=VerificationPayload(uncertain_fields=uf).model_dump(mode="json"),
+        status=TaskStatus.OPEN.value,
+        answer=None,
+        answered_at=None,
+        created_at=t0,
+        expires_at=t0 + timedelta(days=14),
+    )
+    session.add(dup_task)
+    session.add(uncertain_task)
+
+    dismissed_calls: list[tuple[UUID, list[UUID]]] = []
+    monkeypatch.setattr(
+        tasks_mod,
+        "_safe_dismiss_verification_notifications",
+        lambda _db, uid, tids: dismissed_calls.append((uid, list(tids))) or len(tids),
+    )
+    monkeypatch.setattr(
+        verification_service._catalog_service,
+        "get_activity",
+        lambda _db, aid, *, viewer_user_id=None: (
+            pending_act if aid == pending_id else candidate_act
+        ),
+    )
+    monkeypatch.setattr(
+        verification_service._catalog_service,
+        "merge_into",
+        lambda *_args: None,
+    )
+
+    # Choosing "new" on uncertain START without confirming fails 422 and keeps tasks open
+    with pytest.raises(ValidationError):
+        verification_service.submit_confirmation(
+            session,  # type: ignore[arg-type]
+            user_id,
+            pending_id,
+            ConfirmationAnswer(
+                is_activity=True,
+                duplicate_choice="same",
+                field_choices={ActivityField.START: "new"},
+            ),
+        )
+    assert dismissed_calls == []
+    assert dup_task.status == TaskStatus.OPEN.value
+
+    # Confirming START succeeds, closes BOTH tasks, and dismisses BOTH task_ids
+    res = verification_service.submit_confirmation(
+        session,  # type: ignore[arg-type]
+        user_id,
+        pending_id,
+        ConfirmationAnswer(
+            is_activity=True,
+            duplicate_choice="same",
+            field_choices={ActivityField.START: "new"},
+            confirmed_fields=[ActivityField.START],
+        ),
+    )
+    assert res.activity_id == candidate_id
+    assert dup_task.status == TaskStatus.ANSWERED.value
+    assert uncertain_task.status == TaskStatus.ANSWERED.value
+    assert len(dismissed_calls) == 1
+    assert dismissed_calls[0][0] == user_id
+    assert set(dismissed_calls[0][1]) == {dup_task.id, uncertain_task.id}

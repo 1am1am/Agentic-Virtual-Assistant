@@ -96,7 +96,9 @@ def test_seeded_activities_are_in_the_catalog_for_other_students(
     make_user: Callable[..., UUID],
     login_as: Callable[..., TestClient],
     session_factory: sessionmaker[Session],
+    freeze_now: Callable[..., datetime],
 ) -> None:
+    freeze_now("2026-12-01T10:00:00+07:00")
     make_user(SV2)
     run_seed(session_factory)
     make_user("sv1@campusquest.test")
