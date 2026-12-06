@@ -513,7 +513,7 @@ def test_award_option_category_id_persisted_and_filtered(
     """Verify category_id persistence, readback, activity_drl_filter, and multi-version isolation."""
     from uuid import UUID
 
-    from app.models.activity import Activity
+    from app.models.catalog import Activity
     from sqlalchemy import text
 
     from app.contracts.drl import CategoryDTO, RegulationDTO, RuleDTO
@@ -524,9 +524,10 @@ def test_award_option_category_id_persisted_and_filtered(
         OrganizerLevel,
         ParticipantRole,
         RegulationStatus,
+        TermScope,
     )
     from app.models.drl_eval import DrlAwardOption
-    from app.models.regulation import DrlCategory, RegulationVersion
+    from app.models.regulation import DrlCategory, DrlRule, RegulationVersion
 
     reg1_id = uuid4()
     reg2_id = uuid4()
@@ -545,15 +546,17 @@ def test_award_option_category_id_persisted_and_filtered(
                     id=reg1_id,
                     code="REG-M5-V1",
                     name="M5 Reg V1",
+                    is_test_fixture=True,
+                    term_scope=TermScope.SEMESTER.value,
                     status=RegulationStatus.ARCHIVED.value,
-                    total_max_points=100.0,
                 ),
                 RegulationVersion(
                     id=reg2_id,
                     code="REG-M5-V2",
                     name="M5 Reg V2",
+                    is_test_fixture=True,
+                    term_scope=TermScope.SEMESTER.value,
                     status=RegulationStatus.ACTIVE.value,
-                    total_max_points=100.0,
                 ),
             ]
         )
@@ -576,20 +579,36 @@ def test_award_option_category_id_persisted_and_filtered(
                     max_points=25.0,
                     position=1,
                 ),
+                DrlRule(
+                    id=rule1_id,
+                    regulation_version_id=reg1_id,
+                    category_id=cat1_c4_id,
+                    code="R_C4_BLOOD",
+                    description="Hien mau tinh nguyen",
+                    conditions={"features_any": ["hien_mau"]},
+                    points_min=5.0,
+                    points_max=5.0,
+                    citation="Dieu 4.1",
+                    source_text="Hien mau tinh nguyen",
+                    specificity=1,
+                ),
                 Activity(
                     id=act_est_id,
                     title="Hien mau tinh nguyen",
                     status=ActivityStatus.PUBLISHED.value,
+                    confidence_level=ConfidenceLevel.HIGH.value,
                 ),
                 Activity(
                     id=act_exp_id,
                     title="Hoat dong explicit",
                     status=ActivityStatus.PUBLISHED.value,
+                    confidence_level=ConfidenceLevel.HIGH.value,
                 ),
                 Activity(
                     id=act_unk_id,
                     title="Hoat dong chua xac dinh",
                     status=ActivityStatus.PUBLISHED.value,
+                    confidence_level=ConfidenceLevel.HIGH.value,
                 ),
             ]
         )
@@ -599,50 +618,54 @@ def test_award_option_category_id_persisted_and_filtered(
         id=reg1_id,
         code="REG-M5-V1",
         name="M5 Reg V1",
-        status=RegulationStatus.ARCHIVED,
-        total_max_points=100.0,
-        categories=[
-            CategoryDTO(code="C4", name="C4 V1", max_points=25.0, aliases=["hien mau"], position=1)
-        ],
+        is_test_fixture=True,
+        term_scope=TermScope.SEMESTER,
+        categories=[CategoryDTO(code="C4", name="C4 V1", max_points=25.0, position=1)],
+        features=[],
         rules=[
             RuleDTO(
                 id=rule1_id,
                 code="R_C4_BLOOD",
                 category_code="C4",
-                role=ParticipantRole.PARTICIPANT,
+                description="Hien mau tinh nguyen",
+                conditions={"features_any": ["hien_mau"]},
                 points_min=5.0,
                 points_max=5.0,
-                required_tags=["hien_mau"],
+                per_term_cap=None,
                 citation="Dieu 4.1",
+                source_text="Hien mau tinh nguyen",
+                specificity=1,
             )
         ],
-        created_at=now,
     )
     reg2_dto = RegulationDTO(
         id=reg2_id,
         code="REG-M5-V2",
         name="M5 Reg V2",
-        status=RegulationStatus.ACTIVE,
-        total_max_points=100.0,
-        categories=[
-            CategoryDTO(code="C4", name="C4 V2", max_points=25.0, aliases=["hien mau"], position=1)
-        ],
+        is_test_fixture=True,
+        term_scope=TermScope.SEMESTER,
+        categories=[CategoryDTO(code="C4", name="C4 V2", max_points=25.0, position=1)],
+        features=[],
         rules=[],
-        created_at=now,
     )
 
     def _make_act(aid: UUID, title: str, explicit_claims: list[ExplicitDRLClaim]) -> ActivityDTO:
         return ActivityDTO(
             id=aid,
             title=title,
-            description=title,
+            summary=None,
+            organizer=None,
+            format=ActivityFormat.OFFLINE,
+            campus_code=None,
+            start_at=now,
+            start_has_time=True,
+            end_at=None,
+            registration_deadline=None,
+            tags=[],
             status=ActivityStatus.PUBLISHED,
-            organizer_name=None,
-            organizer_level=OrganizerLevel.UNKNOWN,
-            activity_types=[],
-            topics=[],
-            target_audience=None,
+            overall_basis=None,
             location_text=None,
+            online_platform=None,
             sessions=[],
             attendance_requirement=AttendanceRequirement.UNKNOWN,
             registration_url=None,
@@ -714,7 +737,11 @@ def test_award_option_category_id_persisted_and_filtered(
     monkeypatch.setattr(
         evaluation,
         "tag_activity",
-        lambda act: ["hien_mau"] if act.id == act_est_id else [],
+        lambda act, _reg: (
+            ["hien_mau"] if act.id == act_est_id else [],
+            OrganizerLevel.UNKNOWN,
+            False,
+        ),
     )
 
     with session_factory() as db:
@@ -724,8 +751,8 @@ def test_award_option_category_id_persisted_and_filtered(
         )
         ev_est = evaluation.evaluate_activity(db, act_est_id, force=True)
         assert ev_est is not None
-        assert ev_est.award_options[0].category_code == "C4"
-        assert ev_est.award_options[0].category_name == "C4 V1"
+        assert ev_est.options[0].category_code == "C4"
+        assert ev_est.options[0].category_name == "C4 V1"
 
         # 2. Explicit with category (rule_id=None) under reg2 (same category_code 'C4')
         monkeypatch.setattr(
@@ -733,13 +760,13 @@ def test_award_option_category_id_persisted_and_filtered(
         )
         ev_exp = evaluation.evaluate_activity(db, act_exp_id, force=True)
         assert ev_exp is not None
-        assert ev_exp.award_options[0].category_code == "C4"
-        assert ev_exp.award_options[0].category_name == "C4 V2"
+        assert ev_exp.options[0].category_code == "C4"
+        assert ev_exp.options[0].category_name == "C4 V2"
 
         # 3. Unknown category -> category_id IS NULL
         ev_unk = evaluation.evaluate_activity(db, act_unk_id, force=True)
         assert ev_unk is not None
-        assert ev_unk.award_options[0].category_code is None
+        assert ev_unk.options[0].category_code is None
         db.commit()
 
         # Verify DB foreign keys point to the exact regulation_version's DrlCategory
