@@ -161,8 +161,8 @@ def test_no_m9_template_uses_unsafe_jinja_filter() -> None:
         _TEMPLATES_ROOT / "components" / "open_tasks.html",
     ]
     assert (
-        len(m9_template_files) == 13
-    )  # + ingestion/sources.html (ING-03), ingestion/submissions.html (Plan 4A)
+        len(m9_template_files) == 15
+    )  # + ingestion/{sources,submissions}.html, verification/{_diff,closed}.html
     for path in m9_template_files:
         content = path.read_text(encoding="utf-8")
         assert "|safe" not in content and "| safe" not in content, f"Unsafe filter in {path}"
@@ -201,7 +201,7 @@ def test_every_m9_post_form_carries_csrf_field_and_no_fake_user_fallback() -> No
             total_post_forms += 1
             body = match.group(1)
             assert "csrf_token" in body, f"POST form in {path.name} is missing csrf_token input"
-    assert total_post_forms == 12  # + the send form of ingestion/sources.html (ING-03 option C)
+    assert total_post_forms == 14  # + separate reject-draft forms in confirm.html & conflict.html
 
 
 def test_m9_submit_smoke_with_shared_templates_and_csrf_protection() -> None:
@@ -667,3 +667,579 @@ def test_submitter_edit_form_submit_label_and_single_field_edit_vn_time(
     edit_date_only = build_single_field_edit(ActivityField.START, "2026-12-09")
     assert edit_date_only.start_at == datetime(2026, 12, 8, 17, 0, tzinfo=UTC)
     assert edit_date_only.start_has_time is False
+
+
+def test_two_step_duplicate_flow_branches_diff_and_separate_reject_action(
+    fixture_activities: dict[str, ActivityDTO],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Task 1 & 2: Step 1 asks Cùng/Khác first (no edit form), highlights diff + legend, separates reject,
+    and routes each branch (same/no-diff, same/conflict+uncertain, different/uncertain, different/complete)."""
+    now = datetime(2026, 11, 20, 8, 0, tzinfo=UTC)
+    owner = CurrentUser(id=uuid4(), email="m9.two.step@example.test", display_name="Owner")
+    candidate_id = uuid4()
+    pending_id = uuid4()
+
+    candidate = fixture_activities["single_offline"].model_copy(
+        update={
+            "id": candidate_id,
+            "title": "Hội thảo Kỹ năng phỏng vấn",
+            "summary": "Mô tả chi tiết hoạt động ngoại khóa HCMUS. " * 12,
+            "status": ActivityStatus.PUBLISHED,
+            "start_at": datetime(2026, 12, 10, 1, 0, tzinfo=UTC),
+            "end_at": datetime(2026, 12, 10, 4, 0, tzinfo=UTC),
+        }
+    )
+    uncertain_start = UncertainField(
+        field=ActivityField.START,
+        code=UncertaintyCode.YEAR_INFERRED,
+        message_vi="Năm suy đoán 2026",
+    )
+    pending = candidate.model_copy(
+        update={
+            "id": pending_id,
+            "created_by": owner.id,
+            "title": "Hội thảo Kỹ năng phỏng vấn kiểm tự động",
+            "summary": ("Mô tả chi tiết hoạt động ngoại khóa HCMUS. " * 12) + "Thêm phần hỏi đáp.",
+            "status": ActivityStatus.PENDING_CONFIRMATION,
+            "start_at": datetime(2026, 12, 11, 1, 0, tzinfo=UTC),
+            "end_at": datetime(2026, 12, 11, 4, 0, tzinfo=UTC),
+            "uncertain_fields": [uncertain_start],
+        }
+    )
+
+    session = CombinedFakeSession()
+    session.add(
+        VerificationTask(
+            id=uuid4(),
+            type=VerificationTaskType.POSSIBLE_DUPLICATE.value,
+            user_id=owner.id,
+            activity_id=pending_id,
+            candidate_activity_id=candidate_id,
+            raw_announcement_id=None,
+            payload={},
+            status=TaskStatus.OPEN.value,
+            answer=None,
+            answered_at=None,
+            created_at=now,
+            expires_at=now + timedelta(days=14),
+        )
+    )
+    session.add(
+        VerificationTask(
+            id=uuid4(),
+            type=VerificationTaskType.UNCERTAIN_FIELDS.value,
+            user_id=owner.id,
+            activity_id=pending_id,
+            candidate_activity_id=None,
+            raw_announcement_id=None,
+            payload={"uncertain_fields": [uncertain_start.model_dump(mode="json")]},
+            status=TaskStatus.OPEN.value,
+            answer=None,
+            answered_at=None,
+            created_at=now,
+            expires_at=now + timedelta(days=14),
+        )
+    )
+
+    activities: dict[UUID, ActivityDTO] = {candidate_id: candidate, pending_id: pending}
+    merge_calls: list[dict[ActivityField, str]] = []
+    publish_calls: list[UUID] = []
+    reject_calls: list[UUID] = []
+    active_conflicts: list[FieldConflict] = [
+        FieldConflict(
+            field=ActivityField.START,
+            existing={"start_at": candidate.start_at.isoformat(), "start_has_time": True},
+            new={"start_at": pending.start_at.isoformat(), "start_has_time": True},
+            existing_source=ValueSource.AI,
+            existing_display_vi="08:00 10/12/2026",
+            new_display_vi="08:00 11/12/2026",
+        ),
+        FieldConflict(
+            field=ActivityField.TITLE,
+            existing=candidate.title,
+            new=pending.title,
+            existing_source=ValueSource.AI,
+            existing_display_vi=candidate.title,
+            new_display_vi=pending.title,
+        ),
+    ]
+
+    monkeypatch.setattr(
+        verification_web._catalog_service,
+        "get_activity",
+        lambda _db, aid, *, viewer_user_id=None: activities[aid],
+    )
+    monkeypatch.setattr(
+        verification_web.verification_service._catalog_service,
+        "get_activity",
+        lambda _db, aid, *, viewer_user_id=None: activities[aid],
+    )
+    monkeypatch.setattr(
+        verification_web.verification_service._catalog_service,
+        "compare_for_merge",
+        lambda _db, _actor, _from, _into: list(active_conflicts),
+    )
+    monkeypatch.setattr(
+        verification_web.verification_service._catalog_service,
+        "merge_into",
+        lambda _db, _actor, _from, _into, choices: merge_calls.append(dict(choices)),
+    )
+    monkeypatch.setattr(
+        verification_web.verification_service._catalog_service,
+        "publish_activity",
+        lambda _db, _actor, aid, _edit, _conf: (
+            publish_calls.append(aid)
+            or pending.model_copy(update={"status": ActivityStatus.PUBLISHED})
+        ),
+    )
+    monkeypatch.setattr(
+        verification_web.verification_service._catalog_service,
+        "reject_activity",
+        lambda _db, _actor, aid, _reason: reject_calls.append(aid),
+    )
+
+    client = TestClient(_build_test_app(session, owner), follow_redirects=False)
+
+    # Step 1: GET /confirm/{pending_id} shows Cùng/Khác + diff + legend, NO extracted edit form, separate reject form
+    step1 = client.get(f"/confirm/{pending_id}")
+    assert step1.status_code == 200
+    soup1 = BeautifulSoup(step1.text, "html.parser")
+    assert soup1.select_one(".duplicate-comparison-box") is not None
+    assert soup1.select_one(".extracted-fields-panel") is None
+    assert "Hoạt động đã có" in step1.text
+    assert "Thông báo vừa gửi" in step1.text
+    assert (
+        "Phần được tô và gạch chân là chữ khác nhau giữa hai bản. Đây là nội dung trong thông báo."
+        in step1.text
+    )
+    assert "Xem toàn văn hai bản" in step1.text
+    highlighted_marks = [el.get_text() for el in soup1.select(".cq-diff-mark")]
+    assert any("kiểm tự động" in text for text in highlighted_marks)
+    assert (
+        soup1.select_one("form.confirmation-main-form button[type='submit']").get_text(strip=True)
+        == "Tiếp tục"
+    )
+    # Reject is in its OWN separate form outside confirmation-main-form
+    reject_form = soup1.select_one("form.reject-draft-form")
+    assert reject_form is not None
+    assert reject_form.find_parent("form") is None
+    assert reject_form.select_one('input[name="is_activity"][value="false"]') is not None
+
+    # Step 1 -> choose "same" with conflicts -> redirects to ?choice=same (does NOT merge yet!)
+    go_same = client.post(
+        f"/confirm/{pending_id}",
+        data={"confirm_step": "duplicate", "duplicate_choice": "same", "is_activity": "true"},
+    )
+    assert go_same.status_code == 303
+    assert go_same.headers["location"] == f"/confirm/{pending_id}?choice=same"
+    assert merge_calls == []
+
+    # Step 2a: GET ?choice=same shows ONLY conflicting fields with diff, legend, and uncertain new-value checkbox
+    step2_same = client.get(f"/confirm/{pending_id}?choice=same")
+    assert step2_same.status_code == 200
+    assert "Giữ giá trị hiện tại" in step2_same.text
+    assert "Lấy giá trị mới" in step2_same.text
+    assert (
+        "Phần được tô và gạch chân là chữ khác nhau giữa hai bản. Đây là nội dung trong thông báo."
+        in step2_same.text
+    )
+    assert "Giá trị mới còn chưa rõ" in step2_same.text
+    assert 'name="confirmed_fields" value="start"' in step2_same.text
+
+    # Step 2a: picking "new" for uncertain START without checking confirmed_fields -> 422!
+    blocked_merge = client.post(
+        f"/confirm/{pending_id}",
+        data={
+            "confirm_step": "merge_conflicts",
+            "duplicate_choice": "same",
+            "choice_start": "new",
+            "choice_title": "existing",
+        },
+    )
+    assert blocked_merge.status_code == 422
+    assert "Vui lòng xác nhận các giá trị mới còn chưa rõ" in blocked_merge.text
+    assert merge_calls == []
+
+    # Step 1 -> choose "different" when uncertain fields exist -> redirects to ?choice=different
+    go_diff = client.post(
+        f"/confirm/{pending_id}",
+        data={"confirm_step": "duplicate", "duplicate_choice": "different", "is_activity": "true"},
+    )
+    assert go_diff.status_code == 303
+    assert go_diff.headers["location"] == f"/confirm/{pending_id}?choice=different"
+    assert publish_calls == []
+
+    step2_diff = client.get(f"/confirm/{pending_id}?choice=different")
+    assert step2_diff.status_code == 200
+    soup2_diff = BeautifulSoup(step2_diff.text, "html.parser")
+    assert soup2_diff.select_one(".extracted-fields-panel") is not None
+    assert soup2_diff.select_one('input[name="duplicate_choice"][value="different"]') is not None
+
+    # Step 2a: picking "new" for uncertain START WITH confirmed_fields -> merges with choices!
+    ok_merge = client.post(
+        f"/confirm/{pending_id}",
+        data={
+            "confirm_step": "merge_conflicts",
+            "duplicate_choice": "same",
+            "choice_start": "new",
+            "choice_title": "existing",
+            "confirmed_fields": ["start"],
+        },
+    )
+    assert ok_merge.status_code == 303
+    assert ok_merge.headers["location"] == f"/activities/{candidate_id}"
+    assert merge_calls == [{ActivityField.START: "new", ActivityField.TITLE: "existing"}]
+
+
+def test_closed_and_expired_links_show_status_to_owner_and_404_to_other_user(
+    fixture_activities: dict[str, ActivityDTO],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Task 3: Re-opening or re-submitting a closed/expired confirmation shows Đã xử lý / Đã hết hạn to owner,
+    and returns 404 to any other user."""
+    from app.core.errors import NotFoundError
+
+    now = datetime(2026, 11, 20, 8, 0, tzinfo=UTC)
+    owner = CurrentUser(id=uuid4(), email="owner.closed@example.test", display_name="Owner")
+    other = CurrentUser(id=uuid4(), email="other.closed@example.test", display_name="Other")
+    merged_id = uuid4()
+    expired_id = uuid4()
+    target_id = uuid4()
+    target = fixture_activities["single_offline"].model_copy(
+        update={"id": target_id, "title": "Hoạt động đích đã gộp"}
+    )
+
+    session = CombinedFakeSession()
+    session.add(
+        VerificationTask(
+            id=uuid4(),
+            type=VerificationTaskType.POSSIBLE_DUPLICATE.value,
+            user_id=owner.id,
+            activity_id=merged_id,
+            candidate_activity_id=target_id,
+            raw_announcement_id=None,
+            payload={},
+            status=TaskStatus.ANSWERED.value,
+            answer={"is_activity": True, "duplicate_choice": "same"},
+            answered_at=now,
+            created_at=now,
+            expires_at=now + timedelta(days=14),
+        )
+    )
+    session.add(
+        VerificationTask(
+            id=uuid4(),
+            type=VerificationTaskType.UNCERTAIN_FIELDS.value,
+            user_id=owner.id,
+            activity_id=expired_id,
+            candidate_activity_id=None,
+            raw_announcement_id=None,
+            payload={},
+            status=TaskStatus.EXPIRED.value,
+            answer=None,
+            answered_at=None,
+            created_at=now,
+            expires_at=now + timedelta(days=14),
+        )
+    )
+
+    def _get_activity(_db: Any, aid: UUID, *, viewer_user_id: UUID | None = None) -> ActivityDTO:
+        if aid == target_id:
+            return target
+        raise NotFoundError("Không tìm thấy hoạt động.")
+
+    monkeypatch.setattr(
+        verification_web.verification_service._catalog_service, "get_activity", _get_activity
+    )
+
+    owner_client = TestClient(_build_test_app(session, owner), follow_redirects=False)
+    other_client = TestClient(_build_test_app(session, other), follow_redirects=False)
+
+    # Owner revisiting merged draft link (even though draft is REJECTED -> catalog 404) sees "Đã xử lý" + target link
+    revisit_get = owner_client.get(f"/confirm/{merged_id}")
+    assert revisit_get.status_code == 200
+    assert "Đã xử lý" in revisit_get.text
+    assert f"/activities/{target_id}" in revisit_get.text
+    assert "Hoạt động đích đã gộp" in revisit_get.text
+
+    # Owner re-submitting old form only sees closed state (200, no crash, no mutation)
+    revisit_post = owner_client.post(
+        f"/confirm/{merged_id}",
+        data={"confirm_step": "duplicate", "duplicate_choice": "different"},
+    )
+    assert revisit_post.status_code == 200
+    assert "Đã xử lý" in revisit_post.text
+
+    # Owner revisiting expired task sees "Đã hết hạn"
+    expired_get = owner_client.get(f"/confirm/{expired_id}")
+    assert expired_get.status_code == 200
+    assert "Đã hết hạn" in expired_get.text
+
+    # Another user gets 404 on both GET and POST for closed & expired tasks
+    assert other_client.get(f"/confirm/{merged_id}").status_code == 404
+    assert (
+        other_client.post(f"/confirm/{merged_id}", data={"is_activity": "true"}).status_code == 404
+    )
+    assert other_client.get(f"/confirm/{expired_id}").status_code == 404
+
+
+def test_confirmation_redirects_to_submission_and_syncs_multi_activity_status(
+    fixture_activities: dict[str, ActivityDTO],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Flow 4b: confirming/merging redirects to `/submissions/{raw_id}` with updated outcomes."""
+    now = datetime(2026, 11, 20, 8, 0, tzinfo=UTC)
+    owner = CurrentUser(id=uuid4(), email="owner.sync@example.test", display_name="Owner")
+    raw_id = uuid4()
+    pending_publish_id = uuid4()
+    pending_merge_id = uuid4()
+    target_id = uuid4()
+
+    target = fixture_activities["single_offline"].model_copy(
+        update={"id": target_id, "title": "Hoạt động gốc", "status": ActivityStatus.PUBLISHED}
+    )
+    pending_publish = target.model_copy(
+        update={
+            "id": pending_publish_id,
+            "created_by": owner.id,
+            "title": "Hoạt động 1 chờ xác nhận",
+            "status": ActivityStatus.PENDING_CONFIRMATION,
+            "uncertain_fields": [],
+        }
+    )
+    pending_merge = target.model_copy(
+        update={
+            "id": pending_merge_id,
+            "created_by": owner.id,
+            "title": "Hoạt động 2 nghi trùng",
+            "status": ActivityStatus.PENDING_CONFIRMATION,
+            "uncertain_fields": [],
+        }
+    )
+
+    session = CombinedFakeSession()
+    session.add(
+        RawAnnouncement(
+            id=raw_id,
+            input_type="text",
+            submitted_by=owner.id,
+            url=None,
+            raw_text="Thông báo có 2 hoạt động cần kiểm tra.",
+            content_hash="h-sync",
+            reference_date=date(2026, 11, 20),
+            extraction_prompt_version="extraction/v3",
+            fetch_status=FetchStatus.NOT_APPLICABLE.value,
+            fetch_error=None,
+            status=RawStatus.DONE.value,
+            outcome=[
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.NEEDS_CONFIRMATION,
+                    activity_id=pending_publish_id,
+                    message_vi="Hoạt động 1 cần kiểm tra.",
+                ).model_dump(mode="json"),
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.NEEDS_CONFIRMATION,
+                    activity_id=pending_merge_id,
+                    message_vi="Hoạt động 2 nghi trùng.",
+                ).model_dump(mode="json"),
+            ],
+            created_at=now,
+        )
+    )
+    session.add(
+        VerificationTask(
+            id=uuid4(),
+            type=VerificationTaskType.UNCERTAIN_FIELDS.value,
+            user_id=owner.id,
+            activity_id=pending_publish_id,
+            candidate_activity_id=None,
+            raw_announcement_id=raw_id,
+            payload={},
+            status=TaskStatus.OPEN.value,
+            answer=None,
+            answered_at=None,
+            created_at=now,
+            expires_at=now + timedelta(days=14),
+        )
+    )
+    session.add(
+        VerificationTask(
+            id=uuid4(),
+            type=VerificationTaskType.POSSIBLE_DUPLICATE.value,
+            user_id=owner.id,
+            activity_id=pending_merge_id,
+            candidate_activity_id=target_id,
+            raw_announcement_id=raw_id,
+            payload={},
+            status=TaskStatus.OPEN.value,
+            answer=None,
+            answered_at=None,
+            created_at=now,
+            expires_at=now + timedelta(days=14),
+        )
+    )
+
+    activities: dict[UUID, ActivityDTO] = {
+        target_id: target,
+        pending_publish_id: pending_publish,
+        pending_merge_id: pending_merge,
+    }
+    monkeypatch.setattr(
+        verification_web._catalog_service,
+        "get_activity",
+        lambda _db, aid, *, viewer_user_id=None: activities[aid],
+    )
+    monkeypatch.setattr(
+        verification_web.verification_service._catalog_service,
+        "get_activity",
+        lambda _db, aid, *, viewer_user_id=None: activities[aid],
+    )
+    monkeypatch.setattr(
+        ingestion_web._catalog_service,
+        "get_activity",
+        lambda _db, aid, *, viewer_user_id=None: activities[aid],
+    )
+    monkeypatch.setattr(
+        verification_web.verification_service._catalog_service,
+        "compare_for_merge",
+        lambda _db, _actor, _from, _into: [],
+    )
+    monkeypatch.setattr(
+        verification_web.verification_service._catalog_service,
+        "publish_activity",
+        lambda _db, _actor, aid, _edit, _conf: (
+            activities.__setitem__(
+                aid, activities[aid].model_copy(update={"status": ActivityStatus.PUBLISHED})
+            )
+            or activities[aid]
+        ),
+    )
+    monkeypatch.setattr(
+        verification_web.verification_service._catalog_service,
+        "merge_into",
+        lambda _db, _actor, _from, _into, _choices: None,
+    )
+
+    client = TestClient(_build_test_app(session, owner), follow_redirects=False)
+
+    # 1. Confirm activity 1 -> redirects to /submissions/{raw_id}, activity 1 published, activity 2 still pending
+    res1 = client.post(
+        f"/confirm/{pending_publish_id}",
+        data={"is_activity": "true", "title": pending_publish.title},
+    )
+    assert res1.status_code == 303
+    assert res1.headers["location"] == f"/submissions/{raw_id}"
+
+    page1 = client.get(f"/submissions/{raw_id}")
+    assert page1.status_code == 200
+    assert "Đã công bố hoạt động" in page1.text
+    assert f"/activities/{pending_publish_id}?back=/submissions/{raw_id}" in page1.text
+    assert f'href="/confirm/{pending_publish_id}"' not in page1.text
+    assert f'href="/confirm/{pending_merge_id}"' in page1.text
+
+    # 2. Confirm activity 2 as "same" (no conflicts) -> merges and redirects back to /submissions/{raw_id}
+    res2 = client.post(
+        f"/confirm/{pending_merge_id}",
+        data={"is_activity": "true", "confirm_step": "duplicate", "duplicate_choice": "same"},
+    )
+    assert res2.status_code == 303
+    assert res2.headers["location"] == f"/submissions/{raw_id}"
+
+    page2 = client.get(f"/submissions/{raw_id}")
+    assert page2.status_code == 200
+    assert "Cần kiểm tra thông tin" not in page2.text
+    assert f'href="/confirm/{pending_merge_id}"' not in page2.text
+    assert f"/activities/{target_id}?back=/submissions/{raw_id}" in page2.text
+    assert "Xem hoạt động đã có" in page2.text
+
+
+def test_get_submission_reconciles_stale_needs_confirmation_from_closed_tasks(
+    fixture_activities: dict[str, ActivityDTO],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Defensive read-side sync: stale `needs_confirmation` outcomes reflect already-closed tasks."""
+    now = datetime(2026, 11, 20, 8, 0, tzinfo=UTC)
+    owner = CurrentUser(id=uuid4(), email="owner.stale@example.test", display_name="Owner")
+    raw_id = uuid4()
+    merged_draft_id = uuid4()
+    target_id = uuid4()
+    expired_draft_id = uuid4()
+
+    target = fixture_activities["single_offline"].model_copy(
+        update={"id": target_id, "status": ActivityStatus.PUBLISHED}
+    )
+
+    session = CombinedFakeSession()
+    session.add(
+        RawAnnouncement(
+            id=raw_id,
+            input_type="text",
+            submitted_by=owner.id,
+            url=None,
+            raw_text="Thông báo cũ chưa được ghi đè outcome.",
+            content_hash="h-stale",
+            reference_date=date(2026, 11, 20),
+            extraction_prompt_version="extraction/v3",
+            fetch_status=FetchStatus.NOT_APPLICABLE.value,
+            fetch_error=None,
+            status=RawStatus.DONE.value,
+            outcome=[
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.NEEDS_CONFIRMATION,
+                    activity_id=merged_draft_id,
+                    message_vi="Cũ: nghi trùng.",
+                ).model_dump(mode="json"),
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.NEEDS_CONFIRMATION,
+                    activity_id=expired_draft_id,
+                    message_vi="Cũ: chưa rõ ngày.",
+                ).model_dump(mode="json"),
+            ],
+            created_at=now,
+        )
+    )
+    session.add(
+        VerificationTask(
+            id=uuid4(),
+            type=VerificationTaskType.POSSIBLE_DUPLICATE.value,
+            user_id=owner.id,
+            activity_id=merged_draft_id,
+            candidate_activity_id=target_id,
+            raw_announcement_id=raw_id,
+            payload={},
+            status=TaskStatus.ANSWERED.value,
+            answer={"is_activity": True, "duplicate_choice": "same"},
+            answered_at=now,
+            created_at=now,
+            expires_at=now + timedelta(days=14),
+        )
+    )
+    session.add(
+        VerificationTask(
+            id=uuid4(),
+            type=VerificationTaskType.UNCERTAIN_FIELDS.value,
+            user_id=owner.id,
+            activity_id=expired_draft_id,
+            candidate_activity_id=None,
+            raw_announcement_id=raw_id,
+            payload={},
+            status=TaskStatus.EXPIRED.value,
+            answer=None,
+            answered_at=None,
+            created_at=now,
+            expires_at=now + timedelta(days=14),
+        )
+    )
+
+    monkeypatch.setattr(
+        ingestion_web.ingestion_service._catalog_service,
+        "get_activity",
+        lambda _db, aid, *, viewer_user_id=None: target,
+    )
+
+    dto = ingestion_web.ingestion_service.get_submission(session, owner.id, raw_id)
+    assert [(o.kind, o.activity_id) for o in dto.outcomes] == [
+        (PipelineOutcomeKind.MERGED, target_id),
+        (PipelineOutcomeKind.FAILED, None),
+    ]

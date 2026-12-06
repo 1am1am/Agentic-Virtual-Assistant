@@ -98,6 +98,7 @@ def test_documented_public_signatures_and_pure_identity():
         "publish_activity",
         "set_cancelled",
         "reject_activity",
+        "compare_for_merge",
         "merge_into",
         "upsert_from_extraction",
         "create_manual_activity",

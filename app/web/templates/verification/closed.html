@@ -1,0 +1,39 @@
+{# Closed confirmation task status screen | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{% extends "base.html" %}
+{% from "components/icon.html" import icon %}
+
+{% block title %}{{ closed_state.status_label_vi }} - CampusQuest{% endblock %}
+
+{% block content %}
+<main class="container cq-page-narrow verification-closed-page" data-activity-id="{{ closed_state.activity_id }}">
+  <article class="closed-task-card {% if closed_state.status.value == 'expired' %}is-expired{% endif %}">
+    <header class="cq-split">
+      <h1>Yêu cầu xác nhận đã đóng</h1>
+      {% if closed_state.status.value == 'expired' %}
+        <span class="badge badge-warning">{{ icon("clock") }}<span>{{ closed_state.status_label_vi }}</span></span>
+      {% else %}
+        <span class="badge badge-status-published">{{ icon("check") }}<span>{{ closed_state.status_label_vi }}</span></span>
+      {% endif %}
+    </header>
+    <p>{{ closed_state.message_vi }}</p>
+    {% if closed_state.result_activity_id %}
+      <p>
+        Hoạt động liên quan:
+        <a href="/activities/{{ closed_state.result_activity_id }}">
+          <strong>{{ closed_state.result_activity_title or 'Xem chi tiết hoạt động' }}</strong>
+        </a>
+      </p>
+    {% endif %}
+    <footer class="closed-task-actions">
+      {% if closed_state.result_activity_id %}
+        <a href="/activities/{{ closed_state.result_activity_id }}" role="button">Xem hoạt động</a>
+      {% endif %}
+      {% if closed_state.raw_announcement_id %}
+        <a href="/submissions/{{ closed_state.raw_announcement_id }}" role="button" class="secondary outline">Xem kết quả bài gửi</a>
+      {% endif %}
+      <a href="/tasks" role="button" class="secondary outline">Danh sách cần kiểm tra</a>
+      <a href="/activities" role="button" class="secondary outline">Danh mục hoạt động</a>
+    </footer>
+  </article>
+</main>
+{% endblock %}

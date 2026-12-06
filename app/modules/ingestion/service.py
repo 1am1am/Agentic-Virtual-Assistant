@@ -24,6 +24,8 @@ from app.contracts.enums import (
     InputType,
     PipelineOutcomeKind,
     RawStatus,
+    TaskStatus,
+    VerificationTaskType,
 )
 from app.contracts.ingestion import (
     FetchResult,
@@ -31,6 +33,7 @@ from app.contracts.ingestion import (
     SubmissionDTO,
 )
 from app.models.ingestion import RawAnnouncement
+from app.models.verification import VerificationTask
 from app.modules.ingestion import fetcher as _fetcher_mod
 from app.modules.ingestion import pipeline as _pipeline_mod
 from app.modules.ingestion import poster as _poster_mod
@@ -450,6 +453,151 @@ def refetch_activity_source(
     )
 
 
+_CONFIRMATION_TASK_TYPES = frozenset(
+    {
+        VerificationTaskType.UNCERTAIN_FIELDS.value,
+        VerificationTaskType.POSSIBLE_DUPLICATE.value,
+        VerificationTaskType.CONFLICTING_UPDATE.value,
+    }
+)
+
+_PENDING_OUTCOME_KINDS = frozenset(
+    {
+        PipelineOutcomeKind.NEEDS_CONFIRMATION,
+        PipelineOutcomeKind.MERGED_NEEDS_CONFIRMATION,
+    }
+)
+
+
+def _reconcile_pending_outcome(
+    db: Session,
+    user_id: UUID,
+    out: PipelineOutcome,
+) -> PipelineOutcome:
+    """Reconcile a stale `needs_confirmation` / `merged_needs_confirmation` outcome from closed tasks."""
+    if out.kind not in _PENDING_OUTCOME_KINDS or out.activity_id is None:
+        return out
+
+    stmt = (
+        select(VerificationTask)
+        .where(
+            VerificationTask.user_id == user_id,
+            VerificationTask.activity_id == out.activity_id,
+        )
+        .order_by(VerificationTask.created_at.desc())
+    )
+    rows = [r for r in db.scalars(stmt).all() if r.type in _CONFIRMATION_TASK_TYPES]
+    if not rows or any(r.status == TaskStatus.OPEN.value for r in rows):
+        return out
+
+    closed_rows = [
+        r for r in rows if r.status in (TaskStatus.ANSWERED.value, TaskStatus.EXPIRED.value)
+    ]
+    if not closed_rows:
+        return out
+
+    answered_rows = [r for r in closed_rows if r.status == TaskStatus.ANSWERED.value]
+    if not answered_rows:
+        if out.kind == PipelineOutcomeKind.MERGED_NEEDS_CONFIRMATION:
+            return PipelineOutcome(
+                kind=PipelineOutcomeKind.MERGED,
+                activity_id=out.activity_id,
+                message_vi="Yêu cầu xác nhận cập nhật đã hết hạn; giữ nguyên thông tin hoạt động hiện tại.",
+            )
+        return PipelineOutcome(
+            kind=PipelineOutcomeKind.FAILED,
+            activity_id=None,
+            message_vi="Yêu cầu xác nhận đã hết hạn và bản nháp đã được đóng.",
+        )
+
+    answered_rows.sort(
+        key=lambda r: (
+            r.answered_at or r.created_at,
+            r.candidate_activity_id is not None,
+        ),
+        reverse=True,
+    )
+    primary = answered_rows[0]
+    answer_data = primary.answer if isinstance(primary.answer, dict) else {}
+    candidate_id = next(
+        (r.candidate_activity_id for r in answered_rows if r.candidate_activity_id is not None),
+        None,
+    )
+
+    if answer_data.get("is_activity") is False:
+        return PipelineOutcome(
+            kind=PipelineOutcomeKind.NOT_ACTIVITY,
+            activity_id=None,
+            message_vi="Đã đánh dấu không phải hoạt động và loại khỏi danh mục.",
+        )
+
+    merged_into_raw = answer_data.get("merged_into_id")
+    if answer_data.get("duplicate_choice") == "same" or merged_into_raw:
+        target_id = candidate_id
+        if target_id is None and merged_into_raw:
+            with contextlib.suppress(ValueError):
+                target_id = UUID(str(merged_into_raw))
+        target_status: ActivityStatus | None = None
+        if target_id is not None:
+            with contextlib.suppress(Exception):
+                target_status = _catalog_service.get_activity(
+                    db, target_id, viewer_user_id=user_id
+                ).status
+        if target_status == ActivityStatus.PENDING_REVIEW:
+            return PipelineOutcome(
+                kind=PipelineOutcomeKind.PENDING_REVIEW,
+                activity_id=target_id,
+                message_vi="Đã gộp thông báo vào hoạt động đang chờ quản trị viên duyệt.",
+            )
+        return PipelineOutcome(
+            kind=PipelineOutcomeKind.MERGED,
+            activity_id=target_id,
+            message_vi="Đã gộp thông báo vào hoạt động đã có trong danh mục.",
+        )
+
+    notice_action = answer_data.get("notice_action")
+    if out.kind == PipelineOutcomeKind.MERGED_NEEDS_CONFIRMATION or notice_action in (
+        "cancel",
+        "postpone",
+        "keep",
+    ):
+        target_id = out.activity_id
+        raw_target = answer_data.get("notice_target_activity_id")
+        if raw_target:
+            with contextlib.suppress(ValueError):
+                target_id = UUID(str(raw_target))
+        msg_map = {
+            "cancel": "Đã xác nhận hủy hoạt động theo thông báo cập nhật.",
+            "postpone": "Đã xử lý thông báo tạm hoãn cho hoạt động.",
+            "keep": "Đã ghi nhận thông báo không áp dụng cho hoạt động này; giữ nguyên thông tin hiện tại.",
+        }
+        return PipelineOutcome(
+            kind=PipelineOutcomeKind.MERGED,
+            activity_id=target_id,
+            message_vi=msg_map.get(
+                str(notice_action),
+                "Đã cập nhật thông tin hoạt động theo lựa chọn của bạn.",
+            ),
+        )
+
+    act_status: ActivityStatus | None = None
+    with contextlib.suppress(Exception):
+        act_status = _catalog_service.get_activity(
+            db, out.activity_id, viewer_user_id=user_id
+        ).status
+    if act_status == ActivityStatus.PENDING_REVIEW:
+        return PipelineOutcome(
+            kind=PipelineOutcomeKind.PENDING_REVIEW,
+            activity_id=out.activity_id,
+            message_vi="Đã xác nhận thông tin. Hoạt động đã được chuyển sang hàng đợi quản trị viên duyệt.",
+        )
+    return PipelineOutcome(
+        kind=PipelineOutcomeKind.CREATED_PUBLISHED,
+        activity_id=out.activity_id,
+        message_vi="Đã xác nhận và công bố hoạt động thành công.",
+    )
+
+
 def get_submission(
     db: Session,
     user_id: UUID,
@@ -462,7 +610,12 @@ def get_submission(
     if row is None or (row.submitted_by is not None and row.submitted_by != user_id):
         raise_app_error(NotFoundError, "Không tìm thấy thông báo đã gửi.")
     assert row is not None
-    return row_to_submission_dto(row)
+    dto = row_to_submission_dto(row)
+    if dto.status == RawStatus.DONE and any(o.kind in _PENDING_OUTCOME_KINDS for o in dto.outcomes):
+        reconciled = [_reconcile_pending_outcome(db, user_id, o) for o in dto.outcomes]
+        if reconciled != dto.outcomes:
+            return dto.model_copy(update={"outcomes": reconciled})
+    return dto
 
 
 def get_raw_text(

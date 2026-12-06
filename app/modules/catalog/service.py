@@ -31,6 +31,7 @@ from app.contracts.activity import (
     ActivitySummaryDTO,
     DedupFeatures,
     FieldChange,
+    FieldConflict,
     RevisionDTO,
     SessionDTO,
     SimilarityBreakdown,
@@ -98,9 +99,11 @@ from app.modules.catalog.upsert import (
     _baseline_dates_disjoint,
     _candidate_features,
     _creation_lock_key,
+    _format_same_display,
     _new_extraction_row,
     _new_manual_row,
     _plan_scalar_same,
+    _sessions_equivalent_after_format_normalization,
     _validate_candidate_dates,
     _validate_unavailable_errors,
     _validated_extraction,
@@ -122,6 +125,7 @@ __all__ = [
     "publish_activity",
     "set_cancelled",
     "reject_activity",
+    "compare_for_merge",
     "merge_into",
     "upsert_from_extraction",
     "create_manual_activity",
@@ -1545,6 +1549,172 @@ def _plan_source_link_moves(
         )
         deletes.append(row)
     return moves, updates, deletes
+
+
+def _compare_activities_for_merge(
+    existing: ActivityDTO,
+    source: ActivityDTO,
+    *,
+    field_labels: Mapping[ActivityField, str],
+) -> list[FieldConflict]:
+    """[pure] Compute differing fields between an existing target and a pending duplicate source.
+
+    Returns an empty list when the pending source carries no differing non-null values
+    (safe to merge source links directly). For any field where the pending source proposes
+    a different value, returns a `FieldConflict` using M6's Vietnamese display formatting.
+    """
+    conflicts: list[FieldConflict] = []
+    for field, columns in FIELD_COLUMNS.items():
+        if field == ActivityField.STATUS:
+            continue
+        existing_source = existing.field_sources.get(field, ValueSource.AI)
+
+        if field == ActivityField.SESSIONS:
+            if not source.sessions:
+                continue
+            old_tuples = [_session_content_tuple(s) for s in existing.sessions]
+            new_tuples = [_session_content_tuple(s) for s in source.sessions]
+            if old_tuples == new_tuples:
+                continue
+            if _sessions_equivalent_after_format_normalization(existing.sessions, source.sessions):
+                continue
+            old_json = _to_json_value(existing.sessions)
+            new_json = _to_json_value(source.sessions)
+            conflicts.append(
+                FieldConflict(
+                    field=field,
+                    existing=old_json,
+                    new=new_json,
+                    existing_source=existing_source,
+                    existing_display_vi=_format_conflict_display(
+                        field, {"sessions": old_json}, field_labels
+                    ),
+                    new_display_vi=_format_conflict_display(
+                        field, {"sessions": new_json}, field_labels
+                    ),
+                )
+            )
+            continue
+
+        if field == ActivityField.START:
+            if source.start_at is None:
+                continue
+            if (
+                source.start_at == existing.start_at
+                and source.start_has_time == existing.start_has_time
+            ):
+                continue
+            old_map = {"start_at": existing.start_at, "start_has_time": existing.start_has_time}
+            new_map = {"start_at": source.start_at, "start_has_time": source.start_has_time}
+            old_json = _to_json_value(old_map)
+            new_json = _to_json_value(new_map)
+            conflicts.append(
+                FieldConflict(
+                    field=field,
+                    existing=old_json,
+                    new=new_json,
+                    existing_source=existing_source,
+                    existing_display_vi=_format_conflict_display(field, old_json, field_labels),
+                    new_display_vi=_format_conflict_display(field, new_json, field_labels),
+                )
+            )
+            continue
+
+        if field == ActivityField.LOCATION:
+            old_map = {col: getattr(existing, col) for col in columns}
+            new_map = {col: getattr(source, col) for col in columns}
+            if not any(val is not None and val != old_map[col] for col, val in new_map.items()):
+                continue
+            effective_new = {
+                col: new_map[col] if new_map[col] is not None else old_map[col] for col in columns
+            }
+            old_json = _to_json_value(old_map)
+            new_json = _to_json_value(new_map)
+            effective_json = _to_json_value(effective_new)
+            conflicts.append(
+                FieldConflict(
+                    field=field,
+                    existing=old_json,
+                    new=new_json,
+                    existing_source=existing_source,
+                    existing_display_vi=_format_conflict_display(field, old_json, field_labels),
+                    new_display_vi=_format_conflict_display(field, effective_json, field_labels),
+                )
+            )
+            continue
+
+        col = columns[0]
+        old_val = getattr(existing, col)
+        new_val = getattr(source, col)
+        if new_val is None or new_val == old_val:
+            continue
+        if field == ActivityField.ELIGIBILITY and new_val == EligibilityConstraints():
+            continue
+        if field in (ActivityField.TAGS, ActivityField.ROLES) and (
+            not new_val or set(new_val) == set(old_val)
+        ):
+            continue
+        if field == ActivityField.EXPLICIT_DRL and not new_val:
+            continue
+        if (
+            field == ActivityField.ATTENDANCE
+            and new_val == AttendanceRequirement.UNKNOWN
+            and old_val != AttendanceRequirement.UNKNOWN
+        ):
+            continue
+
+        old_json = _to_json_value(old_val)
+        new_json = _to_json_value(new_val)
+        conflicts.append(
+            FieldConflict(
+                field=field,
+                existing=old_json,
+                new=new_json,
+                existing_source=existing_source,
+                existing_display_vi=_format_same_display(
+                    field, {col: old_json}, field_labels, for_confirmation=True
+                ),
+                new_display_vi=_format_same_display(
+                    field, {col: new_json}, field_labels, for_confirmation=True
+                ),
+            )
+        )
+    return conflicts
+
+
+def compare_for_merge(
+    db: Session,
+    actor_user_id: UUID,
+    from_activity_id: UUID,
+    into_activity_id: UUID,
+) -> list[FieldConflict]:
+    """Compare the actor's pending duplicate against a visible target before merging; never commits."""
+    runtime = _require_read_runtime()
+    io = _mutation_io
+    if io is None or io.invalid_state_error_factory is None:
+        raise RuntimeError("Catalog merge IO is not configured; M1 platform binding is pending")
+    try:
+        actor = actor_user_id if isinstance(actor_user_id, UUID) else UUID(str(actor_user_id))
+        from_id = (
+            from_activity_id if isinstance(from_activity_id, UUID) else UUID(str(from_activity_id))
+        )
+        into_id = (
+            into_activity_id if isinstance(into_activity_id, UUID) else UUID(str(into_activity_id))
+        )
+        if from_id == into_id:
+            raise ValueError("Distinct activities are required")
+    except (ValueError, TypeError, AttributeError):
+        _raise_edit_error(io, "Thông tin so sánh gộp hoạt động chưa hợp lệ.")
+    source = get_activity(db, from_id, viewer_user_id=actor)
+    if source.created_by != actor:
+        _raise_activity_not_found(runtime)
+    if source.status != ActivityStatus.PENDING_CONFIRMATION:
+        error = io.invalid_state_error_factory()
+        if not isinstance(error, Exception):
+            raise TypeError("invalid_state_error_factory must return an exception")
+        raise error
+    existing = get_activity(db, into_id, viewer_user_id=actor)
+    return _compare_activities_for_merge(existing, source, field_labels=io.field_labels)
 
 
 def merge_into(
