@@ -51,6 +51,7 @@ from app.models.ingestion import RawAnnouncement
 from app.modules.catalog import search as catalog_search
 from app.modules.catalog.storage import CATALOG_MODELS
 from app.modules.ingestion import pipeline as pipeline_mod
+from app.modules.ingestion import service as ingestion_service
 from app.modules.ingestion import web as ingestion_web
 from app.modules.moderation import service as moderation_service
 from app.modules.moderation import web as moderation_web
@@ -909,3 +910,44 @@ def test_admin_reject_preset_reasons_and_custom_other_min_length(
     assert catalog.activities[act2_id].status == ActivityStatus.REJECTED
     assert "Trùng với hoạt động đã có" in notifs[-1]["message_vi"]
     assert "Đã có bài đăng ngày 02/12." in notifs[-1]["message_vi"]
+
+
+def test_reused_previous_fails_closed_when_activity_status_lookup_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Bug #28: if reading target activity status raises during reused_previous, hide activity_id."""
+    user_a, user_b = uuid4(), uuid4()
+    meta = {
+        user_a: accounts.UserAccountInfo(
+            user_id=user_a, email="a@hcmus.edu.vn", created_at=NOW - timedelta(days=5)
+        ),
+        user_b: accounts.UserAccountInfo(
+            user_id=user_b, email="b@hcmus.edu.vn", created_at=NOW - timedelta(days=5)
+        ),
+    }
+    policy = ModerationPolicy(mode="admin_review")
+    db, catalog, _ = _setup_env(monkeypatch, policy=policy, user_meta=meta)
+    monkeypatch.setattr(ingestion_service, "_catalog_service", catalog)
+    monkeypatch.setattr(
+        ingestion_service._extraction_service, "current_prompt_version", lambda: "extraction/v3"
+    )
+
+    text = (
+        "Thông báo Hội thảo AI HCMUS 2026 tổ chức ngày 10/12 tại Hội trường I dành cho sinh viên."
+    )
+    normalized_text, content_hash = ingestion_service.normalize_and_validate_text(text)
+    raw_a = _add_raw(db, user_id=user_a, text=normalized_text)
+    raw_a.content_hash = content_hash
+    _run_extract_pipeline(monkeypatch, db, raw_a, _sample_norm("Hội thảo AI 2026"))
+    act_id = next(iter(catalog.activities))
+    assert catalog.activities[act_id].status == ActivityStatus.PENDING_REVIEW
+
+    def _boom(_db: Any, _aid: UUID) -> ActivityDTO:
+        raise RuntimeError("simulated status lookup failure")
+
+    monkeypatch.setattr(catalog, "get_activity_for_admin", _boom)
+
+    sub_b = ingestion_service.submit_text(db, user_b, text)
+    assert len(sub_b.outcomes) == 1
+    assert sub_b.outcomes[0].kind == PipelineOutcomeKind.PENDING_REVIEW
+    assert sub_b.outcomes[0].activity_id is None

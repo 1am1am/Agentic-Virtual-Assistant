@@ -7,6 +7,7 @@ Module doc: docs/modules/M09_Ingestion_and_User_Verification.md §9
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -273,6 +274,11 @@ def test_submit_text_saves_before_pipeline_and_reuses_same_hash(
         ingestion_service._catalog_service,
         "link_source",
         lambda _db, aid, rid, url: linked_calls.append((aid, rid, url)),
+    )
+    monkeypatch.setattr(
+        ingestion_service._catalog_service,
+        "get_activity_for_admin",
+        lambda _db, _aid: SimpleNamespace(status=ActivityStatus.PUBLISHED, created_by=user1),
     )
 
     text = "Thông báo tổ chức Hội thảo Khoa học Trí tuệ Nhân tạo năm 2026 tại Hội trường I cơ sở 1."

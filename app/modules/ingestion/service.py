@@ -147,14 +147,17 @@ def _create_reused_previous_submission(
         with contextlib.suppress(Exception):
             _catalog_service.link_source(db, aid, new_row.id, canonical_url)
         final_status: ActivityStatus | None = None
-        is_owner = True
-        if callable(getattr(_catalog_service, "get_activity_for_admin", None)) and callable(
-            getattr(_catalog_service, "moderate_activity_status", None)
-        ):
+        is_owner = False
+        can_check_visibility = callable(
+            getattr(_catalog_service, "get_activity_for_admin", None)
+        ) and callable(getattr(_catalog_service, "moderate_activity_status", None))
+        status_verified = not can_check_visibility
+        if can_check_visibility:
             with contextlib.suppress(Exception):
                 act_dto = _catalog_service.get_activity_for_admin(db, aid)
                 is_owner = act_dto.created_by == user_id
                 final_status = act_dto.status
+                status_verified = True
                 if act_dto.status == ActivityStatus.PENDING_REVIEW:
                     final_status = _moderation_service.evaluate_submission_moderation(
                         db,
@@ -162,7 +165,15 @@ def _create_reused_previous_submission(
                         source_kind=input_type.value,
                         is_new_submission=False,
                     )
-        if final_status == ActivityStatus.PENDING_REVIEW:
+        if not status_verified:
+            updated_outcomes.append(
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.PENDING_REVIEW,
+                    activity_id=None,
+                    message_vi="Thông báo này đã được tiếp nhận và đang trong quá trình kiểm tra.",
+                )
+            )
+        elif final_status == ActivityStatus.PENDING_REVIEW:
             updated_outcomes.append(
                 PipelineOutcome(
                     kind=PipelineOutcomeKind.PENDING_REVIEW,
