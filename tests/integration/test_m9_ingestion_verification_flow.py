@@ -352,6 +352,33 @@ class InMemoryCatalogAdapter:
         )
         return updated
 
+    def set_postponed(
+        self,
+        _db: Any,
+        actor_user_id: UUID | None,
+        activity_id: UUID,
+        source_raw_announcement_id: UUID | None,
+    ) -> None:
+        activity = self.activities[activity_id]
+        if activity.schedule_postponed:
+            return
+        self.activities[activity_id] = activity.model_copy(update={"schedule_postponed": True})
+        reason = (
+            RevisionReason.CONFLICT_RESOLUTION
+            if actor_user_id is not None
+            else RevisionReason.REFETCH
+        )
+        self.revisions.append(
+            (
+                activity_id,
+                reason,
+                {
+                    "schedule_postponed": True,
+                    "source_raw_announcement_id": source_raw_announcement_id,
+                },
+            )
+        )
+
     def reject_activity(
         self,
         _db: Any,
@@ -778,6 +805,7 @@ def test_m9_t2_7_handoff_four_cases_end_to_end(monkeypatch: pytest.MonkeyPatch) 
             monkeypatch.setattr(mod, "merge_into", catalog.merge_into)
             monkeypatch.setattr(mod, "apply_user_changes", catalog.apply_user_changes)
             monkeypatch.setattr(mod, "set_cancelled", catalog.set_cancelled)
+            monkeypatch.setattr(mod, "set_postponed", catalog.set_postponed)
             monkeypatch.setattr(mod, "reject_activity", catalog.reject_activity)
             monkeypatch.setattr(mod, "link_source", catalog.link_source)
 
@@ -959,7 +987,8 @@ def test_m9_t2_7_handoff_four_cases_end_to_end(monkeypatch: pytest.MonkeyPatch) 
         ),
     )
     assert confirm_postponed_no_date.status == ActivityStatus.PUBLISHED
-    assert len(catalog.revisions) == revisions_before
+    assert len(catalog.revisions) == revisions_before + 1
+    assert catalog.activities[workshop_id].schedule_postponed is True
     assert catalog.activities[workshop_id].start_at == orig_start
     assert catalog.activities[workshop_id].end_at == orig_end
 
