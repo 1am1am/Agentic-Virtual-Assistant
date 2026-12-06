@@ -3,8 +3,8 @@
 | Item | Value |
 |---|---|
 | Owner | M1 (Tech Lead) |
-| Task | T1.14.6 (first deploy and runbook) and T1.14.7 (backups and restore, section 8); renamed from T1.12.x in the plan `2026-12-03-vps-production.md` |
-| Status | First deploy done on 2026-12-05. Backup and restore targets and section 8 written in T1.14.7; the drill results (section 10) are filled in after the drill. The section marked `TODO Task 9` is a placeholder |
+| Task | T1.14.6 (first deploy and runbook), T1.14.7 (backups and restore, section 8) and T1.14.8 (public-exposure hardening, sections 6.1 to 6.3); renamed from T1.12.x in the plan `2026-12-03-vps-production.md` |
+| Status | First deploy done on 2026-12-05. Backup and restore targets and section 8 written in T1.14.7; the drill results (section 10) are filled in after the drill. T1.14.8 put the security headers and the Vietnamese 413 page in the `Caddyfile`; its live results (section 10) are filled in after the server steps. The section marked `TODO Task 9` is a placeholder |
 | Server | Ubuntu VPS, user `deploy`, repository in `/home/deploy/campusquest` |
 | Public URL | `https://campusquest.online` (Caddy gets and renews the certificate itself) |
 | Rule | Secrets live **only** in `/home/deploy/campusquest/.env.production` (chmod 600, git-ignored). Never paste a value into a chat, a ticket or this file. If one leaks, rotate it |
@@ -138,6 +138,7 @@ curl -s https://campusquest.online/health; echo
 - Deploy only after CI is green. For demo week, deploy tags, not `main`.
 - `make prod-up` always runs `migrate` first. If a migration fails, `app` does not start (it waits for `migrate` to exit 0). Read `dcp logs --no-color migrate`.
 - After editing `.env.production`, run `dcp up -d --force-recreate app`. A plain `restart` may not re-read `env_file` (verify against the Compose docs).
+- A change to the `Caddyfile` is **not** picked up by `make prod-up` alone: follow section 6.3.
 
 ## 4. Rollback to a git tag
 
@@ -205,7 +206,74 @@ Test-NetConnection -ComputerName campusquest.online -Port 8000 -WarningAction Si
 
 Both must show `TcpTestSucceeded : False`. (Docker published ports bypass `ufw`, which is why only `caddy` may publish ports.)
 
-Public routes (no login): `/`, `/login`, `/register`, `/privacy`, `/terms`, `/health`, `/static/*`. Everything else requires a session. Caddy returns 404 for `/internal*` and `/dev*`. The request body limit is 6 MB (413 above that).
+Public routes (no login): `/`, `/login`, `/register`, `/privacy`, `/terms`, `/health`, `/static/*`. Everything else requires a session. Caddy returns 404 for `/internal*` and `/dev*`. The request body limit is 6 MB (413 above that, answered by Caddy with a Vietnamese text, see 6.1).
+
+### 6.1 Security headers and the 413 page (T1.14.8)
+
+Caddy sends three headers on every response, including its own 404 and 413 answers:
+
+| Header | Value | Why |
+|---|---|---|
+| `Strict-Transport-Security` | `max-age=86400` | Browsers keep HSTS for the whole `max-age` and a server cannot clear it. One day limits the damage if the certificate ever breaks. No `includeSubDomains` and no `preload` on purpose (`preload` is practically irreversible). Raise the value only in a later, deliberate change after go-live is stable; `tests/unit/core/test_prod_deploy_files.py` pins an upper bound of seven days, so raising it also means editing that test |
+| `X-Content-Type-Options` | `nosniff` | The browser must not guess a content type |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | Other sites get the origin only |
+
+There is no `Content-Security-Policy` yet: the inline `hx-headers` and the HTMX config would need nonces first.
+
+Check from any machine (on Windows PowerShell use `curl.exe` and `Select-String` instead of `curl` and `grep`):
+
+```bash
+curl -sI https://campusquest.online/login | grep -iE '^(strict-transport|x-content-type|referrer-policy)'
+curl -sI https://campusquest.online/dev/x | grep -iE '^(HTTP|strict-transport|x-content-type|referrer-policy)'
+```
+
+Both must show the three headers (the second one with `404`).
+
+A body above 6 MB gets a `413` and a short Vietnamese text. Caddy answers before the app and before login, so no session is needed. No upload form exists while `FEATURE_POSTER` and `FEATURE_EVIDENCE_UPLOAD` are `false`, so test it with a generated file:
+
+```powershell
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+[IO.File]::WriteAllBytes("$env:TEMP\big.bin", (New-Object byte[] 8388608))
+curl.exe -si -X POST --data-binary "@$env:TEMP\big.bin" https://campusquest.online/login
+Remove-Item "$env:TEMP\big.bin"
+```
+
+Expected: `HTTP/1.1 413`, `Content-Type: text/plain; charset=utf-8`, the three headers, and the body `Tệp quá lớn. Hãy chọn tệp nhỏ hơn 5 MB (với ảnh: chụp lại ở độ phân giải thấp hơn).` Run it once more with `-H "Transfer-Encoding: chunked"` (a body without a length takes another path inside Caddy). A browser may show a connection reset instead of the text when it is still sending a large body; the curl result is the reference. The "5 MB" in the text is not tied to a verified app limit (the poster limit of M9 was not found in `data/config/ingestion.yaml`): check it before posters are enabled.
+
+`/health` stays public and shows `llm_mode` and `calendar_mode` (accepted risk, open item 5). A test pins its body to `status`, `db`, `llm_mode`, `llm` and `calendar_mode`.
+
+### 6.2 Security checklist for public exposure (`planning/03` §8, adapted to production)
+
+The checklist was written for the localhost demo. The "bound to 127.0.0.1" row becomes "only Caddy publishes ports" and the log check looks at the server logs.
+
+| Check | How | Result |
+|---|---|---|
+| SSRF test list passes (M9) | M9 runs its SSRF tests and walks the `/submit/url` path | pending (with M9) |
+| Authorization suite covers every user-owned route | CI: `tests/integration/test_authz.py` | pending |
+| XSS test on list, detail and confirmation pages | CI | pending |
+| Privacy suite: no personal fields in a gateway payload | CI: `tests/integration/test_privacy.py` | pending |
+| No tokens, prompts, emails or keys in logs; refresh tokens encrypted | `dcp logs --no-color app` searched for key and token patterns, counts only (never paste the lines) | pending |
+| Only Caddy publishes ports (replaces "bound to 127.0.0.1") | `Test-NetConnection` on 5432 and 8000 (section 6) | pass 2026-12-05 (T1.14.6), repeat after this deploy |
+| Secret scan clean; `.env` and `.env.production` never committed | CI secret scan; `git ls-files` lists only the `.example` files | pending |
+| Login rate limit | CI test of T1.5; not repeated on production (it would lock an account) | covered by CI |
+| TEST regulation cannot be active in production | Not covered: open item 1 (M4 loader refuses only for `demo`). The official regulation is active today | known gap, M4 |
+
+### 6.3 Changing the Caddyfile
+
+`Caddyfile` is bind-mounted as a single file. A `git pull` replaces the file with a new one, and the running container can keep seeing the old one, so neither `caddy reload` nor `make prod-up` is guaranteed to pick up the change. Always compare what the container sees, and recreate the container:
+
+```bash
+cd ~/campusquest && git pull --ff-only
+# 1. Validate the new file with the real image (a fresh container sees the new file)
+docker run --rm -e DOMAIN=campusquest.online -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
+# 2. Recreate caddy (a few seconds; certificates live in the caddy_data volume and are kept)
+dcp up -d --force-recreate caddy
+# 3. The running container must now hold the new text
+dcp exec caddy cat /etc/caddy/Caddyfile | grep -c security_headers
+dcp logs --no-color --tail 20 caddy
+```
+
+Roll back with `git revert` (or checkout of the previous tag) and the same three steps. Then run section 6 and 6.1.
 
 ## 7. Email (Resend) and DNS
 
@@ -350,12 +418,12 @@ Get-ChildItem "$HOME\campusquest-backups" | Select-Object Name, Length
 | 2 | Google OAuth: `redirect_uri_mismatch`. The app sends `https://campusquest.online/calendar/oauth/callback` (confirmed on the Google error page) | M7 | Register this exact URI on the OAuth Web client; add test users; decide consent-screen publishing status (Testing status limits refresh-token lifetime; check Google's docs) |
 | 3 | Unexplained system activity: 58 of 59 `raw_announcements` (all `url`, no submitter) were created by the app itself, the first at 04:12:50 UTC on the first start, before any user existed. Likely writer: `ingestion.refresh_source_links` (start-up and every 3 hours). No migration inserts rows and `data/config/ingestion.yaml` lists no URLs; why `activity_source_links` had rows at that moment is not known. Effect: outbound fetches and Gemini quota (about 5,000 input tokens per extraction) at each start and every 3 hours; 2 of 4 activities are `pending_confirmation` and may have no visible creator. Evidence says nothing came in from outside | M1 + M9 | Not blocking, handle after Task 7. Next: read `first_seen_at` of the links, `activities.created_by`, and the body of `refresh_source_links`. `/health` does not call Gemini |
 | 4 | `.env.production.example` has no `AUTH_*` lines | M1 | Follow-up PR |
-| 5 | `/health` is public and shows `llm_mode` and `calendar_mode` | M1 (Task 8) | Decide whether to trim |
-| 6 | No security headers (HSTS etc.) and no Vietnamese 413 page yet | M1 (Task 8) | In `Caddyfile` |
+| 5 | `/health` is public and shows `llm_mode` and `calendar_mode` | M1 | Accepted risk (T1.14.8): a test pins the body to `status`, `db`, `llm_mode`, `llm`, `calendar_mode`. Trimming it needs a contract change (docs/03 §8) |
+| 6 | Security headers and the Vietnamese 413 page | M1 | Done in T1.14.8 (`Caddyfile`, section 6.1). HSTS starts at one day; raising it is a later, deliberate change |
 | 7 | Caddy has no ACME contact email | M1 | Optional: `email` global option for expiry notices |
 | 8 | Rollback below the database revision unverified | M1 (Task 9) | Drill in section 4 |
 | 9 | Resend free limits (100 per day) can be used up by sign-up traffic | M1 | Watch after go-live |
-| 10 | Off-server backup is a manual pull (8.7). No automation, no second location | M1 + team | Decide after the first week: Task Scheduler on the laptop, or encrypted upload to cloud storage |
+| 10 | Off-server backup is a manual pull (8.7). No automation, no second location. The backup laptop's disk is not encrypted (dumps hold emails and password hashes) | M1 + team | Decide after the first week: Task Scheduler on the laptop, or encrypted upload to cloud storage |
 | 11 | Deleted accounts stay in backups for up to 7 days plus off-server copies | M1 + team | Check that the privacy page wording is true |
 | 12 | A failed nightly backup is only visible in `backups/backup.log` | M1 | Look at it after each deploy; alerting is out of scope for the plan |
 
@@ -374,7 +442,11 @@ Get-ChildItem "$HOME\campusquest-backups" | Select-Object Name, Length
 | `make prod-backup`: non-empty `cq-*.dump`, mode 600, no `.part`, directory mode 700 (T1.14.7) | pass 2026-12-05: 244,818 bytes |
 | Restore drill into `cq_restore_check`: user counts equal, extensions present (T1.14.7) | pass 2026-12-05: `pg_restore` exit 0, users 4 and 4, public tables 33 and 33, extensions `pg_trgm`, `pgcrypto`, `plpgsql`, `vector`; scratch database dropped |
 | Nightly cron installed and run once in cron's environment (T1.14.7) | pass 2026-12-05 (server on UTC, 20:00 UTC = 03:00 Vietnam; installed line run with `env -i`, exit 0, `backup.log` written). First scheduled run: pending (2026-12-05 20:00 UTC) |
-| One dump copied to the backup laptop (T1.14.7) | pass 2026-12-05: `scp` of one file, size and SHA-256 equal to the server's; folder outside OneDrive; disk encryption (BitLocker) not yet confirmed |
+| One dump copied to the backup laptop (T1.14.7) | pass 2026-12-05: `scp` of one file, size and SHA-256 equal to the server's; folder outside OneDrive; the laptop's device encryption is OFF, so turn it on or delete the copy (open item 10) |
+| Caddy validates with the real `caddy:2` image; the new `Caddyfile` is live in the container (T1.14.8, section 6.3) | pending (server steps) |
+| Security headers on `/login` and on a blocked path (T1.14.8, section 6.1) | pending (server steps) |
+| 8 MB upload gets the Vietnamese 413, with a length and chunked (T1.14.8, section 6.1) | pending (server steps) |
+| Public-exposure security checklist with M9 (T1.14.8, section 6.2) | pending (server steps) |
 
 ## 11. Go-live checklist and results
 

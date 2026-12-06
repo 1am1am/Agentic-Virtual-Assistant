@@ -1,7 +1,7 @@
-"""Production deployment files (T1.12.5, T1.14.7): compose, Caddyfile, env template, Makefile,
-backup and restore targets, runbook, .gitignore.
+"""Production deployment files (T1.12.5, T1.14.7, T1.14.8): compose, Caddyfile (proxy, security
+headers, the 413 page), env template, Makefile, backup and restore targets, runbook, .gitignore.
 
-Owner: M1 | Layer: test
+Owner: M1 | Layer: test | Status: T1.14.8 added the security-header and 413 checks
 Plain text and YAML checks on files at the repository root: no Docker, no database, no network.
 """
 
@@ -26,6 +26,8 @@ CADDY = _read("Caddyfile")
 ENV = _read(".env.production.example")
 MAKEFILE = _read("Makefile")
 RUNBOOK = _read("docs/notes/deploy-runbook.md")
+# The Caddyfile without comment lines: a comment may name things the file must not contain.
+CADDY_CODE = "\n".join(line for line in CADDY.splitlines() if not line.lstrip().startswith("#"))
 
 
 def _env_keys(text: str) -> dict[str, str]:
@@ -145,6 +147,89 @@ def test_caddy_answers_404_for_internal_paths_before_proxying() -> None:
     assert matcher
     assert set(matcher.group(1).split()) >= {"/internal", "/internal/*", "/dev", "/dev/*"}
     assert re.search(r"^\s*respond @internal 404$", CADDY, re.MULTILINE)
+
+
+# --- Caddyfile: security headers and the 413 page (T1.14.8) --------------------------------
+
+SECURITY_HEADERS = ("Strict-Transport-Security", "X-Content-Type-Options", "Referrer-Policy")
+
+
+def _caddy_header(name: str) -> str | None:
+    """The value of a ``Name "value"`` line of the Caddyfile (quotes removed), or None."""
+    match = re.search(rf'^\s*{re.escape(name)}\s+"([^"]*)"\s*$', CADDY_CODE, re.MULTILINE)
+    return match.group(1) if match else None
+
+
+def _caddy_413_message() -> str:
+    """The text of the ``respond "..." 413`` line."""
+    match = re.search(r'^\s*respond "([^"]+)" 413\s*$', CADDY_CODE, re.MULTILINE)
+    assert match, 'the Caddyfile has no `respond "..." 413` line'
+    return match.group(1)
+
+
+def test_caddy_sets_security_headers() -> None:
+    for header in SECURITY_HEADERS:
+        assert _caddy_header(header) is not None, header
+    assert _caddy_header("X-Content-Type-Options") == "nosniff"
+    assert _caddy_header("Referrer-Policy") == "strict-origin-when-cross-origin"
+
+
+def test_caddy_hsts_is_short_and_has_no_preload_or_subdomains() -> None:
+    """Browsers cache HSTS for the whole max-age and a server cannot clear it: start short."""
+    value = _caddy_header("Strict-Transport-Security")
+    assert value is not None
+    match = re.fullmatch(r"max-age=(\d+)", value)
+    assert match, f"unexpected HSTS value: {value!r}"
+    assert 300 <= int(match.group(1)) <= 7 * 24 * 3600  # raise it on purpose, in a later change
+    assert "preload" not in CADDY_CODE.lower()
+    assert "includesubdomains" not in CADDY_CODE.lower()
+
+
+def test_caddy_sends_no_content_security_policy_yet() -> None:
+    """The inline hx-headers and the HTMX config would need nonces first (plan, Task 8)."""
+    assert "content-security-policy" not in CADDY_CODE.lower()
+
+
+def test_caddy_security_headers_are_one_snippet_used_by_the_site_and_the_error_route() -> None:
+    """An error response may not keep the main route headers, so the snippet is imported twice."""
+    assert re.search(r"^\(security_headers\) \{", CADDY_CODE, re.MULTILINE)
+    imports = re.findall(r"^\s*import security_headers\s*$", CADDY_CODE, re.MULTILINE)
+    assert len(imports) == 2
+    assert CADDY_CODE.count("Strict-Transport-Security") == 1
+
+
+def test_caddy_answers_413_from_handle_errors() -> None:
+    assert re.search(r"^\s*handle_errors\s*\{", CADDY_CODE, re.MULTILINE)
+    assert re.search(
+        r"^\s*@\w+ expression \{err\.status_code\} == 413\s*$", CADDY_CODE, re.MULTILINE
+    )
+
+
+def test_caddy_413_message_is_vietnamese_and_actionable() -> None:
+    message = _caddy_413_message()
+    assert message.startswith("Tệp quá lớn")
+    assert "Hãy" in message  # tells the person what to do
+    assert re.search(r"\d+ MB", message)
+
+
+def test_caddy_413_message_names_a_limit_below_the_body_cap() -> None:
+    cap = re.search(r"max_size (\d+)MB", CADDY_CODE)
+    limit = re.search(r"(\d+) MB", _caddy_413_message())
+    assert cap and limit
+    assert int(limit.group(1)) < int(cap.group(1))
+
+
+def test_caddy_413_response_is_utf8_plain_text() -> None:
+    assert re.search(
+        r'^\s*header Content-Type "text/plain; charset=utf-8"\s*$', CADDY_CODE, re.MULTILINE
+    )
+
+
+def test_caddyfile_is_utf8_without_bom_and_uses_lf() -> None:
+    raw = (ROOT / "Caddyfile").read_bytes()
+    assert not raw.startswith(b"\xef\xbb\xbf")
+    assert b"\r\n" not in raw
+    raw.decode("utf-8")
 
 
 # --- .env.production.example ---------------------------------------------------------------
@@ -358,6 +443,23 @@ def test_runbook_crontab_line_is_cron_safe() -> None:
     assert "%" not in line
     assert "cd /home/deploy/campusquest &&" in line and "/usr/bin/make prod-backup" in line
     assert "&& find" in line and "-mtime +7" in line  # clean up only after a good backup
+
+
+def test_runbook_documents_the_security_headers_and_the_413_page() -> None:
+    for needle in (
+        "Strict-Transport-Security",
+        "X-Content-Type-Options",
+        "Referrer-Policy",
+        "max-age",
+        "Tệp quá lớn",
+    ):
+        assert needle in RUNBOOK, needle
+
+
+def test_runbook_open_items_5_and_6_are_decided() -> None:
+    rows = {m.group(1): m.group(0) for m in re.finditer(r"^\| (\d+) \|.*$", RUNBOOK, re.MULTILINE)}
+    assert "Decide whether to trim" not in rows["5"] and "accepted" in rows["5"].lower()
+    assert "No security headers" not in rows["6"] and "T1.14.8" in rows["6"]
 
 
 # --- .gitignore ----------------------------------------------------------------------------
