@@ -45,6 +45,7 @@ from uuid import UUID
 
 import httpx
 import pytest
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -927,7 +928,7 @@ SESSION_ACTIVITY_TEXT = (
 )
 SESSION_CHANGED_TEXT = (
     "[Thông báo cập nhật buổi] Chuỗi Workshop Kỹ năng mềm E2E tại phòng I.23: "
-    "Buổi 1 lúc 08:00-10:00 ngày 14/12/2026 và Buổi 2 đổi sang 13:30-15:30 ngày 17/12/2026."
+    "Buổi 1 lúc 08:00-10:00 ngày 15/12/2026 và Buổi 2 đổi sang 13:30-15:30 ngày 17/12/2026."
 )
 SESSION_ACTIVITY_ANSWER = {
     "is_activity": True,
@@ -948,28 +949,26 @@ SESSION_ACTIVITY_ANSWER = {
                     "start": "2026-12-14T08:00",
                     "end": "2026-12-14T10:00",
                     "location_text": "Phòng I.23",
-                    "campus_hint": "Nguyễn Văn Cừ",
                 },
                 {
                     "label": "Buổi 2",
                     "start": "2026-12-16T08:00",
                     "end": "2026-12-16T10:00",
                     "location_text": "Phòng I.23",
-                    "campus_hint": "Nguyễn Văn Cừ",
                 },
             ],
             activity_tags=["workshop_skills"],
             field_evidence={
                 "title": "Chuỗi Workshop Kỹ năng mềm E2E",
                 "overall_start": "08:00-10:00 ngày 14/12/2026",
-                "location_text": "Phòng I.23",
+                "location_text": "phòng I.23",
             },
         )
     ],
 }
 SESSION_CHANGED_ANSWER = {
     "is_activity": True,
-    "detection_reason": "Chuỗi workshop 2 buổi có buổi 2 đổi giờ và ngày.",
+    "detection_reason": "Chuỗi workshop 2 buổi có buổi 1 và buổi 2 đổi lịch.",
     "activities": [
         llm_activity(
             title="Chuỗi Workshop Kỹ năng mềm E2E",
@@ -978,29 +977,27 @@ SESSION_CHANGED_ANSWER = {
             format="offline",
             location_text="Phòng I.23, cơ sở Nguyễn Văn Cừ",
             campus_hint="Nguyễn Văn Cừ",
-            overall_start="2026-12-14T08:00",
+            overall_start="2026-12-15T08:00",
             overall_end="2026-12-17T15:30",
             sessions=[
                 {
                     "label": "Buổi 1",
-                    "start": "2026-12-14T08:00",
-                    "end": "2026-12-14T10:00",
+                    "start": "2026-12-15T08:00",
+                    "end": "2026-12-15T10:00",
                     "location_text": "Phòng I.23",
-                    "campus_hint": "Nguyễn Văn Cừ",
                 },
                 {
                     "label": "Buổi 2",
                     "start": "2026-12-17T13:30",
                     "end": "2026-12-17T15:30",
                     "location_text": "Phòng I.23",
-                    "campus_hint": "Nguyễn Văn Cừ",
                 },
             ],
             activity_tags=["workshop_skills"],
             field_evidence={
                 "title": "Chuỗi Workshop Kỹ năng mềm E2E",
-                "overall_start": "08:00-10:00 ngày 14/12/2026",
-                "location_text": "Phòng I.23",
+                "overall_start": "08:00-10:00 ngày 15/12/2026",
+                "location_text": "phòng I.23",
             },
         )
     ],
@@ -1064,8 +1061,9 @@ def test_step4_same_choice_with_changed_session_time_shows_comparison_before_mer
     step2 = second.get(step1.headers["location"])
     assert step2.status_code == 200
     assert 'data-conflict-field="sessions"' in step2.text
-    assert "08:00 16/12/2026" in step2.text
-    assert "13:30 17/12/2026" in step2.text
+    step2_plain = BeautifulSoup(step2.text, "html.parser").get_text()
+    assert "08:00 16/12/2026" in step2_plain
+    assert "13:30 17/12/2026" in step2_plain
     assert "cq-diff-mark" in step2.text
 
     # Confirm choosing the new session schedule -> merges and updates the target's session 2.
@@ -1076,6 +1074,7 @@ def test_step4_same_choice_with_changed_session_time_shows_comparison_before_mer
             "is_activity": "true",
             "confirm_step": "merge_conflicts",
             "duplicate_choice": "same",
+            "choice_start": "new",
             "choice_end": "new",
             "choice_sessions": "new",
         },
