@@ -266,6 +266,8 @@ def activity_ranges(
     Lỗi: không có.
     Tác dụng: không có.
     """
+    if activity.schedule_postponed:
+        return []
     if not activity.sessions:
         overall = overall_range(activity, allow_multi_day=True)
         return [overall] if overall else []
@@ -300,6 +302,8 @@ def activity_window(activity: ActivityDTO) -> tuple[datetime, datetime] | None:
     Lỗi: không có.
     Tác dụng: không có.
     """
+    if activity.schedule_postponed:
+        return None
     ranges = [r for r in (session_range(s) for s in activity.sessions) if r is not None]
     overall = overall_range(activity, allow_multi_day=True)
     if overall is not None:

@@ -555,9 +555,17 @@ def submit_confirmation(
                     status=updated.status,
                     message_vi=msg_vi,
                 )
+            if callable(getattr(_catalog_service, "set_postponed", None)):
+                _catalog_service.set_postponed(
+                    db,
+                    user_id,
+                    target_activity_id,
+                    notice_task.raw_announcement_id or raw_id_for_cancel,
+                )
             _mark_tasks_answered(db, open_rows, answer, now_dt)
             msg_vi = (
-                "Đã ghi nhận thông báo tạm hoãn; giữ nguyên lịch hiện tại cho đến khi có lịch mới."
+                "Đã ghi nhận thông báo tạm hoãn (chưa công bố thời gian mới); "
+                "giữ lịch cũ để đối chiếu."
             )
             sync_submission_outcomes_for_activity(
                 db,

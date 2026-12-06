@@ -372,7 +372,7 @@ def _refetchable_activity_ids(db: Session, user_id: UUID, submission: Any) -> se
             act = _catalog_service.get_activity(db, aid, viewer_user_id=user_id)
         except Exception:
             continue
-        if act.canonical_url or act.source_urls:
+        if act.status != ActivityStatus.CANCELLED and (act.canonical_url or act.source_urls):
             refetchable.add(aid)
     return refetchable
 

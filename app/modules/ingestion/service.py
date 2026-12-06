@@ -32,6 +32,7 @@ from app.contracts.ingestion import (
     PipelineOutcome,
     SubmissionDTO,
 )
+from app.core.errors import InvalidStateError
 from app.models.ingestion import RawAnnouncement
 from app.models.verification import VerificationTask
 from app.modules.ingestion import fetcher as _fetcher_mod
@@ -436,6 +437,8 @@ def refetch_activity_source(
 ) -> SubmissionDTO:
     """[service, commits] Re-fetch an activity's source URL ("Kiểm tra cập nhật", M09 §7-§8)."""
     activity = _catalog_service.get_activity(db, activity_id, viewer_user_id=user_id)
+    if activity.status == ActivityStatus.CANCELLED:
+        raise InvalidStateError("Hoạt động đã hủy không thể kiểm tra cập nhật.")
     target_url = activity.canonical_url or (
         activity.source_urls[0] if activity.source_urls else None
     )

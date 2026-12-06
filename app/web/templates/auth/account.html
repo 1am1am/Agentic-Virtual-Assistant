@@ -37,6 +37,7 @@
         <button type="submit">Lưu thông tin</button>
       </form>
       <p><a href="/profile">Cập nhật hồ sơ sinh viên</a></p>
+      {% if discord_settings_enabled %}<p><a href="/settings/discord">Liên kết Discord</a></p>{% endif %}
     </section>
     <section class="cq-panel" aria-labelledby="account-password">
       <h2 id="account-password">Đổi mật khẩu</h2>

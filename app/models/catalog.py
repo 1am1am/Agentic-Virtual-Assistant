@@ -85,6 +85,7 @@ class Activity(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         JSONB, nullable=False, server_default=text(EMPTY_JSONB_ARRAY)
     )  # list of ExplicitDRLClaim
     status: Mapped[str]
+    schedule_postponed: Mapped[bool] = mapped_column(server_default=text("false"))
     reject_reason: Mapped[str | None]
     merged_into_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("activities.id", ondelete="SET NULL")

@@ -156,6 +156,9 @@ def _catalog_models_for(
                 JSONB, nullable=False, default=_empty_list, server_default=text("'[]'::jsonb")
             )
             status: Mapped[str] = mapped_column(Text, nullable=False)
+            schedule_postponed: Mapped[bool] = mapped_column(
+                Boolean, nullable=False, default=False, server_default=text("false")
+            )
             reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
             merged_into_id: Mapped[uuid_pkg.UUID | None] = mapped_column(
                 UUID(as_uuid=True),

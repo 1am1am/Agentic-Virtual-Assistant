@@ -5,7 +5,7 @@
 {% block content %}. #}
 {% extends "base.html" %}
 {% from "components/field_source_label.html" import field_source %}
-{% from "components/badge.html" import basis_badge, status_badge %}
+{% from "components/badge.html" import basis_badge, postponed_badge, status_badge %}
 
 {% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
 {% block title %}{{ activity.title }} - CampusQuest{% endblock %}
@@ -27,6 +27,9 @@
     <div class="activity-status-bar">
       {% set st = activity.status.value if activity.status.value is defined else activity.status %}
       {{ status_badge(activity.status) }}
+      {% if activity.schedule_postponed | default(false) %}
+        {{ postponed_badge() }}
+      {% endif %}
       {% if activity.overall_basis == "mixed" %}
         {{ basis_badge("explicit") }} {{ basis_badge("estimated") }}
       {% elif activity.overall_basis is not none %}
@@ -48,7 +51,13 @@
   <section class="cq-tray cq-tray--mint cq-detail-glance" aria-label="Tóm tắt lịch và địa điểm">
     <div class="cq-agenda__row">
       <div class="cq-when">
-        {% if activity.start_at is not none and activity.start_has_time %}
+        {% if activity.schedule_postponed | default(false) %}
+          <span class="cq-when__date">Tạm hoãn</span>
+          <span class="cq-when__time is-unknown">Chưa công bố thời gian mới</span>
+          {% if activity.start_at is not none %}
+            <span class="cq-when__end">Lịch cũ: {{ activity.start_at | vn_datetime if activity.start_has_time else activity.start_at | vn_date }}</span>
+          {% endif %}
+        {% elif activity.start_at is not none and activity.start_has_time %}
           {% set start_parts = (activity.start_at | vn_datetime).split(' · ') %}
           <span class="cq-when__date">{{ start_parts[0] }}{% if activity.year_inferred %} (năm suy đoán){% endif %}</span>
           {% if start_parts | length > 1 %}<span class="cq-when__time">{{ start_parts[1] }}</span>{% endif %}
@@ -72,6 +81,7 @@
 
   <div class="cq-detail-layout">
   <section class="activity-partial-slots cq-detail-actions" aria-label="Theo dõi, trùng lịch và ĐRL">
+    {% if st == "published" %}
     <section id="partial-slot-track-button" class="partial-slot" aria-label="Theo dõi hoạt động" aria-live="polite">
       <div class="slot-loading"
            hx-get="/partials/track-button/{{ activity.id }}"
@@ -88,6 +98,7 @@
         </button>
       </div>
     </section>
+    {% endif %}
     <section id="partial-slot-conflict" class="partial-slot" aria-label="Kiểm tra trùng lịch" aria-live="polite">
       <div class="slot-loading"
            hx-get="/partials/conflict/{{ activity.id }}"
@@ -214,7 +225,12 @@
         <dt class="fact-term">Thời gian bắt đầu</dt>
         <dd class="fact-desc">
           <div class="fact-content">
-            {% if activity.start_at is not none %}
+            {% if activity.schedule_postponed | default(false) %}
+              <span>Chưa công bố thời gian mới (Tạm hoãn)</span>
+              {% if activity.start_at is not none %}
+                <span class="text-muted"> — Lịch cũ: {{ activity.start_at | vn_datetime if activity.start_has_time else activity.start_at | vn_date }}</span>
+              {% endif %}
+            {% elif activity.start_at is not none %}
               {% if activity.start_has_time %}
                 <span>{{ activity.start_at | vn_datetime }}</span>
               {% else %}
@@ -236,7 +252,12 @@
         <dt class="fact-term">Thời gian kết thúc</dt>
         <dd class="fact-desc">
           <div class="fact-content">
-            {% if activity.end_at is not none %}
+            {% if activity.schedule_postponed | default(false) %}
+              <span>Chưa công bố thời gian mới</span>
+              {% if activity.end_at is not none %}
+                <span class="text-muted"> — Lịch cũ: {{ activity.end_at | vn_datetime if activity.start_has_time else activity.end_at | vn_date }}</span>
+              {% endif %}
+            {% elif activity.end_at is not none %}
               <span>{{ activity.end_at | vn_datetime if activity.start_has_time else activity.end_at | vn_date }}</span>
             {% else %}
               <span>Chưa rõ</span>
@@ -523,12 +544,15 @@
       </div>
     </section>
     <section id="partial-slot-revisions" class="partial-slot" aria-label="Lịch sử chỉnh sửa" aria-live="polite">
-      {% if catalog_preview | default(false) %}
-        {% if st in ['published', 'cancelled'] %}
-          <a href="/partials/revisions/{{ activity.id }}">Xem lịch sử chỉnh sửa</a>
-        {% else %}
-          <p>Lịch sử chỉ hiển thị sau khi hoạt động được công bố.</p>
-        {% endif %}
+      {% if st not in ['published', 'cancelled'] %}
+        <section class="activity-revisions" id="activity-revisions">
+          <h3 class="revisions-title">Lịch sử chỉnh sửa</h3>
+          <div class="empty-state">
+            <p>Lịch sử chỉ hiển thị sau khi hoạt động được công bố.</p>
+          </div>
+        </section>
+      {% elif catalog_preview | default(false) %}
+        <a href="/partials/revisions/{{ activity.id }}">Xem lịch sử chỉnh sửa</a>
       {% else %}
       <div class="slot-loading"
            hx-get="/partials/revisions/{{ activity.id }}"

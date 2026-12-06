@@ -29,6 +29,7 @@ from app.contracts.common import CurrentUser, Page
 from app.contracts.enums import (
     ActivityField,
     ActivityFormat,
+    ActivityStatus,
     ActivityTag,
     DRLBasis,
     LLMPurpose,
@@ -36,7 +37,7 @@ from app.contracts.enums import (
     ValueSource,
 )
 from app.core.deps import get_db, require_user
-from app.core.errors import LLMOutputInvalidError, LLMUnavailableError
+from app.core.errors import LLMOutputInvalidError, LLMUnavailableError, NotFoundError
 from app.core.templating import templates
 from app.core.urls import safe_next
 from app.llm import gateway
@@ -434,8 +435,15 @@ def catalog_detail(
     user: Annotated[CurrentUser, Depends(require_user)],
     back: str | None = None,
 ) -> HTMLResponse:
-    """Render activity detail with submitter-only visibility for pending activities."""
-    activity = service.get_activity(db, activity_id, viewer_user_id=user.id)
+    """Render activity detail with the moderation visibility exception for admins."""
+    try:
+        activity = service.get_activity(db, activity_id, viewer_user_id=user.id)
+    except NotFoundError:
+        if getattr(request.state, "user_role", None) != "admin":
+            raise
+        activity = service.get_activity_for_admin(db, activity_id)
+        if activity.status != ActivityStatus.PENDING_REVIEW:
+            raise
     context = build_catalog_detail_context(
         activity,
         field_labels=_FIELD_LABELS,

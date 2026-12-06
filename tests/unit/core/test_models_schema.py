@@ -8,7 +8,7 @@ from sqlalchemy.dialects import postgresql
 
 from app.models import Base
 
-# docs/02 §2 (table ownership), P1 tables included: 31 tables. The view activity_drl_filter is not
+# docs/02 §2 (table ownership), P1 and Discord tables included: 35 tables. The view activity_drl_filter is not
 # a table and is not in Base.metadata.
 EXPECTED_TABLES = {
     # M1
@@ -50,6 +50,11 @@ EXPECTED_TABLES = {
     "busy_slots",
     "participations",
     "evidence",
+    # Discord MVP
+    "discord_feed_entries",
+    "discord_oauth_requests",
+    "discord_links",
+    "discord_dm_jobs",
 }
 
 POSTGRES_NAME_LIMIT = 63
@@ -57,7 +62,7 @@ POSTGRES_NAME_LIMIT = 63
 
 def test_the_table_set_is_exactly_the_one_of_docs_02() -> None:
     assert set(Base.metadata.tables) == EXPECTED_TABLES
-    assert len(EXPECTED_TABLES) == 31
+    assert len(EXPECTED_TABLES) == 35
 
 
 def test_every_foreign_key_points_to_a_defined_table_and_column() -> None:

@@ -802,6 +802,17 @@ def list_revisions(db: Session, activity_id: UUID) -> list[RevisionDTO]:
     Owner-pending revision history cannot be exposed via this API without a
     separately approved viewer context in the contract.
     """
+    return _public_revisions(db, activity_id)
+
+
+def recent_public_revisions(db: Session, activity_id: UUID) -> list[RevisionDTO]:
+    """Read recent revisions of a public activity for asynchronous publication mirrors."""
+    return _public_revisions(db, activity_id, limit=50)
+
+
+def _public_revisions(
+    db: Session, activity_id: UUID, *, limit: int | None = None
+) -> list[RevisionDTO]:
     if activity_id is None:
         raise ValueError("activity_id is required and cannot be None")
     requested_id = activity_id if isinstance(activity_id, UUID) else UUID(str(activity_id))
@@ -825,6 +836,8 @@ def list_revisions(db: Session, activity_id: UUID) -> list[RevisionDTO]:
 
     # Query revisions ONLY scoped to authorized activity id
     stmt_rev = _select_activity_revisions(models, requested_id)
+    if limit is not None:
+        stmt_rev = stmt_rev.limit(limit)
     revisions = db.scalars(stmt_rev).all()
 
     # Validate each returned revision activity_id ownership via existing loadedness snapshot guard before projection
@@ -1061,6 +1074,17 @@ def _content_changes(existing: ActivityDTO, projected: ActivityDTO) -> list[Fiel
     return changes
 
 
+def _edit_supplies_schedule(edit: ActivityEdit) -> bool:
+    """Return True when an ActivityEdit supplies a concrete upcoming schedule."""
+    if "start_at" in edit.model_fields_set and edit.start_at is not None:
+        return True
+    return bool(
+        "sessions" in edit.model_fields_set
+        and edit.sessions
+        and any(session.start_at is not None for session in edit.sessions)
+    )
+
+
 def apply_user_changes(
     db: Session,
     actor_user_id: UUID | None,
@@ -1117,35 +1141,73 @@ def apply_user_changes(
         parent, sessions=session_rows, source_urls=[], overall_basis=None
     )
     projected, changes = _project_user_edit(existing, clean_edit, io)
-    if not changes:
+    clears_postponed = existing.schedule_postponed and _edit_supplies_schedule(clean_edit)
+    if not changes and not clears_postponed:
         return None
     timestamp = io.now_fn()
     if not isinstance(timestamp, datetime):
         raise TypeError("now_fn must return a timezone-aware UTC datetime")
     _validate_finite_recursive(timestamp)
-    revision, result = _prepare_edit_revision(
-        models,
-        io,
-        requested_id,
-        existing,
-        projected,
-        changes,
-        timestamp,
-        actor_id,
-        revision_reason,
-    )
+    if changes:
+        revision, result = _prepare_edit_revision(
+            models,
+            io,
+            requested_id,
+            existing,
+            projected,
+            changes,
+            timestamp,
+            actor_id,
+            revision_reason,
+        )
+    else:
+        new_start_json = _to_json_value(
+            {"start_at": projected.start_at, "start_has_time": projected.start_has_time}
+        )
+        postponed_cleared_change = FieldChange(
+            field=ActivityField.START,
+            old={"schedule_postponed": True},
+            new=new_start_json,
+        )
+        display_changes = [
+            FieldChange(
+                field=ActivityField.START,
+                old="Tạm hoãn · Chưa công bố thời gian mới",
+                new=_format_conflict_display(ActivityField.START, new_start_json, io.field_labels),
+            )
+        ]
+        revision, result = _build_revision(
+            models,
+            io,
+            requested_id,
+            [postponed_cleared_change],
+            display_changes,
+            timestamp,
+            actor_id,
+            revision_reason,
+            value_source=ValueSource.USER,
+            source_raw_announcement_id=None,
+        )
     event = _build_activity_changed(requested_id, result, actor_id)
     # All input/content/history/event validation is complete before ORM mutations.
-    _stage_content_edit(
-        db,
-        models,
-        parent,
-        session_rows,
-        existing,
-        projected,
-        changes,
-        timestamp,
-    )
+    if changes:
+        _stage_content_edit(
+            db,
+            models,
+            parent,
+            session_rows,
+            existing,
+            projected,
+            changes,
+            timestamp,
+        )
+    else:
+        sources = dict(existing.field_sources)
+        sources[ActivityField.START] = ValueSource.USER
+        parent.field_sources = {field.value: source.value for field, source in sources.items()}
+        parent.updated_at = timestamp
+    if clears_postponed and hasattr(parent, "schedule_postponed"):
+        parent.schedule_postponed = False
     _stage_revision(db, models, revision)
     if models.server_defaults:
         db.flush()
@@ -1376,6 +1438,8 @@ def set_cancelled(
     cancelled_event = _build_activity_cancelled(requested_id, result.id, actor_id)
 
     parent.status = ActivityStatus.CANCELLED.value
+    if hasattr(parent, "schedule_postponed"):
+        parent.schedule_postponed = False
     parent.updated_at = timestamp
     sources[ActivityField.STATUS.value] = val_source.value
     parent.field_sources = sources
@@ -1384,6 +1448,129 @@ def set_cancelled(
         db.flush()
         result = _revision_dto_from_row(revision)
     io.publish(db, cancelled_event)
+    return result
+
+
+def set_postponed(
+    db: Session,
+    actor_user_id: UUID | None,
+    activity_id: UUID,
+    source_raw_announcement_id: UUID | None,
+) -> RevisionDTO | None:
+    """Mark a published activity as postponed awaiting a new schedule; never commit.
+
+    Preserves existing start_at/end_at/sessions for reference while setting
+    ``schedule_postponed=True`` so web, Discord and tracker reminders clearly
+    distinguish a postponed activity from an ordinary unknown-time activity.
+    Idempotent: calling again on an already-postponed published activity returns
+    ``None`` without creating duplicate revisions or events.
+    Emits ``ActivityChanged`` (changed_fields=[START], significant=True) via M1's
+    after-commit event queue.
+    """
+    runtime = _require_read_runtime()
+    io = _mutation_io
+    if io is None or io.invalid_state_error_factory is None:
+        raise RuntimeError("Catalog mutation IO is not configured; M1 platform binding is pending")
+    try:
+        requested_id = activity_id if isinstance(activity_id, UUID) else UUID(str(activity_id))
+        actor_id = (
+            actor_user_id
+            if actor_user_id is None or isinstance(actor_user_id, UUID)
+            else UUID(str(actor_user_id))
+        )
+        raw_id = (
+            source_raw_announcement_id
+            if source_raw_announcement_id is None or isinstance(source_raw_announcement_id, UUID)
+            else UUID(str(source_raw_announcement_id))
+        )
+    except (ValueError, TypeError, AttributeError):
+        _raise_edit_error(io, "Thông tin tạm hoãn hoạt động chưa hợp lệ.")
+
+    models = runtime.models
+    stmt = (
+        _select_activity_by_id(models, requested_id, viewer_id=actor_id)
+        .options(defer(models.Activity.embedding))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    parent = db.scalars(stmt).one_or_none()
+    if parent is None:
+        _raise_activity_not_found(runtime)
+    identity = _snapshot_fields(parent, ("id", "created_by", "status"))
+    if identity["id"] != requested_id:
+        _raise_activity_not_found(runtime)
+    readable = identity["status"] in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED) or (
+        identity["status"] == ActivityStatus.PENDING_CONFIRMATION
+        and actor_id is not None
+        and identity["created_by"] == actor_id
+    )
+    if not readable:
+        _raise_activity_not_found(runtime)
+    if identity["status"] != ActivityStatus.PUBLISHED:
+        error = io.invalid_state_error_factory()
+        if not isinstance(error, Exception):
+            raise TypeError("invalid_state_error_factory must return an exception")
+        raise error
+
+    if _read_schedule_postponed(parent):
+        return None
+
+    snap = _snapshot_fields(parent, ("field_sources", "start_at", "start_has_time"))
+    raw_sources = snap["field_sources"]
+    if not isinstance(raw_sources, Mapping):
+        raise TypeError("Persisted field_sources must be a mapping")
+    sources = {
+        ActivityField(field).value: ValueSource(source).value
+        for field, source in raw_sources.items()
+    }
+    timestamp = io.now_fn()
+    if not isinstance(timestamp, datetime):
+        raise TypeError("now_fn must return a timezone-aware UTC datetime")
+    _validate_finite_recursive(timestamp)
+
+    old_start_json = _to_json_value(
+        {"start_at": snap["start_at"], "start_has_time": snap["start_has_time"]}
+    )
+    change = FieldChange(
+        field=ActivityField.START,
+        old=old_start_json,
+        new={"schedule_postponed": True},
+    )
+    display_changes = [
+        FieldChange(
+            field=ActivityField.START,
+            old=_format_conflict_display(ActivityField.START, old_start_json, io.field_labels),
+            new="Tạm hoãn · Chưa công bố thời gian mới",
+        )
+    ]
+    val_source = ValueSource.USER if actor_id is not None else ValueSource.AI
+    revision_reason = (
+        RevisionReason.CONFLICT_RESOLUTION if actor_id is not None else RevisionReason.REFETCH
+    )
+    revision, result = _build_revision(
+        models,
+        io,
+        requested_id,
+        [change],
+        display_changes,
+        timestamp,
+        actor_id,
+        revision_reason,
+        value_source=val_source,
+        source_raw_announcement_id=raw_id,
+    )
+    changed_event = _build_activity_changed(requested_id, result, actor_id)
+
+    parent.schedule_postponed = True
+    parent.updated_at = timestamp
+    sources[ActivityField.START.value] = val_source.value
+    parent.field_sources = sources
+    _stage_revision(db, models, revision)
+    if models.server_defaults:
+        db.flush()
+        result = _revision_dto_from_row(revision)
+        changed_event = _build_activity_changed(requested_id, result, actor_id)
+    io.publish(db, changed_event)
     return result
 
 
@@ -2072,14 +2259,33 @@ def _session_dto_from_row(row: Any) -> SessionDTO:
     return dto
 
 
+def _read_schedule_postponed(row: Any) -> bool:
+    """Read schedule_postponed strictly on persistent ORM rows while defaulting to False on transient/fake rows."""
+    state = sa_inspect(row, raiseerr=False)
+    if isinstance(state, InstanceState):
+        if "schedule_postponed" in state.unloaded:
+            if state.has_identity:
+                raise ValueError("Projection requires loaded attributes: schedule_postponed")
+            return False
+        return bool(row.schedule_postponed)
+    if isinstance(row, Mapping):
+        return bool(row.get("schedule_postponed", False))
+    return bool(getattr(row, "schedule_postponed", False))
+
+
 def _activity_summary_from_row(
     row: Any,
     *,
     overall_basis: OverallBasis | None,
 ) -> ActivitySummaryDTO:
     """Build a detached summary from only its declared projection attributes."""
-    names = tuple(name for name in ActivitySummaryDTO.model_fields if name != "overall_basis")
+    names = tuple(
+        name
+        for name in ActivitySummaryDTO.model_fields
+        if name not in {"overall_basis", "schedule_postponed"}
+    )
     payload = _snapshot_fields(row, names)
+    payload["schedule_postponed"] = _read_schedule_postponed(row)
     payload["overall_basis"] = overall_basis
     dto = ActivitySummaryDTO.model_validate(payload)
     _validate_finite_recursive(dto)
@@ -2107,10 +2313,11 @@ def _activity_dto_from_row(
     names = tuple(
         name
         for name in ActivityDTO.model_fields
-        if name not in {"sessions", "source_urls", "overall_basis"}
+        if name not in {"sessions", "source_urls", "overall_basis", "schedule_postponed"}
     )
     payload = _snapshot_fields(row, names)
     payload.update(
+        schedule_postponed=_read_schedule_postponed(row),
         sessions=[_session_dto_from_row(session) for session in sessions],
         source_urls=deepcopy(list(source_urls)),
         overall_basis=overall_basis,
@@ -2303,8 +2510,25 @@ def _stage_notice_schedule(
                 new=_format_conflict_display(field, new_json, io.field_labels),
             )
         )
-    if not changes:
+    was_postponed = _read_schedule_postponed(target)
+    if not changes and not was_postponed:
         return []
+    if not changes and was_postponed:
+        new_start_json = _to_json_value(proposed[ActivityField.START])
+        changes.append(
+            FieldChange(
+                field=ActivityField.START,
+                old={"schedule_postponed": True},
+                new=new_start_json,
+            )
+        )
+        display_changes.append(
+            FieldChange(
+                field=ActivityField.START,
+                old="Tạm hoãn · Chưa công bố thời gian mới",
+                new=_format_conflict_display(ActivityField.START, new_start_json, io.field_labels),
+            )
+        )
     revision, result = _build_revision(
         models,
         io,
@@ -2322,6 +2546,8 @@ def _stage_notice_schedule(
         for key, value in proposed[change.field].items():
             setattr(target, key, value)
         sources[change.field.value] = ValueSource.AI.value
+    if was_postponed and hasattr(target, "schedule_postponed"):
+        target.schedule_postponed = False
     target.field_sources = sources
     target.updated_at = timestamp
     _stage_revision(db, models, revision)

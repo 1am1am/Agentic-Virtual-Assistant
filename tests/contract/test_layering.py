@@ -44,6 +44,7 @@ ALLOWED: dict[str, frozenset[str]] = {
     "notifications": frozenset(),
     "extraction": frozenset({"quality", "drl.regulation"}),
     "calendar": frozenset(),
+    "discord": frozenset({"catalog", "notifications", "tracker"}),
     "catalog": frozenset({"quality"}),
     "drl.service": frozenset({"quality", "drl.regulation", "catalog"}),
     "moderation": frozenset({"catalog", "notifications"}),
@@ -71,6 +72,7 @@ ALLOWED: dict[str, frozenset[str]] = {
 MODEL_OWNERS: dict[str, frozenset[str]] = {
     "calendar": frozenset({"calendar"}),
     "catalog": frozenset({"catalog"}),
+    "discord": frozenset({"discord"}),
     "drl_eval": frozenset({"drl.service"}),
     "extraction": frozenset({"extraction"}),
     "ingestion": frozenset({"ingestion", "verification", "moderation"}),  # M9 owns all three

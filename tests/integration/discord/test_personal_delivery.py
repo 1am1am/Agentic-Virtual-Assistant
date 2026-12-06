@@ -1,0 +1,256 @@
+"""Real M4 reads and Tracker eligibility projected to a fake Discord provider."""
+
+import json
+from datetime import timedelta
+from uuid import uuid4
+
+import httpx
+from sqlalchemy import select
+
+from app.contracts.activity import ActivityEdit
+from app.contracts.enums import NotificationType, RevisionReason
+from app.contracts.notifications import NotificationPayload
+from app.models.catalog import Activity, ActivitySession
+from app.models.discord import DiscordDMJob, DiscordLink
+from app.models.notifications import Notification
+from app.models.profile import Term
+from app.models.tracker import Participation
+from app.modules.catalog import service as catalog
+from app.modules.discord import personal
+from app.modules.discord.client import DiscordClient
+from app.modules.notifications import service as m4
+
+
+def _link(db, cfg, user, discord_id, now, **groups):
+    row = DiscordLink(
+        user_id=user,
+        discord_user_id=discord_id,
+        app_id=cfg.discord_app_id,
+        guild_id=cfg.discord_guild_id,
+        linked_at=now - timedelta(days=1),
+        test_result="ok",
+        test_result_at=now - timedelta(hours=1),
+        **groups,
+    )
+    db.add(row)
+    db.flush()
+    return row.id
+
+
+def _provider(cfg, calls, *, blocked=(), rate_limit=False):
+    def send(req):
+        path = req.url.path
+        if "/members/" in path:
+            return httpx.Response(200, json={})
+        body = json.loads(req.content)
+        if path.endswith("/users/@me/channels"):
+            return httpx.Response(200, json={"id": f"7{body['recipient_id']}"})
+        calls.append((path.split("/")[-2], body))
+        if rate_limit and len(calls) == 1:
+            return httpx.Response(429, headers={"Retry-After": "45"}, json={"retry_after": 45})
+        if path.split("/")[-2] in blocked:
+            return httpx.Response(403, json={"code": 50007})
+        return httpx.Response(200, json={"id": "999"})
+
+    return DiscordClient(cfg, httpx.MockTransport(send))
+
+
+def test_schedule_cancellation_and_consent_are_independent_of_web_unread(
+    staging,
+    session_factory,
+    make_user,
+    freeze_now,
+):
+    _, cfg, now, _ = staging
+    eligible = make_user("eligible@example.org")
+    blocked = make_user("blocked@example.org")
+    late = make_user("late@example.org")
+    unrelated = make_user("unrelated@example.org")
+    author = make_user("organizer@example.org")
+    with session_factory.begin() as db:
+        for user, discord_id in ((eligible, "501"), (blocked, "502"), (unrelated, "504")):
+            _link(db, cfg, user, discord_id, now, changes_since=now - timedelta(hours=1))
+        _link(db, cfg, late, "503", now, changes_since=now + timedelta(minutes=10))
+        row = Activity(
+            title="Hoạt động",
+            status="published",
+            confidence_level="high",
+            start_at=now + timedelta(days=2),
+            start_has_time=True,
+            created_by=author,
+        )
+        db.add(row)
+        db.flush()
+        activity_id = row.id
+        revisions = [
+            catalog.apply_user_changes(
+                db,
+                author,
+                activity_id,
+                ActivityEdit(start_at=now + timedelta(days=3)),
+                RevisionReason.SUBMITTER_EDIT,
+            ),
+            catalog.apply_user_changes(
+                db,
+                author,
+                activity_id,
+                ActivityEdit(title="Hội thảo đã cập nhật"),
+                RevisionReason.SUBMITTER_EDIT,
+            ),
+        ]
+        for revision in revisions:
+            for user in (eligible, blocked, late):
+                m4.notify(
+                    db,
+                    user,
+                    NotificationType.ACTIVITY_CHANGED,
+                    activity_id,
+                    "Thông báo",
+                    "Mở web",
+                    payload=NotificationPayload(revision_id=revision.id),
+                )
+        one = db.scalar(select(Notification).where(Notification.user_id == eligible).limit(1))
+        m4.mark_read(db, eligible, one.id)
+    calls = []
+    client = _provider(cfg, calls, blocked=("7502",))
+    assert personal.dispatch(session_factory, cfg, client) == 2
+    assert {recipient for recipient, _ in calls} == {"7501", "7502"}
+    assert all(payload["embeds"][0]["title"].startswith("Đã đổi lịch") for _, payload in calls)
+    assert personal.dispatch(session_factory, cfg, client) == 0
+    with session_factory() as db:
+        assert len(m4.list_notifications(db, blocked)) == 2
+        assert any(note.read for note in m4.list_notifications(db, eligible))
+    freeze_now((now + timedelta(minutes=2)).isoformat())
+    with session_factory.begin() as db:
+        revision = catalog.set_cancelled(db, author, activity_id, None)
+        for user in (eligible, blocked, late):
+            m4.notify(
+                db,
+                user,
+                NotificationType.ACTIVITY_CHANGED,
+                activity_id,
+                "Hủy",
+                "Mở web",
+                payload=NotificationPayload(revision_id=revision.id),
+            )
+    assert personal.dispatch(session_factory, cfg, client) == 1
+    assert calls[-1][0] == "7501" and calls[-1][1]["embeds"][0]["title"].startswith("Đã hủy")
+
+
+def test_multisession_reminders_use_current_selection_and_expire(
+    staging,
+    session_factory,
+    make_user,
+    freeze_now,
+):
+    _, cfg, now, _ = staging
+    user = make_user("reminder@example.org")
+    with session_factory.begin() as db:
+        _link(db, cfg, user, "505", now, reminders_since=now - timedelta(hours=1))
+        term = Term(
+            code="local-term",
+            name="Local",
+            start_date=now.date(),
+            end_date=(now + timedelta(days=10)).date(),
+            is_current=True,
+        )
+        activity = Activity(
+            title="Hai buổi",
+            status="published",
+            confidence_level="high",
+            start_at=now + timedelta(hours=2),
+            start_has_time=True,
+            registration_deadline=now + timedelta(hours=24),
+        )
+        db.add_all([term, activity])
+        db.flush()
+        first = ActivitySession(
+            activity_id=activity.id,
+            position=0,
+            start_at=now + timedelta(hours=2),
+            start_has_time=True,
+        )
+        second = ActivitySession(
+            activity_id=activity.id,
+            position=1,
+            start_at=now + timedelta(hours=2),
+            start_has_time=True,
+        )
+        db.add_all([first, second])
+        db.flush()
+        db.add(
+            Participation(
+                user_id=user,
+                term_id=term.id,
+                activity_id=activity.id,
+                status="planned",
+                selected_session_ids=[second.id],
+            )
+        )
+        for session in (first, second):
+            m4.notify(
+                db,
+                user,
+                NotificationType.REMINDER_START,
+                activity.id,
+                "Nhắc giờ",
+                "Mở web",
+                payload=NotificationPayload(session_id=session.id),
+                due_at=now,
+            )
+        m4.notify(
+            db,
+            user,
+            NotificationType.REMINDER_DEADLINE,
+            activity.id,
+            "Nhắc hạn",
+            "Mở web",
+            payload=NotificationPayload(),
+            due_at=now,
+        )
+        for notification in db.scalars(select(Notification)):
+            notification.delivered_at = now
+        activity_id, second_id = activity.id, second.id
+    calls = []
+    client = _provider(cfg, calls, rate_limit=True)
+    assert personal.dispatch(session_factory, cfg, client) == 1
+    assert personal.dispatch(session_factory, cfg, client) == 0
+    with session_factory.begin() as db:
+        job = db.scalar(select(DiscordDMJob).where(DiscordDMJob.outcome == "temporary"))
+        assert job.due_at >= now + timedelta(seconds=45)
+        db.get(ActivitySession, second_id).start_at = now + timedelta(hours=5)
+    freeze_now((now + timedelta(minutes=1)).isoformat())
+    client = _provider(cfg, calls)
+    assert personal.dispatch(session_factory, cfg, client) == 1
+    assert "Hạn đăng ký" in calls[-1][1]["content"]
+    with session_factory.begin() as db:
+        catalog.set_cancelled(db, None, activity_id, None)
+    freeze_now((now + timedelta(hours=24)).isoformat())
+    assert personal.dispatch(session_factory, cfg, client) == 0
+
+
+def test_notification_paging_keeps_equal_timestamps_across_ticks(
+    staging, session_factory, make_user
+):
+    _, cfg, now, _ = staging
+    user = make_user("paging@example.org")
+    with session_factory.begin() as db:
+        _link(db, cfg, user, "508", now, changes_since=now - timedelta(hours=1))
+        for i in range(67):
+            db.add(
+                Notification(
+                    id=uuid4(),
+                    user_id=user,
+                    type="activity_changed",
+                    title_vi="Test",
+                    message_vi="Test",
+                    due_at=now,
+                    delivered_at=now,
+                    dedupe_key=f"test:{i}",
+                )
+            )
+    for _ in range(3):
+        with session_factory.begin() as db:
+            personal.collect(db, cfg)
+    with session_factory() as db:
+        assert len(db.scalars(select(DiscordDMJob)).all()) == 67

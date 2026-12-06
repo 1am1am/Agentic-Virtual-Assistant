@@ -63,7 +63,10 @@ def test_catalogue_wiring_saves_an_activity_and_protects_pending(
         f"/partials/revisions/{published.activity_id}", headers={"HX-Request": "true"}
     )
     assert history.status_code == 200 and "Phòng C" in history.text
-    assert owner.get(f"/activities/{pending_id}").status_code == 200
+    pending_detail = owner.get(f"/activities/{pending_id}")
+    assert pending_detail.status_code == 200
+    assert "Lịch sử chỉ hiển thị sau khi hoạt động được công bố." in pending_detail.text
+    assert f'hx-get="/partials/revisions/{pending_id}"' not in pending_detail.text
     assert other.get(f"/activities/{pending_id}").status_code == 404
     assert owner.get(f"/partials/revisions/{pending_id}").status_code == 404
     assert owner.get(f"/activities/{uuid4()}").status_code == 404
@@ -639,3 +642,66 @@ def test_submission_result_hides_refetch_button_without_source_url_and_links_bac
     assert resp_has_url.status_code == 200
     assert f"/activities/{url_aid}?back=/submissions/{raw_url_id}" in resp_has_url.text
     assert "Kiểm tra cập nhật" in resp_has_url.text
+
+
+def test_catalog_pending_visibility_and_inactive_actions(
+    make_user, login_as, csrf_for, session_factory, monkeypatch
+):
+    from app.modules.ingestion import service as ingestion_service
+
+    owner_id = make_user("catalog-state-owner@example.test")
+    make_user("catalog-state-admin@example.test", role="admin")
+    owner = login_as("catalog-state-owner@example.test")
+    admin = login_as("catalog-state-admin@example.test")
+    other = login_as("catalog-state-other@example.test")
+    with session_factory.begin() as db:
+        activities = {
+            status: Activity(
+                title=f"Catalogue {status.value}",
+                status=status.value,
+                confidence_level="high",
+                canonical_url="https://example.test/announcement",
+                created_by=owner_id,
+            )
+            for status in (
+                ActivityStatus.PENDING_REVIEW,
+                ActivityStatus.PENDING_CONFIRMATION,
+                ActivityStatus.CANCELLED,
+            )
+        }
+        db.add_all(activities.values())
+        db.flush()
+        ids = {status: activity.id for status, activity in activities.items()}
+
+    review = ids[ActivityStatus.PENDING_REVIEW]
+    pending = ids[ActivityStatus.PENDING_CONFIRMATION]
+    cancelled = ids[ActivityStatus.CANCELLED]
+    assert admin.get(f"/activities/{review}").status_code == 200
+    assert admin.get(f"/activities/{pending}").status_code == 404
+    assert other.get(f"/activities/{review}").status_code == 404
+    for activity_id in ids.values():
+        response = owner.get(f"/activities/{activity_id}")
+        assert response.status_code == 200
+        assert f"/partials/track-button/{activity_id}" not in response.text
+
+    csrf = csrf_for(owner)
+    for request in (
+        owner.get(f"/activities/{pending}/edit"),
+        owner.post(f"/activities/{pending}/edit", data={"csrf_token": csrf, "title": "Sai"}),
+    ):
+        assert request.status_code == 303
+        assert request.headers["location"] == f"/confirm/{pending}"
+
+    assert owner.get(f"/activities/{cancelled}/edit").status_code == 409
+    response = owner.post(
+        f"/activities/{cancelled}/edit", data={"csrf_token": csrf, "title": "Sai"}
+    )
+    assert response.status_code == 409
+    submit_source = Mock()
+    monkeypatch.setattr(ingestion_service, "_submit_fetched_url", submit_source)
+    response = owner.post(f"/activities/{cancelled}/refetch", data={"csrf_token": csrf})
+    assert response.status_code == 409
+    submit_source.assert_not_called()
+    with session_factory() as db:
+        assert db.get(Activity, pending).title == "Catalogue pending_confirmation"
+        assert db.get(Activity, cancelled).title == "Catalogue cancelled"

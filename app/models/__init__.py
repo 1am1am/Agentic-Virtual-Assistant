@@ -8,6 +8,7 @@ Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 from app.models import (
     calendar,
     catalog,
+    discord,
     drl_eval,
     extraction,
     ingestion,
@@ -25,6 +26,7 @@ __all__ = [
     "Base",
     "calendar",
     "catalog",
+    "discord",
     "drl_eval",
     "extraction",
     "ingestion",

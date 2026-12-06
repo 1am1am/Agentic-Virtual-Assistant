@@ -46,11 +46,13 @@ def attendance_start(
     """[pure] Mốc sớm nhất được phép đánh dấu "Đã tham gia".
 
     Đầu vào: activity, selected_session_ids.
-    Đầu ra: giờ bắt đầu sớm nhất của buổi đã chọn (hoặc của hoạt động); None nếu chưa rõ ngày.
+    Đầu ra: giờ bắt đầu sớm nhất của buổi đã chọn (hoặc của hoạt động); None nếu chưa rõ ngày hoặc đang tạm hoãn.
     Cam kết: buổi chỉ có ngày → 00:00 giờ VN của ngày đó (cách lưu của M6, IO-33).
     Lỗi: không có.
     Tác dụng: không có.
     """
+    if activity.schedule_postponed:
+        return None
     starts = [
         as_utc(s.start_at) for s in chosen_sessions(activity, selected_session_ids) if s.start_at
     ]
@@ -63,11 +65,13 @@ def activity_end(activity: ActivityDTO) -> datetime | None:
     """[pure] Thời điểm hoạt động kết thúc (dùng để chặn lên kế hoạch lại, payload M4).
 
     Đầu vào: activity.
-    Đầu ra: max(end_at, kết thúc các buổi); thiếu → bắt đầu + 2 giờ; None nếu chưa rõ ngày.
+    Đầu ra: max(end_at, kết thúc các buổi); thiếu → bắt đầu + 2 giờ; None nếu chưa rõ ngày hoặc đang tạm hoãn.
     Cam kết: không đoán thêm.
     Lỗi: không có.
     Tác dụng: không có.
     """
+    if activity.schedule_postponed:
+        return None
     candidates: list[datetime] = []
     if activity.end_at:
         candidates.append(as_utc(activity.end_at))
@@ -89,11 +93,13 @@ def timed_starts(
     """[pure] (session_id, giờ bắt đầu, nhãn buổi) của các buổi đã rõ GIỜ — dùng cho nhắc nhở.
 
     Đầu vào: activity, selected_session_ids.
-    Đầu ra: danh sách; hoạt động không có buổi → (None, start_at, None) nếu rõ giờ.
+    Đầu ra: danh sách; hoạt động không có buổi → (None, start_at, None) nếu rõ giờ; [] nếu đang tạm hoãn.
     Cam kết: buổi chỉ có ngày bị bỏ qua (không nhắc giờ đoán).
     Lỗi: không có.
     Tác dụng: không có.
     """
+    if activity.schedule_postponed:
+        return []
     if not activity.sessions:
         if activity.start_at and activity.start_has_time:
             return [(None, as_utc(activity.start_at), None)]
