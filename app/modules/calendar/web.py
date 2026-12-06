@@ -53,6 +53,7 @@ _TRACKED_STATUSES = [
     ParticipationStatus.PLANNED,
     ParticipationStatus.REGISTERED,
     ParticipationStatus.ATTENDED,
+    ParticipationStatus.CONFIRMED,
 ]
 
 _FLASH_BY_NOTICE: dict[str, dict[str, str]] = {

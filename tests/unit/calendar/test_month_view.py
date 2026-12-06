@@ -775,3 +775,27 @@ def test_recommendation_templates_link_to_calendar_settings() -> None:
     assert 'href="/calendar"' not in rec_list_src
     assert 'href="/calendar/settings"' in home_src
     assert 'href="/calendar"' not in home_src
+
+
+def test_calendar_tracked_layer_includes_confirmed_and_skips_dead_statuses(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = month_client
+    seen: list[list[ParticipationStatus]] = []
+
+    def fake_list(db, user_id, statuses=None):
+        seen.append(list(statuses or []))
+        return []
+
+    monkeypatch.setattr(calendar_web.tracker_service, "list_participations", fake_list)
+
+    resp = client.get("/calendar?layers=tracked")
+    assert resp.status_code == 200
+    assert seen, "tracked layer must query the tracker"
+    assert ParticipationStatus.CONFIRMED in seen[0]
+    for dead in (
+        ParticipationStatus.WITHDRAWN,
+        ParticipationStatus.MISSED,
+        ParticipationStatus.NOT_AWARDED,
+    ):
+        assert dead not in seen[0]
