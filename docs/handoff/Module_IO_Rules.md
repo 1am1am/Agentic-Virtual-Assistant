@@ -447,6 +447,8 @@ def retrieve_rule_passages(db, query: str, k: int = 3) -> list[RulePassage]     
 # app/modules/notifications/service.py
 def notify(db, user_id: UUID, type: NotificationType, activity_id: UUID | None, title_vi: str, message_vi: str,
            *, payload: NotificationPayload, due_at: datetime | None = None) -> None           # [service]  [v1.3: typed payload; M4 builds dedupe_key]
+def reconcile_reminders(db, user_id: UUID, activity_id: UUID, desired: Sequence[ReminderSpec],
+                        *, managed_types: Sequence[NotificationType] = TRACKER_REMINDER_TYPES) -> ReminderReconcileResult  # [service] atomic tracker reminder reconciliation (keep/restore/cancel/create, preserves delivered)
 def cancel_pending(db, user_id: UUID, activity_id: UUID, types: list[NotificationType]) -> int # [service] undelivered only
 def list_notifications(db, user_id: UUID, unread_only: bool = False, limit: int = 30) -> list[NotificationDTO]
 def unread_count(db, user_id: UUID) -> int
