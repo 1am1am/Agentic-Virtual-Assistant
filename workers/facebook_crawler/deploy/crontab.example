@@ -1,0 +1,10 @@
+# Cai bang: crontab -e  (dang nhap bang user chay crawler, KHONG dung root), roi dan dong duoi.
+# Sua duong dan cho dung noi clone repo.
+#
+# Gio trong crontab la gio cua server. Xem bang: timedatectl
+#   - Server dang o gio Viet Nam (Asia/Ho_Chi_Minh): 07:10 sang  -> 10 7 * * *
+#   - Server dang o UTC:                             07:10 VN    -> 10 0 * * *
+# Doi gio server neu muon: sudo timedatectl set-timezone Asia/Ho_Chi_Minh
+#
+# Moi ngay mot lan la du. Chay day hon de bi Facebook bat xac minh hoac khoa tai khoan.
+10 7 * * * /home/USER/Agentic-Virtual-Assistant/workers/facebook_crawler/deploy/run_daily.sh
