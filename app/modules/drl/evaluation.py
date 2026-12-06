@@ -26,7 +26,6 @@ from app.contracts.enums import (
 )
 from app.core.errors import NotFoundError
 from app.models.drl_eval import DrlAwardOption, DrlEvaluation
-from app.models.regulation import DrlCategory
 from app.modules.drl.explicit import normalize_explicit_claims
 from app.modules.drl.rules_engine import evaluate_with_rules
 from app.modules.drl.tagger import fallback_tags, tag_activity
@@ -108,17 +107,16 @@ def _row_to_evaluation_dto(
     reg = regulation or _load_regulation_for_row(db, row.regulation_version_id)
     # CategoryDTO in contracts does not carry DB id; rule_code/citation come from regulation.rules.
     rule_by_id = {r.id: r for r in reg.rules} if reg else {}
-    category_rows = list(
-        db.scalars(
-            select(DrlCategory).where(
-                DrlCategory.regulation_version_id == row.regulation_version_id
-            )
-        ).all()
-    )
-    category_by_id = {c.id: c for c in category_rows}
 
     option_rows = list(
         db.scalars(select(DrlAwardOption).where(DrlAwardOption.evaluation_id == row.id)).all()
+    )
+
+    list_cats = getattr(regulation_mod, "list_category_refs", None)
+    category_by_id = (
+        {cid: (code, name) for cid, code, name in list_cats(db, row.regulation_version_id)}
+        if callable(list_cats) and any(opt.category_id is not None for opt in option_rows)
+        else {}
     )
 
     options: list[AwardOptionDTO] = []
@@ -126,8 +124,7 @@ def _row_to_evaluation_dto(
         rule = rule_by_id.get(opt.rule_id) if opt.rule_id is not None else None
         category = category_by_id.get(opt.category_id) if opt.category_id is not None else None
         if category is not None:
-            cat_code = category.code
-            cat_name = category.name
+            cat_code, cat_name = category
         else:
             cat_code = rule.category_code if rule is not None else None
             cat_name = None
@@ -239,12 +236,10 @@ def evaluate_activity(
     db.flush()
 
     rule_by_code = {r.code: r for r in regulation.rules}
-    category_id_by_code = {
-        c.code: c.id
-        for c in db.scalars(
-            select(DrlCategory).where(DrlCategory.regulation_version_id == regulation.id)
-        ).all()
-    }
+    list_cats = getattr(regulation_mod, "list_category_refs", None)
+    category_id_by_code = (
+        {code: cid for cid, code, _ in list_cats(db, regulation.id)} if callable(list_cats) else {}
+    )
     for opt in options:
         rule_id = rule_by_code[opt.rule_code].id if opt.rule_code in rule_by_code else None
         category_id = (

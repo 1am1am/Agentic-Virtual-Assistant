@@ -478,3 +478,13 @@ def get_active_regulation(db: Session) -> RegulationDTO | None:
         select(RegulationVersion.id).where(RegulationVersion.status == RegulationStatus.ACTIVE)
     )
     return get_regulation(db, version_id) if version_id is not None else None
+
+
+def list_category_refs(db: Session, regulation_version_id: UUID) -> list[tuple[UUID, str, str]]:
+    """Return ``(id, code, name)`` tuples for all categories of a regulation version."""
+    rows = db.scalars(
+        select(DrlCategory)
+        .where(DrlCategory.regulation_version_id == regulation_version_id)
+        .order_by(DrlCategory.position, DrlCategory.code)
+    ).all()
+    return [(c.id, c.code, c.name) for c in rows]
