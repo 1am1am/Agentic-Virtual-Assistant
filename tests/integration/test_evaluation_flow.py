@@ -513,7 +513,6 @@ def test_award_option_category_id_persisted_and_filtered(
     """Verify category_id persistence, readback, activity_drl_filter, and multi-version isolation."""
     from uuid import UUID
 
-    from app.models.catalog import Activity
     from sqlalchemy import text
 
     from app.contracts.drl import CategoryDTO, RegulationDTO, RuleDTO
@@ -526,6 +525,7 @@ def test_award_option_category_id_persisted_and_filtered(
         RegulationStatus,
         TermScope,
     )
+    from app.models.catalog import Activity
     from app.models.drl_eval import DrlAwardOption
     from app.models.regulation import DrlCategory, DrlRule, RegulationVersion
 
