@@ -1,13 +1,13 @@
 # CampusQuest production runbook (one VPS)
 
-| Item       | Value                                                                                                                                                                                                         |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Owner      | M1 (Tech Lead)                                                                                                                                                                                                |
-| Task       | T1.14.6 (first deploy and runbook) and T1.14.7 (backups and restore, section 8); renamed from T1.12.x in the plan `2026-12-03-vps-production.md`                                                              |
-| Status     | First deploy done on 2026-12-05. Backup and restore targets and section 8 written in T1.14.7; the drill results (section 10) are filled in after the drill. The section marked `TODO Task 9` is a placeholder |
-| Server     | Ubuntu VPS, user `deploy`, repository in `/home/deploy/campusquest`                                                                                                                                           |
-| Public URL | `https://campusquest.online` (Caddy gets and renews the certificate itself)                                                                                                                                   |
-| Rule       | Secrets live **only** in `/home/deploy/campusquest/.env.production` (chmod 600, git-ignored). Never paste a value into a chat, a ticket or this file. If one leaks, rotate it                                 |
+| Item | Value |
+|---|---|
+| Owner | M1 (Tech Lead) |
+| Task | T1.14.6 (first deploy and runbook) and T1.14.7 (backups and restore, section 8); renamed from T1.12.x in the plan `2026-12-03-vps-production.md` |
+| Status | First deploy done on 2026-12-05. Backup and restore targets and section 8 written in T1.14.7; the drill results (section 10) are filled in after the drill. The section marked `TODO Task 9` is a placeholder |
+| Server | Ubuntu VPS, user `deploy`, repository in `/home/deploy/campusquest` |
+| Public URL | `https://campusquest.online` (Caddy gets and renews the certificate itself) |
+| Rule | Secrets live **only** in `/home/deploy/campusquest/.env.production` (chmod 600, git-ignored). Never paste a value into a chat, a ticket or this file. If one leaks, rotate it |
 
 ## 0. Conventions
 
@@ -29,45 +29,45 @@ Source: `.env.production.example`. One `KEY=value` per line, no spaces, no inlin
 
 ### 1.1 Set in `.env.production`
 
-| Name                                                                                                                                                              | Needed       | Notes                                                                                                                                                                            |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DOMAIN`                                                                                                                                                          | yes          | Public host name, no scheme. Set it **before** any compose command (placeholder in the template is `campusquest.example.com`). `make prod-env-check` does not check it           |
-| `APP_ENV`                                                                                                                                                         | yes          | `production`. Turns on the settings guard in `app/config.py`                                                                                                                     |
-| `POSTGRES_PASSWORD`                                                                                                                                               | yes          | Letters and digits only (it sits inside `DATABASE_URL`). `openssl rand -hex 24`                                                                                                  |
-| `SECRET_KEY`                                                                                                                                                      | yes          | At least 16 characters. `openssl rand -hex 32`. A new value logs everybody out                                                                                                   |
-| `CALENDAR_TOKEN_KEY`                                                                                                                                              | yes          | Fernet key for Google refresh tokens. Generate once with the app image (section 2). A new key makes every stored token unreadable; keep it identical across restarts and backups |
-| `COOKIE_SECURE`                                                                                                                                                   | yes          | `true` (the guard also forces it)                                                                                                                                                |
-| `LLM_MODE`                                                                                                                                                        | yes          | Must be `real` in production (guard)                                                                                                                                             |
-| `LLM_MAX_CALLS_PER_MINUTE`                                                                                                                                        | yes          | Gateway token bucket, template value `10`                                                                                                                                        |
-| `GEMINI_API_KEY`                                                                                                                                                  | yes          | Type it yourself in `nano`                                                                                                                                                       |
-| `GEMINI_MODEL`, `GEMINI_EMBED_MODEL`                                                                                                                              | yes          | Model IDs the team confirmed (D-01). While empty, `/health` shows `llm: misconfigured` and calls fail. The guard does not check them                                             |
-| `GOOGLE_CALENDAR_MODE`                                                                                                                                            | yes          | Must be `real` in production (guard)                                                                                                                                             |
-| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`                                                                                                            | for calendar | Empty means the calendar answers `CALENDAR_NOT_CONFIGURED`. The guard does not check them                                                                                        |
-| `ALLOW_TEST_REGULATION`                                                                                                                                           | yes          | `false` (INV-9)                                                                                                                                                                  |
-| `SHOW_LLM_LOG_PAGE`                                                                                                                                               | yes          | `false` (the guard also forces it; Caddy blocks `/dev/*` anyway)                                                                                                                 |
-| `FEATURE_GOOGLE_CALENDAR`                                                                                                                                         | yes          | `true`                                                                                                                                                                           |
-| `FEATURE_POSTER`, `FEATURE_TIMETABLE_PARSE`, `FEATURE_EVIDENCE_UPLOAD`, `FEATURE_LLM_CHANGE_SUMMARY`, `FEATURE_REGULATION_PASSAGES`, `FEATURE_INTEREST_EMBEDDING` | yes          | `false` (P1 flags)                                                                                                                                                               |
+| Name | Needed | Notes |
+|---|---|---|
+| `DOMAIN` | yes | Public host name, no scheme. Set it **before** any compose command (placeholder in the template is `campusquest.example.com`). `make prod-env-check` does not check it |
+| `APP_ENV` | yes | `production`. Turns on the settings guard in `app/config.py` |
+| `POSTGRES_PASSWORD` | yes | Letters and digits only (it sits inside `DATABASE_URL`). `openssl rand -hex 24` |
+| `SECRET_KEY` | yes | At least 16 characters. `openssl rand -hex 32`. A new value logs everybody out |
+| `CALENDAR_TOKEN_KEY` | yes | Fernet key for Google refresh tokens. Generate once with the app image (section 2). A new key makes every stored token unreadable; keep it identical across restarts and backups |
+| `COOKIE_SECURE` | yes | `true` (the guard also forces it) |
+| `LLM_MODE` | yes | Must be `real` in production (guard) |
+| `LLM_MAX_CALLS_PER_MINUTE` | yes | Gateway token bucket, template value `10` |
+| `GEMINI_API_KEY` | yes | Type it yourself in `nano` |
+| `GEMINI_MODEL`, `GEMINI_EMBED_MODEL` | yes | Model IDs the team confirmed (D-01). While empty, `/health` shows `llm: misconfigured` and calls fail. The guard does not check them |
+| `GOOGLE_CALENDAR_MODE` | yes | Must be `real` in production (guard) |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | for calendar | Empty means the calendar answers `CALENDAR_NOT_CONFIGURED`. The guard does not check them |
+| `ALLOW_TEST_REGULATION` | yes | `false` (INV-9) |
+| `SHOW_LLM_LOG_PAGE` | yes | `false` (the guard also forces it; Caddy blocks `/dev/*` anyway) |
+| `FEATURE_GOOGLE_CALENDAR` | yes | `true` |
+| `FEATURE_POSTER`, `FEATURE_TIMETABLE_PARSE`, `FEATURE_EVIDENCE_UPLOAD`, `FEATURE_LLM_CHANGE_SUMMARY`, `FEATURE_REGULATION_PASSAGES`, `FEATURE_INTEREST_EMBEDDING` | yes | `false` (P1 flags) |
 
 ### 1.2 Not in the template, but needed for registration (T1.15)
 
 In production, `/register` sends a code by email. With `AUTH_SMTP_HOST` empty it answers **503**. Add these lines yourself (follow-up: add them to `.env.production.example`):
 
-| Name                 | Value / note                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------- |
-| `AUTH_SMTP_HOST`     | `smtp.resend.com` (current provider)                                                              |
-| `AUTH_SMTP_PORT`     | `587`                                                                                             |
-| `AUTH_SMTP_MODE`     | `starttls` (`tls`, `plain` also exist; `plain` is refused outside localhost)                      |
-| `AUTH_SMTP_USERNAME` | `resend` (a fixed string for Resend). Set username and password **both or neither**               |
-| `AUTH_SMTP_PASSWORD` | the Resend API key (starts with `re_`). Secret                                                    |
-| `AUTH_MAIL_FROM`     | an address on the verified domain, for example `no-reply@campusquest.online`. Use a plain address |
+| Name | Value / note |
+|---|---|
+| `AUTH_SMTP_HOST` | `smtp.resend.com` (current provider) |
+| `AUTH_SMTP_PORT` | `587` |
+| `AUTH_SMTP_MODE` | `starttls` (`tls`, `plain` also exist; `plain` is refused outside localhost) |
+| `AUTH_SMTP_USERNAME` | `resend` (a fixed string for Resend). Set username and password **both or neither** |
+| `AUTH_SMTP_PASSWORD` | the Resend API key (starts with `re_`). Secret |
+| `AUTH_MAIL_FROM` | an address on the verified domain, for example `no-reply@campusquest.online`. Use a plain address |
 
 ### 1.3 Derived by the compose file (setting them in `.env.production` has no effect)
 
-| Name                        | Built from                                                                  |
-| --------------------------- | --------------------------------------------------------------------------- |
-| `DATABASE_URL`              | `postgresql+psycopg://campusquest:${POSTGRES_PASSWORD}@db:5432/campusquest` |
-| `PUBLIC_BASE_URL`           | `https://${DOMAIN}`                                                         |
-| `GOOGLE_OAUTH_REDIRECT_URI` | `https://${DOMAIN}/calendar/oauth/callback`                                 |
+| Name | Built from |
+|---|---|
+| `DATABASE_URL` | `postgresql+psycopg://campusquest:${POSTGRES_PASSWORD}@db:5432/campusquest` |
+| `PUBLIC_BASE_URL` | `https://${DOMAIN}` |
+| `GOOGLE_OAUTH_REDIRECT_URI` | `https://${DOMAIN}/calendar/oauth/callback` |
 
 ### 1.4 Checks the app does at start (APP_ENV=production)
 
@@ -188,13 +188,13 @@ curl -s -o /dev/null -D - https://campusquest.online/login | grep -iE '^(HTTP|se
 
 Expected:
 
-| Check                                   | Result                                                                          |
-| --------------------------------------- | ------------------------------------------------------------------------------- |
-| `/`                                     | 200 (public landing page, intentional since T1.15)                              |
-| `/docs`, `/internal/x`, `/dev/llm-logs` | 404                                                                             |
-| `/health`                               | `{"status":"ok","db":"ok","llm_mode":"real","llm":"ok","calendar_mode":"real"}` |
-| `http://`                               | 308 to `https://`                                                               |
-| `cq_session`                            | `HttpOnly`, `Secure`, `SameSite=lax`, `Max-Age=604800`                          |
+| Check | Result |
+|---|---|
+| `/` | 200 (public landing page, intentional since T1.15) |
+| `/docs`, `/internal/x`, `/dev/llm-logs` | 404 |
+| `/health` | `{"status":"ok","db":"ok","llm_mode":"real","llm":"ok","calendar_mode":"real"}` |
+| `http://` | 308 to `https://` |
+| `cq_session` | `HttpOnly`, `Secure`, `SameSite=lax`, `Max-Age=604800` |
 
 From a Windows laptop (PowerShell; `nc` does not exist there):
 
@@ -212,12 +212,12 @@ Public routes (no login): `/`, `/login`, `/register`, `/privacy`, `/terms`, `/he
 - Registration and recovery codes go through Resend SMTP (free plan: 100 emails per day and 3,000 per month, one domain; sending pauses at the limit).
 - Domain `campusquest.online` is verified in Resend. DNS is managed at the registrar panel (tenten). Records added besides the site's `A @`:
 
-| Type  | Name                | Purpose                                         |
-| ----- | ------------------- | ----------------------------------------------- |
-| TXT   | `resend._domainkey` | DKIM (value copied from the Resend domain page) |
-| CNAME | `rsend`             | sending (value from Resend)                     |
-| CNAME | `send`              | sending (value from Resend)                     |
-| TXT   | `_dmarc`            | `v=DMARC1; p=none;` (recommended)               |
+| Type | Name | Purpose |
+|---|---|---|
+| TXT | `resend._domainkey` | DKIM (value copied from the Resend domain page) |
+| CNAME | `rsend` | sending (value from Resend) |
+| CNAME | `send` | sending (value from Resend) |
+| TXT | `_dmarc` | `v=DMARC1; p=none;` (recommended) |
 
 - Record names are relative to the domain: type only the part before `.campusquest.online`. Do not touch the `A` record.
 - Before verification, Resend delivers only to the account owner's email and needs its test sender as `AUTH_MAIL_FROM`. Restore the real sender after verification, then `dcp up -d --force-recreate app`.
@@ -236,12 +236,12 @@ Public routes (no login): `/`, `/login`, `/register`, `/privacy`, `/terms`, `/he
 
 `.env.production` exists only on the VPS. If the server is lost, so are its secrets. Keep a copy of each in the team **password manager**, in one entry for production, with the names of the people who have access recorded in that entry (not in this file):
 
-| Name                                                           | If it is lost                                                                                                                                             |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CALENDAR_TOKEN_KEY`                                           | Every stored Google refresh token in any dump becomes unreadable. Nothing else breaks: users reconnect Google. A restored database needs the **same** key |
-| `POSTGRES_PASSWORD`                                            | A new database can use a new value (it is only used between `app` and `db`)                                                                               |
-| `SECRET_KEY`                                                   | Everybody is logged out                                                                                                                                   |
-| `GEMINI_API_KEY`, Resend API key, `GOOGLE_OAUTH_CLIENT_SECRET` | Create new ones in the provider consoles                                                                                                                  |
+| Name | If it is lost |
+|---|---|
+| `CALENDAR_TOKEN_KEY` | Every stored Google refresh token in any dump becomes unreadable. Nothing else breaks: users reconnect Google. A restored database needs the **same** key |
+| `POSTGRES_PASSWORD` | A new database can use a new value (it is only used between `app` and `db`) |
+| `SECRET_KEY` | Everybody is logged out |
+| `GEMINI_API_KEY`, Resend API key, `GOOGLE_OAUTH_CLIENT_SECRET` | Create new ones in the provider consoles |
 
 How to copy a value without writing it anywhere else: open `.env.production` on the server with `nano` or `less`, copy the single line into the password manager from your own screen, then run `clear`. Never paste a value into a chat, a ticket, the repository, `backups/` or this file. Do not do this while sharing your screen. If a value leaks, rotate it.
 
@@ -344,37 +344,37 @@ Get-ChildItem "$HOME\campusquest-backups" | Select-Object Name, Length
 
 ## 9. Known open items (2026-12-05)
 
-| #   | Item                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Owner       | Note                                                                                                                                                                         |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | INV-9 does not cover production: `app/modules/drl/regulation_loader.py` refuses the TEST regulation only when `app_env == "demo"`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | M4          | Refuse for `demo` and `production`. Official file loads fine today                                                                                                           |
-| 2   | Google OAuth: `redirect_uri_mismatch`. The app sends `https://campusquest.online/calendar/oauth/callback` (confirmed on the Google error page)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | M7          | Register this exact URI on the OAuth Web client; add test users; decide consent-screen publishing status (Testing status limits refresh-token lifetime; check Google's docs) |
-| 3   | Unexplained system activity: 58 of 59 `raw_announcements` (all `url`, no submitter) were created by the app itself, the first at 04:12:50 UTC on the first start, before any user existed. Likely writer: `ingestion.refresh_source_links` (start-up and every 3 hours). No migration inserts rows and `data/config/ingestion.yaml` lists no URLs; why `activity_source_links` had rows at that moment is not known. Effect: outbound fetches and Gemini quota (about 5,000 input tokens per extraction) at each start and every 3 hours; 2 of 4 activities are `pending_confirmation` and may have no visible creator. Evidence says nothing came in from outside | M1 + M9     | Not blocking, handle after Task 7. Next: read `first_seen_at` of the links, `activities.created_by`, and the body of `refresh_source_links`. `/health` does not call Gemini  |
-| 4   | `.env.production.example` has no `AUTH_*` lines                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | M1          | Follow-up PR                                                                                                                                                                 |
-| 5   | `/health` is public and shows `llm_mode` and `calendar_mode`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | M1 (Task 8) | Decide whether to trim                                                                                                                                                       |
-| 6   | No security headers (HSTS etc.) and no Vietnamese 413 page yet                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | M1 (Task 8) | In `Caddyfile`                                                                                                                                                               |
-| 7   | Caddy has no ACME contact email                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | M1          | Optional: `email` global option for expiry notices                                                                                                                           |
-| 8   | Rollback below the database revision unverified                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | M1 (Task 9) | Drill in section 4                                                                                                                                                           |
-| 9   | Resend free limits (100 per day) can be used up by sign-up traffic                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | M1          | Watch after go-live                                                                                                                                                          |
-| 10  | Off-server backup is a manual pull (8.7). No automation, no second location                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | M1 + team   | Decide after the first week: Task Scheduler on the laptop, or encrypted upload to cloud storage                                                                              |
-| 11  | Deleted accounts stay in backups for up to 7 days plus off-server copies                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | M1 + team   | Check that the privacy page wording is true                                                                                                                                  |
-| 12  | A failed nightly backup is only visible in `backups/backup.log`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | M1          | Look at it after each deploy; alerting is out of scope for the plan                                                                                                          |
+| # | Item | Owner | Note |
+|---|---|---|---|
+| 1 | INV-9 does not cover production: `app/modules/drl/regulation_loader.py` refuses the TEST regulation only when `app_env == "demo"` | M4 | Refuse for `demo` and `production`. Official file loads fine today |
+| 2 | Google OAuth: `redirect_uri_mismatch`. The app sends `https://campusquest.online/calendar/oauth/callback` (confirmed on the Google error page) | M7 | Register this exact URI on the OAuth Web client; add test users; decide consent-screen publishing status (Testing status limits refresh-token lifetime; check Google's docs) |
+| 3 | Unexplained system activity: 58 of 59 `raw_announcements` (all `url`, no submitter) were created by the app itself, the first at 04:12:50 UTC on the first start, before any user existed. Likely writer: `ingestion.refresh_source_links` (start-up and every 3 hours). No migration inserts rows and `data/config/ingestion.yaml` lists no URLs; why `activity_source_links` had rows at that moment is not known. Effect: outbound fetches and Gemini quota (about 5,000 input tokens per extraction) at each start and every 3 hours; 2 of 4 activities are `pending_confirmation` and may have no visible creator. Evidence says nothing came in from outside | M1 + M9 | Not blocking, handle after Task 7. Next: read `first_seen_at` of the links, `activities.created_by`, and the body of `refresh_source_links`. `/health` does not call Gemini |
+| 4 | `.env.production.example` has no `AUTH_*` lines | M1 | Follow-up PR |
+| 5 | `/health` is public and shows `llm_mode` and `calendar_mode` | M1 (Task 8) | Decide whether to trim |
+| 6 | No security headers (HSTS etc.) and no Vietnamese 413 page yet | M1 (Task 8) | In `Caddyfile` |
+| 7 | Caddy has no ACME contact email | M1 | Optional: `email` global option for expiry notices |
+| 8 | Rollback below the database revision unverified | M1 (Task 9) | Drill in section 4 |
+| 9 | Resend free limits (100 per day) can be used up by sign-up traffic | M1 | Watch after go-live |
+| 10 | Off-server backup is a manual pull (8.7). No automation, no second location | M1 + team | Decide after the first week: Task Scheduler on the laptop, or encrypted upload to cloud storage |
+| 11 | Deleted accounts stay in backups for up to 7 days plus off-server copies | M1 + team | Check that the privacy page wording is true |
+| 12 | A failed nightly backup is only visible in `backups/backup.log` | M1 | Look at it after each deploy; alerting is out of scope for the plan |
 
 ## 10. Verification record (first deploy, 2026-12-05)
 
-| Plan step                                                                                                                | Result                                                  |
-| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| Server preflight (make, git, Compose v5.8.1, ufw 22/80/443, DNS)                                                         | pass                                                    |
-| Clone `main`, `.env.production` mode 600, image built                                                                    | pass                                                    |
-| `make prod-up`: db healthy, migrate exited 0 (revisions 0001 to 0003), app healthy, caddy up, certificate obtained       | pass                                                    |
-| Official regulation loaded and activated                                                                                 | pass                                                    |
-| Exposure: `/docs`, `/internal/x`, `/dev/llm-logs` 404; `http` 308; ports 5432 and 8000 closed; `/health` all `ok`/`real` | pass                                                    |
-| Cookie flags (`Secure`, `HttpOnly`)                                                                                      | pass                                                    |
-| Register with email code, log out, log in                                                                                | pass (with Resend, domain verified)                     |
-| Google connect redirects with the production redirect URI                                                                | pass for the URI; the consent step is blocked by item 2 |
-| `make prod-backup`: non-empty `cq-*.dump`, mode 600 (T1.14.7)                                                            | pending                                                 |
-| Restore drill into `cq_restore_check`: user counts equal, extensions present (T1.14.7)                                   | pending                                                 |
-| Nightly cron installed and run once in cron's environment (T1.14.7)                                                      | pending                                                 |
-| One dump copied to the backup laptop (T1.14.7)                                                                           | pending                                                 |
+| Plan step | Result |
+|---|---|
+| Server preflight (make, git, Compose v5.8.1, ufw 22/80/443, DNS) | pass |
+| Clone `main`, `.env.production` mode 600, image built | pass |
+| `make prod-up`: db healthy, migrate exited 0 (revisions 0001 to 0003), app healthy, caddy up, certificate obtained | pass |
+| Official regulation loaded and activated | pass |
+| Exposure: `/docs`, `/internal/x`, `/dev/llm-logs` 404; `http` 308; ports 5432 and 8000 closed; `/health` all `ok`/`real` | pass |
+| Cookie flags (`Secure`, `HttpOnly`) | pass |
+| Register with email code, log out, log in | pass (with Resend, domain verified) |
+| Google connect redirects with the production redirect URI | pass for the URI; the consent step is blocked by item 2 |
+| `make prod-backup`: non-empty `cq-*.dump`, mode 600, no `.part`, directory mode 700 (T1.14.7) | pass 2026-12-05: 244,818 bytes |
+| Restore drill into `cq_restore_check`: user counts equal, extensions present (T1.14.7) | pass 2026-12-05: `pg_restore` exit 0, users 4 and 4, public tables 33 and 33, extensions `pg_trgm`, `pgcrypto`, `plpgsql`, `vector`; scratch database dropped |
+| Nightly cron installed and run once in cron's environment (T1.14.7) | pass 2026-12-05 (server on UTC, 20:00 UTC = 03:00 Vietnam; installed line run with `env -i`, exit 0, `backup.log` written). First scheduled run: pending (2026-12-05 20:00 UTC) |
+| One dump copied to the backup laptop (T1.14.7) | pass 2026-12-05: `scp` of one file, size and SHA-256 equal to the server's; folder outside OneDrive; disk encryption (BitLocker) not yet confirmed |
 
 ## 11. Go-live checklist and results
 
