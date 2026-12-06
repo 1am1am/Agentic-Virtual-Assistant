@@ -299,6 +299,16 @@ def test_legal_pages_are_public_and_skip_regulation_lookup(
     assert 'href="/terms"' in response.text
 
 
+@pytest.mark.parametrize("path", ["/privacy", "/terms"])
+def test_legal_pages_link_disconnect_to_calendar_settings(
+    build: Callable[[], FastAPI], path: str
+) -> None:
+    response = TestClient(build(), follow_redirects=False).get(path)
+    assert response.status_code == 200
+    assert 'href="/calendar/settings"' in response.text
+    assert 'href="/calendar"' not in response.text
+
+
 @pytest.mark.parametrize("path", ["/recommendations", "/calendar"])
 def test_protected_routes_still_redirect_anonymous_visitors_to_login(
     build: Callable[[], FastAPI], path: str
