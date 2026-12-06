@@ -26,6 +26,7 @@ from app.modules.tracker import service as tracker
 
 logger = logging.getLogger(__name__)
 LOOKBACK = timedelta(hours=24)
+DM_RECIPIENT_REJECTION_CODES = (50007, 50278)
 KINDS = {
     NotificationType.ACTIVITY_CHANGED: "changes",
     NotificationType.REMINDER_START: "reminders",
@@ -243,9 +244,10 @@ def _record(db: Session, work: DMWork, result: Result, *, stage: str, first: boo
     # A dropped response may have created a message. A first explicit rate limit did not.
     if first and result.status == 429:
         job.first_send_at = None
-    if (
-        stage == "membership" and result.status == 404 and result.body.get("code") == 10007
-    ) or result.body.get("code") == 50007:
+    provider_code = result.body.get("code")
+    if (stage == "membership" and result.status == 404 and provider_code == 10007) or (
+        result.status == 403 and provider_code in DM_RECIPIENT_REJECTION_CODES
+    ):
         _set_terminal(link, job, "stopped", "blocked")
         return
     job.claim = job.lease_until = None
@@ -256,7 +258,6 @@ def _record(db: Session, work: DMWork, result: Result, *, stage: str, first: boo
         job.outcome = "temporary"
     else:
         _set_terminal(link, job, "stopped", f"http_{result.status}")
-        provider_code = result.body.get("code")
         logger.info(
             "Discord DM ended (ref=%s stage=%s status=%s provider_code=%s)",
             job.id,
@@ -304,6 +305,8 @@ def dispatch(
                 sent += 1
         with factory.begin() as db:
             _record(db, work, result, stage=stage, first=first)
-        if result.status in {401, 403, 429} and result.body.get("code") != 50007:
+        if result.status in {401, 429} or (
+            result.status == 403 and result.body.get("code") not in DM_RECIPIENT_REJECTION_CODES
+        ):
             break
     return sent

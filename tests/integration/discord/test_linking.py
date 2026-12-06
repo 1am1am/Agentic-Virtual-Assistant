@@ -146,7 +146,7 @@ def test_link_oauth_is_session_bound_one_use_and_confirms_ownership(
 
 @pytest.mark.parametrize(
     ("provider_code", "expected_result"),
-    [(50007, "blocked"), (50013, "failed")],
+    [(50007, "blocked"), (50278, "blocked"), (50013, "failed")],
 )
 def test_test_dm_dedupe_blocked_retest_and_disable(
     staging, session_factory, make_user, csrf_for, freeze_now, provider_code, expected_result

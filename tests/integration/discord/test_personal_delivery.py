@@ -5,6 +5,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 import httpx
+import pytest
 from sqlalchemy import select
 
 from app.contracts.activity import ActivityEdit
@@ -37,7 +38,7 @@ def _link(db, cfg, user, discord_id, now, **groups):
     return row.id
 
 
-def _provider(cfg, calls, *, blocked=(), rate_limit=False):
+def _provider(cfg, calls, *, blocked=(), blocked_code=50007, rate_limit=False):
     def send(req):
         path = req.url.path
         if "/members/" in path:
@@ -49,17 +50,19 @@ def _provider(cfg, calls, *, blocked=(), rate_limit=False):
         if rate_limit and len(calls) == 1:
             return httpx.Response(429, headers={"Retry-After": "45"}, json={"retry_after": 45})
         if path.split("/")[-2] in blocked:
-            return httpx.Response(403, json={"code": 50007})
+            return httpx.Response(403, json={"code": blocked_code})
         return httpx.Response(200, json={"id": "999"})
 
     return DiscordClient(cfg, httpx.MockTransport(send))
 
 
+@pytest.mark.parametrize("blocked_code", [50007, 50278])
 def test_schedule_cancellation_and_consent_are_independent_of_web_unread(
     staging,
     session_factory,
     make_user,
     freeze_now,
+    blocked_code,
 ):
     _, cfg, now, _ = staging
     eligible = make_user("eligible@example.org")
@@ -112,7 +115,7 @@ def test_schedule_cancellation_and_consent_are_independent_of_web_unread(
         one = db.scalar(select(Notification).where(Notification.user_id == eligible).limit(1))
         m4.mark_read(db, eligible, one.id)
     calls = []
-    client = _provider(cfg, calls, blocked=("7502",))
+    client = _provider(cfg, calls, blocked=("7502",), blocked_code=blocked_code)
     assert personal.dispatch(session_factory, cfg, client) == 2
     assert {recipient for recipient, _ in calls} == {"7501", "7502"}
     assert all(payload["embeds"][0]["title"].startswith("Đã đổi lịch") for _, payload in calls)
@@ -120,6 +123,9 @@ def test_schedule_cancellation_and_consent_are_independent_of_web_unread(
     with session_factory() as db:
         assert len(m4.list_notifications(db, blocked)) == 2
         assert any(note.read for note in m4.list_notifications(db, eligible))
+        assert db.scalar(select(DiscordLink.test_result).where(DiscordLink.user_id == blocked)) == (
+            "blocked"
+        )
     freeze_now((now + timedelta(minutes=2)).isoformat())
     with session_factory.begin() as db:
         revision = catalog.set_cancelled(db, author, activity_id, None)
