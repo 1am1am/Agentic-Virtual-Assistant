@@ -3,8 +3,8 @@
 | Item | Value |
 |---|---|
 | Owner | M1 (Tech Lead) |
-| Task | T1.14.6 (first deploy and runbook), T1.14.7 (backups and restore, section 8) and T1.14.8 (public-exposure hardening, sections 6.1 to 6.3); renamed from T1.12.x in the plan `2026-12-03-vps-production.md` |
-| Status | First deploy done on 2026-12-05. Backup and restore targets and section 8 written in T1.14.7; the drill results (section 10) are filled in after the drill. T1.14.8 put the security headers and the Vietnamese 413 page in the `Caddyfile`; its live results (section 10) are filled in after the server steps. The section marked `TODO Task 9` is a placeholder |
+| Task | T1.14.6 (first deploy and runbook), T1.14.7 (backups and restore, section 8), T1.14.8 (public-exposure hardening, sections 6.1 to 6.3) and T1.14.9 (release gate and go-live, section 11); renamed from T1.12.x in the plan `2026-12-03-vps-production.md` |
+| Status | First deploy done on 2026-12-05. Backup and restore targets and section 8 written in T1.14.7; the drill results (section 10) are filled in after the drill. T1.14.8 put the security headers and the Vietnamese 413 page in the `Caddyfile`; its live results (section 10) are filled in after the server steps. T1.14.9 (section 11) is in progress: preflight and the tag `v0.9-prod` are recorded; rows marked `pending` are filled in during the freeze and go-live |
 | Server | Ubuntu VPS, user `deploy`, repository in `/home/deploy/campusquest` |
 | Public URL | `https://campusquest.online` (Caddy gets and renews the certificate itself) |
 | Rule | Secrets live **only** in `/home/deploy/campusquest/.env.production` (chmod 600, git-ignored). Never paste a value into a chat, a ticket or this file. If one leaks, rotate it |
@@ -152,10 +152,24 @@ curl -s https://campusquest.online/health; echo
 git checkout main && git pull --ff-only
 ```
 
-**Migrations only go forward.** Checking out an older tag does not undo database changes. Alembic compares the database revision with the revisions in the checked-out files. If the database is **newer** than the tag, `alembic upgrade head` is expected to fail (revision not found), and then `app` will not start. This is not confirmed yet: test it in the Task 9 rollback drill. Safe options:
+**Migrations only go forward.** Checking out an older tag does not undo database changes. Alembic compares the database revision with the revisions in the checked-out files. If the database is **newer** than the tag, `alembic upgrade head` is expected to fail (revision not found), and then `app` will not start. Safe options:
 
 - Roll back only to a tag whose migrations already include the database revision, or
 - restore a dump taken **before** the upgrade (see section 8, Task 7), then deploy the old tag.
+
+Check before every rollback: `git diff --stat <old-tag> <current> -- alembic/versions`. Empty: the plain commands above are enough. Not empty: use the order below.
+
+**Order when a restore is needed** (section 11.2 records the drill). Run `make prod-restore` while the **newer** code is still checked out: an older tag may not have the target (`v0.9-prod` has no `prod-restore`).
+
+```bash
+cd ~/campusquest
+make prod-restore FILE=backups/<dump taken before the upgrade>.dump   # type the database name; it takes a safety dump first
+git checkout <old-tag>
+make prod-up                                                          # migrate stops at the old head
+curl -s https://campusquest.online/health; echo
+```
+
+Every change made after that dump is lost on the live database (it stays only in the safety dump `cq-prerestore-*.dump`, which cannot be merged back). Do it in an announced maintenance window, with M1.
 
 ## 5. Logs, restart, stop
 
@@ -423,7 +437,7 @@ Get-ChildItem "$HOME\campusquest-backups" | Select-Object Name, Length
 | 5 | `/health` is public and shows `llm_mode` and `calendar_mode` | M1 | Accepted risk (T1.14.8): a test pins the body to `status`, `db`, `llm_mode`, `llm`, `calendar_mode`. Trimming it needs a contract change (docs/03 §8) |
 | 6 | Security headers and the Vietnamese 413 page | M1 | Done in T1.14.8 (`Caddyfile`, section 6.1). HSTS starts at one day; raising it is a later, deliberate change |
 | 7 | Caddy has no ACME contact email | M1 | Optional: `email` global option for expiry notices |
-| 8 | Rollback below the database revision unverified | M1 (Task 9) | Drill in section 4 |
+| 8 | Rollback below the database revision: needs a restore first (section 4). `v1.0-rc1` adds `0004_moderation` over the live `0003`, so the Task 9 drill is restore, then `v0.9-prod` | M1 (Task 9) | Drill planned with M1 (option A, section 11.2); result: pending. Until then, rolling back past `0004` is unverified and loses every change made after the pre-upgrade dump |
 | 9 | Resend free limits (100 per day) can be used up by sign-up traffic | M1 | Watch after go-live |
 | 10 | Off-server backup is a manual pull (8.7). No automation, no second location. The backup laptop's disk is not encrypted (dumps hold emails and password hashes) | M1 + team | Decide after the first week: Task Scheduler on the laptop, or encrypted upload to cloud storage |
 | 11 | Deleted accounts stay in backups for up to 7 days plus off-server copies | M1 + team | Check that the privacy page wording is true |
@@ -452,4 +466,75 @@ Get-ChildItem "$HOME\campusquest-backups" | Select-Object Name, Length
 
 ## 11. Go-live checklist and results
 
-<!-- TODO Task 9 (T1.14.9): v1.0-rc1 smoke on the VPS, rollback drill timings, restore on the backup laptop, final backup, tag v1.0, Google connection with a personal Gmail and a school account (record both results here). -->
+Task T1.14.9. Worksheet: `GO_LIVE_CHECKLIST.md` of the handoff. Times in UTC unless marked. `pending` means not run yet: replace it with the result, never delete the row.
+
+### 11.1 Preflight (2026-12-06)
+
+| Check | Result |
+|---|---|
+| Walkthrough with M1 | pending |
+| SSH as `deploy` | pass |
+| Nightly backup ran | pass: `cq-20261205-2000.dump`, 244,828 bytes; `backup.log` ends with `Backup written`, no error. First scheduled run of section 8.6 confirmed |
+| Server working tree | pass: `git status --short` empty, branch `main` at `a707fd4` |
+| Code that is really live | `27abd1c` (T1.14.6). The image `campusquest-app:prod` was built at 2026-12-05 10:12:41, 9 seconds after `git pull` moved `HEAD` to `27abd1c` (`git reflog`). Later pulls (to `a707fd4`) only recreated `caddy` (T1.14.8), so `git log` on the server is newer than the running app |
+| Database revision | `0003` (`select version_num from alembic_version`). `0004_moderation` (merged 2026-12-05 18:06) never ran on the server |
+| INV-9 for production (open item 1) | Fixed in code (`regulation_loader.py` refuses the TEST regulation when `app_env == production`, PR #79) and already in `27abd1c` |
+| Server size | 4 vCPU, 7.8 GiB RAM (6.6 GiB available), 8 GiB swap, 27 GB free disk |
+| M7: OAuth redirect URI, test users, consent-screen status | pending |
+| CI green on `main` | pending |
+
+### 11.2 Release candidate and rollback drill
+
+Changes from the live `27abd1c` to `main` that matter for the drill: `alembic/versions/0004_moderation.py` (new), `Caddyfile` (T1.14.8 headers, already live in the container), `Makefile` (`prod-backup`, `prod-restore`).
+
+Drill chosen with M1: **option A**, a real restore on the live server with M1 present, in an announced maintenance window, steps D3 to D9 back to back. Not chosen: B (restore into a scratch database only) and C (keep `0004` out of the candidate).
+
+| # | Step | Result |
+|---|---|---|
+| D1 | Tag the live code: `v0.9-prod` → `27abd1c` (annotated, pushed from the laptop) | pass 2026-12-06: `git ls-remote` shows `refs/tags/v0.9-prod^{}` = `27abd1cf35d4` |
+| D2 | Freeze announced; tag `v1.0-rc1` from `main`; `git diff --stat v0.9-prod v1.0-rc1 -- alembic/versions` | pending (expected: `0004_moderation.py`) |
+| D3 | `make prod-backup` right before the deploy (the pre-upgrade dump, revision `0003`) | pending: file name and size |
+| D4 | `git checkout v1.0-rc1`, `make prod-up`; `dcp ps -a`; `/health`; revision `0004` | pending: build seconds |
+| D5 | Exposure checks (sections 6 and 6.1) on the candidate | pending |
+| D6 | Users before the drill (count only) | pending |
+| D7 | `make prod-restore FILE=<D3 dump>` while on `v1.0-rc1` | pending: seconds, safety dump name, row counts |
+| D8 | `git checkout v0.9-prod`, `make prod-up`, `/health`, revision `0003` | pending: seconds (D7 and D8 together = "to old tag") |
+| D9 | `git checkout v1.0-rc1`, `make prod-up`, `/health`, revision `0004` | pending: seconds ("back to candidate") |
+| D10 | Under 5 minutes each way? | pending (a real number is a result even when slower) |
+
+### 11.3 Smoke test on the candidate
+
+| Step | Result |
+|---|---|
+| Register with the emailed code (test account, not a real student) | pending |
+| Paste a short announcement; extraction finishes (real Gemini) | pending |
+| Confirmation screen, if asked | pending |
+| Activity page opens with a labelled ĐRL value | pending |
+| Track the activity; it shows in `/tracker` | pending |
+| `/recommendations` lists items with reasons | pending |
+| Add-to-calendar link and `.ics` | pending |
+| No 5xx in `dcp logs app` during the run | pending |
+
+### 11.4 Restore on the backup laptop
+
+| Check | Result |
+|---|---|
+| Dump size and SHA-256 equal to the server's | pending |
+| `make restore FILE=...`: exit 0, row counts | pending |
+| `uv run pytest -q` with the fake modes (one terminal) | pending: passed, failed, minutes |
+
+### 11.5 Go-live
+
+| Check | Result |
+|---|---|
+| Final `make prod-backup` | pending |
+| Tag `v1.0` on the deployed commit | pending |
+| `/health` | pending |
+| Google connection, personal Gmail | pending (blocked until open item 2 is fixed) |
+| Google connection, school account | pending (blocked until open item 2 is fixed) |
+| Announcement sent by the team | pending |
+
+### 11.6 Known gaps at go-live
+
+- `make prod-restore` had never run on the real database before the drill of 11.2.
+- Open items still open at the time of writing: 2 (Google OAuth), 3 (system-created `raw_announcements`), 10 (manual off-server backup, laptop disk not encrypted). Update this list on go-live day.
