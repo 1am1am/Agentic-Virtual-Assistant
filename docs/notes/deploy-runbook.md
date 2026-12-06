@@ -240,6 +240,8 @@ Remove-Item "$env:TEMP\big.bin"
 
 Expected: `HTTP/1.1 413`, `Content-Type: text/plain; charset=utf-8`, the three headers, and the body `Tệp quá lớn. Hãy chọn tệp nhỏ hơn 5 MB (với ảnh: chụp lại ở độ phân giải thấp hơn).` Run it once more with `-H "Transfer-Encoding: chunked"` (a body without a length takes another path inside Caddy). A browser may show a connection reset instead of the text when it is still sending a large body; the curl result is the reference. The "5 MB" in the text is not tied to a verified app limit (the poster limit of M9 was not found in `data/config/ingestion.yaml`): check it before posters are enabled.
 
+Known limits seen on the live site (2026-12-06): (1) a chunked body above 6 MB is cut off by Caddy but the app answers its own generic `400` page instead of the Vietnamese 413. Browsers send forms with a length, so only scripts hit this; accepted. (2) Pages that set their own `Referrer-Policy` (the login page sends `no-referrer`) carry two values; browsers use the last valid one, which is the stricter `no-referrer`. Accepted.
+
 `/health` stays public and shows `llm_mode` and `calendar_mode` (accepted risk, open item 5). A test pins its body to `status`, `db`, `llm_mode`, `llm` and `calendar_mode`.
 
 ### 6.2 Security checklist for public exposure (`planning/03` §8, adapted to production)
@@ -249,12 +251,12 @@ The checklist was written for the localhost demo. The "bound to 127.0.0.1" row b
 | Check | How | Result |
 |---|---|---|
 | SSRF test list passes (M9) | M9 runs its SSRF tests and walks the `/submit/url` path | pending (with M9) |
-| Authorization suite covers every user-owned route | CI: `tests/integration/test_authz.py` | pending |
-| XSS test on list, detail and confirmation pages | CI | pending |
-| Privacy suite: no personal fields in a gateway payload | CI: `tests/integration/test_privacy.py` | pending |
-| No tokens, prompts, emails or keys in logs; refresh tokens encrypted | `dcp logs --no-color app` searched for key and token patterns, counts only (never paste the lines) | pending |
-| Only Caddy publishes ports (replaces "bound to 127.0.0.1") | `Test-NetConnection` on 5432 and 8000 (section 6) | pass 2026-12-05 (T1.14.6), repeat after this deploy |
-| Secret scan clean; `.env` and `.env.production` never committed | CI secret scan; `git ls-files` lists only the `.example` files | pending |
+| Authorization suite covers every user-owned route | CI: `tests/integration/test_authz.py` | pass: CI green on PR #88 (the suite runs on every PR) |
+| XSS test on list, detail and confirmation pages | CI | pass: CI green on PR #88 |
+| Privacy suite: no personal fields in a gateway payload | CI: `tests/integration/test_privacy.py` | pass: CI green on PR #88 |
+| No tokens, prompts, emails or keys in logs; refresh tokens encrypted | `dcp logs --no-color app` searched for key and token patterns, counts only (never paste the lines) | pass 2026-12-06: 0 matches for each of 7 patterns (email addresses, Gemini key shape, `refresh_token`/`access_token`, `Bearer`, `client_secret`, `cq_session=`, `csrf_token=`) in the logs of `app` (since its start, about 22 h) and `caddy` (since its recreate only). Re-run after a day of real use |
+| Only Caddy publishes ports (replaces "bound to 127.0.0.1") | `Test-NetConnection` on 5432 and 8000 (section 6) | pass 2026-12-06: 22, 80 and 443 reachable; 5432 and 8000 closed |
+| Secret scan clean; `.env` and `.env.production` never committed | CI secret scan; `git ls-files` lists only the `.example` files | pass 2026-12-06: only `.env.example`, `.env.production.example` and `workers/facebook_crawler/.env.example`; CI green on PR #88 |
 | Login rate limit | CI test of T1.5; not repeated on production (it would lock an account) | covered by CI |
 | TEST regulation cannot be active in production | Not covered: open item 1 (M4 loader refuses only for `demo`). The official regulation is active today | known gap, M4 |
 
@@ -267,7 +269,7 @@ cd ~/campusquest && git pull --ff-only
 # 1. Validate the new file with the real image (a fresh container sees the new file)
 docker run --rm -e DOMAIN=campusquest.online -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
 # 2. Recreate caddy (a few seconds; certificates live in the caddy_data volume and are kept)
-dcp up -d --force-recreate caddy
+dcp up -d --force-recreate --no-deps caddy
 # 3. The running container must now hold the new text
 dcp exec caddy cat /etc/caddy/Caddyfile | grep -c security_headers
 dcp logs --no-color --tail 20 caddy
@@ -443,10 +445,10 @@ Get-ChildItem "$HOME\campusquest-backups" | Select-Object Name, Length
 | Restore drill into `cq_restore_check`: user counts equal, extensions present (T1.14.7) | pass 2026-12-05: `pg_restore` exit 0, users 4 and 4, public tables 33 and 33, extensions `pg_trgm`, `pgcrypto`, `plpgsql`, `vector`; scratch database dropped |
 | Nightly cron installed and run once in cron's environment (T1.14.7) | pass 2026-12-05 (server on UTC, 20:00 UTC = 03:00 Vietnam; installed line run with `env -i`, exit 0, `backup.log` written). First scheduled run: pending (2026-12-05 20:00 UTC) |
 | One dump copied to the backup laptop (T1.14.7) | pass 2026-12-05: `scp` of one file, size and SHA-256 equal to the server's; folder outside OneDrive; the laptop's device encryption is OFF, so turn it on or delete the copy (open item 10) |
-| Caddy validates with the real `caddy:2` image; the new `Caddyfile` is live in the container (T1.14.8, section 6.3) | pending (server steps) |
-| Security headers on `/login` and on a blocked path (T1.14.8, section 6.1) | pending (server steps) |
-| 8 MB upload gets the Vietnamese 413, with a length and chunked (T1.14.8, section 6.1) | pending (server steps) |
-| Public-exposure security checklist with M9 (T1.14.8, section 6.2) | pending (server steps) |
+| Caddy validates with the real `caddy:2` image; the new `Caddyfile` is live in the container (T1.14.8, section 6.3) | pass 2026-12-06: `Valid configuration`. Before the recreate the container saw 0 matches of `security_headers` while the file on disk had 3 (a single-file bind mount keeps the old file after `git pull`); after `up -d --force-recreate --no-deps caddy` it saw 3. Only `caddy` restarted, the certificate was kept |
+| Security headers on `/login` and on a blocked path (T1.14.8, section 6.1) | pass 2026-12-06: the three headers on `/login` (GET), on the 404 of `/dev/x` and on the 413; `/health` body has the five documented fields; `http` still answers 308 |
+| 8 MB upload gets the Vietnamese 413, with a length and chunked (T1.14.8, section 6.1) | pass with a length (413, `text/plain; charset=utf-8`, Vietnamese body). Chunked: the app's generic `400` page, not the 413 text (known limit, section 6.1). A small POST still reaches the app (303) |
+| Public-exposure security checklist (T1.14.8, section 6.2) | 8 of 9 rows done 2026-12-06; the SSRF row is pending with M9 |
 
 ## 11. Go-live checklist and results
 
