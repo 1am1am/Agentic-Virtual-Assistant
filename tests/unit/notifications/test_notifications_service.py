@@ -463,3 +463,351 @@ def test_dismiss_verification_notifications_removes_closed_tasks_and_keeps_open_
     # User B's notification is untouched, and dismissing user_b's task as user_a is a no-op
     assert service.dismiss_verification_notifications(db, user_a, [task_other_user]) == 0
     assert service.unread_count(db, user_b) == 1
+
+
+def test_reconcile_reminders_keeps_same_id_updates_same_minute_and_is_idempotent(
+    db: Session, freeze_now
+) -> None:
+    freeze_now("2026-12-06T09:00:00+07:00")
+    uid, aid, session2 = uuid4(), uuid4(), uuid4()
+    deadline_due = datetime(2026, 12, 8, 10, 0, 0, tzinfo=UTC)
+    s2_24h = datetime(2026, 12, 9, 8, 0, 0, tzinfo=UTC)
+    s2_2h = datetime(2026, 12, 10, 6, 0, 0, tzinfo=UTC)
+    end_at = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
+
+    # Step 1: Interested -> one reminder_deadline
+    deadline_spec = service.ReminderSpec(
+        type=NotificationType.REMINDER_DEADLINE,
+        due_at=deadline_due,
+        title_vi="Sắp hết hạn đăng ký: Hoạt động A",
+        message_vi="Hạn đăng ký lúc 17:00.",
+        payload=NotificationPayload(link=f"/activities/{aid}", activity_end_at=end_at),
+    )
+    res1 = service.reconcile_reminders(db, uid, aid, [deadline_spec])
+    assert res1 == service.ReminderReconcileResult(created=1)
+
+    initial_deadline = db.scalars(
+        select(Notification).where(
+            Notification.user_id == uid,
+            Notification.type == NotificationType.REMINDER_DEADLINE.value,
+        )
+    ).one()
+
+    # Step 2: Interested -> Planned (Session 2, same deadline): keeps same row & ID
+    s2_specs = [
+        deadline_spec,
+        service.ReminderSpec(
+            type=NotificationType.REMINDER_START,
+            due_at=s2_24h,
+            title_vi="Sắp diễn ra: Hoạt động A",
+            message_vi="Buổi 2 còn 24 giờ.",
+            payload=NotificationPayload(
+                link=f"/activities/{aid}", session_id=session2, activity_end_at=end_at
+            ),
+        ),
+        service.ReminderSpec(
+            type=NotificationType.REMINDER_START,
+            due_at=s2_2h,
+            title_vi="Sắp diễn ra: Hoạt động A",
+            message_vi="Buổi 2 còn 2 giờ.",
+            payload=NotificationPayload(
+                link=f"/activities/{aid}", session_id=session2, activity_end_at=end_at
+            ),
+        ),
+    ]
+    res2 = service.reconcile_reminders(db, uid, aid, s2_specs)
+    assert res2 == service.ReminderReconcileResult(created=2, kept=1)
+
+    # Idempotent repeat (e.g. re-saving Session 2 or updating role/note)
+    res3 = service.reconcile_reminders(db, uid, aid, s2_specs)
+    assert res3 == service.ReminderReconcileResult(kept=3)
+
+    # Same-minute change updates due_at, title_vi, message_vi and payload on the same row
+    updated_due = datetime(2026, 12, 8, 10, 0, 45, tzinfo=UTC)
+    new_end = datetime(2026, 12, 11, 12, 0, 0, tzinfo=UTC)
+    updated_deadline = service.ReminderSpec(
+        type=NotificationType.REMINDER_DEADLINE,
+        due_at=updated_due,
+        title_vi="Sắp hết hạn đăng ký: Hoạt động A (cập nhật)",
+        message_vi="Hạn đăng ký đổi nhẹ trong cùng phút.",
+        payload=NotificationPayload(link=f"/activities/{aid}", activity_end_at=new_end),
+    )
+    res4 = service.reconcile_reminders(db, uid, aid, [updated_deadline, *s2_specs[1:]])
+    assert res4 == service.ReminderReconcileResult(kept=3)
+
+    refreshed = db.scalars(
+        select(Notification).where(
+            Notification.user_id == uid,
+            Notification.type == NotificationType.REMINDER_DEADLINE.value,
+        )
+    ).one()
+    assert refreshed.id == initial_deadline.id
+    assert refreshed.cancelled is False
+    assert refreshed.delivered_at is None
+    assert refreshed.due_at.replace(tzinfo=UTC) == updated_due
+    assert refreshed.title_vi == updated_deadline.title_vi
+    assert refreshed.message_vi == updated_deadline.message_vi
+    assert NotificationPayload.model_validate(refreshed.payload).activity_end_at == new_end
+
+
+def test_reconcile_reminders_switches_sessions_and_restores_cancelled_keys(
+    db: Session, freeze_now
+) -> None:
+    freeze_now("2026-12-06T09:00:00+07:00")
+    uid, aid, session1, session2 = uuid4(), uuid4(), uuid4(), uuid4()
+    due_d1 = datetime(2026, 12, 8, 10, 0, tzinfo=UTC)
+    due_d2 = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
+    due_s1 = datetime(2026, 12, 11, 8, 0, tzinfo=UTC)
+    due_s2 = datetime(2026, 12, 12, 8, 0, tzinfo=UTC)
+    end_at = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
+
+    spec_d1 = service.ReminderSpec(
+        type=NotificationType.REMINDER_DEADLINE,
+        due_at=due_d1,
+        title_vi="Hạn 1",
+        message_vi="Mốc 1",
+        payload=NotificationPayload(link=f"/activities/{aid}", activity_end_at=end_at),
+    )
+    spec_d2 = service.ReminderSpec(
+        type=NotificationType.REMINDER_DEADLINE,
+        due_at=due_d2,
+        title_vi="Hạn 2",
+        message_vi="Mốc 2",
+        payload=NotificationPayload(link=f"/activities/{aid}", activity_end_at=end_at),
+    )
+    spec_s1 = service.ReminderSpec(
+        type=NotificationType.REMINDER_START,
+        due_at=due_s1,
+        title_vi="Buổi 1",
+        message_vi="Bắt đầu buổi 1",
+        payload=NotificationPayload(
+            link=f"/activities/{aid}", session_id=session1, activity_end_at=end_at
+        ),
+    )
+    spec_s2 = service.ReminderSpec(
+        type=NotificationType.REMINDER_START,
+        due_at=due_s2,
+        title_vi="Buổi 2",
+        message_vi="Bắt đầu buổi 2",
+        payload=NotificationPayload(
+            link=f"/activities/{aid}", session_id=session2, activity_end_at=end_at
+        ),
+    )
+
+    service.reconcile_reminders(db, uid, aid, [spec_d1, spec_s2])
+    original_d1_id = db.scalars(
+        select(Notification.id).where(Notification.type == NotificationType.REMINDER_DEADLINE.value)
+    ).one()
+
+    # Switch Session 2 -> Session 1 and shift deadline D1 -> D2
+    res_shift = service.reconcile_reminders(db, uid, aid, [spec_d2, spec_s1])
+    assert res_shift == service.ReminderReconcileResult(created=2, cancelled=2)
+
+    # Shift deadline back D2 -> D1: original D1 row is restored with the same ID; D2 cancelled
+    spec_d1_updated = service.ReminderSpec(
+        type=NotificationType.REMINDER_DEADLINE,
+        due_at=due_d1,
+        title_vi="Hạn 1 (khôi phục)",
+        message_vi="Mốc 1 khôi phục",
+        payload=NotificationPayload(link=f"/activities/{aid}", activity_end_at=end_at),
+    )
+    res_revert = service.reconcile_reminders(db, uid, aid, [spec_d1_updated, spec_s1])
+    assert res_revert == service.ReminderReconcileResult(kept=1, restored=1, cancelled=1)
+
+    active_rows = db.scalars(
+        select(Notification).where(
+            Notification.user_id == uid,
+            Notification.activity_id == aid,
+            Notification.cancelled.is_(False),
+        )
+    ).all()
+    assert len(active_rows) == 2
+    by_type = {row.type: row for row in active_rows}
+    assert by_type[NotificationType.REMINDER_DEADLINE.value].id == original_d1_id
+    assert by_type[NotificationType.REMINDER_DEADLINE.value].title_vi == "Hạn 1 (khôi phục)"
+    assert (
+        NotificationPayload.model_validate(
+            by_type[NotificationType.REMINDER_START.value].payload
+        ).session_id
+        == session1
+    )
+
+
+def test_reconcile_reminders_preserves_delivered_keeps_due_catchup_and_blocks_past_inserts(
+    db: Session, freeze_now
+) -> None:
+    freeze_now("2026-12-06T09:00:00+07:00")  # 02:00 UTC
+    uid, aid = uuid4(), uuid4()
+    s_delivered, s_due_pending, s_expired = uuid4(), uuid4(), uuid4()
+    future_end = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+    past_end = datetime(2026, 12, 6, 1, 0, tzinfo=UTC)
+
+    # 1) Create a reminder, deliver it, and mark it read
+    delivered_due = datetime(2026, 12, 6, 3, 0, tzinfo=UTC)
+    delivered_spec = service.ReminderSpec(
+        type=NotificationType.REMINDER_START,
+        due_at=delivered_due,
+        title_vi="Đã giao",
+        message_vi="Nội dung cũ",
+        payload=NotificationPayload(
+            link=f"/activities/{aid}", session_id=s_delivered, activity_end_at=future_end
+        ),
+    )
+    service.reconcile_reminders(db, uid, aid, [delivered_spec])
+    freeze_now("2026-12-06T10:15:00+07:00")  # 03:15 UTC
+    assert (
+        delivery.deliver_due_notifications_in_session(db, datetime(2026, 12, 6, 3, 15, tzinfo=UTC))
+        == 1
+    )
+    delivered_row = db.scalars(select(Notification).where(Notification.user_id == uid)).one()
+    service.mark_read(db, uid, delivered_row.id)
+    orig_delivered_at = delivered_row.delivered_at
+    orig_read_at = delivered_row.read_at
+
+    # 2) Seed two pending rows whose due_at <= now (awaiting delivery): one valid catch-up, one ended
+    due_pending_spec = service.ReminderSpec(
+        type=NotificationType.REMINDER_START,
+        due_at=datetime(2026, 12, 6, 3, 10, tzinfo=UTC),
+        title_vi="Chờ giao bù",
+        message_vi="Vẫn còn hiệu lực",
+        payload=NotificationPayload(
+            link=f"/activities/{aid}", session_id=s_due_pending, activity_end_at=future_end
+        ),
+    )
+    expired_spec = service.ReminderSpec(
+        type=NotificationType.REMINDER_START,
+        due_at=datetime(2026, 12, 6, 0, 30, tzinfo=UTC),
+        title_vi="Đã kết thúc",
+        message_vi="Hoạt động đã qua",
+        payload=NotificationPayload(
+            link=f"/activities/{aid}", session_id=s_expired, activity_end_at=past_end
+        ),
+    )
+    service.notify(
+        db,
+        uid,
+        due_pending_spec.type,
+        aid,
+        due_pending_spec.title_vi,
+        due_pending_spec.message_vi,
+        payload=due_pending_spec.payload,
+        due_at=due_pending_spec.due_at,
+    )
+    service.notify(
+        db,
+        uid,
+        expired_spec.type,
+        aid,
+        expired_spec.title_vi,
+        expired_spec.message_vi,
+        payload=expired_spec.payload,
+        due_at=expired_spec.due_at,
+    )
+
+    # 3) A brand-new past reminder must NOT be created
+    brand_new_past = service.ReminderSpec(
+        type=NotificationType.REMINDER_DEADLINE,
+        due_at=datetime(2026, 12, 6, 2, 0, tzinfo=UTC),
+        title_vi="Quá khứ",
+        message_vi="Không được tạo mới",
+        payload=NotificationPayload(link=f"/activities/{aid}", activity_end_at=future_end),
+    )
+
+    result = service.reconcile_reminders(
+        db, uid, aid, [delivered_spec, due_pending_spec, expired_spec, brand_new_past]
+    )
+    assert result == service.ReminderReconcileResult(
+        created=0, kept=1, restored=0, cancelled=1, delivered_preserved=1
+    )
+
+    # Delivered row kept intact (same ID, delivered_at, read_at, not cancelled, not duplicated)
+    db.refresh(delivered_row)
+    assert delivered_row.delivered_at == orig_delivered_at
+    assert delivered_row.read_at is not None
+    assert delivered_row.read_at.replace(tzinfo=UTC) == orig_read_at
+    assert delivered_row.cancelled is False
+
+    # Delivery job now delivers ONLY the valid due-pending reminder
+    assert (
+        delivery.deliver_due_notifications_in_session(db, datetime(2026, 12, 6, 3, 20, tzinfo=UTC))
+        == 1
+    )
+    assert service.unread_count(db, uid) == 1
+
+
+def test_reconcile_reminders_enforces_scope_isolation_and_rollback(db: Session, freeze_now) -> None:
+    freeze_now("2026-12-06T09:00:00+07:00")
+    user_a, user_b = uuid4(), uuid4()
+    act_1, act_2 = uuid4(), uuid4()
+    future_due = datetime(2026, 12, 8, 10, 0, tzinfo=UTC)
+
+    # Non-tracker notification and another user/activity reminder must stay untouched
+    service.notify(
+        db,
+        user_a,
+        NotificationType.ACTIVITY_CHANGED,
+        act_1,
+        "Thay đổi",
+        "Đổi phòng.",
+        payload=NotificationPayload(revision_id=uuid4()),
+    )
+    spec_a1 = service.ReminderSpec(
+        type=NotificationType.REMINDER_DEADLINE,
+        due_at=future_due,
+        title_vi="Nhắc A1",
+        message_vi="Nội dung A1",
+        payload=NotificationPayload(link=f"/activities/{act_1}"),
+    )
+    service.reconcile_reminders(db, user_a, act_1, [spec_a1])
+    service.reconcile_reminders(db, user_b, act_1, [spec_a1])
+    service.reconcile_reminders(db, user_a, act_2, [spec_a1])
+    db.commit()
+
+    # Reject non-tracker types in managed_types or desired, empty managed_types, naive datetimes
+    with pytest.raises(ValidationError):
+        service.reconcile_reminders(
+            db, user_a, act_1, [], managed_types=[NotificationType.ACTIVITY_CHANGED]
+        )
+    with pytest.raises(ValidationError):
+        service.reconcile_reminders(db, user_a, act_1, [], managed_types=[])
+    with pytest.raises(ValidationError):
+        service.reconcile_reminders(
+            db,
+            user_a,
+            act_1,
+            [
+                service.ReminderSpec(
+                    type=NotificationType.REMINDER_DEADLINE,
+                    due_at=datetime(2026, 12, 8, 10, 0),  # naive
+                    title_vi="Naive",
+                    message_vi="No tz",
+                    payload=NotificationPayload(),
+                )
+            ],
+        )
+
+    # Cancel A1 inside a transaction, then roll back -> A1 reminder remains active
+    res_cancel = service.reconcile_reminders(db, user_a, act_1, [])
+    assert res_cancel == service.ReminderReconcileResult(cancelled=1)
+    db.rollback()
+
+    a1_reminder = db.scalars(
+        select(Notification).where(
+            Notification.user_id == user_a,
+            Notification.activity_id == act_1,
+            Notification.type == NotificationType.REMINDER_DEADLINE.value,
+        )
+    ).one()
+    assert a1_reminder.cancelled is False
+
+    # Commit cancellation for A1 -> activity_changed, user_b and act_2 stay untouched
+    service.reconcile_reminders(db, user_a, act_1, [])
+    db.commit()
+    assert service.unread_count(db, user_a) == 1  # ACTIVITY_CHANGED untouched
+    other_pending = db.scalars(
+        select(Notification).where(
+            Notification.type == NotificationType.REMINDER_DEADLINE.value,
+            Notification.cancelled.is_(False),
+        )
+    ).all()
+    assert {(r.user_id, r.activity_id) for r in other_pending} == {(user_b, act_1), (user_a, act_2)}

@@ -8,11 +8,13 @@ Module doc: docs/modules/M04_Regulation_and_Notifications.md
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,7 +25,40 @@ from app.core.errors import NotFoundError, ValidationError
 from app.models.notifications import Notification
 from app.modules.notifications.delivery import deliver_due_notifications
 
+TRACKER_REMINDER_TYPES: tuple[NotificationType, ...] = (
+    NotificationType.REMINDER_DEADLINE,
+    NotificationType.REMINDER_START,
+    NotificationType.TIME_UNKNOWN,
+)
+_TRACKER_REMINDER_TYPE_SET = frozenset(TRACKER_REMINDER_TYPES)
+
+
+@dataclass(frozen=True)
+class ReminderSpec:
+    """One desired tracker reminder for ``reconcile_reminders`` (M8 -> M4)."""
+
+    type: NotificationType
+    due_at: datetime
+    title_vi: str
+    message_vi: str
+    payload: NotificationPayload
+
+
+@dataclass(frozen=True)
+class ReminderReconcileResult:
+    """Summary of reminder row mutations performed by ``reconcile_reminders``."""
+
+    created: int = 0
+    kept: int = 0
+    restored: int = 0
+    cancelled: int = 0
+    delivered_preserved: int = 0
+
+
 __all__ = [
+    "TRACKER_REMINDER_TYPES",
+    "ReminderReconcileResult",
+    "ReminderSpec",
     "cancel_pending",
     "deliver_due_notifications",
     "dismiss_verification_notifications",
@@ -31,6 +66,7 @@ __all__ = [
     "mark_all_read",
     "mark_read",
     "notify",
+    "reconcile_reminders",
     "unread_count",
 ]
 
@@ -216,6 +252,174 @@ def notify(
     else:
         db.add(row)
         db.flush()
+
+
+def _is_postgresql(db: Session) -> bool:
+    bind = db.get_bind()
+    return bind is not None and bind.dialect.name == "postgresql"
+
+
+def _lock_user_activity_reminders(db: Session, user_id: UUID, activity_id: UUID) -> None:
+    """Serialize concurrent reminder reconciliations for one ``(user_id, activity_id)``."""
+    if not _is_postgresql(db):
+        return
+    digest = hashlib.sha256(f"reconcile_reminders:{user_id}:{activity_id}".encode()).digest()
+    lock_key = int.from_bytes(digest[:8], "big", signed=True)
+    db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key})
+
+
+def _is_catchup_eligible(payload: NotificationPayload, now: datetime) -> bool:
+    """Match ``delivery.py`` catch-up rules: valid while ``activity_end_at`` has not passed."""
+    if payload.activity_end_at is None:
+        return True
+    return payload.activity_end_at.astimezone(UTC) >= now
+
+
+def reconcile_reminders(
+    db: Session,
+    user_id: UUID,
+    activity_id: UUID,
+    desired: Sequence[ReminderSpec],
+    *,
+    managed_types: Sequence[NotificationType] = TRACKER_REMINDER_TYPES,
+) -> ReminderReconcileResult:
+    """Reconcile tracker-managed reminder rows for ``(user_id, activity_id)`` in one transaction.
+
+    Caller owns commit/rollback (IO-06). Only Tracker reminder types
+    (``reminder_deadline``, ``reminder_start``, ``time_unknown``) are allowed; non-reminder
+    notifications are never touched. Delivered rows keep their ``id``, ``delivered_at`` and
+    ``read_at`` untouched so web and Discord mirrors never re-send them.
+    """
+    scoped_types = tuple(dict.fromkeys(managed_types))
+    if not scoped_types:
+        raise ValidationError(
+            "Danh sách loại nhắc nhở cần đối soát không được rỗng.",
+            details={"managed_types": "Cần ít nhất một loại nhắc nhở của Tracker."},
+        )
+    invalid_types = [item.value for item in scoped_types if item not in _TRACKER_REMINDER_TYPE_SET]
+    if invalid_types:
+        raise ValidationError(
+            "Chỉ hỗ trợ đối soát các loại nhắc nhở của Tracker.",
+            details={"managed_types": ", ".join(invalid_types)},
+        )
+    scoped_set = frozenset(scoped_types)
+
+    desired_by_key: dict[str, tuple[ReminderSpec, datetime]] = {}
+    for item in desired:
+        if item.type not in scoped_set:
+            raise ValidationError(
+                "Loại nhắc nhở không nằm trong phạm vi đối soát.",
+                details={"type": item.type.value},
+            )
+        if item.payload.activity_end_at is not None:
+            _ensure_utc(item.payload.activity_end_at, field_name="activity_end_at")
+        normalized_due_at = _ensure_utc(item.due_at, field_name="due_at")
+        key = _build_dedupe_key(
+            user_id=user_id,
+            type=item.type,
+            activity_id=activity_id,
+            payload=item.payload,
+            due_at=normalized_due_at,
+        )
+        desired_by_key[key] = (item, normalized_due_at)
+
+    _lock_user_activity_reminders(db, user_id, activity_id)
+
+    current_time = timeutil.now().astimezone(UTC)
+    stmt = (
+        select(Notification)
+        .where(
+            Notification.user_id == user_id,
+            Notification.activity_id == activity_id,
+            Notification.type.in_([item.value for item in scoped_types]),
+        )
+        .order_by(Notification.id)
+        .execution_options(populate_existing=True)
+    )
+    if _is_postgresql(db):
+        stmt = stmt.with_for_update()
+
+    existing_rows = list(db.scalars(stmt).all())
+    existing_by_key = {row.dedupe_key: row for row in existing_rows}
+
+    created = 0
+    kept = 0
+    restored = 0
+    cancelled = 0
+    delivered_preserved = 0
+
+    for row in existing_rows:
+        if row.delivered_at is not None:
+            delivered_preserved += 1
+            continue
+
+        target = desired_by_key.get(row.dedupe_key)
+        if target is None:
+            if not row.cancelled:
+                row.cancelled = True
+                cancelled += 1
+            continue
+
+        spec, normalized_due_at = target
+        payload_data = spec.payload.model_dump(mode="json")
+
+        if not row.cancelled:
+            if normalized_due_at > current_time or _is_catchup_eligible(spec.payload, current_time):
+                row.due_at = normalized_due_at
+                row.title_vi = spec.title_vi
+                row.message_vi = spec.message_vi
+                row.payload = payload_data
+                kept += 1
+            else:
+                row.cancelled = True
+                cancelled += 1
+        elif normalized_due_at > current_time:
+            row.cancelled = False
+            row.due_at = normalized_due_at
+            row.title_vi = spec.title_vi
+            row.message_vi = spec.message_vi
+            row.payload = payload_data
+            restored += 1
+
+    for key, (spec, normalized_due_at) in desired_by_key.items():
+        if key in existing_by_key:
+            continue
+        if normalized_due_at <= current_time:
+            continue
+        row = Notification(
+            user_id=user_id,
+            activity_id=activity_id,
+            type=spec.type.value,
+            title_vi=spec.title_vi,
+            message_vi=spec.message_vi,
+            payload=spec.payload.model_dump(mode="json"),
+            dedupe_key=key,
+            due_at=normalized_due_at,
+            delivered_at=None,
+            read_at=None,
+            cancelled=False,
+        )
+        begin_nested = getattr(db, "begin_nested", None)
+        if callable(begin_nested):
+            try:
+                with begin_nested():
+                    db.add(row)
+                    db.flush()
+            except IntegrityError:
+                continue
+        else:
+            db.add(row)
+            db.flush()
+        created += 1
+
+    db.flush()
+    return ReminderReconcileResult(
+        created=created,
+        kept=kept,
+        restored=restored,
+        cancelled=cancelled,
+        delivered_preserved=delivered_preserved,
+    )
 
 
 def cancel_pending(
