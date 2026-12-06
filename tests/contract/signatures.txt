@@ -72,6 +72,7 @@ app.modules.notifications.service.list_notifications(db: 'Session', user_id: 'UU
 app.modules.notifications.service.mark_all_read(db: 'Session', user_id: 'UUID') -> 'None'
 app.modules.notifications.service.mark_read(db: 'Session', user_id: 'UUID', notification_id: 'UUID') -> 'None'
 app.modules.notifications.service.notify(db: 'Session', user_id: 'UUID', type: 'NotificationType', activity_id: 'UUID | None', title_vi: 'str', message_vi: 'str', *, payload: 'NotificationPayload', due_at: 'datetime | None' = None) -> 'None'
+app.modules.notifications.service.reconcile_reminders(db: 'Session', user_id: 'UUID', activity_id: 'UUID', desired: 'Sequence[ReminderSpec]', *, managed_types: 'Sequence[NotificationType]' = (<NotificationType.REMINDER_DEADLINE: 'reminder_deadline'>, <NotificationType.REMINDER_START: 'reminder_start'>, <NotificationType.TIME_UNKNOWN: 'time_unknown'>)) -> 'ReminderReconcileResult'
 app.modules.notifications.service.unread_count(db: 'Session', user_id: 'UUID') -> 'int'
 app.modules.profile.service.add_busy_slot(db: 'Session', user_id: 'UUID', term_id: 'UUID', slot: 'BusySlotCreate') -> 'BusySlotDTO'
 app.modules.profile.service.check_conflict(db: 'Session', user_id: 'UUID', activity: 'ActivityDTO', selected_session_ids: 'list[UUID] | None' = None) -> 'ConflictResult'
