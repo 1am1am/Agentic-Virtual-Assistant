@@ -126,6 +126,7 @@ class CalendarPill:
     tooltip: str = ""
     layer_label: str = ""
     interval_kind: IntervalKind | None = None
+    cancelled: bool = False
 
 
 @dataclass(frozen=True)
@@ -436,7 +437,9 @@ def _collect_pills_for_range(
         participation: ParticipationDTO | None = None,
     ) -> None:
         activity = resolved_activities.get(summary_or_dto.id, summary_or_dto)
-        if activity.status != ActivityStatus.PUBLISHED:
+        # A cancelled activity stays visible only to someone already following it.
+        cancelled = activity.status == ActivityStatus.CANCELLED
+        if activity.status != ActivityStatus.PUBLISHED and not (cancelled and layer == "tracked"):
             return
         cat_code = primary_drl_category(resolved_evals.get(activity.id))
         color_cls = _pill_color_class(layer, cat_code)
@@ -460,6 +463,8 @@ def _collect_pills_for_range(
                 if session_label:
                     tooltip_parts.append(session_label)
                 tooltip_parts.append(LAYER_LABELS_VI[layer])
+                if cancelled:
+                    tooltip_parts.append("Đã hủy")
                 deduped_activity_pills[key] = CalendarPill(
                     layer=layer,
                     kind="activity",
@@ -480,6 +485,7 @@ def _collect_pills_for_range(
                     modal_url=_activity_modal_url(activity.id, session_id),
                     tooltip=" · ".join(part for part in tooltip_parts if part),
                     layer_label=LAYER_LABELS_VI[layer],
+                    cancelled=cancelled,
                 )
 
     if "tracked" in active_layers:

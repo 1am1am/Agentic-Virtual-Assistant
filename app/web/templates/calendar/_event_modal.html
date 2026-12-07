@@ -1,10 +1,14 @@
 {# Activity detail modal fragment | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (Plan 5) #}
 {% from "components/conflict_badge.html" import conflict_badge %}
 {% from "components/icon.html" import icon %}
+{% from "components/badge.html" import status_badge %}
 <div class="cq-cal-modal__header">
   <div>
     <h2 id="calendar-modal-title">{{ activity.title }}</h2>
     <div class="cq-cal-modal__badges">
+      {% if activity.status == "cancelled" %}
+        {{ status_badge(activity.status) }}
+      {% endif %}
       {% if primary_category_code %}
         <span class="badge cq-cal-cat-badge cq-cal-pill--{{ primary_category_code|lower }}">
           {{ primary_category_code }}{% if primary_category_name %} — {{ primary_category_name }}{% endif %}
@@ -86,6 +90,8 @@
       {% if participation %}
         <p>Đang theo dõi: <strong>{{ status_labels[participation.status] }}</strong>
           · <a href="/tracker#p-{{ participation.id }}">Xem trong trang Theo dõi</a></p>
+      {% elif activity.status == "cancelled" %}
+        <p class="cq-muted">Hoạt động đã hủy nên không thể theo dõi.</p>
       {% else %}
         <form method="post"
               action="/tracker/track/{{ activity.id }}"
