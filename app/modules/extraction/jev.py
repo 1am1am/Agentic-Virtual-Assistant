@@ -1,5 +1,6 @@
 """Extract activities by asking Jev to choose only source-backed candidates."""
 
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import combinations
@@ -11,8 +12,19 @@ from pydantic import Field
 
 from app.contracts.common import FrozenModel
 from app.contracts.enums import (
+    ActivityFormat,
     ActivityTag,
+    AttendanceRequirement,
+    NoticeKind,
     ParticipantRole,
+)
+from app.contracts.extraction import (
+    LLMActivity,
+    LLMEligibility,
+    LLMExplicitDRL,
+    LLMFieldEvidence,
+    LLMNotice,
+    LLMSession,
 )
 from app.modules.extraction import prompt
 from app.modules.extraction.candidates import Candidate, CandidateSet
@@ -352,6 +364,209 @@ def _claim_pair_key(anchor: Candidate, first: Candidate, second: Candidate) -> s
     return f"{anchor.id}_claim_same_{first.id}_{second.id}"
 
 
+def _claims(
+    options: ActivityOptions, answers: dict[str, Any], policy: SelectionPolicy
+) -> tuple[list[LLMExplicitDRL], str | None]:
+    accepted = [
+        item
+        for item in options.drl
+        if _probability(answers, f"{options.anchor.id}_drl_{item.id}") >= policy.presence_min
+    ]
+    ambiguous = None
+    for first, second in _potential_duplicate_claims(tuple(accepted)):
+        if first not in accepted or second not in accepted:
+            continue
+        same = _probability(answers, _claim_pair_key(options.anchor, first, second))
+        if same >= policy.presence_min:
+            accepted.remove(second)
+        elif same > policy.absence_max:
+            ambiguous = second.text
+    return [
+        LLMExplicitDRL(
+            category_text=None,
+            points_text=item.text,
+            points_min=item.points_min,
+            points_max=item.points_max,
+            applies_to_role=None,
+            combination_hint=None,
+            excerpt=item.text,
+        )
+        for item in accepted
+    ], ambiguous
+
+
+def _pick(
+    anchors: dict[str, Any],
+    anchor: Candidate,
+    field: str,
+    options: tuple[Candidate, ...],
+    policy: SelectionPolicy,
+) -> Candidate | None:
+    key = f"{anchor.id}_{field}"
+    if not options or _probability(anchors, f"{key}_present") < policy.presence_min:
+        return None
+    if len(options) == 1:
+        return options[0]
+    selected = _selected_label(anchors, key, policy)
+    return next((option for option in options if option.id == selected), None)
+
+
 def _collect(options: ActivityOptions) -> tuple[Candidate, ...]:
     fields = tuple(c for choices in options.fields.values() for c in choices)
     return (options.anchor, *fields, *options.sessions, *options.attendance, *options.drl)
+
+
+def _session_label(candidate: Candidate) -> str | None:
+    match = re.search(r"\b(?:buổi|session)\s+(?:\d+|sáng|chiều|tối)\b", candidate.text, re.I)
+    return match[0] if match else None
+
+
+def _attendance(
+    options: ActivityOptions, answers: dict[str, Any], policy: SelectionPolicy
+) -> AttendanceRequirement:
+    prefix = options.anchor.id
+    all_required = _probability(answers, f"{prefix}_all_required")
+    assigned = _probability(answers, f"{prefix}_assigned_sessions")
+    selected = _selected_label(answers, f"{prefix}_attendance", policy)
+    if all_required >= policy.presence_min and assigned < policy.presence_min:
+        return AttendanceRequirement.ALL_SESSIONS
+    if assigned >= policy.presence_min and all_required < policy.presence_min:
+        return AttendanceRequirement.SPECIFIC_SESSIONS
+    return AttendanceRequirement(selected or "unknown")
+
+
+def _ambiguities(
+    options: ActivityOptions,
+    fields: dict[str, Candidate | None],
+    attendance: AttendanceRequirement,
+    kind: NoticeKind,
+) -> list[str]:
+    notes = []
+    if kind == NoticeKind.NONE:
+        schedule = fields["schedule"]
+        schedules = options.fields["schedule"]
+        if schedules and schedule is None:
+            notes.append(f"start: {schedules[0].text}")
+        if not any(c.end_value for c in options.sessions) and (
+            schedule is None or schedule.end_value is None
+        ):
+            with_end = next((c for c in schedules if c.end_value is not None), None)
+            if with_end:
+                notes.append(f"end: {with_end.text}")
+    for field in ("organizer", "location", "platform", "deadline", "url"):
+        choices = options.fields[field]
+        if not choices or fields[field] is not None:
+            continue
+        if field == "location" and not any(c.role == "labelled" for c in choices):
+            continue
+        activity_field = {
+            "deadline": "registration_deadline",
+            "platform": "location",
+            "url": "registration_url",
+        }.get(field, field)
+        notes.append(f"{activity_field}: {choices[0].text}")
+    if attendance == AttendanceRequirement.UNKNOWN and options.sessions and options.attendance:
+        notes.append(f"attendance_requirement: {options.attendance[0].text}")
+    return notes
+
+
+def _activity(
+    choices: ActivityOptions,
+    answers: dict[str, Any],
+    policy: SelectionPolicy,
+) -> LLMActivity:
+    anchor = choices.anchor
+    fields = {
+        name: _pick(answers, anchor, name, candidates, policy)
+        for name, candidates in choices.fields.items()
+    }
+    schedule, original = fields["schedule"], fields["original"]
+    location, url, deadline = fields["location"], fields["url"], fields["deadline"]
+    notice = fields["notice"]
+    notice_probability = _probability(answers, f"{anchor.id}_notice_present")
+    if notice is None and notice_probability >= policy.presence_min:
+        supported = [
+            candidate
+            for candidate in choices.fields["notice"]
+            if _probability(answers, f"{anchor.id}_notice_support_{candidate.id}")
+            >= policy.presence_min
+        ]
+        # Prefer the affirmed statement containing the original schedule, when available.
+        notice = next(
+            (c for c in supported if original and c.start <= original.start < c.end),
+            supported[0] if supported else None,
+        )
+    title_candidate = fields["name"] or anchor
+    title = title_candidate.value or title_candidate.text
+    kind = NoticeKind.NONE
+    if notice is not None:
+        label = _selected_label(answers, f"{anchor.id}_notice_kind", policy)
+        kind = NoticeKind.UNCLEAR if label in {None, "none"} else NoticeKind(label)
+    elif choices.fields["notice"] and notice_probability > policy.absence_max:
+        kind = NoticeKind.UNCLEAR
+
+    # The general schedule and the replacement are separate decisions.
+    if kind == NoticeKind.POSTPONED:
+        schedule = fields["replacement"]
+    elif kind != NoticeKind.NONE:
+        schedule = None
+
+    attendance = _attendance(choices, answers, policy)
+    format_label = _selected_label(answers, f"{anchor.id}_format", policy)
+    activity_format = ActivityFormat(format_label) if format_label in ActivityFormat else None
+    summary = f"{title}. Địa điểm {location.value}." if location else title
+    organizer, platform = fields["organizer"], fields["platform"]
+    explicit_drl, ambiguous_drl = _claims(choices, answers, policy)
+    ambiguities = _ambiguities(choices, fields, attendance, kind)
+    if ambiguous_drl is not None:
+        ambiguities.append(f"explicit_drl: {ambiguous_drl}")
+    eligibility, required_evidence = fields["eligibility"], fields["required_evidence"]
+    tag = _selected_label(answers, f"{anchor.id}_tag", policy)
+    return LLMActivity(
+        title=title,
+        summary=summary[:400],
+        organizer=organizer.value if organizer else None,
+        format=activity_format,
+        location_text=location.value if location else None,
+        campus_hint=None,
+        online_platform=platform.value if platform else None,
+        overall_start=schedule.value if schedule else None,
+        overall_end=schedule.end_value if schedule else None,
+        sessions=[
+            LLMSession(label=_session_label(c), start=c.value, end=c.end_value, location_text=None)
+            for c in choices.sessions
+            if kind in {NoticeKind.NONE, NoticeKind.POSTPONED}
+            and _probability(answers, f"{anchor.id}_session_{c.id}") >= policy.presence_min
+        ],
+        attendance_requirement=attendance,
+        registration_url=url.value if url else None,
+        registration_deadline=deadline.value if deadline else None,
+        eligibility=LLMEligibility(
+            open_to_all_students=None,
+            faculties=[],
+            cohorts=[],
+            other_conditions=eligibility.value if eligibility else None,
+        ),
+        roles_offered=[
+            role
+            for role in _ROLE_OPTIONS
+            if _probability(answers, f"{anchor.id}_role_{role.value}") >= policy.presence_min
+        ],
+        required_evidence=required_evidence.value if required_evidence else None,
+        explicit_drl=explicit_drl,
+        activity_tags=[ActivityTag(tag)] if tag in ActivityTag else [],
+        is_past_event=_probability(answers, f"{anchor.id}_is_recap") >= policy.presence_min,
+        is_cancellation_notice=kind != NoticeKind.NONE,
+        notice=LLMNotice(
+            kind=kind,
+            original_start=original.value if original and kind != NoticeKind.NONE else None,
+            original_end=original.end_value if original and kind != NoticeKind.NONE else None,
+            evidence=notice.text if notice else None,
+        ),
+        ambiguities=ambiguities,
+        field_evidence=LLMFieldEvidence(
+            title=title_candidate.text,
+            overall_start=schedule.text if schedule else None,
+            location_text=location.text if location else None,
+        ),
+    )
