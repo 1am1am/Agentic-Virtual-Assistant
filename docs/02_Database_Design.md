@@ -6,7 +6,7 @@
 | Document owner | M1 (Tech Lead); each table has a module owner (§2) |
 | Database | PostgreSQL 16 with `vector`, `pgcrypto`, `pg_trgm` extensions |
 | ORM / migrations | SQLAlchemy 2.x (pinned 2.1.8; typed `Mapped[...]`), Alembic |
-| Status | **v1.3** (2026-11-14). The initial migration on Day 3 creates **all tables below** (P1 tables included, unused until enabled). v1.3 adds `raw_announcements.extraction_prompt_version`, `score_entries.stage` and `overall_basis` in the view `activity_drl_filter`. T1.3 (2026-11-17) implemented the models and migration `0001`; the decisions taken where this document was silent are in §10 |
+| Status | **v1.3** (2026-11-14). Migration `0001` creates the original tables (including P1 tables). Later migrations `0002`–`0007` add roles, account security, moderation, postponement and Discord support. v1.3 adds `raw_announcements.extraction_prompt_version`, `score_entries.stage` and `overall_basis` in the view `activity_drl_filter`. T1.3 (2026-11-17) implemented the models and migration `0001`; the decisions taken where this document was silent are in §10 |
 
 > **Summary.** Every table, column, constraint and index. ORM models live in `app/models/<module>.py`. A module writes (and normally reads) only its own tables; others use its service functions (doc 03). Timestamps are `timestamptz` in UTC. Primary keys are UUIDs generated in Python unless noted. v1.2 changes: no roles, no review queue, no chat, no monitoring sources, no audit log; new `verification_tasks`, `activity_feedback`, `calendar_connections`, `calendar_busy_intervals`; activities carry per-field value sources.
 
@@ -60,6 +60,8 @@ erDiagram
   users ||--o{ term_targets : sets
   users ||--o{ participations : tracks
   users ||--o{ notifications : receives
+  users ||--o{ auth_sessions : has
+  users ||--o{ auth_challenges : owns
   users ||--o| discord_links : links
   users ||--o| discord_oauth_requests : authorizes
   discord_links ||--o{ discord_dm_jobs : queues
@@ -491,9 +493,18 @@ Added CHECK `kind_fields`: a weekly slot has `weekday`, `start_time` and `end_ti
 
 **discord_oauth_requests**: One expiring request per user. Stores the digest of the one-time state or confirmation reference, a session binding digest and the verified Discord ID once identified. The user FK cascades on deletion. OAuth access and refresh tokens remain transient.
 
-**discord_links**: Unique CampusQuest user and unique Discord identity, scoped to the configured app and guild. Stores the connection time, independent consent timestamps, latest test result and scan cursor. The user FK cascades on deletion.
+**discord_links**: CampusQuest user and Discord identity each have an independent global uniqueness constraint. The stored app and guild scope delivery and lookup. Stores the connection time, independent consent timestamps, latest test result and scan cursor. The user FK cascades on deletion.
 
 **discord_dm_jobs**: One job per link and source key. Stores a notification reference or test request key, kind, expiry, retry state and lease. The dispatcher rebuilds content at send time. The link FK cascades on deletion. The M4 source must still exist and be delivered to the linked user for a personal notice to be sent.
+
+`auth_rate_limits` in §4.1 is independent of `users`: opaque bucket keys have no user FK.
+
+| Table | Columns | Keys, checks and indexes |
+|---|---|---|
+| `discord_feed_entries` | `id`, `guild_id`, `channel_id`, `activity_id`, `state`, `due_at`, `changed_at`, `attempts`, `first_create_at`, `lease_until`, `claim`, `generation`, `nonce`, `message_id`, `fingerprint`, `outcome` | PK `id`; unique index `uq_discord_feed_target_activity` on guild/channel/activity; `ix_discord_feed_due` on guild/channel/state/due time; state CHECK `queued`, `posted`, `needs_review`, `unavailable`. No activity FK. |
+| `discord_oauth_requests` | `digest`, `user_id`, `session_digest`, `expires_at`, `verified_discord_id` | PK `digest`; unique user FK with CASCADE; `ix_discord_oauth_requests_expires_at` on expiry. |
+| `discord_links` | `id`, `user_id`, `discord_user_id`, `app_id`, `guild_id`, `linked_at`, `changes_since`, `reminders_since`, `test_requested_at`, `test_result`, `test_result_at`, `scan_delivered_at`, `scan_notification_id`, `scanned_at` | PK `id`; independent global UNIQUE constraints on `user_id` and `discord_user_id`; user FK with CASCADE; `ix_discord_links_scan` on app/guild/scan time. |
+| `discord_dm_jobs` | `id`, `link_id`, `source_key`, `kind`, `notification_id`, `state`, `outcome`, `due_at`, `expires_at`, `attempts`, `first_send_at`, `claim`, `lease_until` | PK `id`; link FK with CASCADE; UNIQUE on link/source key; kind CHECK `test`, `changes`, `reminders`; state CHECK `queued`, `sent`, `stopped`; `ix_discord_dm_jobs_due` on state/due time. No notification FK. |
 
 ---
 
@@ -519,7 +530,7 @@ Added CHECK `kind_fields`: a weekly slot has `weekday`, `start_time` and `end_ti
 
 ## 6. Account deletion
 
-`scripts/delete_user.py <email>` (run by the maintainer): revoke the Google token if connected, then `DELETE users` cascades to profile, busy slots, calendar connection and intervals, scores, targets, participations, evidence (files removed first), notifications, hidden activities, verification tasks and feedback. `raw_announcements.submitted_by`, `activities.created_by`, `activities.confirmed_by`, `activity_revisions.changed_by` and `llm_call_logs.user_id` become NULL (public content and usage log kept, de-linked). Open report tasks of a deleted submitter fall back to the rule in M09 §7.
+`scripts/delete_user.py <email>` (run by the maintainer): revoke the Google token if connected, then `DELETE users` cascades to profile, busy slots, calendar connection and intervals, scores, targets, participations, evidence (files removed first), notifications, hidden activities, verification tasks, feedback, auth sessions, auth challenges, Discord OAuth requests and Discord links. Removing a Discord link in turn cascades to its DM jobs. `raw_announcements.submitted_by`, `activities.created_by`, `activities.confirmed_by`, `activity_revisions.changed_by` and `llm_call_logs.user_id` become NULL (public content and usage log kept, de-linked). Open report tasks of a deleted submitter fall back to the rule in M09 §7.
 
 ---
 
@@ -527,8 +538,8 @@ Added CHECK `kind_fields`: a weekly slot has `weekday`, `start_time` and `end_ti
 
 | Rule | Detail |
 |---|---|
-| Initial | `0001` by M1 (T1.3): every table of §4 (P1 included), the three extensions, indexes, CHECKs and the view. Written explicitly with literal names and CHECK lists; it does not import `app`. `downgrade` drops everything it created, the extensions included |
-| Later | One revision per PR, `YYYYMMDD_<module>_<change>`; table owner writes, M1 reviews and merges |
+| Initial | `0001` by M1 (T1.3): the original application tables (P1 included), the three extensions, indexes, CHECKs and the view. Written explicitly with literal names and CHECK lists; it does not import `app`. `downgrade` drops everything it created, the extensions included |
+| Later | `0002` adds the user role, `0003` adds account security, `0004` adds moderation, `0005` adds the postponement flag, `0006` adds the Discord feed and `0007` adds Discord linking and DM delivery. The table owner writes each migration and M1 reviews it. |
 | Breaking | After Day 7 only with M1 + affected owners' approval |
 | Local reset | `make db-reset` → drop, upgrade head, load TEST regulation, seed demo base |
 | Enum or CHECK change | A new revision that drops and recreates the CHECK; never edit `0001`. `tests/unit/core/test_migration_0001.py` fails while an enum differs from the literals in the database |
