@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crawler Admin</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #6b7385; --line: #e3e6ec;
+    --primary: #2f5bea; --primary-hover: #2449c4; --danger: #d14343; --ok: #1f9d55; --warn: #c27c0e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 14px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; margin-right: auto; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .card h2 { font-size: 15px; margin: 0 0 14px; display: flex; align-items: center; gap: 10px; }
+  .card h2 .spacer { margin-left: auto; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; background: #eef1f6; color: var(--muted); }
+  .pill.ok { background: #e3f6ec; color: var(--ok); } .pill.bad { background: #fde8e8; color: var(--danger); }
+  .pill.warn { background: #fdf3e1; color: var(--warn); } .pill.run { background: #e7edfd; color: var(--primary); }
+  button { font: inherit; border: 1px solid var(--line); background: #fff; color: var(--text); padding: 6px 12px; border-radius: 7px; cursor: pointer; }
+  button:hover { background: #f1f3f7; } button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  button.primary:hover { background: var(--primary-hover); }
+  button.big { padding: 10px 18px; font-weight: 600; font-size: 15px; }
+  button.danger { color: var(--danger); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 600; }
+  td.actions { white-space: nowrap; text-align: right; } td.actions button { margin-left: 4px; }
+  .muted { color: var(--muted); } .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+  label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  label.check { display: flex; align-items: center; gap: 8px; color: var(--text); }
+  input, select { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; color: var(--text); background: #fff; }
+  .row-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  dialog { border: none; border-radius: 12px; padding: 22px; width: min(520px, 92vw); box-shadow: 0 20px 60px rgba(0,0,0,.2); }
+  dialog::backdrop { background: rgba(20,24,35,.4); }
+  dialog h3 { margin: 0 0 16px; } dialog form { display: grid; gap: 12px; }
+  .toast { position: fixed; right: 20px; bottom: 20px; background: #1d2330; color: #fff; padding: 10px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 400px; }
+  .toast.show { opacity: 1; } .toast.err { background: var(--danger); }
+  .empty { text-align: center; padding: 24px; color: var(--muted); }
+  .err-text { color: var(--danger); font-size: 12px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Crawler Admin</h1>
+  <span id="st-scheduler" class="pill">Lịch: …</span>
+  <span id="st-token" class="pill">FB token: …</span>
+  <span id="st-running" class="pill">Đang chạy: 0</span>
+  <button class="primary big" id="btn-run-all">▶ Cào ngay tất cả</button>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Nguồn cào <span class="spacer"></span><button id="btn-add">+ Thêm nguồn</button></h2>
+    <table>
+      <thead><tr><th>Tên</th><th>Loại</th><th>Đích</th><th>Lịch</th><th>Lần chạy tới</th><th>Trạng thái</th><th></th></tr></thead>
+      <tbody id="sources"></tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Cấu hình chung</h2>
+    <form id="settings-form">
+      <div class="grid">
+        <label>Số job chạy song song tối đa
+          <input type="number" name="max_concurrent_jobs" min="1" max="10" required></label>
+        <label>Delay giữa các request (giây)
+          <input type="number" name="request_delay_sec" min="0.2" max="60" step="0.1" required></label>
+        <label>Thư mục lưu dữ liệu
+          <input type="text" name="output_dir" required></label>
+        <label>User-Agent
+          <input type="text" name="user_agent" required></label>
+        <label class="check"><input type="checkbox" name="scheduler_enabled"> Bật chạy theo lịch</label>
+      </div>
+      <p class="muted" style="margin:10px 0 0">Số job song song có hiệu lực sau khi khởi động lại server.</p>
+      <div class="row-end"><button class="primary" type="submit">Lưu cấu hình</button></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Lịch sử job <span class="spacer"></span><span class="muted" style="font-weight:400;font-size:12px">tự làm mới mỗi 3 giây</span></h2>
+    <table>
+      <thead><tr><th>#</th><th>Nguồn</th><th>Kích hoạt</th><th>Trạng thái</th><th>Số item</th><th>Bắt đầu</th><th>Kết thúc</th><th>File / Lỗi</th><th></th></tr></thead>
+      <tbody id="jobs"></tbody>
+    </table>
+  </section>
+</main>
+
+<dialog id="source-dialog">
+  <h3 id="dialog-title">Thêm nguồn</h3>
+  <form id="source-form" method="dialog">
+    <label>Tên<input name="name" required maxlength="100"></label>
+    <label>Loại
+      <select name="type">
+        <option value="facebook_graph_page">Facebook Page (Graph API, Page nhóm quản lý)</option>
+        <option value="web">Trang web (tôn trọng robots.txt)</option>
+      </select></label>
+    <label><span id="target-label">Page ID</span><input name="target" required></label>
+    <div class="grid">
+      <label>Chạy mỗi (phút, 0 = chỉ chạy tay)<input type="number" name="schedule_minutes" min="0" value="0" required></label>
+      <label>Số item tối đa<input type="number" name="max_items" min="1" max="5000" value="100" required></label>
+    </div>
+    <label class="check"><input type="checkbox" name="enabled" checked> Bật nguồn này</label>
+    <label class="check" id="follow-wrap"><input type="checkbox" name="follow_links"> Đi theo link cùng domain</label>
+    <div class="row-end">
+      <button type="button" id="btn-cancel">Huỷ</button>
+      <button class="primary" type="submit">Lưu</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const TYPE_LABEL = { facebook_graph_page: "FB Page (Graph API)", web: "Web" };
+const STATUS = {
+  queued: ["Đang chờ", "warn"], running: ["Đang cào", "run"], success: ["Thành công", "ok"],
+  failed: ["Lỗi", "bad"], stopped: ["Đã dừng", ""],
+};
+let editingId = null;
+
+function adminToken() {
+  let t = sessionStorage.getItem("adminToken");
+  return t || "";
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: { "Content-Type": "application/json", "X-Admin-Token": adminToken(), ...(opts.headers || {}) },
+  });
+  if (res.status === 401) {
+    const t = prompt("Nhập admin token:");
+    if (t !== null) { sessionStorage.setItem("adminToken", t); return api(path, opts); }
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = typeof body.detail === "string" ? body.detail
+      : Array.isArray(body.detail) ? body.detail.map(d => `${d.loc.slice(-1)}: ${d.msg}`).join("; ")
+      : `HTTP ${res.status}`;
+    throw new Error(msg);
+  }
+  return body;
+}
+
+function toast(msg, err = false) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.className = "toast show" + (err ? " err" : "");
+  clearTimeout(el._t); el._t = setTimeout(() => el.className = "toast", 3000);
+}
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtTime = iso => iso ? new Date(iso).toLocaleString("vi-VN") : "—";
+const fmtSchedule = m => m === 0 ? "Chỉ chạy tay" : m % 60 === 0 ? `Mỗi ${m / 60} giờ` : `Mỗi ${m} phút`;
+
+let config = { settings: {}, sources: [] };
+
+async function loadConfig() {
+  config = await api("/api/config");
+  renderSources();
+}
+
+function renderSources() {
+  const tb = document.getElementById("sources");
+  if (!config.sources.length) {
+    tb.innerHTML = `<tr><td colspan="7" class="empty">Chưa có nguồn nào. Bấm “+ Thêm nguồn”.</td></tr>`;
+    return;
+  }
+  tb.innerHTML = config.sources.map(s => `
+    <tr>
+      <td><b>${esc(s.name)}</b>${s.enabled ? "" : ' <span class="pill">Tắt</span>'}</td>
+      <td>${TYPE_LABEL[s.type]}</td>
+      <td class="mono">${esc(s.target)}</td>
+      <td>${fmtSchedule(s.schedule_minutes)}</td>
+      <td class="muted">${fmtTime(s.next_run)}</td>
+      <td>${s.running ? '<span class="pill run">Đang cào</span>' : '<span class="pill">Rảnh</span>'}</td>
+      <td class="actions">
+        <button class="primary" data-run="${s.id}" ${s.running || !s.enabled ? "disabled" : ""}>▶ Cào ngay</button>
+        <button data-edit="${s.id}">Sửa</button>
+        <button class="danger" data-del="${s.id}" ${s.running ? "disabled" : ""}>Xoá</button>
+      </td>
+    </tr>`).join("");
+}
+
+async function loadSettings() {
+  const { settings } = await api("/api/config");
+  const f = document.getElementById("settings-form");
+  for (const [k, v] of Object.entries(settings)) {
+    const el = f.elements[k];
+    if (!el) continue;
+    if (el.type === "checkbox") el.checked = v; else el.value = v;
+  }
+}
+
+async function loadStatus() {
+  const s = await api("/api/status");
+  const sch = document.getElementById("st-scheduler");
+  sch.textContent = s.scheduler_enabled ? "Lịch: bật" : "Lịch: tắt";
+  sch.className = "pill " + (s.scheduler_enabled ? "ok" : "warn");
+  const tok = document.getElementById("st-token");
+  tok.textContent = s.fb_token_set ? "FB token: đã đặt" : "FB token: chưa đặt";
+  tok.className = "pill " + (s.fb_token_set ? "ok" : "bad");
+  const run = document.getElementById("st-running");
+  run.textContent = `Đang chạy: ${s.running}`;
+  run.className = "pill " + (s.running ? "run" : "");
+}
+
+async function loadJobs() {
+  const jobs = await api("/api/jobs?limit=30");
+  const tb = document.getElementById("jobs");
+  if (!jobs.length) { tb.innerHTML = `<tr><td colspan="9" class="empty">Chưa có job nào.</td></tr>`; return; }
+  tb.innerHTML = jobs.map(j => {
+    const [label, cls] = STATUS[j.status] || [j.status, ""];
+    const detail = j.error ? `<div class="err-text" title="${esc(j.error)}">${esc(j.error)}</div>`
+                           : `<span class="mono muted">${esc(j.output_file || "")}</span>`;
+    return `<tr>
+      <td>${j.id}</td><td>${esc(j.source_name)}</td>
+      <td>${j.trigger === "manual" ? "Bấm tay" : "Theo lịch"}</td>
+      <td><span class="pill ${cls}">${label}</span></td>
+      <td>${j.items}</td><td class="muted">${fmtTime(j.started_at)}</td><td class="muted">${fmtTime(j.finished_at)}</td>
+      <td>${detail}</td>
+      <td class="actions">${["queued", "running"].includes(j.status) ? `<button class="danger" data-stop="${j.id}">Dừng</button>` : ""}</td>
+    </tr>`;
+  }).join("");
+}
+
+async function refresh() {
+  try { await Promise.all([loadConfig(), loadStatus(), loadJobs()]); }
+  catch (e) { toast(e.message, true); }
+}
+
+// ---- Nút "Cào ngay" ----
+document.getElementById("btn-run-all").onclick = async (ev) => {
+  ev.target.disabled = true;
+  try {
+    const r = await api("/api/crawl/run", { method: "POST", body: JSON.stringify({ source_id: null }) });
+    toast(r.job_ids.length ? `Đã bắt đầu ${r.job_ids.length} job` + (r.skipped_running.length ? `, bỏ qua ${r.skipped_running.length} nguồn đang chạy` : "")
+                           : "Không có nguồn nào để chạy (tất cả đang tắt hoặc đang chạy)");
+    refresh();
+  } catch (e) { toast(e.message, true); }
+  finally { ev.target.disabled = false; }
+};
+
+document.getElementById("sources").onclick = async (ev) => {
+  const b = ev.target.closest("button"); if (!b) return;
+  try {
+    if (b.dataset.run) {
+      b.disabled = true;
+      const r = await api("/api/crawl/run", { method: "POST", body: JSON.stringify({ source_id: b.dataset.run }) });
+      toast(`Đã bắt đầu job #${r.job_ids[0]}`);
+    } else if (b.dataset.edit) {
+      openDialog(config.sources.find(s => s.id === b.dataset.edit));
+      return;
+    } else if (b.dataset.del) {
+      const s = config.sources.find(x => x.id === b.dataset.del);
+      if (!confirm(`Xoá nguồn “${s.name}”? Dữ liệu đã cào vẫn giữ trong thư mục output.`)) return;
+      await api(`/api/sources/${b.dataset.del}`, { method: "DELETE" });
+      toast("Đã xoá nguồn");
+    }
+    refresh();
+  } catch (e) { toast(e.message, true); refresh(); }
+};
+
+document.getElementById("jobs").onclick = async (ev) => {
+  const b = ev.target.closest("button[data-stop]"); if (!b) return;
+  try { await api(`/api/jobs/${b.dataset.stop}/stop`, { method: "POST" }); toast("Đang dừng job…"); refresh(); }
+  catch (e) { toast(e.message, true); }
+};
+
+// ---- Cấu hình chung ----
+document.getElementById("settings-form").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const f = ev.target;
+  const body = {
+    max_concurrent_jobs: +f.max_concurrent_jobs.value,
+    request_delay_sec: +f.request_delay_sec.value,
+    output_dir: f.output_dir.value,
+    user_agent: f.user_agent.value,
+    scheduler_enabled: f.scheduler_enabled.checked,
+  };
+  try { await api("/api/settings", { method: "PUT", body: JSON.stringify(body) }); toast("Đã lưu cấu hình"); refresh(); }
+  catch (e) { toast(e.message, true); }
+};
+
+// ---- Dialog thêm / sửa nguồn ----
+const dlg = document.getElementById("source-dialog");
+const sf = document.getElementById("source-form");
+
+function syncTypeFields() {
+  const web = sf.type.value === "web";
+  document.getElementById("target-label").textContent = web ? "URL bắt đầu (https://…)" : "Page ID (Page nhóm quản lý)";
+  sf.target.placeholder = web ? "https://example.com/news" : "123456789012345";
+  document.getElementById("follow-wrap").style.display = web ? "" : "none";
+}
+sf.type.onchange = syncTypeFields;
+
+function openDialog(src) {
+  editingId = src?.id ?? null;
+  document.getElementById("dialog-title").textContent = src ? "Sửa nguồn" : "Thêm nguồn";
+  sf.reset();
+  if (src) {
+    for (const k of ["name", "type", "target", "schedule_minutes", "max_items"]) sf[k].value = src[k];
+    sf.enabled.checked = src.enabled; sf.follow_links.checked = src.follow_links;
+  }
+  syncTypeFields();
+  dlg.showModal();
+}
+document.getElementById("btn-add").onclick = () => openDialog(null);
+document.getElementById("btn-cancel").onclick = () => dlg.close();
+
+sf.onsubmit = async (ev) => {
+  ev.preventDefault();
+  const body = {
+    name: sf.name.value, type: sf.type.value, target: sf.target.value,
+    schedule_minutes: +sf.schedule_minutes.value, max_items: +sf.max_items.value,
+    enabled: sf.enabled.checked, follow_links: sf.type.value === "web" && sf.follow_links.checked,
+  };
+  try {
+    await api(editingId ? `/api/sources/${editingId}` : "/api/sources",
+              { method: editingId ? "PUT" : "POST", body: JSON.stringify(body) });
+    dlg.close(); toast(editingId ? "Đã cập nhật nguồn" : "Đã thêm nguồn"); refresh();
+  } catch (e) { toast(e.message, true); }
+};
+
+loadSettings().catch(e => toast(e.message, true));
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>
