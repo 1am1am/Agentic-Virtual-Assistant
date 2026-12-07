@@ -34,6 +34,7 @@ class ExtractionRun(FrozenModel):
 
     item_id: str
     result: ExtractionResult
+    elapsed_ms: int | None = None
 
 
 def golden_raw(item: GoldenItem) -> RawAnnouncementDTO:
@@ -99,7 +100,7 @@ def render_extraction_report(
     if no_answer:
         lines += [
             f"**Warning:** {no_answer} item(s) got no answer (status `failed`: replay cache miss or "
-            "Gemini unavailable). They count as missed detections.",
+            "provider unavailable). They count as missed detections.",
             "",
         ]
     lines += [

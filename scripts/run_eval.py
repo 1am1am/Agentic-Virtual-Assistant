@@ -9,8 +9,10 @@ Exit code: 0 = every spec §6.8.2 threshold passed, 1 = a threshold failed (the 
 written), 2 = the suite cannot run (the message says why).
 
 Extraction suite: runs M2's extract() on every golden item with LLM_MODE=real|replay|fake.
-It needs the database (active regulation, gateway cache and call logs) but never keeps a row of
-its own: extract()'s ExtractionRun rows stay in memory (RunCapture) and the session is rolled back.
+Select v7, Jev or Jev with assisted candidate proposal using --extraction-engine.
+The database supplies the active regulation, cache and call logs. --no-database uses an in-memory
+gateway without an active regulation. A real Jev evaluation requires --public-inputs (JSON mapping
+golden IDs to reviewed, masked public announcement text). Use the same inputs for the v7 baseline.
 `--from-json` re-scores a previous JSON report without the LLM or the database.
 
 ĐRL suite: reads the activities of an extraction JSON report (`--from-json`), runs M5's tagger
@@ -20,13 +22,17 @@ categories (docs/modules/M05 §9). Writes <date>_drl.md and .json.
 
 import argparse
 import json
+import math
 import os
+import re
 import sys
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
-from typing import Any
+from time import perf_counter
+from typing import Any, TypedDict
 from uuid import uuid4
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -36,10 +42,13 @@ if str(REPO_ROOT) not in sys.path:  # run from the repo root as `uv run python s
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.config import get_settings  # noqa: E402
+from app.contracts.enums import ExtractionStatus  # noqa: E402
 from app.core.errors import LLMUnavailableError  # noqa: E402
 from app.core.timeutil import now, to_local  # noqa: E402
 from app.db import get_session_factory, ping_db  # noqa: E402
+from app.llm import gateway  # noqa: E402
 from app.llm.gateway import embed_texts  # noqa: E402  (L0: any module may import it)
+from app.llm.logging import CallLogEntry  # noqa: E402
 
 # docs/handoff/Module_IO_Rules.md §10.3: evaluation scripts may call the catalog's pure dedup
 # functions (similarity, decide), which live in catalog/dedup.py (§10.6).
@@ -80,7 +89,12 @@ from app.modules.quality.extraction_eval import (  # noqa: E402
     score_runs,
 )
 from app.modules.quality.golden import GoldenItem, load_dup_pairs, load_items  # noqa: E402
-from app.modules.quality.metrics import ThresholdResult, aggregate, check_thresholds  # noqa: E402
+from app.modules.quality.metrics import (  # noqa: E402
+    ItemScore,
+    ThresholdResult,
+    aggregate,
+    check_thresholds,
+)
 
 BLOCKED: dict[str, str] = {}  # suite -> why it cannot run yet
 
@@ -214,7 +228,7 @@ class RunCapture:
     evaluation keeps those rows out of the database and never commits.
     """
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session | None) -> None:
         self._session = session
         self.added: list[Any] = []
 
@@ -229,6 +243,10 @@ class RunCapture:
     def commit(self) -> None:
         raise RuntimeError("the evaluation never commits")
 
+    def scalar(self, *args: Any, **kwargs: Any) -> Any:
+        """Without a database, extraction has no active regulation."""
+        return None if self._session is None else self._session.scalar(*args, **kwargs)
+
     def __getattr__(self, name: str) -> Any:
         return getattr(self._session, name)
 
@@ -239,27 +257,154 @@ def open_session() -> Session | None:
 
 
 @contextmanager
-def llm_mode(mode: str) -> Iterator[None]:
-    """Run with LLM_MODE=mode; the previous value and settings come back afterwards."""
-    previous = os.environ.get("LLM_MODE")
-    os.environ["LLM_MODE"] = mode
+def llm_mode(mode: str, extraction_engine: str | None = None) -> Iterator[None]:
+    """Scope the evaluation's LLM mode and optional extraction backend to this run."""
+    overrides = {"LLM_MODE": mode}
+    if extraction_engine is not None:
+        overrides.update(
+            EXTRACTION_PROVIDER="gemini" if extraction_engine == "v7" else "jev",
+            JEV_GEMINI_ASSIST=str(extraction_engine == "jev-assist").lower(),
+        )
+    previous = {key: os.environ.get(key) for key in overrides}
+    os.environ.update(overrides)
     get_settings.cache_clear()
     try:
         yield
     finally:
-        if previous is None:
-            os.environ.pop("LLM_MODE", None)
-        else:
-            os.environ["LLM_MODE"] = previous
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
         get_settings.cache_clear()
 
 
-def run_extraction(items: list[GoldenItem], session: Session) -> list[ExtractionRun]:
+@contextmanager
+def extraction_session(
+    no_database: bool,
+) -> Iterator[tuple[Session | None, gateway.MemoryStores | None]]:
+    """Opt-in isolated cache/logs, or the regular read-only evaluation session."""
+    if no_database:
+        previous = gateway.get_gateway()
+        memory = gateway.install_memory_stores()
+        try:
+            yield None, memory
+        finally:
+            gateway.set_gateway(previous)
+        return
+    session = open_session()
+    try:
+        yield session, None
+    finally:
+        if session is not None:
+            session.rollback()
+            session.close()
+
+
+def run_extraction(items: list[GoldenItem], session: Session | None) -> list[ExtractionRun]:
     """Run M2's extract() on every item; one ExtractionRun per item, in order."""
     capture = RunCapture(session)
-    return [
-        ExtractionRun(item_id=item.id, result=extract(capture, golden_raw(item))) for item in items
-    ]  # type: ignore[arg-type]
+    runs = []
+    for item in items:
+        raw = golden_raw(item)
+        started = perf_counter()
+        result = extract(capture, raw)  # type: ignore[arg-type]
+        runs.append(
+            ExtractionRun(
+                item_id=item.id, result=result, elapsed_ms=round((perf_counter() - started) * 1000)
+            )
+        )
+    return runs
+
+
+def _public_items(
+    items: list[GoldenItem], selected: list[GoldenItem], path: Path
+) -> list[GoldenItem]:
+    """Use reviewed public text for inference, keeping gold labels in the scorer."""
+    inputs = json.loads(path.read_text(encoding="utf-8"))
+    known = {item.id for item in items}
+    if not isinstance(inputs, dict) or any(
+        key not in known or not isinstance(text, str) or not text.strip()
+        for key, text in inputs.items()
+    ):
+        raise ValueError("--public-inputs must map known golden item IDs to nonempty text")
+    missing = [item.id for item in selected if item.id not in inputs]
+    if missing:
+        raise ValueError(f"--public-inputs has no reviewed text for: {', '.join(missing)}")
+    return [item.model_copy(update={"text": inputs[item.id]}) for item in selected]
+
+
+class GatewayUsage(TypedDict):
+    calls: int
+    cache_hits: int
+    input_tokens: int
+    output_tokens: int
+    status_counts: dict[str, int]
+    error_types: dict[str, int]
+    error_codes: dict[str, int]
+
+
+_ERROR_DESCRIPTION = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(?: \((-?\d+)\))?")
+
+
+def _gateway_usage(logs: list[CallLogEntry]) -> dict[str, GatewayUsage]:
+    """Summarize gateway operations by model without logging payloads."""
+    by_model: dict[str, GatewayUsage] = {}
+    for entry in logs:
+        model = by_model.setdefault(
+            entry.model_id,
+            {
+                "calls": 0,
+                "cache_hits": 0,
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "status_counts": {},
+                "error_types": {},
+                "error_codes": {},
+            },
+        )
+        model["calls"] += 1
+        model["cache_hits"] += int(entry.cache_hit)
+        if not entry.cache_hit:
+            model["input_tokens"] += entry.input_tokens or 0
+            model["output_tokens"] += entry.output_tokens or 0
+
+        statuses = model["status_counts"]
+        status = entry.status.value
+        statuses[status] = statuses.get(status, 0) + 1
+        if entry.error:
+            description = _ERROR_DESCRIPTION.fullmatch(entry.error)
+            kind = description[1] if description else "unclassified"
+            kinds = model["error_types"]
+            kinds[kind] = kinds.get(kind, 0) + 1
+            if description and (code := description[2]):
+                codes = model["error_codes"]
+                codes[code] = codes.get(code, 0) + 1
+    return by_model
+
+
+def _format_gateway_counts(counts: dict[str, int] | None) -> str:
+    return ", ".join(f"{key}: {value}" for key, value in sorted((counts or {}).items())) or "—"
+
+
+def _extraction_stats(runs: list[ExtractionRun], scores: list[ItemScore]) -> dict[str, Any]:
+    timings = sorted(run.elapsed_ms for run in runs if run.elapsed_ms is not None)
+    detections = {
+        run.item_id
+        for run in runs
+        if run.result.status == ExtractionStatus.OK and run.result.activities
+    }
+    labelled = {score.item_id for score in scores if score.expected_is_activity}
+    return {
+        "materialized_true_positives": len(detections & labelled),
+        "materialized_predicted": len(detections),
+        "materialized_expected": len(labelled),
+        "status_counts": dict(Counter(run.result.status.value for run in runs)),
+        "missed_activities": sum(s.activities_expected - s.activities_matched for s in scores),
+        "extra_activities": sum(s.activities_predicted - s.activities_matched for s in scores),
+        "p90_ms": timings[math.ceil(0.9 * len(timings)) - 1] if timings else None,
+        "timed_items": len(timings),
+    }
 
 
 def _write(stem: Path, report: str, payload: dict[str, Any]) -> None:
@@ -273,40 +418,66 @@ def _write(stem: Path, report: str, payload: dict[str, Any]) -> None:
 def extraction_suite(args: argparse.Namespace, run_date: date) -> int:
     """Run (or re-score) the extraction suite and write its report."""
     items = load_items()
+    engine = None
+    usage = None
     if args.from_json:
         data = json.loads(args.from_json.read_text(encoding="utf-8"))
         runs = [ExtractionRun.model_validate(run) for run in data["runs"]]
         prompt, model, regulation = data["prompt_version"], data["model"], data["regulation"]
+        engine, usage = data.get("engine"), data.get("gateway_usage")
         mode = f"rescored from {args.from_json.name}"
     else:
-        selected = items[: args.limit] if args.limit else items
-        with llm_mode(args.llm_mode):
-            session = open_session()
-            if session is None:
-                print(
-                    "The extraction suite needs the database (active regulation, LLM cache and "
-                    "call logs): start it with `docker compose up -d --wait db`, then "
-                    "`uv run alembic upgrade head`.",
-                    file=sys.stderr,
-                )
-                return 2
+        requested = set(args.item)
+        unknown = requested - {item.id for item in items}
+        if unknown:
+            print(f"Unknown golden item IDs: {', '.join(sorted(unknown))}", file=sys.stderr)
+            return 2
+        selected = [item for item in items if not requested or item.id in requested]
+        selected = selected[: args.limit] if args.limit else selected
+        if args.public_inputs:
             try:
-                active = get_active_regulation(session)
-                runs = run_extraction(selected, session)
-            finally:
-                session.rollback()
-                session.close()
+                selected = _public_items(items, selected, args.public_inputs)
+            except (OSError, ValueError) as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+
+        with llm_mode(args.llm_mode, args.extraction_engine):
             settings = get_settings()
-            model = "fake" if settings.llm_mode == "fake" else settings.gemini_model
-        prompt, regulation, mode = (
-            current_prompt_version(),
-            active.code if active else None,
-            args.llm_mode,
-        )
+            engine = "v7"
+            model = settings.gemini_model
+            if settings.extraction_provider == "jev":
+                engine = "jev-assist" if settings.jev_gemini_assist else "jev"
+                model = settings.typesafe_model
+                if args.llm_mode == "real" and args.public_inputs is None:
+                    print(
+                        "Real Jev runs require reviewed text via --public-inputs.", file=sys.stderr
+                    )
+                    return 2
+            if args.llm_mode == "fake":
+                model = "fake"
+            with extraction_session(args.no_database) as (session, memory):
+                if session is None and memory is None:
+                    print(
+                        "The extraction suite needs the database for active regulation, LLM cache "
+                        "and call logs. Start it with `docker compose up -d --wait db` and "
+                        "`uv run alembic upgrade head`, or pass --no-database explicitly.",
+                        file=sys.stderr,
+                    )
+                    return 2
+                active = get_active_regulation(session) if session is not None else None
+                runs = run_extraction(selected, session)
+                if memory is not None:
+                    usage = _gateway_usage(memory.logs.entries)
+            prompt, regulation, mode = (
+                current_prompt_version(),
+                active.code if active else None,
+                args.llm_mode,
+            )
 
     scores = score_runs({item.id: item for item in items}, runs)
     table = aggregate(scores)
     checks = check_thresholds(table)
+    stats = _extraction_stats(runs, scores)
     report = render_extraction_report(
         run_date=run_date,
         prompt_version=prompt,
@@ -316,13 +487,44 @@ def extraction_suite(args: argparse.Namespace, run_date: date) -> int:
         runs=runs,
         scores=scores,
     )
+    report += (
+        "\n## Run coverage\n\n"
+        f"- Engine: {engine or 'unspecified'}\n"
+        f"- Status counts: {json.dumps(stats['status_counts'], sort_keys=True)}\n"
+        f"- Missed activities: {stats['missed_activities']} · Extra activities: {stats['extra_activities']}\n"
+    )
+    report += (
+        f"- Detections with records (precision): "
+        f"{stats['materialized_true_positives']}/{stats['materialized_predicted']}\n"
+        f"- Labelled activity announcements with records (recall): "
+        f"{stats['materialized_true_positives']}/{stats['materialized_expected']}\n"
+    )
+    if stats["p90_ms"] is not None:
+        report += f"- Extraction p90: {stats['p90_ms']} ms ({stats['timed_items']} timed items)\n"
+    if usage is not None:
+        report += (
+            "\n| Model | Gateway calls | Cache hits | Input tokens | Output tokens "
+            "| Statuses | Error types | Error codes |\n"
+            "|---|---|---|---|---|---|---|---|\n"
+        )
+        for model_id, counters in sorted(usage.items()):
+            report += (
+                f"| {model_id} | {counters['calls']} | {counters['cache_hits']} "
+                f"| {counters['input_tokens']} | {counters['output_tokens']} "
+                f"| {_format_gateway_counts(counters.get('status_counts'))} "
+                f"| {_format_gateway_counts(counters.get('error_types'))} "
+                f"| {_format_gateway_counts(counters.get('error_codes'))} |\n"
+            )
     payload = {
         "suite": "extraction",
         "date": run_date.isoformat(),
         "prompt_version": prompt,
         "llm_mode": mode,
         "model": model,
+        "engine": engine,
         "regulation": regulation,
+        "run_stats": stats,
+        "gateway_usage": usage,
         "table": table.model_dump(mode="json"),
         "thresholds": [c.model_dump(mode="json") for c in checks],
         "runs": [run.model_dump(mode="json") for run in runs],
@@ -496,7 +698,7 @@ def main(argv: list[str] | None = None) -> int:
         "--llm-mode",
         choices=["real", "replay", "fake"],
         default="replay",
-        help="extraction, drl: real calls Gemini (once per prompt version), replay uses the cache",
+        help="real sends requests through the gateway, replay reads persisted cache entries",
     )
     parser.add_argument(
         "--embeddings",
@@ -512,7 +714,32 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="extraction: re-score a previous JSON report; drl, dedup: the extraction report to read",
     )
+    parser.add_argument(
+        "--extraction-engine",
+        choices=["v7", "jev", "jev-assist"],
+        help="override the configured extraction backend for one evaluation",
+    )
+    parser.add_argument("--item", action="append", default=[], help="golden ID to run (repeatable)")
+    parser.add_argument(
+        "--public-inputs", type=Path, help="JSON mapping of golden IDs to reviewed public text"
+    )
+    parser.add_argument(
+        "--no-database",
+        action="store_true",
+        help="extraction only: isolate the gateway cache and logs in memory, without a regulation",
+    )
     args = parser.parse_args(argv)
+    extraction_options = (
+        args.extraction_engine or args.item or args.public_inputs or args.no_database
+    )
+    if extraction_options and (args.suite != "extraction" or args.from_json):
+        parser.error(
+            "--extraction-engine, --item, --public-inputs and --no-database require a new extraction run"
+        )
+    if args.no_database and args.llm_mode == "replay":
+        parser.error(
+            "--no-database requires real or fake mode because replay needs a persisted cache"
+        )
 
     if args.suite in BLOCKED:
         print(f"Suite '{args.suite}' is not available yet: {BLOCKED[args.suite]}.", file=sys.stderr)

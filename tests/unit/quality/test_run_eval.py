@@ -16,7 +16,11 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.contracts.drl import CategoryDTO, RegulationDTO, RuleConditions, RuleDTO, TaggerOutputLLM
-from app.contracts.enums import LLMPurpose, OrganizerLevel, TermScope
+from app.contracts.enums import (
+    LLMPurpose,
+    OrganizerLevel,
+    TermScope,
+)
 from app.contracts.extraction import ExtractionOutputLLM
 from app.llm.fake import FakeLLM
 from app.modules.drl import regulation
@@ -144,6 +148,9 @@ def test_extraction_suite_writes_markdown_and_json(
     data = json.loads((tmp_path / f"{stem}.json").read_text(encoding="utf-8"))
     assert [run["item_id"] for run in data["runs"]] == ["G001", "G002", "G003"]
     assert data["prompt_version"] == version and data["llm_mode"] == "fake"
+    assert data["run_stats"]["status_counts"] == {"not_activity": 3}
+    assert data["run_stats"]["missed_activities"] == 3
+    assert data["run_stats"]["timed_items"] == 3
     assert f"`{version}`" in report
     assert "detection_recall" in report
     stub_session.rollback.assert_called_once()  # nothing is kept in the database
@@ -234,6 +241,45 @@ def test_llm_mode_is_restored_after_the_run(tmp_path: Path, fake_llm, stub_sessi
         ]
     )
     assert os.environ.get("LLM_MODE") == before
+
+
+@pytest.mark.parametrize(
+    ("public_data", "expected_message"),
+    [
+        (None, "require reviewed text"),
+        ({"G024": {"text": "a", "expected": {}}}, "map known golden item IDs"),
+        ({"G001": "a"}, "no reviewed text for: G024"),
+    ],
+)
+def test_real_jev_refuses_unreviewed_inputs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], public_data, expected_message: str
+) -> None:
+    run_eval = load_script()
+    run_eval.extract = Mock(side_effect=AssertionError("unreviewed text must not reach extraction"))
+    run_eval.open_session = Mock(side_effect=AssertionError("ineligible runs need no database"))
+    args = [
+        "--suite",
+        "extraction",
+        "--item",
+        "G024",
+        "--extraction-engine",
+        "jev",
+        "--llm-mode",
+        "real",
+    ]
+    if public_data is not None:
+        path = tmp_path / "review.json"
+        path.write_text(json.dumps(public_data), encoding="utf-8")
+        args += ["--public-inputs", str(path)]
+    assert run_eval.main(args) == 2
+    assert expected_message in capsys.readouterr().err
+
+
+def test_no_database_rejects_replay_without_persisted_cache() -> None:
+    run_eval = load_script()
+    with pytest.raises(SystemExit) as error:
+        run_eval.main(["--suite", "extraction", "--no-database", "--llm-mode", "replay"])
+    assert error.value.code == 2
 
 
 def test_run_capture_keeps_writes_in_memory(stub_session: Mock) -> None:
