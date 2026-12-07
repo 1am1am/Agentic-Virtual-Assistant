@@ -1,6 +1,6 @@
 # Kế hoạch chuyển CampusQuest M2 sang Jev của TypeSafe
 
-Ngày lập **07/12/2026**. Mốc đối chiếu `origin/main` **`1476593`**. Trạng thái **đang kiểm chứng trên nhánh thử**. Một người triển khai xuyên suốt và có quyền sửa các module liên quan. M1, M2, M3, M6 và M9 trong kế hoạch là đầu mối kỹ thuật để đối chiếu trách nhiệm, giao diện và bộ test. [Quy tắc repo](../../AGENTS.md) · [Phạm vi M2](../../docs/modules/M02_AI_Extraction.md#12-ai-coding-assistant-handoff)
+Ngày lập **07/12/2026**. Mốc đối chiếu `origin/main` **`3d14907`**. Trạng thái **đang kiểm chứng trên nhánh thử**. Một người triển khai xuyên suốt và có quyền sửa các module liên quan. M1, M2, M3, M6 và M9 trong kế hoạch là đầu mối kỹ thuật để đối chiếu trách nhiệm, giao diện và bộ test. [Quy tắc repo](../../AGENTS.md) · [Phạm vi M2](../../docs/modules/M02_AI_Extraction.md#12-ai-coding-assistant-handoff)
 
 ## 1. Đích đến và phạm vi
 
@@ -117,7 +117,7 @@ Kiểm kê dưới đây tránh việc vô hiệu hóa chìa khóa Gemini trư�
 
 ## 8. Tiến độ trên nhánh thử
 
-Nhánh **m2/jev-main-evaluation-ops** đối chiếu với **1476593**. Ứng viên Jev thuần là **extraction/v23**. Bản đề xuất **extraction/v24** dùng cho thử nghiệm. Cặp so sánh có quy chế là **extraction/v17** và **extraction/v18**.
+Nhánh **m2/jev-main-evaluation-ops** đối chiếu với **3d14907**. Ứng viên Jev thuần là **extraction/v23**. Bản đề xuất **extraction/v24** dùng cho thử nghiệm. Cặp so sánh có quy chế là **extraction/v17** và **extraction/v18**.
 
 | Giai đoạn | Trạng thái trên nhánh thử |
 | --- | --- |
@@ -143,7 +143,7 @@ uv run python -m pytest tests/unit/extraction tests/unit/llm tests/integration/t
 
 ### Hàng đợi tích hợp và rollout
 
-Đối chiếu ngày 07/12/2026, `origin/main` tại `1476593` đã có #124, #125 và #127.
+Đối chiếu ngày 07/12/2026, `origin/main` tại `3d14907` đã có #124, #125, #127 và #128.
 Transport Jev, phạm vi nguồn và đăng ký QA-03 đã vào main qua #106, #107
 và #112. Hai patch lịch nguồn và timeout đã có commit squash trên main.
 
@@ -154,8 +154,8 @@ và #112. Hai patch lịch nguồn và timeout đã có commit squash trên main
 | 2. Trường ứng viên | [#124](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/124) đã đưa patch #109 vào main qua `04106f3`. Kiểm tra 514 ứng viên trên 57 mẫu golden và 11 đầu vào T2.7. |
 | 2. Chuẩn hóa cảnh báo | [#125](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/125) đã đưa patch #110 vào main qua `70faff0`. |
 | 2. Chọn hoạt động và khoanh ứng viên | [#127](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/127) đã đưa #113 và phần khoanh bằng chứng của #114 vào main qua `1476593`. |
-| 3. Nối luồng M2 | [#128](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/128) đưa phần câu hỏi và DTO còn lại, đề xuất #116, runtime opt-in và kiểm thử hủy/hoãn, đổi provider vào một PR. Mặc định Gemini v7. |
-| 4. Nghiệm thu vận hành | Nhánh `m2/jev-main-evaluation-ops` bổ sung harness, số liệu usage theo lượt, preflight và runbook. Mở PR này sau khi #128 vào main. Đo cache lạnh trên VPS, so với replay và diễn tập rollback ở môi trường đánh giá cô lập. |
+| 3. Nối luồng M2 | [#128](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/128) đã vào main qua `3d14907` với luồng Jev opt-in, đề xuất #116 và kiểm thử hủy/hoãn, đổi provider. Mặc định Gemini v7. |
+| 4. Nghiệm thu vận hành | Nhánh `m2/jev-main-evaluation-ops` đặt harness, số liệu usage, preflight và runbook lên nền `3d14907`. Sau review, dùng bộ công cụ này để đo cache lạnh và replay trên VPS. |
 
 Mọi PR của đợt này trỏ main. Ghép phần có cùng tiêu chí nghiệm thu trong
 một PR. Chuẩn bị và kiểm thử trước các phần phụ thuộc trên nhánh tích hợp.
@@ -183,23 +183,24 @@ Commit `2ca01f7` của #128 có cùng nội dung runtime đã kiểm chứng, đ
 10/10 ngưỡng. Lượt kiểm tra với phản hồi HTTP giả lập trên PostgreSQL
 ghi đúng token khi cache lạnh, đạt 2/2 cache hit và 0 token ở replay,
 đồng thời giữ nguyên số hoạt động, lần trích xuất và tác vụ xác nhận.
-[CI #128](https://github.com/1am1am/Agentic-Virtual-Assistant/actions/runs/47863274536)
+[CI #128](https://github.com/1am1am/Agentic-Virtual-Assistant/actions/runs/47863274536) · [CI trên main](https://github.com/1am1am/Agentic-Virtual-Assistant/actions/runs/47865553493)
 Đợt kiểm chứng trên nền `7cbb42e` chấm lại JSON đã lưu và khớp điểm từng mẫu,
 đạt 10/10 ngưỡng và 47/47 hoạt động. Nhóm test dùng PostgreSQL thử đạt 1.205.
 Bộ test toàn repo của đợt đó đạt 5.500, bỏ qua 8 ca phụ thuộc Unix socket
 hoặc quyền tạo symlink trên Windows. Các số p90 trong báo cáo v23 thuộc lần
 đo API thật trên máy phát triển.
 
-Đã kết nối VPS bằng tài khoản deploy với host key đã lưu của IP máy chủ.
-Checkout riêng tại `/home/deploy/campusquest-eval/repo` đang ghim `1476593`.
-PostgreSQL đánh giá đã qua migration `0007`, có pgvector, cache rỗng và
-chạy trên mạng Docker riêng. Container DB đánh giá đã dừng sau khi kiểm tra.
-Tệp 57 mẫu đã rà được sao nguyên vẹn vào thư mục đánh giá. Web production
-tiếp tục chạy với cấu hình hiện tại.
+Checkout đánh giá tại `/home/deploy/campusquest-eval/repo` đã cập nhật
+đến `3d14907`. PostgreSQL riêng có pgvector, migration `0007` và quy chế đã duyệt
+`HCMUS-DRL-2026-COMBINED`. Tệp 57 mẫu đã rà có sẵn trong thư mục đánh giá.
+Diễn tập trên VPS với phản hồi mô phỏng đã kiểm tra Gemini v7 → Jev v23 →
+lỗi HTTP 402 → Gemini v7. G056 giữ URL đăng ký đúng. Cache vẫn rỗng, số bản ghi
+và tác vụ xác nhận giữ nguyên. Container DB đánh giá đã dừng sau kiểm tra.
 
-Để đo thật trên VPS, cập nhật checkout theo commit nghiệm thu, nạp quy chế
-đã duyệt vào DB đánh giá và cung cấp TypeSafe qua env file riêng trên máy chủ.
-Khi có đủ cấu hình, chạy cold, replay và diễn tập rollback. [Báo cáo v23](2026-12-07_extraction_v23.md) · [Runbook VPS](../../docs/notes/deploy-runbook.md#31-jev-extraction-rollout)
+Để đo thật, cập nhật checkout theo commit của công cụ nghiệm thu đã duyệt
+và cấu hình TypeSafe trong `/home/deploy/campusquest-eval/eval.env`. Sau đó đo
+cold p90, đối chiếu replay và hoàn tất diễn tập đầu cuối trước khi đổi mặc định.
+[Báo cáo v23](2026-12-07_extraction_v23.md) · [Runbook VPS](../../docs/notes/deploy-runbook.md#31-jev-extraction-rollout)
 
 ## 9. Ngân sách Jev trên web
 

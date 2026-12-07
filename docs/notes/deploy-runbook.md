@@ -149,9 +149,10 @@ curl -s https://campusquest.online/health; echo
 Use the [M2 acceptance report](../../prompts/extraction/2026-12-07_extraction_jev_pilot.md)
 and green CI for the reviewed tag. Update the checkout in `/home/deploy/campusquest-eval/repo`
 to the reviewed commit. Set `CQ_EVAL_IMAGE` to an app image built with the same
-`uv.lock` and `CQ_EVAL_ENV` to the path of the protected evaluation env file
-containing the TypeSafe configuration. The checkout is mounted read-only so the
-CLI can access the documentation and fixtures excluded from the image.
+`uv.lock`. The protected evaluation file defaults to
+`/home/deploy/campusquest-eval/eval.env` and contains the TypeSafe configuration.
+The checkout is mounted read-only so the CLI can access the documentation and
+fixtures excluded from the image.
 
 The evaluation container uses the dedicated `campusquest-jev-eval` network and
 `campusquest_jev_eval` database. That database has no published port. Set up the
@@ -164,7 +165,7 @@ The inference probe and cold run are billable.
   set -eu
   root=/home/deploy/campusquest-eval
   : "${CQ_EVAL_IMAGE:?Set CQ_EVAL_IMAGE for the reviewed lockfile}"
-  : "${CQ_EVAL_ENV:?Set CQ_EVAL_ENV to the protected evaluation env file}"
+  CQ_EVAL_ENV="${CQ_EVAL_ENV:-$root/eval.env}"
   test -r "$CQ_EVAL_ENV"
   test -r "$root/reviewed-inputs.json"
   docker start campusquest-jev-eval-db >/dev/null
@@ -195,7 +196,9 @@ The inference probe and cold run are billable.
 ~~~
 
 Use the same input and database for both runs. Record cold p90, scored outcomes
-and the per-model token and cache counters in each report. Use the evaluation
+and the per-model token and cache counters in each report. For the rollout gate,
+check that both reports contain all 57 items and pass all 10 thresholds, that
+the scored outcomes agree item by item, and that cold p90 is at most 20 seconds. Use the evaluation
 deployment for the four notice workflows, repeat-submission check and provider
 rollback drill. The eval CLI writes cache and usage records in the evaluation
 database and captures extraction outputs without publishing activities or
