@@ -4,8 +4,8 @@ Owner: M3 | Layer: test
 Acceptance criterion of docs/modules/M03_AI_Quality_and_Safety.md §11: "Every untrusted-content
 prompt uses `wrap_untrusted` (code search)". AST scan of app/ (standard library only).
 
-A call site is any call with a `user_content=` keyword (gateway `generate_structured` /
-`generate_text`, also when the generator is injected as a parameter). Its `user_content` must
+A call site passes `user_content=` (structured/text generation) or `state=` to Jev.
+Its provider input must
 come from `wrap_untrusted(...)`: directly, through local variables of the same function, or
 through a function that calls it (same module, or `module.function` of an imported app module).
 Comments and docstrings are not code, so a commented-out call (P1 timetable) is not a call site.
@@ -146,7 +146,9 @@ def call_sites(files: list[Path], resolver: Resolver) -> list[CallSite]:
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
-            content = next((k.value for k in node.keywords if k.arg == "user_content"), None)
+            jev_request = isinstance(node.func, ast.Attribute) and node.func.attr == "evaluate_jev"
+            input_argument = "state" if jev_request else "user_content"
+            content = next((k.value for k in node.keywords if k.arg == input_argument), None)
             if content is None:
                 continue
             scope = node
@@ -189,13 +191,18 @@ def _params() -> list[object]:
 def test_the_scan_finds_the_known_llm_call_sites() -> None:
     """An empty scan would pass silently: extraction and the ĐRL tagger must be found."""
     found = {site.path.relative_to(REPO_ROOT).as_posix() for site in SITES}
-    assert {"app/modules/extraction/service.py", "app/modules/drl/tagger.py"} <= found
+    assert {
+        "app/modules/extraction/service.py",
+        "app/modules/extraction/jev.py",
+        "app/modules/extraction/jev_assist.py",
+        "app/modules/drl/tagger.py",
+    } <= found
 
 
 @pytest.mark.parametrize("site", _params())
 def test_user_content_goes_through_wrap_untrusted(site: CallSite) -> None:
     assert not unwrapped(site, RESOLVER), (
-        f"{site.name}: user_content does not come from wrap_untrusted(); untrusted announcement "
+        f"{site.name}: provider input does not come from wrap_untrusted(); untrusted announcement "
         "or user text must be wrapped (AGENTS.md §4.5, app/modules/quality/guardrails.py)"
     )
 

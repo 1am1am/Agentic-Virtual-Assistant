@@ -6,23 +6,29 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
+from sqlalchemy import select
 
+from app.config import get_settings
 from app.contracts.common import UncertainField
 from app.contracts.enums import (
     ActivityField,
     ActivityStatus,
     FetchStatus,
+    LLMPurpose,
     NoticeAction,
+    NoticeKind,
     PipelineOutcomeKind,
     RawStatus,
     UncertaintyCode,
 )
 from app.contracts.extraction import ExtractionResult
 from app.contracts.verification import ConfirmationAnswer
+from app.llm.fake import FakeLLM
 from app.models.catalog import Activity
 from app.models.ingestion import RawAnnouncement
 from app.modules.ingestion import pipeline
 from app.modules.verification import service as verification
+from tests.unit.extraction.test_jev import _reply
 
 _FIXTURES = Path(__file__).parents[1] / "fixtures" / "llm" / "extraction"
 _ORIGINAL_START = datetime(2026, 11, 21, 1, tzinfo=UTC)
@@ -36,6 +42,10 @@ _ORIGINAL_END = datetime(2026, 11, 21, 4, tzinfo=UTC)
         ("postponed-with-date", "confirm"),
         ("postponed-no-date", "confirm"),
         ("mixed-link", "confirm"),
+        ("cancelled", "jev"),
+        ("postponed-with-date", "jev"),
+        ("postponed-no-date", "jev"),
+        ("mixed-link", "jev"),
         ("cancelled", "automatic"),
         ("postponed-with-date", "automatic"),
         ("postponed-no-date", "automatic"),
@@ -44,7 +54,7 @@ _ORIGINAL_END = datetime(2026, 11, 21, 4, tzinfo=UTC)
         ("postponed-with-date", "uncertain_schedule"),
     ],
 )
-def test_catalog_notice_handoff(case, mode, app, session_factory, make_user, monkeypatch):
+def test_catalog_notice_handoff(case, mode, app, session_factory, make_user, monkeypatch, request):
     submitter = make_user("catalogue-notice@example.test")
     result = ExtractionResult.model_validate_json(
         (_FIXTURES / "t2-7-handoff" / f"{case}.json").read_text(encoding="utf-8")
@@ -75,10 +85,21 @@ def test_catalog_notice_handoff(case, mode, app, session_factory, make_user, mon
     if mode in {"missing_original", "uncertain_schedule"}:
         result = result.model_copy(update={"activities": [notice]})
     inputs = json.loads((_FIXTURES / "t2-7-inputs.json").read_text(encoding="utf-8"))
-    monkeypatch.setattr(pipeline, "_extract_fn_override", lambda _db, _raw: result)
+    if mode == "jev":
+        request.getfixturevalue("fake_llm")
+        monkeypatch.setenv("EXTRACTION_PROVIDER", "jev")
+        monkeypatch.setenv("JEV_GEMINI_ASSIST", "false")
+        get_settings.cache_clear()
+        FakeLLM.register(
+            LLMPurpose.EXTRACTION,
+            lambda req: req.schema_name == "SystemOneResponse",
+            lambda req: _reply(req, notice=NoticeKind(notice.notice.kind)),
+        )
+    else:
+        monkeypatch.setattr(pipeline, "_extract_fn_override", lambda _db, _raw: result)
     mixed = case == "mixed-link"
-    url = "https://example.org/campus-notice" if mixed or mode != "confirm" else None
-    confirms = mode in {"confirm", "missing_original", "uncertain_schedule"}
+    url = "https://example.org/campus-notice" if mixed or mode not in {"confirm", "jev"} else None
+    confirms = mode in {"confirm", "jev", "missing_original", "uncertain_schedule"}
     date_only_target = mode == "new_date_only"
     initial_start = notice.start_at if date_only_target else _ORIGINAL_START
     initial_end = notice.end_at if date_only_target else _ORIGINAL_END
@@ -116,6 +137,8 @@ def test_catalog_notice_handoff(case, mode, app, session_factory, make_user, mon
         original_id = original.id
         pipeline.process_raw_announcement_in_session(db, raw.id)
         assert raw.status == RawStatus.DONE
+        if mode == "jev":
+            assert raw.extraction_prompt_version == "extraction/v23"
         expected_kind = {
             "automatic": PipelineOutcomeKind.MERGED,
             "new_date_only": PipelineOutcomeKind.NOTICE_TARGET_NOT_FOUND,
@@ -125,8 +148,19 @@ def test_catalog_notice_handoff(case, mode, app, session_factory, make_user, mon
         other_id = None
         if mixed:
             assert len(raw.outcome) == 2
-            assert raw.outcome[1]["kind"] == PipelineOutcomeKind.NEEDS_CONFIRMATION
+            expected_other = (
+                PipelineOutcomeKind.CREATED_PUBLISHED
+                if mode == "jev"
+                else PipelineOutcomeKind.NEEDS_CONFIRMATION
+            )
+            assert raw.outcome[1]["kind"] == expected_other
             other_id = UUID(raw.outcome[1]["activity_id"])
+
+        existing_ids = tuple(db.scalars(select(Activity.id).order_by(Activity.id)))
+        saved_outcome = json.dumps(raw.outcome)
+        pipeline.process_raw_announcement_in_session(db, raw.id)
+        assert json.dumps(raw.outcome) == saved_outcome
+        assert tuple(db.scalars(select(Activity.id).order_by(Activity.id))) == existing_ids
 
     if confirms:
         with session_factory.begin() as db:
@@ -155,4 +189,7 @@ def test_catalog_notice_handoff(case, mode, app, session_factory, make_user, mon
             other = db.get(Activity, other_id)
             assert other is not None
             assert other.title == result.activities[1].title
-            assert other.status == ActivityStatus.PENDING_CONFIRMATION
+            assert other.status == (
+                ActivityStatus.PUBLISHED if mode == "jev" else ActivityStatus.PENDING_CONFIRMATION
+            )
+            assert other.start_at == result.activities[1].start_at
