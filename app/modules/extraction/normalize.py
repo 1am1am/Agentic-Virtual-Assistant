@@ -68,6 +68,19 @@ _AMBIGUITY_FIELDS = {
         ActivityField.EXPLICIT_DRL,
     )
 }
+_CANDIDATE_AMBIGUITY_FIELDS = {
+    **_AMBIGUITY_FIELDS,
+    **{
+        field.value: field
+        for field in (
+            ActivityField.TITLE,
+            ActivityField.ORGANIZER,
+            ActivityField.LOCATION,
+            ActivityField.REGISTRATION_DEADLINE,
+            ActivityField.REGISTRATION_URL,
+        )
+    },
+}
 
 
 def normalize(
@@ -94,6 +107,7 @@ def normalize_with_warnings(
     vocab: Vocab | None = None,
     *,
     input_warnings: list[FieldWarning] | None = None,
+    include_candidate_ambiguities: bool = False,
 ) -> tuple[list[NormalizedActivity], list[FieldWarning]]:
     """Normalize activities and collect run warnings, including warnings for skipped items."""
     extra = list(input_warnings or [])
@@ -116,6 +130,7 @@ def normalize_with_warnings(
             vocab,
             extra,
             url_directive=url_directive,
+            include_candidate_ambiguities=include_candidate_ambiguities,
             sibling_titles=tuple(title for i, title in enumerate(titles) if i != index and title),
         )
         if activity is None:
@@ -142,15 +157,18 @@ def _number_in(value: float, text: str) -> bool:
     return written in numbers
 
 
-def _ambiguity_warnings(notes: list[str], source_text: str) -> list[FieldWarning]:
+def _ambiguity_warnings(
+    notes: list[str], source_text: str, *, include_candidate_ambiguities: bool
+) -> list[FieldWarning]:
     """Accept an ambiguity only for a supported field with a literal source excerpt."""
     if not notes:
         return []
     source = _comparable(source_text)
     warnings: list[FieldWarning] = []
+    fields = _CANDIDATE_AMBIGUITY_FIELDS if include_candidate_ambiguities else _AMBIGUITY_FIELDS
     for note in notes:
         name, _, excerpt = note.partition(":")
-        field = _AMBIGUITY_FIELDS.get(name.strip())
+        field = fields.get(name.strip())
         quote = _comparable(excerpt)
         if field is not None and quote and quote in source:
             warnings.append(warning(field, WarningCode.CONTRADICTORY_VALUES))
@@ -364,6 +382,7 @@ def normalize_activity(
     extra_warnings: list[FieldWarning] | None = None,
     *,
     url_directive: bool = False,
+    include_candidate_ambiguities: bool = False,
     sibling_titles: tuple[str, ...] = (),
 ) -> NormalizedActivity | None:
     """One `NormalizedActivity`, or None when the LLM gave no title."""
@@ -371,7 +390,13 @@ def normalize_activity(
     if title is None:
         return None
     warnings = list(extra_warnings or [])
-    warnings.extend(_ambiguity_warnings(llm.ambiguities, source_text))
+    warnings.extend(
+        _ambiguity_warnings(
+            llm.ambiguities,
+            source_text,
+            include_candidate_ambiguities=include_candidate_ambiguities,
+        )
+    )
     attendance = llm.attendance_requirement
     if any(w.field == ActivityField.ATTENDANCE for w in warnings):
         attendance = AttendanceRequirement.UNKNOWN

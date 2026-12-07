@@ -44,7 +44,10 @@ _FROM_WARNING: dict[WarningCode, tuple[UncertaintyCode, str]] = {
 }
 _FIELD_ORDER = {f: i for i, f in enumerate(ActivityField)}
 _CONTRADICTION_MESSAGES = {
-    ActivityField.TITLE: "Không tìm thấy tên này trong thông báo. Vui lòng xác nhận tên hoạt động.",
+    ActivityField.TITLE: "Chưa xác định chắc chắn tên hoạt động. Vui lòng kiểm tra.",
+    ActivityField.ORGANIZER: "Chưa xác định chắc chắn đơn vị tổ chức. Vui lòng kiểm tra.",
+    ActivityField.LOCATION: "Chưa xác định chắc chắn địa điểm. Vui lòng kiểm tra.",
+    ActivityField.REGISTRATION_DEADLINE: "Chưa rõ mốc hạn đăng ký. Vui lòng kiểm tra.",
     ActivityField.REGISTRATION_URL: "Thông báo có chỉ dẫn đáng ngờ. Vui lòng kiểm tra đường dẫn đăng ký.",
     ActivityField.ATTENDANCE: "Chưa rõ yêu cầu tham dự các buổi. Vui lòng kiểm tra điều kiện chuyên cần.",
     ActivityField.EXPLICIT_DRL: "Thông báo nêu quyền lợi điểm rèn luyện chưa rõ. Vui lòng xác nhận.",
