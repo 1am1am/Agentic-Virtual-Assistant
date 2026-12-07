@@ -1,7 +1,7 @@
 # Public entry-file signatures (tests/contract/test_signatures.py). Approval: M1.
 app.llm.gateway.embed_texts(texts: list[str], *, task: Literal['similarity', 'retrieval_document', 'retrieval_query']) -> list[list[float]]
 app.llm.gateway.evaluate_jev(*, prompt_version: str, state: dict[str, typing.Any] | str, questions: dict[str, dict[str, typing.Any]], timeout_seconds: float | None = None) -> app.llm.schema.LLMResult[SystemOneResponse]
-app.llm.gateway.generate_structured(*, purpose: app.contracts.enums.LLMPurpose, prompt_version: str, system_instruction: str, user_content: str | list[app.llm.schema.Part], schema: type[T], temperature: float = 0.1, cacheable: bool = True, user_id: uuid.UUID | None = None) -> app.llm.schema.LLMResult[TypeVar]
+app.llm.gateway.generate_structured(*, purpose: app.contracts.enums.LLMPurpose, prompt_version: str, system_instruction: str, user_content: str | list[app.llm.schema.Part], schema: type[T], temperature: float = 0.1, cacheable: bool = True, user_id: uuid.UUID | None = None, timeout_seconds: float | None = None) -> app.llm.schema.LLMResult[TypeVar]
 app.llm.gateway.generate_text(*, purpose: app.contracts.enums.LLMPurpose, prompt_version: str, system_instruction: str, user_content: str, temperature: float = 0.3, cacheable: bool = True) -> app.llm.schema.LLMResult[str]
 app.llm.gateway.get_gateway() -> app.llm.gateway.Gateway
 app.llm.gateway.install_memory_stores() -> app.llm.gateway.MemoryStores
