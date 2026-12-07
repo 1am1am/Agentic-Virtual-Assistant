@@ -1,10 +1,12 @@
 """Extract activities by asking Jev to choose only source-backed candidates."""
 
+import logging
 import re
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import combinations
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 import yaml
@@ -26,11 +28,16 @@ from app.contracts.extraction import (
     LLMNotice,
     LLMSession,
 )
-from app.modules.extraction import prompt
+from app.core.errors import LLMOutputInvalidError, LLMUnavailableError
+from app.llm import gateway
+from app.modules.extraction import jev_assist, prompt
 from app.modules.extraction.candidates import Candidate, CandidateSet
 from app.modules.extraction.validate import fold
 from app.modules.extraction.vocab import VOCAB_DIR
 
+logger = logging.getLogger(__name__)
+
+JEV_PROMPT_VERSION = "extraction/v23"
 _CONFIG_PATH = Path(__file__).resolve().parents[3] / "data/config/extraction_jev.yaml"
 _FIELD_QUESTIONS = {
     "name": "Tên đầy đủ của chính hoạt động, chỉ chọn nếu rõ hơn tiêu đề gốc, "
@@ -124,6 +131,17 @@ class ActivityOptions:
     sessions: tuple[Candidate, ...]
     attendance: tuple[Candidate, ...]
     drl: tuple[Candidate, ...]
+
+
+def prompt_version(assist: bool) -> str:
+    return jev_assist.ASSIST_PROMPT_VERSION if assist else JEV_PROMPT_VERSION
+
+
+def _remaining(deadline: float) -> float:
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise LLMUnavailableError()
+    return remaining
 
 
 def _state(announcement: str, candidates: tuple[Candidate, ...]) -> dict[str, Any]:
@@ -570,3 +588,89 @@ def _activity(
             location_text=location.text if location else None,
         ),
     )
+
+
+def _try_assist(
+    index: CandidateSet,
+    options: list[ActivityOptions],
+    answers: dict[str, Any],
+    system: str,
+    announcement: str,
+    deadline: float,
+    version: str,
+    policy: SelectionPolicy,
+) -> None:
+    """Update one activity and one field when scoped evidence is recoverable."""
+    for position, activity in enumerate(options):
+        # A notice without a replacement may still state one or more original times.
+        if activity.fields["notice"]:
+            continue
+        for field in ("schedule", "location", "url"):
+            current = activity.fields[field]
+            missing_clock = (
+                field == "schedule" and current and all("T" not in c.value for c in current)
+            )
+            if current and not missing_clock:
+                continue
+            window = jev_assist.proposal_window(index, activity.anchor, field)
+            remaining = deadline - monotonic()
+            if window is None or remaining <= 0:
+                continue
+            reason = "missing_clock" if missing_clock else "missing_candidate"
+            additions = jev_assist.propose(index, activity.anchor, field, window, remaining / 2)
+            if missing_clock:
+                additions = tuple(c for c in additions if "T" in c.value)
+            additions = tuple(
+                c
+                for c in additions
+                if (c.value, c.end_value)
+                not in {(existing.value, existing.end_value) for existing in current}
+            )
+            if not additions:
+                logger.info(
+                    "Gemini candidate assistance field=%s reason=%s validated=0 outcome=no_candidate",
+                    field,
+                    reason,
+                )
+                return
+            revised = _options(
+                index, activity.anchor, policy.max_candidates_per_field, {field: additions}
+            )
+            questions = _field_questions(system, revised.anchor, field, revised.fields[field])
+            if not questions or deadline <= monotonic():
+                logger.info(
+                    "Gemini candidate assistance field=%s reason=%s validated=%d outcome=review_skipped",
+                    field,
+                    reason,
+                    len(additions),
+                )
+                return
+            try:
+                reviewed = gateway.evaluate_jev(
+                    prompt_version=version,
+                    state=_state(announcement, _collect(revised)),
+                    questions=questions,
+                    timeout_seconds=_remaining(deadline),
+                )
+            except (LLMOutputInvalidError, LLMUnavailableError):
+                logger.info(
+                    "Gemini candidate assistance field=%s reason=%s validated=%d outcome=review_failed",
+                    field,
+                    reason,
+                    len(additions),
+                )
+                return
+            reviewed_answers = reviewed.value.answers
+            accepted = _pick(reviewed_answers, revised.anchor, field, revised.fields[field], policy)
+            candidate_selected = accepted in additions
+            if candidate_selected:
+                options[position] = revised
+                answers.update(reviewed_answers)
+            logger.info(
+                "Gemini candidate assistance field=%s reason=%s validated=%d outcome=%s",
+                field,
+                reason,
+                len(additions),
+                "selected" if candidate_selected else "rejected",
+            )
+            return
