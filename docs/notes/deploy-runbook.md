@@ -41,6 +41,10 @@ Source: `.env.production.example`. One `KEY=value` per line, no spaces, no inlin
 | `LLM_MAX_CALLS_PER_MINUTE` | yes | Gateway token bucket, template value `10` |
 | `GEMINI_API_KEY` | yes | Type it yourself in `nano` |
 | `GEMINI_MODEL`, `GEMINI_EMBED_MODEL` | yes | Model IDs the team confirmed (D-01). While empty, `/health` shows `llm: misconfigured` and calls fail. The guard does not check them |
+| `EXTRACTION_PROVIDER` | yes | Extraction provider. `gemini` during review and `jev` for the approved rollout |
+| `TYPESAFE_API_KEY` | for Jev | Set on the server through the existing secret workflow |
+| `TYPESAFE_MODEL`, `TYPESAFE_MAX_CALLS_PER_MINUTE`, `JEV_EXTRACTION_TIMEOUT_SECONDS` | for Jev | Pilot values are `jev-1.14.0`, 30 calls/minute and 18 seconds per extraction |
+| `JEV_GEMINI_ASSIST` | for Jev | Leave `false` until excerpt proposals improve both evaluation sets |
 | `GOOGLE_CALENDAR_MODE` | yes | Must be `real` in production (guard) |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | for calendar | Empty means the calendar answers `CALENDAR_NOT_CONFIGURED`. The guard does not check them |
 | `ALLOW_TEST_REGULATION` | yes | `false` (INV-9) |
@@ -139,6 +143,76 @@ curl -s https://campusquest.online/health; echo
 - `make prod-up` always runs `migrate` first. If a migration fails, `app` does not start (it waits for `migrate` to exit 0). Read `dcp logs --no-color migrate`.
 - After editing `.env.production`, run `dcp up -d --force-recreate app`. A plain `restart` may not re-read `env_file` (verify against the Compose docs).
 - A change to the `Caddyfile` is **not** picked up by `make prod-up` alone: follow section 6.3.
+
+### 3.1 Jev extraction rollout
+
+Use the [M2 acceptance report](../../prompts/extraction/2026-12-07_extraction_jev_pilot.md)
+and green CI for the reviewed tag. From the evaluation deployment on the VPS, check
+configuration and run a billable inference probe.
+
+~~~bash
+dcp exec -T app python -m scripts.llm_smoke --provider jev --check-config
+dcp exec -T app python -m scripts.llm_smoke --provider jev
+~~~
+
+Run the golden benchmark from the reviewed Git checkout on the VPS. The QA runner
+imports repository documentation and fixtures that the production image excludes.
+Use the evaluation deployment's secret configuration and a separate PostgreSQL
+database initialized with the approved regulation. Set CQ_REVIEWED_INPUT to the
+local path of the reviewed golden text file. Run the cold evaluation on an empty
+evaluation cache and replay against the same evaluation database.
+
+~~~bash
+uv sync --locked
+uv run python -m scripts.run_eval --suite extraction --extraction-engine jev --llm-mode real --public-inputs "$CQ_REVIEWED_INPUT" --out reports/eval/jev-cold
+uv run python -m scripts.run_eval --suite extraction --extraction-engine jev --llm-mode replay --public-inputs "$CQ_REVIEWED_INPUT" --out reports/eval/jev-replay
+~~~
+
+Record the cold p90 and scored outcomes. Use the evaluation deployment for the
+four notice workflows, repeat-submission check and provider rollback drill. The
+eval CLI writes cache and usage records in the evaluation database. It captures
+extraction outputs without publishing activities or confirmation tasks.
+
+[M2 rollout gates](../../prompts/extraction/JEV_MIGRATION_PLAN.md#6-kế-hoạch-đo-và-cổng-nghiệm-thu)
+
+After the rollout gates pass, set `EXTRACTION_PROVIDER=jev` and `JEV_GEMINI_ASSIST=false`
+for the approved deployment. Run `make prod-env-check`, recreate `app` and
+check `/health` and an approved public announcement. To roll back extraction, set
+`EXTRACTION_PROVIDER=gemini`, recreate `app` and recheck health and processing.
+Keep completed and confirmed activities intact. Use section 4 if the image also needs rollback.
+
+### 3.2 Jev usage budget
+
+Set the monthly allowance from the available TypeSafe credit balance. Use 15,000 input tokens
+per newly processed announcement as the initial planning estimate, then replace it after the
+first week of the canary. Include both submissions and automated source refreshes in the count.
+The provider's request rate and the app's minute limit govern throughput.
+[Usage estimate](../../prompts/extraction/JEV_MIGRATION_PLAN.md#9-ngân-sách-jev-trên-web)
+
+From an authorized read-only PostgreSQL session, aggregate the last seven days of app-side
+gateway usage without selecting hashes, users or request content.
+
+~~~sql
+SELECT (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS day_vn,
+       count(*) FILTER (WHERE NOT cache_hit) AS uncached_operations,
+       count(*) FILTER (WHERE cache_hit) AS cache_hits,
+       count(*) FILTER (WHERE status <> 'ok') AS failed_operations,
+       coalesce(sum(input_tokens) FILTER (WHERE NOT cache_hit), 0) AS input_tokens,
+       round(coalesce(sum(input_tokens) FILTER (WHERE NOT cache_hit), 0)
+             * 0.042 / 1000000, 6) AS estimated_usd
+FROM llm_call_logs
+WHERE model_id LIKE 'jev-%'
+  AND purpose = 'extraction'
+  AND created_at >= current_timestamp - interval '7 days'
+GROUP BY 1
+ORDER BY 1;
+~~~
+
+Compare the app totals with the TypeSafe organization Usage view before expanding the canary.
+Review the workloads when the app reaches 3 million input tokens in a day or the projected
+month exceeds its allowance. Check available credits on HTTP 402. An administrator can
+check whether prepaid credits have auto-recharge enabled.
+[TypeSafe billing](https://help.typesafe.ai/articles/5187202169-how-much-does-jev-cost)
 
 ## 4. Rollback to a git tag
 
