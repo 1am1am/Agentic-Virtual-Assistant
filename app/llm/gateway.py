@@ -1,4 +1,4 @@
-"""The ONLY path to Gemini: generate_structured, generate_text, embed_texts (docs/03 §6).
+"""The shared gateway to TypeSafe Jev and Gemini (docs/03 §6).
 
 Owner: M1 | Layer: L0 | Status: implemented (T1.6 chunk C)
 Shared platform code (owner M1). Any module may import it.
@@ -20,11 +20,13 @@ from functools import partial
 from typing import Any, Literal, NoReturn
 from uuid import UUID
 
+import httpx
 from pydantic import BaseModel, ValidationError
 
 from app.config import Settings, get_settings
 from app.contracts.enums import LLMCallStatus, LLMPurpose
 from app.core.errors import LLMOutputInvalidError, LLMUnavailableError
+from app.core.timeutil import now
 from app.llm._sdk import genai, genai_errors, genai_types
 from app.llm.cache import (
     CacheEntry,
@@ -57,12 +59,20 @@ from app.llm.logging import (
 from app.llm.prompts import load_prompt
 from app.llm.quota import TokenBucket
 from app.llm.schema import LLMResult, Part, PromptTemplate, to_gemini_schema
+from app.llm.typesafe import (
+    SYSTEM_ONE_URL,
+    SystemOneRequest,
+    SystemOneResponse,
+    TypeSafeHTTPError,
+    retry_after_seconds,
+)
 
 __all__ = [
     "Gateway",
     "LLMResult",
     "PromptTemplate",
     "embed_texts",
+    "evaluate_jev",
     "generate_structured",
     "generate_text",
     "get_gateway",
@@ -210,12 +220,81 @@ class Gateway:
         self._logs: CallLogStore = logs if logs is not None else SqlCallLogStore()
         self._client_factory = client_factory or _default_client_factory
         self._bucket = bucket
+        self._typesafe_bucket: TokenBucket | None = None
         self._sleep = sleep
         self._monotonic = monotonic
         self._client: Any = None
         self._lock = threading.Lock()
 
     # ----- public operations -------------------------------------------------------------
+
+    def evaluate_jev(
+        self,
+        *,
+        prompt_version: str,
+        state: dict[str, Any] | str,
+        questions: dict[str, dict[str, Any]],
+        timeout_seconds: float | None = None,
+    ) -> LLMResult[SystemOneResponse]:
+        """Evaluate typed questions about allowlisted announcement data with Jev."""
+        started = self._monotonic()
+        settings = self._settings_provider()
+        mode = settings.llm_mode
+        model_id = settings.typesafe_model
+        try:
+            request = SystemOneRequest(model=model_id, state=state, questions=questions)
+            body = request.serialize()
+        except ValueError:
+            raise LLMOutputInvalidError() from None
+        normalized = "typesafe/systemone:" + body
+        purpose = LLMPurpose.EXTRACTION
+        cache_key = compute_cache_key(
+            purpose=purpose,
+            model_id=model_id,
+            prompt_version=prompt_version,
+            normalized_input=normalized,
+        )
+        ctx = _Ctx(purpose, model_id, prompt_version, cache_key, started, None)
+        schema_name = SystemOneResponse.__name__
+        self._observe(purpose, prompt_version, "", body, schema_name, mode)
+
+        if mode == "fake":
+            data = self._fake_answer(ctx, "", body, schema_name, normalized)
+            value = self._validate_jev(ctx, request, data)
+            self._record(ctx, LLMCallStatus.OK)
+            return self._jev_result(ctx, value, prompt_version, cache_hit=False)
+
+        hit = self._cache.get(cache_key)
+        cached = _validate_json(SystemOneResponse, hit.response_json) if hit else None
+        if cached is not None and cached.matches(request):
+            self._record(ctx, LLMCallStatus.OK, cache_hit=True)
+            return self._jev_result(ctx, cached, prompt_version, cache_hit=True)
+        key = settings.typesafe_api_key.get_secret_value().strip()
+        if mode == "replay" or not key:
+            self._fail(ctx, LLMCallStatus.ERROR, None, _Usage())
+
+        budget = settings.jev_extraction_timeout_seconds
+        if timeout_seconds is not None:
+            budget = min(budget, timeout_seconds)
+        response = self._send_jev(ctx, settings, body, key, started + budget)
+        try:
+            data = response.json()
+        except ValueError:
+            self._record(ctx, LLMCallStatus.INVALID_OUTPUT)
+            raise LLMOutputInvalidError() from None
+        value = self._validate_jev(ctx, request, data)
+        self._cache.put(
+            CacheEntry(
+                cache_key=cache_key,
+                purpose=purpose,
+                model_id=model_id,
+                prompt_version=prompt_version,
+                response_json=value.model_dump(mode="json"),
+            )
+        )
+        usage = _Usage(value.usage.input_tokens, value.usage.output_tokens)
+        self._record(ctx, LLMCallStatus.OK, usage=usage)
+        return self._jev_result(ctx, value, prompt_version, cache_hit=False)
 
     def generate_structured[T: BaseModel](
         self,
@@ -633,6 +712,86 @@ class Gateway:
             self._record(ctx, LLMCallStatus.INVALID_OUTPUT, usage=usage, error=exc)
             raise LLMOutputInvalidError() from exc
 
+    def _validate_jev(self, ctx: _Ctx, request: SystemOneRequest, data: Any) -> SystemOneResponse:
+        value = _validate_json(SystemOneResponse, data)
+        if value is None or not value.matches(request):
+            self._record(ctx, LLMCallStatus.INVALID_OUTPUT)
+            raise LLMOutputInvalidError()
+        return value
+
+    def _jev_result(
+        self, ctx: _Ctx, value: SystemOneResponse, prompt_version: str, *, cache_hit: bool
+    ) -> LLMResult[SystemOneResponse]:
+        return LLMResult[SystemOneResponse](
+            value=value,
+            model_id=value.model,
+            prompt_version=prompt_version,
+            cache_hit=cache_hit,
+            latency_ms=self._elapsed_ms(ctx),
+        )
+
+    def _remaining(self, ctx: _Ctx, deadline: float) -> float:
+        remaining = deadline - self._monotonic()
+        if remaining <= 0:
+            self._fail(ctx, LLMCallStatus.TIMEOUT, None, _Usage())
+        return remaining
+
+    def _send_jev(
+        self, ctx: _Ctx, settings: Settings, body: str, key: str, deadline: float
+    ) -> httpx.Response:
+        """Send one System One operation and bound retry and quota waits by its deadline."""
+        with self._lock:
+            if self._typesafe_bucket is None:
+                self._typesafe_bucket = TokenBucket(
+                    settings.typesafe_max_calls_per_minute, clock=self._monotonic, sleep=self._sleep
+                )
+            bucket = self._typesafe_bucket
+        error: BaseException | None = None
+        status = LLMCallStatus.ERROR
+        for attempt in range(len(RETRY_DELAYS_SECONDS) + 1):
+            wait = min(self._remaining(ctx, deadline), MAX_QUOTA_WAIT_SECONDS)
+            if not bucket.acquire(max_wait_seconds=wait):
+                self._fail(ctx, LLMCallStatus.RATE_LIMITED, error, _Usage())
+            remaining = self._remaining(ctx, deadline)
+            retry_after = None
+            try:
+                response = httpx.post(
+                    SYSTEM_ONE_URL,
+                    content=body.encode("utf-8"),
+                    headers={
+                        "Authorization": f"Bearer {key}",
+                        "Content-Type": "application/json",
+                    },
+                    timeout=remaining,
+                    follow_redirects=False,
+                )
+            except httpx.TransportError as exc:
+                error = exc
+                retryable, status = _classify_error(exc)
+            else:
+                code = response.status_code
+                if response.is_success:
+                    self._remaining(ctx, deadline)
+                    return response
+                error = TypeSafeHTTPError(code)
+                if code in (400, 413, 422):
+                    self._record(ctx, LLMCallStatus.INVALID_OUTPUT, error=error)
+                    raise LLMOutputInvalidError()
+                retryable = code in (408, 429) or code >= 500
+                status = {
+                    408: LLMCallStatus.TIMEOUT,
+                    429: LLMCallStatus.RATE_LIMITED,
+                }.get(code, LLMCallStatus.ERROR)
+                if header := response.headers.get("Retry-After"):
+                    retry_after = retry_after_seconds(header, now())
+            if not retryable or attempt == len(RETRY_DELAYS_SECONDS):
+                break
+            delay = max(RETRY_DELAYS_SECONDS[attempt], retry_after or 0)
+            if delay >= self._remaining(ctx, deadline):
+                break
+            self._sleep(delay)
+        self._fail(ctx, status, error, _Usage())
+
     def _get_client(self, settings: Settings) -> Any:
         with self._lock:
             if self._client is None:
@@ -756,6 +915,22 @@ def install_memory_stores() -> MemoryStores:
     stores = MemoryStores(cache=MemoryCacheStore(), logs=MemoryCallLogStore())
     set_gateway(Gateway(cache=stores.cache, logs=stores.logs))
     return stores
+
+
+def evaluate_jev(
+    *,
+    prompt_version: str,
+    state: dict[str, Any] | str,
+    questions: dict[str, dict[str, Any]],
+    timeout_seconds: float | None = None,
+) -> LLMResult[SystemOneResponse]:
+    """Evaluate M2 questions through the process-wide TypeSafe gateway."""
+    return get_gateway().evaluate_jev(
+        prompt_version=prompt_version,
+        state=state,
+        questions=questions,
+        timeout_seconds=timeout_seconds,
+    )
 
 
 def generate_structured[T: BaseModel](
