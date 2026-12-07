@@ -276,6 +276,41 @@ def test_select_day_pills_priority_and_10_event_overflow() -> None:
     assert compact.overflow_count == 8
 
 
+def test_select_day_pills_puts_all_day_first_within_a_layer() -> None:
+    day = date(2026, 12, 5)
+
+    def pill(layer: str, title: str, hour: int | None) -> month_view.CalendarPill:
+        return month_view.CalendarPill(
+            layer=layer,
+            kind="activity",
+            title=title,
+            local_date=day,
+            start_at=vn(2026, 12, 5, hour or 0, 0).astimezone(UTC),
+            end_at=None,
+            has_time=hour is not None,
+            time_label="" if hour is None else f"{hour:02d}:00",
+            time_range_label="",
+            activity_id=uuid4(),
+        )
+
+    cell_pills = month_view.select_day_pills(
+        [
+            pill("recommended", "Rec All Day", None),
+            pill("tracked", "Timed 14h", 14),
+            pill("tracked", "Timed 08h", 8),
+            pill("tracked", "All Day", None),
+        ],
+        max_visible=4,
+    )
+
+    assert [p.title for p in cell_pills.visible] == [
+        "All Day",
+        "Timed 08h",
+        "Timed 14h",
+        "Rec All Day",
+    ]
+
+
 def test_build_month_grid_dedup_sessions_busy_and_category_colors() -> None:
     bounds = month_view.month_grid_bounds(2026, 12)
     s1 = make_session(
