@@ -731,6 +731,63 @@ def test_calendar_activity_modal_track_and_tracked_states(
     assert client.get(f"/calendar/modal/activity/{uuid4()}").status_code == 404
 
 
+def test_calendar_cancelled_activity_only_stays_in_tracked_layer(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = month_client
+    act = make_activity(
+        title="Buổi đã hủy",
+        status="cancelled",
+        start_at=vn(2026, 12, 10, 8, 0).astimezone(UTC),
+        start_has_time=True,
+    )
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activities", lambda db, ids: [act])
+    monkeypatch.setattr(
+        calendar_web.catalog_service,
+        "search_activities",
+        lambda db, q: Page(items=[_summary(act)], total=1, page=1, page_size=200),
+    )
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "list_participations",
+        lambda db, u, statuses=None: [_participation(act)],
+    )
+
+    # Tracked: still on the grid and in the day list, marked as cancelled.
+    grid = BeautifulSoup(client.get("/calendar?month=2026-12&layers=tracked").text, "html.parser")
+    pill = grid.find("div", attrs={"data-date": "2026-12-10"}).find(class_="cq-cal-pill")
+    assert pill is not None
+    assert "cq-cal-pill--cancelled" in pill["class"]
+    assert "Đã hủy" in pill["aria-label"]
+    day = client.get("/calendar/day/2026-12-10?layers=tracked").text
+    assert "cq-cal-pill--cancelled" in day
+    assert "badge-status-cancelled" in day
+
+    # Not followed: the "all" layer does not offer a cancelled activity.
+    other = client.get("/calendar?month=2026-12&layers=all")
+    assert "Buổi đã hủy" not in other.text
+
+    # Modal: badge shown, no follow form.
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activity", lambda db, aid, **kw: act)
+    monkeypatch.setattr(
+        calendar_web.tracker_service, "get_participation_for_activity", lambda db, u, aid: None
+    )
+    monkeypatch.setattr(
+        calendar_web.profile_service,
+        "check_conflict",
+        lambda db, u, a, selected_session_ids=None: ConflictResult(
+            status=ConflictStatus.NO_CONFLICT,
+            conflicts_with=[],
+            feasible_session_ids=[],
+            conflicting_session_ids=[],
+            message_vi="Không trùng lịch",
+        ),
+    )
+    modal = client.get(f"/calendar/modal/activity/{act.id}").text
+    assert "badge-status-cancelled" in modal
+    assert f'action="/tracker/track/{act.id}"' not in modal
+
+
 def test_calendar_10_event_day_renders_plus_7_and_compact_plus_8(
     month_client, monkeypatch: pytest.MonkeyPatch
 ) -> None:

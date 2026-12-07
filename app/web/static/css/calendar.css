@@ -303,6 +303,10 @@
 .cq-cal-cell .cq-cal-pill--layer-all { border-style: dotted; }
 .cq-cal-cell .cq-cal-pill--layer-busy { border-style: solid; }
 
+/* Cancelled activities stay visible but struck through */
+.cq-cal-pill--cancelled .cq-cal-pill__title,
+.cq-cal-pill--cancelled .cq-cal-day-pill__body { text-decoration: line-through; }
+
 .cq-cal-cell .cq-cal-more,
 .cq-cal-cell button.cq-cal-more {
   display: inline-flex;

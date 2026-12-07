@@ -60,7 +60,8 @@
                 <li>
                   {% if pill.kind == "activity" %}
                     <button type="button"
-                            class="cq-cal-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}"
+                            class="cq-cal-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}{% if pill.cancelled %} cq-cal-pill--cancelled{% endif %}"
+                            {% if pill.cancelled %}aria-label="{{ pill.tooltip }}"{% endif %}
                             hx-get="{{ pill.modal_url }}"
                             hx-target="#calendar-modal-body"
                             hx-swap="innerHTML"

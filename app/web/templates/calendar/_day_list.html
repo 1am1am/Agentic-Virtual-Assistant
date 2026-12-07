@@ -1,5 +1,6 @@
 {# Day full event list modal fragment | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (Plan 5) #}
 {% from "components/icon.html" import icon %}
+{% from "components/badge.html" import status_badge %}
 <div class="cq-cal-modal__header">
   <div>
     <h2 id="calendar-modal-title">{{ day | vn_date }}</h2>
@@ -17,7 +18,7 @@
         <li class="cq-cal-day-item">
           {% if pill.kind == "activity" %}
             <button type="button"
-                    class="cq-cal-day-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}"
+                    class="cq-cal-day-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}{% if pill.cancelled %} cq-cal-pill--cancelled{% endif %}"
                     hx-get="{{ pill.modal_url }}"
                     hx-target="#calendar-modal-body"
                     hx-swap="innerHTML">
@@ -27,6 +28,7 @@
                 {% if pill.session_label %}<small> · {{ pill.session_label }}</small>{% endif %}
               </span>
               <span class="cq-cal-day-pill__meta">
+                {% if pill.cancelled %}{{ status_badge("cancelled") }}{% endif %}
                 {% if pill.category_code %}<span class="badge cq-cal-cat-badge">{{ pill.category_code }}</span>{% endif %}
                 <span class="badge badge-outline">{{ pill.layer_label }}</span>
               </span>
