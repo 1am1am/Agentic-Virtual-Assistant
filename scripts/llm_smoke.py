@@ -1,15 +1,21 @@
-"""End-to-end smoke test of the LLM gateway against the REAL Gemini API (DEV-07). Not part of CI.
+"""End-to-end smoke test of the LLM gateway against the real provider APIs (DEV-07). Not part of CI.
 
 Owner: M1 | Layer: edge (script) | Status: implemented (T1.6)
 Run from the repo root after putting GEMINI_API_KEY, GEMINI_MODEL and GEMINI_EMBED_MODEL in `.env`:
 
-    uv run python scripts/llm_smoke.py
+    uv run python scripts/llm_smoke.py --provider gemini
+
+For TypeSafe, configure TYPESAFE_API_KEY and run:
+
+    uv run python scripts/llm_smoke.py --provider jev --check-config
+    uv run python scripts/llm_smoke.py --provider jev
 
 LLM_MODE is forced to ``real`` for this run. Cache and call log are in memory (no database needed).
 The script prints check results, timings and token counts only: never the key, never prompt text.
 Exit code 0 means every check passed. Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 """
 
+import argparse
 import math
 import sys
 from collections.abc import Callable
@@ -27,6 +33,8 @@ from app.llm import gateway  # noqa: E402
 from app.llm.cache import MemoryCacheStore  # noqa: E402
 from app.llm.logging import MemoryCallLogStore  # noqa: E402
 from app.llm.prompts import load_prompt, render_user  # noqa: E402
+from app.llm.typesafe import NoulAnswer  # noqa: E402
+from app.modules.quality.guardrails import wrap_untrusted  # noqa: E402
 
 # Synthetic public-style announcement (no real person or event).
 SAMPLE_ANNOUNCEMENT = (
@@ -142,6 +150,11 @@ def run_smoke(
     finally:
         gateway.reset_gateway()
 
+    _print_call_log(logs)
+    return failures
+
+
+def _print_call_log(logs: MemoryCallLogStore) -> None:
     print("\nCall log (content-free):")
     for entry in logs.entries:
         print(
@@ -149,13 +162,62 @@ def run_smoke(
             f"cache_hit={entry.cache_hit!s:<5} {entry.latency_ms:>6} ms "
             f"tokens in/out={entry.input_tokens}/{entry.output_tokens} error={entry.error}"
         )
-    return failures
 
 
-def main() -> int:
-    """Run against the real API with the settings from `.env`; exit code = number of failures > 0."""
+def run_jev_smoke(settings: Settings) -> int:
+    """Check one real typed request and its cache hit without using an existing database."""
+    selected = settings.model_copy(
+        update={"extraction_provider": "jev", "jev_gemini_assist": False}
+    )
+    if gateway.llm_status(selected) != "ok":
+        print("[FAIL] Fill TYPESAFE_API_KEY and set a pinned TYPESAFE_MODEL.")
+        return 1
+    logs = MemoryCallLogStore()
+    client = gateway.Gateway(
+        settings_provider=lambda: selected, cache=MemoryCacheStore(), logs=logs
+    )
+    state = wrap_untrusted(SAMPLE_ANNOUNCEMENT)
+    questions = {
+        "has_activity": {
+            "type": "noul",
+            "instructions": "Đoạn nguồn này có thông báo tổ chức hoạt động sinh viên không?",
+        }
+    }
+    try:
+        first = client.evaluate_jev(
+            prompt_version="extraction/v1", state=state, questions=questions
+        )
+        second = client.evaluate_jev(
+            prompt_version="extraction/v1", state=state, questions=questions
+        )
+    except AppError as exc:
+        print(f"[FAIL] TypeSafe gateway call - {exc.code}: {exc.message_vi}")
+        _print_call_log(logs)
+        return 1
+
+    answer = first.value.answers["has_activity"]
+    valid = isinstance(answer, NoulAnswer) and answer.noul >= 0.8
+    cached = not first.cache_hit and second.cache_hit and second.value == first.value
+    print(f"[{'PASS' if valid else 'FAIL'}] TypeSafe typed decision - {first.model_id}")
+    print(f"[{'PASS' if cached else 'FAIL'}] TypeSafe repeat cache hit")
+    _print_call_log(logs)
+    return int(not valid) + int(not cached)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Check configuration or run a live smoke test using the selected provider."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--provider", choices=("gemini", "jev"))
+    parser.add_argument("--check-config", action="store_true", help="Do not call an API")
+    args = parser.parse_args(argv)
     settings = get_settings().model_copy(update={"llm_mode": "real"})
-    failures = run_smoke(settings)
+    selected = args.provider or settings.extraction_provider
+    settings = settings.model_copy(update={"extraction_provider": selected})
+    if args.check_config:
+        status = gateway.llm_status(settings)
+        print(f"{selected} configuration: {status}")
+        return int(status != "ok")
+    failures = run_jev_smoke(settings) if selected == "jev" else run_smoke(settings)
     print("\nRESULT:", "all checks passed" if failures == 0 else f"{failures} check(s) failed")
     return 0 if failures == 0 else 1
 

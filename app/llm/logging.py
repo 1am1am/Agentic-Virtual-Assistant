@@ -12,6 +12,7 @@ import logging
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Protocol
 from uuid import UUID
 
@@ -116,6 +117,30 @@ class CallLogStore(Protocol):
     def write(self, entry: CallLogEntry) -> None:
         """Persist one entry."""
         ...
+
+
+_captured_call_logs: ContextVar[list[CallLogEntry] | None] = ContextVar(
+    "captured_call_logs", default=None
+)
+
+
+@contextmanager
+def capture_call_logs() -> Iterator[list[CallLogEntry]]:
+    """Collect metadata for gateway operations in this context, alongside normal logging."""
+    entries: list[CallLogEntry] = []
+    token = _captured_call_logs.set(entries)
+    try:
+        yield entries
+    finally:
+        _captured_call_logs.reset(token)
+
+
+def write_call_log(store: CallLogStore, entry: CallLogEntry) -> None:
+    """Persist one operation and record it in the active evaluator, if present."""
+    store.write(entry)
+    captured = _captured_call_logs.get()
+    if captured is not None:
+        captured.append(entry)
 
 
 class MemoryCallLogStore:

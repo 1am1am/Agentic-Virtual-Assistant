@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 
 from app.config import Settings
@@ -128,3 +129,35 @@ def test_process_wide_gateway_is_reset_afterwards() -> None:
 
     smoke.run_smoke(settings(), client_factory=lambda s: Client())
     assert gateway._gateway is None
+
+
+def test_jev_smoke_only_logs_metadata(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    requests = []
+
+    def post(url: str, **kwargs: Any) -> httpx.Response:
+        requests.append(url)
+        return httpx.Response(
+            200,
+            json={
+                "model": "jev-1.14.0",
+                "answers": {"has_activity": {"type": "noul", "noul": 0.99}},
+                "usage": {"input_tokens": 21, "output_tokens": 4},
+            },
+        )
+
+    monkeypatch.setattr(httpx, "post", post)
+    assert smoke.run_jev_smoke(settings(typesafe_api_key=KEY)) == 0
+    text = capsys.readouterr().out
+    assert "tokens in/out=21/4" in text
+    assert KEY not in text and smoke.SAMPLE_ANNOUNCEMENT not in text
+    assert len(requests) == 1
+
+
+def test_jev_config_check_avoids_the_api(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(smoke, "get_settings", lambda: settings(typesafe_api_key=KEY))
+    assert smoke.main(["--provider", "jev", "--check-config"]) == 0
+    assert capsys.readouterr().out == "jev configuration: ok\n"

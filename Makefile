@@ -104,7 +104,16 @@ restore:
 # Prints names only, never values.
 prod-env-check:
 	@test -f .env.production || { echo "Missing .env.production: copy .env.production.example and fill the secrets (chmod 600)."; exit 1; }
-	@for key in SECRET_KEY CALENDAR_TOKEN_KEY GEMINI_API_KEY POSTGRES_PASSWORD; do \
+	@keys="SECRET_KEY CALENDAR_TOKEN_KEY POSTGRES_PASSWORD"; \
+	if grep -Eq "^EXTRACTION_PROVIDER=[[:space:]]*['\"]?jev['\"]?([[:space:]]*(#.*)?)$$" .env.production; then \
+		keys="$$keys TYPESAFE_API_KEY"; \
+		if grep -Eiq "^JEV_GEMINI_ASSIST=[[:space:]]*['\"]?(1|true|t|yes|y|on)['\"]?([[:space:]]*(#.*)?)$$" .env.production; then \
+			keys="$$keys GEMINI_API_KEY GEMINI_MODEL"; \
+		fi; \
+	else \
+		keys="$$keys GEMINI_API_KEY"; \
+	fi; \
+	for key in $$keys; do \
 		grep -q "^$$key=." .env.production || { echo "$$key is empty in .env.production."; exit 1; }; \
 	done
 
