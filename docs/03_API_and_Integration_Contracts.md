@@ -777,13 +777,11 @@ Behavior: `google-genai` `client.models.generate_content(model=GEMINI_MODEL, con
 
 | `LLM_MODE` | Source of the answer                                                                                                                                        | `llm_cache`    | Key needed                   |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------------- |
-| `real`     | cache, else Gemini                                                                                                                                          | read and write | yes (a cache hit needs none) |
+| `real`     | cache, else the selected API                                                                                                                                          | read and write | yes (a cache hit needs none) |
 | `fake`     | `FakeLLM` rules, else `tests/fixtures/llm/<purpose>/<sha>.json` (`<sha>` = SHA-256 of the normalized input without the model); validated like a real answer | not used       | no                           |
 | `replay`   | cache only; a miss raises `LLMUnavailableError`                                                                                                             | read           | no                           |
 
-`evaluate_jev` uses the TypeSafe System One API, a separate request bucket and cache keys that preserve question and option order. Only allowlisted public announcement facts may be passed in `state`. M2 continues to select the configured extraction path.
-
-For an optional Gemini excerpt proposal, the caller can pass a remaining `timeout_seconds` to `generate_structured`. The gateway permits one live request within that budget. Other calls retain the existing gateway behavior.
+M2 can set `EXTRACTION_PROVIDER=jev` to make TypeSafe System One the extraction provider. `evaluate_jev` accepts named Noul and Choice questions about allowlisted announcement content. It uses `TYPESAFE_API_KEY`, a pinned `TYPESAFE_MODEL`, a separate `TYPESAFE_MAX_CALLS_PER_MINUTE` bucket and an order-preserving request for the TypeSafe cache key. It validates the response model, question IDs, answer types and choice IDs. Retries for temporary failures respect `Retry-After` and the remaining budget. `JEV_EXTRACTION_TIMEOUT_SECONDS` sets the extraction budget. When `JEV_GEMINI_ASSIST` is enabled, M2 can pass a remaining `timeout_seconds` to `generate_structured` for one Gemini proposal request without retries. Neither provider receives personal data.
 
 SDK names were verified against `google-genai` 3.3.0 on 2026-11-21 (DEV-07): `response_schema` accepts the converted dict (the raw Pydantic schema is rejected for `additionalProperties`; `response_json_schema` also works but is not used); `HttpOptions(timeout=...)` in milliseconds; `EmbedContentConfig(task_type, output_dimensionality)`; errors are `errors.ClientError` / `errors.ServerError` with an integer `code`.
 
