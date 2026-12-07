@@ -96,6 +96,11 @@ def test_link_oauth_is_session_bound_one_use_and_confirms_ownership(
 
     app.state.discord_client = DiscordClient(cfg, httpx.MockTransport(provider))
     assert f'href="{ROOT}"' in owner.get("/account").text
+    settings = BeautifulSoup(owner.get(ROOT).text, "html.parser")
+    invite = settings.select_one('a[href="https://discord.gg/RQs7QsduWG"]')
+    assert invite is not None
+    assert invite.get_text(strip=True) == "Tham gia máy chủ Discord"
+    assert invite["target"] == "_blank" and {"noopener", "noreferrer"} <= set(invite["rel"])
     assert owner.post(f"{ROOT}/connect").status_code == 422
     state = _state(owner, csrf_for)
     callback = f"{ROOT}/callback"

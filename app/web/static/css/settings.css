@@ -1,0 +1,149 @@
+/* CampusQuest settings pages share the Dose tokens and the existing form controls. */
+.cq-settings-heading { margin-block-end: var(--cq-s5); }
+
+.cq-settings :is(h1, h2, h3, p, dl, form) { margin: 0; }
+
+.cq-settings-heading h1 { margin-block-end: var(--cq-s1); }
+
+.cq-settings-heading p, .cq-settings-panel > div > p, .cq-settings-row p,
+.cq-settings-meta { color: var(--cq-muted); }
+
+.cq-settings-grid, .cq-settings-panel, .cq-settings-links, .cq-settings-connection {
+  display: grid;
+  gap: var(--cq-s4);
+}
+
+.cq-settings-grid {
+  align-items: start;
+  margin-block-end: var(--cq-s4);
+}
+
+.cq-settings-panel {
+  padding: clamp(var(--cq-s4), 3vw, var(--cq-s6));
+  box-shadow: var(--cq-shadow-label);
+}
+
+.cq-settings h2 { font-size: var(--cq-text-lg); }
+
+.cq-settings h3 { font-size: var(--cq-text-md); }
+
+.cq-settings :is(h2, h3) + p { margin-block-start: var(--cq-s1); }
+
+.cq-settings :is(dd, h1, h2, h3, p, a, button) { overflow-wrap: anywhere; }
+
+.cq-settings-email, .cq-settings-row, .cq-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cq-s2) var(--cq-s4);
+}
+
+.cq-settings-email, .cq-settings-row { justify-content: space-between; }
+
+.cq-settings-email dl, .cq-settings-row > div { min-inline-size: 0; }
+
+.cq-settings :is(dt, .cq-settings-meta, .cq-settings-row p) { font-size: var(--cq-text-sm); }
+
+.cq-settings dd { margin: 0; }
+
+.cq-settings-email dd { font-weight: 600; }
+
+.cq-settings-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cq-s1);
+  padding: var(--cq-s1) var(--cq-s2);
+  border-radius: var(--cq-radius-pill);
+  font-size: var(--cq-text-sm);
+}
+
+.cq-settings-state.is-verified {
+  color: var(--cq-success-ink);
+  background: var(--cq-success-bg);
+}
+
+.cq-settings-state.is-unverified {
+  color: var(--cq-warning-ink);
+  background: var(--cq-warning-bg);
+}
+
+.cq-settings-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--cq-s2) var(--cq-s3);
+  padding-block: var(--cq-s3);
+  border-block: 1px solid var(--cq-rule);
+}
+
+.cq-settings :is(button, [role="button"]) { margin: 0; }
+
+.cq-settings-actions > a:not([role="button"]),
+.cq-discord .cq-settings-heading > a {
+  min-block-size: var(--cq-tap);
+  display: inline-flex;
+  align-items: center;
+}
+
+.cq-settings-form label {
+  display: block;
+  margin-block: var(--cq-s3) var(--cq-s1);
+  font-weight: 600;
+}
+
+.cq-settings-form label:first-of-type { margin-block-start: 0; }
+
+.cq-settings-form input:not([type="hidden"]) { margin: 0; }
+
+.cq-settings .cq-settings-form > button { margin-block-start: var(--cq-s4); }
+
+.cq-settings .cq-settings-form > input + small {
+  display: block;
+  margin-block: var(--cq-s1) 0;
+}
+
+.cq-settings-form .cq-settings-error {
+  margin-block-start: var(--cq-s1);
+  color: var(--cq-danger-ink);
+  font-size: var(--cq-text-sm);
+}
+
+.cq-settings-form .flash { margin-block-end: var(--cq-s3); }
+
+.cq-settings-heading + .flash { margin-block-end: var(--cq-s4); }
+
+.cq-settings-links {
+  padding: clamp(var(--cq-s4), 3vw, var(--cq-s6));
+  gap: var(--cq-s2);
+}
+
+.cq-settings-links > h2 { margin-block-end: var(--cq-s1); }
+
+.cq-settings-row {
+  padding: var(--cq-s3) var(--cq-s4);
+  background: var(--cq-surface);
+  border: 1px solid var(--cq-rule);
+  border-radius: var(--cq-radius);
+  box-shadow: var(--cq-shadow-label);
+}
+
+.cq-settings-row > div { flex: 1 1 18rem; }
+
+.cq-discord-invite > div { flex-basis: 16rem; }
+
+.cq-discord .cq-settings-links { margin-block-end: var(--cq-s4); }
+
+@media (min-width: 54rem) {
+  .cq-settings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 30rem) {
+  .cq-settings :is(button, [role="button"]) {
+    inline-size: 100%;
+  }
+
+  .cq-settings-actions > form {
+    inline-size: 100%;
+  }
+}

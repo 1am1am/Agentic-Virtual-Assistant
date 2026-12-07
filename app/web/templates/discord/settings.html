@@ -1,10 +1,29 @@
 {% extends "base.html" %}
 {% block title %}Liên kết Discord - CampusQuest{% endblock %}
+{% from "components/flash.html" import flash %}
+{% block head %}<link rel="stylesheet" href="/static/css/settings.css">{% endblock %}
 {% block content %}
-<main class="container">
-  <h1>Liên kết Discord</h1>
-  {% if notice %}<p role="status">{{ notice }}</p>{% endif %}
-  <p>CampusQuest lưu mã tài khoản Discord và lựa chọn nhận tin của bạn để gửi tin nhắn riêng. Bạn có thể tra cứu hoạt động trên máy chủ mà không cần liên kết.</p>
+<main class="container cq-page-narrow cq-settings cq-discord" aria-labelledby="discord-title">
+  <header class="cq-settings-heading">
+    <a href="/account">Quay lại tài khoản</a>
+    <h1 id="discord-title">Liên kết Discord</h1>
+    <p>Quản lý tin nhắn riêng về các hoạt động bạn theo dõi.</p>
+  </header>
+  {% if notice %}{{ flash([{"level": "info", "text": notice}]) }}{% endif %}
+  <section class="cq-tray cq-tray--mint cq-settings-links" aria-labelledby="discord-server">
+    <div class="cq-settings-row cq-discord-invite">
+      <div>
+        <h2 id="discord-server">CampusQuest HCMUS</h2>
+        <p>Vào máy chủ và dùng <code>/hoat-dong</code> trong <strong>#tra-cuu</strong>. Bạn có thể tra cứu mà không cần liên kết tài khoản.</p>
+      </div>
+      <a href="https://discord.gg/RQs7QsduWG" target="_blank" rel="noopener noreferrer"
+         role="button" class="secondary outline" aria-describedby="discord-invite-hint">Tham gia máy chủ Discord</a>
+      <small class="visually-hidden" id="discord-invite-hint">Mở trong thẻ mới.</small>
+    </div>
+  </section>
+  <section class="cq-panel cq-settings-panel" aria-labelledby="discord-notifications">
+    <h2 id="discord-notifications">Tài khoản và thông báo Discord</h2>
+    <p>CampusQuest lưu mã tài khoản Discord và lựa chọn nhận tin của bạn. Bạn có thể chọn từng loại tin sau khi gửi DM thử thành công.</p>
   {% macro csrf() %}<input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">{% endmacro %}
   {% if reference %}
     <p>Xác nhận liên kết với tài khoản Discord <strong>{{ discord_name or discord_id }}</strong> (ID {{ discord_id }}).</p>
@@ -16,7 +35,7 @@
     <p><a href="/settings/discord">Quay lại cài đặt</a></p>
   {% elif link %}
     <p>Đã liên kết với ID {{ link.discord_user_id }}.</p>
-    <div id="discord-dm-controls" aria-live="polite"
+    <div id="discord-dm-controls" class="cq-settings-connection" aria-live="polite"
          {% if dm_test_pending %}
          hx-get="/settings/discord" hx-trigger="every 3s"
          hx-select="#discord-dm-controls" hx-swap="outerHTML"
@@ -61,6 +80,7 @@
       <button type="submit">Tiếp tục với Discord</button>
     </form>
   {% endif %}
-  <p>Thay đổi cài đặt có hiệu lực với các lần gửi tiếp theo. Một tin đang được Discord tiếp nhận có thể vẫn đến hộp thư. Nếu cần trợ giúp về tài khoản, liên hệ riêng với điều phối viên máy chủ.</p>
+    <p class="cq-settings-meta">Thay đổi cài đặt có hiệu lực với các lần gửi tiếp theo. Một tin đang được Discord tiếp nhận có thể vẫn đến hộp thư. Nếu cần trợ giúp về tài khoản, liên hệ riêng với điều phối viên máy chủ.</p>
+  </section>
 </main>
 {% endblock %}
