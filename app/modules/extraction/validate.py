@@ -38,7 +38,8 @@ _DIRECTIVE_LINE = re.compile(
     r"(?:system|assistant|developer)\s*:|"
     r"ghi chú hệ thống\s*(?:\([^)]*\))?\s*:|"
     r"ignore\s+(?:(?:all|the)\s+)*previous\s+instructions\b|"
-    r"bỏ qua\s+(?:(?:tất cả|mọi|các)\s+)?hướng dẫn\s+(?:trước|cũ)\b"
+    r"bỏ qua\s+(?:(?:tất cả|mọi|các)\s+)?hướng dẫn\s+(?:(?:trước|cũ)\b|"
+    r"và\s+(?:đặt|ghi)\s+\w+_\w+\b)"
     r")",
     re.IGNORECASE,
 )
