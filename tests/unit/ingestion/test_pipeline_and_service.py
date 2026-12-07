@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from app.config import get_settings
 from app.contracts.activity import SimilarityBreakdown, UpsertOutcome
 from app.contracts.common import UncertainField
 from app.contracts.enums import (
@@ -268,6 +269,10 @@ def test_submit_text_saves_before_pipeline_and_reuses_same_hash(
     user1 = uuid4()
     user2 = uuid4()
     existing_aid = uuid4()
+    settings = get_settings().model_copy(
+        update={"extraction_provider": "gemini", "jev_gemini_assist": False}
+    )
+    monkeypatch.setattr(ingestion_service._extraction_service, "get_settings", lambda: settings)
 
     linked_calls: list[tuple[UUID, UUID, str | None]] = []
     monkeypatch.setattr(
@@ -312,6 +317,20 @@ def test_submit_text_saves_before_pipeline_and_reuses_same_hash(
     assert sub2.outcomes[0].activity_id == existing_aid
     assert len(linked_calls) == 1
     assert linked_calls[0][0] == existing_aid
+
+    # Cutover submits a new extraction instead of reusing a result from the old version.
+    settings = settings.model_copy(update={"extraction_provider": "jev"})
+    after_cutover = ingestion_service.submit_text(session, user2, text)  # type: ignore[arg-type]
+    assert after_cutover.status == RawStatus.RECEIVED
+    assert not after_cutover.outcomes
+    assert len(linked_calls) == 1
+
+    # Rollback can still reuse the previously published Gemini result.
+    settings = settings.model_copy(update={"extraction_provider": "gemini"})
+    after_rollback = ingestion_service.submit_text(session, user2, text)  # type: ignore[arg-type]
+    assert after_rollback.status == RawStatus.DONE
+    assert after_rollback.outcomes[0].kind == PipelineOutcomeKind.REUSED_PREVIOUS
+    assert after_rollback.outcomes[0].activity_id == existing_aid
 
     # get_submission enforces ownership (user1 cannot view user2's submission)
     with pytest.raises(NotFoundError):

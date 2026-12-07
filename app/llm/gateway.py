@@ -1025,7 +1025,7 @@ def embed_texts(
 def llm_status(
     settings: Settings | None = None,
 ) -> Literal["ok", "misconfigured", "fake", "replay"]:
-    """The `llm` field of /health: never calls Gemini, never raises.
+    """The `llm` field of /health: configuration check without provider calls.
 
     >>> llm_status(Settings(_env_file=None, llm_mode="fake"))
     'fake'
@@ -1041,9 +1041,11 @@ def llm_status(
         return "fake"
     if current.llm_mode == "replay":
         return "replay"
-    configured = (
-        current.gemini_api_key.get_secret_value()
-        and current.gemini_model
-        and current.gemini_embed_model
-    )
+    gemini_generation = current.gemini_api_key.get_secret_value().strip() and current.gemini_model
+    if current.extraction_provider == "jev":
+        configured = current.typesafe_api_key.get_secret_value().strip() and (
+            not current.jev_gemini_assist or gemini_generation
+        )
+    else:
+        configured = gemini_generation and current.gemini_embed_model
     return "ok" if configured else "misconfigured"

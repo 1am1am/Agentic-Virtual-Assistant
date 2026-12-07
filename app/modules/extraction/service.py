@@ -10,7 +10,7 @@ from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.contracts.common import UncertainField
 from app.contracts.drl import RegulationDTO
 from app.contracts.enums import (
@@ -27,7 +27,7 @@ from app.llm import gateway
 from app.llm.prompts import load_prompt, render_user
 from app.models.extraction import ExtractionRun
 from app.modules.drl import regulation as drl_regulation
-from app.modules.extraction import dates, prompt, validate
+from app.modules.extraction import dates, jev, prompt, validate
 from app.modules.extraction import normalize as normalize_module
 from app.modules.extraction.confidence import ActivityFacts, confidence_level
 from app.modules.extraction.messages import warning
@@ -41,7 +41,8 @@ _REGULATION_CODES = frozenset(
 
 def extract(db: Session, raw: RawAnnouncementDTO) -> ExtractionResult:
     """[service] Extract one announcement and append its run in the caller's transaction."""
-    version = current_prompt_version()
+    settings = get_settings()
+    version = _prompt_version(settings)
     content = prompt.prepare_content(raw.raw_text or "")
     warnings = [warning(None, WarningCode.TEXT_TRUNCATED)] if content.truncated else []
     status = ExtractionStatus.INVALID
@@ -51,18 +52,23 @@ def extract(db: Session, raw: RawAnnouncementDTO) -> ExtractionResult:
     error_message_vi: str | None = _AI_ERROR_VI
 
     if content.source_text:
-        template = load_prompt(LLMPurpose.EXTRACTION, version)
-        user_content = render_user(
-            template, reference_date=raw.reference_date.isoformat(), content=content.content
-        )
         try:
-            answer = gateway.generate_structured(
-                purpose=LLMPurpose.EXTRACTION,
-                prompt_version=version,
-                system_instruction=template.system,
-                user_content=user_content,
-                schema=ExtractionOutputLLM,
-            )
+            if settings.extraction_provider == "jev":
+                answer = jev.extract(
+                    content.source_text, raw.reference_date, settings, truncated=content.truncated
+                )
+            else:
+                template = load_prompt(LLMPurpose.EXTRACTION, version)
+                user_content = render_user(
+                    template, reference_date=raw.reference_date.isoformat(), content=content.content
+                )
+                answer = gateway.generate_structured(
+                    purpose=LLMPurpose.EXTRACTION,
+                    prompt_version=version,
+                    system_instruction=template.system,
+                    user_content=user_content,
+                    schema=ExtractionOutputLLM,
+                )
         except LLMUnavailableError:
             status = ExtractionStatus.FAILED
         except LLMOutputInvalidError:
@@ -79,6 +85,7 @@ def extract(db: Session, raw: RawAnnouncementDTO) -> ExtractionResult:
                     raw.reference_date,
                     regulation,
                     input_warnings=warnings,
+                    include_candidate_ambiguities=settings.extraction_provider == "jev",
                 )
                 if activities:
                     status = ExtractionStatus.OK
@@ -91,10 +98,12 @@ def extract(db: Session, raw: RawAnnouncementDTO) -> ExtractionResult:
 
     if output is None:
         # Gateway exceptions carry no result metadata. Record the configured model for this attempt.
-        settings = get_settings()
-        model_id = (
-            "fake" if settings.llm_mode == "fake" else settings.gemini_model or "unconfigured"
+        configured_model = (
+            settings.typesafe_model
+            if settings.extraction_provider == "jev"
+            else settings.gemini_model
         )
+        model_id = "fake" if settings.llm_mode == "fake" else configured_model or "unconfigured"
     run = ExtractionRun(
         raw_announcement_id=raw.id,
         model_id=model_id,
@@ -140,6 +149,12 @@ def current_prompt_version() -> str:
     >>> current_prompt_version()
     'extraction/v7'
     """
+    return _prompt_version(get_settings())
+
+
+def _prompt_version(settings: Settings) -> str:
+    if settings.extraction_provider == "jev":
+        return jev.prompt_version(settings.jev_gemini_assist)
     return prompt.PROMPT_VERSION
 
 
