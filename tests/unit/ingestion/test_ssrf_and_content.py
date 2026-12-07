@@ -181,6 +181,68 @@ def test_detect_published_date_from_vietnamese_label() -> None:
     assert detect_published_date(html) == date(2026, 11, 14)
 
 
+def test_registration_links_keep_their_rows_and_ignore_html_base() -> None:
+    html = """
+    <html>
+      <head><base href="https://foreign.example/"></head>
+      <body><main>
+        <h1>Lịch hội thảo sinh viên</h1>
+        <p>Trường Đại học Khoa học Tự nhiên tổ chức hai hội thảo dành cho sinh viên
+        vào hai ngày riêng biệt theo bảng thông báo. Sinh viên có thể đăng ký từng buổi.</p>
+        <table>
+          <tr><td>Hội thảo dữ liệu</td><td>09:00 ngày 21/11/2026</td>
+            <td>Link đăng ký: <a href="reg/data?round=2">Tại đây</a></td></tr>
+          <tr><td>Hội thảo an toàn</td><td>10:00 ngày 22/11/2026</td>
+            <td><a href="https://forms.gle/separate">Đăng ký</a></td></tr>
+        </table>
+        <p><a href="https://foreign.example/materials">Đọc tài liệu</a></p>
+        <p><a href="https://foreign.example/cancel">Hủy đăng ký</a></p>
+        <p>Kết quả đăng ký: <a href="https://foreign.example/results">Tại đây</a></p>
+      </main></body>
+    </html>
+    """
+    text, _ = extract_main_content(html, url="https://fit.hcmus.edu.vn/activities/notice")
+    assert text is not None
+    first_link = "https://fit.hcmus.edu.vn/activities/reg/data?round=2"
+    second_link = "https://forms.gle/separate"
+    assert text.index("Hội thảo dữ liệu") < text.index(first_link)
+    assert text.index(first_link) < text.index("Hội thảo an toàn") < text.index(second_link)
+    assert "09:00 ngày 21/11/2026" in text
+    assert "10:00 ngày 22/11/2026" in text
+    assert "foreign.example" not in text
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "javascript:alert(1)",
+        "file:///password",
+        "//foreign.example/register",
+        "https://user:pass@foreign.example/register",
+        "http://127.0.0.1/register",
+        "https://forms.gle/abc?token=private-value",
+        "https://docs.google.com/forms/abc?entry.123=private-value",
+    ],
+)
+def test_registration_targets_exclude_private_or_unsafe_hrefs(target: str) -> None:
+    html = f"""
+    <main>
+      <h1>Thông báo ngày hội sinh viên</h1>
+      <p>Trường Đại học Khoa học Tự nhiên công bố lịch tham gia ngày hội sinh viên.
+      Chương trình sẽ tổ chức tại Hội trường lớn của cơ sở Nguyễn Văn Cừ.</p>
+      <a href="{target}">Đăng ký</a>
+      <a href="https://forms.gle/good">Đăng ký trực tuyến</a>
+      <aside><a href="https://foreign.example/sidebar">Đăng ký</a></aside>
+      <a hidden href="https://foreign.example/hidden">Đăng ký</a>
+    </main>
+    """
+    text, _ = extract_main_content(html, url="https://hcmus.edu.vn/notice")
+    assert text is not None
+    assert "https://forms.gle/good" in text
+    assert target not in text
+    assert "foreign.example" not in text
+
+
 def test_login_wall_detection() -> None:
     login_html = """
     <html>

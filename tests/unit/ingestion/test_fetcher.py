@@ -33,6 +33,7 @@ def test_fetch_url_success_extracts_article_and_date() -> None:
           Hội thảo Trí tuệ Nhân tạo dành cho sinh viên các khóa vào lúc 08:00 ngày 25/11/2026
           tại Hội trường I, Cơ sở 1 (227 Nguyễn Văn Cừ). Sinh viên tham dự được cộng 5 điểm
           rèn luyện Tiêu chí 2.</p>
+          <p>Link đăng ký: <a href="https://forms.gle/workshop">Tại đây</a></p>
         </main>
       </body>
     </html>
@@ -53,6 +54,7 @@ def test_fetch_url_success_extracts_article_and_date() -> None:
     assert result.published_date == date(2026, 11, 15)
     assert result.text is not None
     assert "Hội thảo Trí tuệ Nhân tạo" in result.text
+    assert "Tại đây (https://forms.gle/workshop)" in result.text
 
 
 def test_fetch_url_unsupported_domain_returns_error_dto() -> None:
