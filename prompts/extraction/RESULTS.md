@@ -25,11 +25,11 @@ One row per prompt version, from `scripts/run_eval.py --suite extraction`.
 | `extraction/v18` | 2026-12-07 | [Regulated comparison](2026-12-07_extraction_jev_pilot.md) | Field comparison against v17 found zero changed scores and zero validated new candidates. |
 | `extraction/v19` | 2026-12-07 | [HTML evaluation](2026-12-07_extraction_jev_pilot.md) | Preserved both HTML row schedules and URLs. 10/10 golden thresholds with one invalid result on G028. |
 | `extraction/v21` | 2026-12-07 | [Live comparison](2026-12-07_extraction_jev_pilot.md) | Table instructions were scoped to detected activity rows. G028 remained below the title selection threshold on the cold run. |
-| `extraction/v23` | 2026-12-07 | [Golden report](2026-12-07_extraction_v23.md) | Cold real run with regulation passed 10/10 thresholds and matched 47/47 activities. Replay preserved every item score. |
+| `extraction/v23` | 2026-12-07 | [Golden report](2026-12-07_extraction_v23.md) · [VPS acceptance](2026-12-07_extraction_v23_vps.md) | The regulated VPS run passed 10/10 thresholds and matched 47/47 activities with a cold p90 of 4.074 s. Replay preserved every item score. |
 | `extraction/v24` | 2026-12-07 | [G047 guard check](2026-12-07_extraction_jev_pilot.md) | The missing attachment schedule stayed empty. There were no Gemini calls for the item with assistance enabled. |
 
 
-The TypeSafe pilot remains opt-in while the reviewed PR and VPS rollout gates are pending.
+Jev v23 completed VPS acceptance. The production canary is the next rollout step.
 Gemini excerpt assistance remains disabled by default.
 
 

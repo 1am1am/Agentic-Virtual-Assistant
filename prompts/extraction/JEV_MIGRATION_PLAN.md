@@ -1,6 +1,6 @@
 # Kế hoạch chuyển CampusQuest M2 sang Jev của TypeSafe
 
-Ngày lập **07/12/2026**. Mốc đối chiếu `origin/main` **`3d14907`**. Trạng thái **đang kiểm chứng trên nhánh thử**. Một người triển khai xuyên suốt và có quyền sửa các module liên quan. M1, M2, M3, M6 và M9 trong kế hoạch là đầu mối kỹ thuật để đối chiếu trách nhiệm, giao diện và bộ test. [Quy tắc repo](../../AGENTS.md) · [Phạm vi M2](../../docs/modules/M02_AI_Extraction.md#12-ai-coding-assistant-handoff)
+Ngày lập **07/12/2026**. Mốc nghiệm thu `origin/main` **`694f0aa`**. Trạng thái **đã nghiệm thu trên VPS đánh giá**. Một người triển khai xuyên suốt và có quyền sửa các module liên quan. M1, M2, M3, M6 và M9 trong kế hoạch là đầu mối kỹ thuật để đối chiếu trách nhiệm, giao diện và bộ test. [Quy tắc repo](../../AGENTS.md) · [Phạm vi M2](../../docs/modules/M02_AI_Extraction.md#12-ai-coding-assistant-handoff)
 
 ## 1. Đích đến và phạm vi
 
@@ -93,9 +93,9 @@ Dùng cùng corpus, ngày tham chiếu, bước lọc, quy định và bộ ch�
 
 - [x] **Jev + Python đạt đủ ngưỡng chất lượng khi tắt Gemini hỗ trợ.** Precision và recall phát hiện ≥90%, title ≥90%, ngày bắt đầu ≥85%, giờ bắt đầu ≥80%, điểm ĐRL ghi rõ ≥90%, hallucination ≤5%, uncertainty recall ≥80%, chuyên cần nhiều buổi ≥75%, injection 100%. Báo cáo đủ mẫu để đo. Đếm thêm hoạt động thiếu và dư, trường có dữ kiện bị rỗng, tỷ lệ gắn cờ sai, số lượt `failed` và `invalid`. Bộ chấm hiện chỉ chấm trường trên các hoạt động ghép được. [Ngưỡng M2](../../docs/modules/M02_AI_Extraction.md#11-acceptance-criteria) · [Cách tính metric](../../app/modules/quality/metrics.py#L376)
 - [x] **Các ca quan trọng chạy từ dữ liệu nguồn.** G024 đủ ba hoạt động theo đúng lịch. G056 giữ URL thật và bỏ URL giả. G047 thiếu lịch trong tệp thì giữ thiếu dữ kiện và không kích hoạt Gemini. Bốn nguồn notice đi qua M2 → M9 → M6, gồm hủy rõ, hoãn có lịch, hoãn chưa có lịch và hai mục chỉ một mục bị hủy. Kiểm tra lịch gốc, lịch mới, mục được cập nhật, cờ xác nhận và chạy lại không tạo bản ghi trùng. [Nguồn notice T2.7](../../tests/fixtures/llm/extraction/t2-7-inputs.json) · [DTO bàn giao](T2.7_HANDOFF.md)
-- [ ] **Đo được chi phí và thời gian xử lý.** Báo cáo p90 cho toàn bộ `extract()`, gồm tạo ứng viên, lượt Jev, lượt đề xuất nếu có và normalize. Kiểm tra mốc p90 ≤20 giây trong điều kiện nghiệm thu M2 và ghi riêng p90 trên VPS. Theo dõi số lượt gọi API, token theo provider, chi phí trên bài hoàn thành và tỷ lệ lỗi. [Tiêu chí hiệu năng](../../docs/modules/M02_AI_Extraction.md#11-acceptance-criteria)
+- [x] **Đo được chi phí và thời gian xử lý.** Báo cáo p90 cho toàn bộ `extract()`, gồm tạo ứng viên, lượt Jev, lượt đề xuất nếu có và normalize. Kiểm tra mốc p90 ≤20 giây trong điều kiện nghiệm thu M2 và ghi riêng p90 trên VPS. Theo dõi số lượt gọi API, token theo provider, chi phí trên bài hoàn thành và tỷ lệ lỗi. [Kết quả trên VPS](2026-12-07_extraction_v23_vps.md) · [Tiêu chí hiệu năng](../../docs/modules/M02_AI_Extraction.md#11-acceptance-criteria)
 - [ ] **Gemini hỗ trợ có lợi ích đo được nếu bật.** C sửa được lỗi mà B chưa giải quyết trên cả golden và tập giữ riêng, đồng thời giữ các cổng chất lượng và ngân sách. Công bố số lỗi mới và từng ca ảnh hưởng notice, ĐRL, URL hoặc riêng tư. Nếu C chưa đạt, chọn B khi B đã qua các cổng độc lập.
-- [ ] **Tích hợp và vận hành đạt.** Unit test, contract và privacy test, tích hợp với Postgres, Ruff và CI 3/3 xanh. Phiên bản prompt mới có fixture, báo cáo và QA-03. Thử lỗi `401`, `402`, `429`, `529`, timeout, chuyển phiên bản đang có bài chờ và thử rollback. [Định nghĩa hoàn thành](../../AGENTS.md#7-definition-of-done-every-pr) · [Runbook VPS](../../docs/notes/deploy-runbook.md)
+- [x] **Tích hợp và vận hành trên môi trường đánh giá đạt.** Unit test, contract và privacy test, tích hợp với Postgres, Ruff và CI 3/3 xanh. Phiên bản prompt mới có fixture, báo cáo và QA-03. Thử lỗi `401`, `402`, `429`, `529`, timeout, chuyển phiên bản đang có bài chờ và thử rollback. [Định nghĩa hoàn thành](../../AGENTS.md#7-definition-of-done-every-pr) · [Runbook VPS](../../docs/notes/deploy-runbook.md)
 
 ### Rollback và dữ liệu đã xử lý
 
@@ -117,7 +117,7 @@ Kiểm kê dưới đây tránh việc vô hiệu hóa chìa khóa Gemini trư�
 
 ## 8. Tiến độ trên nhánh thử
 
-Nhánh **m2/jev-main-evaluation-ops** đối chiếu với **3d14907**. Ứng viên Jev thuần là **extraction/v23**. Bản đề xuất **extraction/v24** dùng cho thử nghiệm. Cặp so sánh có quy chế là **extraction/v17** và **extraction/v18**.
+Bản nghiệm thu trên VPS chạy commit **694f0aa**. Ứng viên Jev thuần là **extraction/v23**. Bản đề xuất **extraction/v24** dùng cho thử nghiệm. Cặp so sánh có quy chế là **extraction/v17** và **extraction/v18**.
 
 | Giai đoạn | Trạng thái trên nhánh thử |
 | --- | --- |
@@ -125,8 +125,8 @@ Nhánh **m2/jev-main-evaluation-ops** đối chiếu với **3d14907**. Ứng vi
 | 1. Tạo ứng viên | Đã giữ bằng chứng theo hoạt động và theo hàng HTML. Kiểm tra trường thiếu nguồn và ĐRL lặp. |
 | 2. Nối Jev | Smoke thật thành công. Luồng phân loại và trích xuất đã qua golden, hồi quy hủy/hoãn và các ca kiểm tra phạm vi. |
 | 3. Đề xuất từ Gemini | Đã xây dựng và đo cặp cùng bộ đầu vào. Chọn tắt hỗ trợ vì phép so sánh chưa có trường được cải thiện. |
-| 4. Nghiệm thu liên module | V23 cache lạnh đạt 10/10 ngưỡng và khớp 47/47, p90 4,07 giây trên máy phát triển. Replay khớp từng mẫu và p90 20 ms. Bốn notice TypeSafe thật qua PostgreSQL đạt 4/4. Còn review và CI tích hợp trên main, đo cache lạnh VPS, chạy đối chiếu và diễn tập rollback. |
-| 5. Đổi mặc định trên VPS | Chờ cổng nghiệm thu. Cấu hình hiện hành tiếp tục dùng Gemini v7. |
+| 4. Nghiệm thu liên module | Trên VPS, v23 cache lạnh đạt 10/10 ngưỡng, khớp 47/47 và p90 4,074 giây. Replay khớp điểm từng mẫu và p90 38 ms. Bốn notice thật và diễn tập rollback đã hoàn tất trong môi trường đánh giá. |
+| 5. Đổi mặc định trên VPS | Chuẩn bị canary Jev v23 sau khi xác nhận triển khai và cấu hình khóa TypeSafe cho production. Website đang dùng Gemini v7. |
 | 6. Chuyển toàn hệ thống | Chờ M2 qua rollout. Danh sách tác vụ còn dùng Gemini ở mục 7. |
 
 Dùng cùng tệp công khai đã rà, cùng quy chế và cơ sở dữ liệu đánh giá cô lập. Giữ đầu vào, nhãn và kết quả JSON đầy đủ ở môi trường thử. Báo cáo trong repo lưu số liệu và mã ca. So riêng p90 cache lạnh và replay. Chỉ dùng --no-database để kiểm tra nhanh khi quy chế ở trạng thái none.
@@ -143,7 +143,7 @@ uv run python -m pytest tests/unit/extraction tests/unit/llm tests/integration/t
 
 ### Hàng đợi tích hợp và rollout
 
-Đối chiếu ngày 07/12/2026, `origin/main` tại `3d14907` đã có #124, #125, #127 và #128.
+Đối chiếu ngày 07/12/2026, `origin/main` tại `694f0aa` đã có #124, #125, #127, #128 và #129.
 Transport Jev, phạm vi nguồn và đăng ký QA-03 đã vào main qua #106, #107
 và #112. Hai patch lịch nguồn và timeout đã có commit squash trên main.
 
@@ -155,7 +155,7 @@ và #112. Hai patch lịch nguồn và timeout đã có commit squash trên main
 | 2. Chuẩn hóa cảnh báo | [#125](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/125) đã đưa patch #110 vào main qua `70faff0`. |
 | 2. Chọn hoạt động và khoanh ứng viên | [#127](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/127) đã đưa #113 và phần khoanh bằng chứng của #114 vào main qua `1476593`. |
 | 3. Nối luồng M2 | [#128](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/128) đã vào main qua `3d14907` với luồng Jev opt-in, đề xuất #116 và kiểm thử hủy/hoãn, đổi provider. Mặc định Gemini v7. |
-| 4. Nghiệm thu vận hành | Nhánh `m2/jev-main-evaluation-ops` đặt harness, số liệu usage, preflight và runbook lên nền `3d14907`. Sau review, dùng bộ công cụ này để đo cache lạnh và replay trên VPS. |
+| 4. Nghiệm thu vận hành | [#129](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/129) đã vào main qua `694f0aa`. Cold, replay, hủy/hoãn và rollback trong môi trường đánh giá đã có [báo cáo VPS](2026-12-07_extraction_v23_vps.md). |
 
 Mọi PR của đợt này trỏ main. Ghép phần có cùng tiêu chí nghiệm thu trong
 một PR. Chuẩn bị và kiểm thử trước các phần phụ thuộc trên nhánh tích hợp.
@@ -190,17 +190,17 @@ Bộ test toàn repo của đợt đó đạt 5.500, bỏ qua 8 ca phụ thuộc
 hoặc quyền tạo symlink trên Windows. Các số p90 trong báo cáo v23 thuộc lần
 đo API thật trên máy phát triển.
 
-Checkout đánh giá tại `/home/deploy/campusquest-eval/repo` đã cập nhật
-đến `3d14907`. PostgreSQL riêng có pgvector, migration `0007` và quy chế đã duyệt
-`HCMUS-DRL-2026-COMBINED`. Tệp 57 mẫu đã rà có sẵn trong thư mục đánh giá.
-Diễn tập trên VPS với phản hồi mô phỏng đã kiểm tra Gemini v7 → Jev v23 →
-lỗi HTTP 402 → Gemini v7. G056 giữ URL đăng ký đúng. Cache vẫn rỗng, số bản ghi
-và tác vụ xác nhận giữ nguyên. Container DB đánh giá đã dừng sau kiểm tra.
+Checkout đánh giá tại `/home/deploy/campusquest-eval/repo` ghim `694f0aa`.
+PostgreSQL riêng có pgvector, migration `0007` và quy chế đã duyệt
+`HCMUS-DRL-2026-COMBINED`. Đã đo 57 mẫu với Jev thật và đối chiếu replay
+khớp từng mẫu. Bốn ca notice chạy qua M2 → M9 → M6 trong DB thử riêng.
+Diễn tập rollback trên VPS đi từ Gemini v7 sang Jev v23, mô phỏng HTTP 402
+rồi quay về Gemini v7. DB đánh giá đã dừng sau kiểm tra.
 
-Để đo thật, cập nhật checkout theo commit của công cụ nghiệm thu đã duyệt
-và cấu hình TypeSafe trong `/home/deploy/campusquest-eval/eval.env`. Sau đó đo
-cold p90, đối chiếu replay và hoàn tất diễn tập đầu cuối trước khi đổi mặc định.
-[Báo cáo v23](2026-12-07_extraction_v23.md) · [Runbook VPS](../../docs/notes/deploy-runbook.md#31-jev-extraction-rollout)
+Bước kế tiếp là triển khai canary Jev v23, tắt Gemini hỗ trợ và theo dõi
+usage theo runbook. Cần xác nhận triển khai trên VPS production và cấu hình
+khóa TypeSafe trong cơ chế secret của dịch vụ.
+[Báo cáo VPS](2026-12-07_extraction_v23_vps.md) · [Runbook VPS](../../docs/notes/deploy-runbook.md#31-jev-extraction-rollout)
 
 ## 9. Ngân sách Jev trên web
 
