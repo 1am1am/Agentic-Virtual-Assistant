@@ -254,7 +254,6 @@
   box-shadow: none;
   cursor: pointer;
 }
-.cq-cal-cell div.cq-cal-pill { cursor: default; }
 .cq-cal-cell button.cq-cal-pill:active:not(:disabled) { transform: none; box-shadow: none; }
 .cq-cal-cell button.cq-cal-pill:hover { filter: brightness(.97); }
 .cq-cal-cell button.cq-cal-pill:focus-visible { outline: 2px solid var(--cq-ink); outline-offset: 1px; box-shadow: none; }
@@ -439,7 +438,6 @@
   box-shadow: none;
   cursor: pointer;
 }
-.cq-cal-day-list div.cq-cal-day-pill { cursor: default; }
 .cq-cal-day-list button.cq-cal-day-pill:hover { filter: brightness(.97); }
 .cq-cal-day-list button.cq-cal-day-pill:active:not(:disabled) { transform: none; box-shadow: none; }
 .cq-cal-day-pill__time { font-variant-numeric: tabular-nums; font-weight: 600; font-size: var(--cq-text-sm); }
