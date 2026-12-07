@@ -15,6 +15,24 @@ One row per prompt version, from `scripts/run_eval.py --suite extraction`.
 | `extraction/v7` | 2026-11-28 | [T2.7 rollout verification](2026-11-28_extraction_v7_rollout.md) | 57/57 golden responses and 10/10 thresholds on the integration base. All four notice cases passed through M2, M9 and M6. |
 | `extraction/v7` | 2026-11-29 | [G024 regression verification](2026-11-29_extraction_v7_g024.md) | 57/57 replay responses and 10/10 thresholds. G024 matched 3/3 without field errors in replay and with a fresh Gemini response. |
 
+## Jev pilot
+
+| Version | Date | Report | Notes |
+|---|---|---|---|
+| `extraction/v15` | 2026-12-07 | [Live comparison](2026-12-07_extraction_jev_pilot.md) | 10/10 thresholds and 47/47 matched on 57 golden items without active regulation. |
+| `extraction/v16` | 2026-12-07 | [Live comparison](2026-12-07_extraction_jev_pilot.md) | The paired assist run used five new Gemini requests and produced the same scores as v15. |
+| `extraction/v17` | 2026-12-07 | [Regulated evaluation](2026-12-07_extraction_jev_pilot.md) | 10/10 thresholds with the approved regulation, 10/10 confirmatory items and 4/4 live T2.7 handoff cases. |
+| `extraction/v18` | 2026-12-07 | [Regulated comparison](2026-12-07_extraction_jev_pilot.md) | Field comparison against v17 found zero changed scores and zero validated new candidates. |
+| `extraction/v19` | 2026-12-07 | [HTML evaluation](2026-12-07_extraction_jev_pilot.md) | Preserved both HTML row schedules and URLs. 10/10 golden thresholds with one invalid result on G028. |
+| `extraction/v21` | 2026-12-07 | [Live comparison](2026-12-07_extraction_jev_pilot.md) | Table instructions were scoped to detected activity rows. G028 remained below the title selection threshold on the cold run. |
+| `extraction/v23` | 2026-12-07 | [Golden report](2026-12-07_extraction_v23.md) | Cold real run with regulation passed 10/10 thresholds and matched 47/47 activities. Replay preserved every item score. |
+| `extraction/v24` | 2026-12-07 | [G047 guard check](2026-12-07_extraction_jev_pilot.md) | The missing attachment schedule stayed empty. There were no Gemini calls for the item with assistance enabled. |
+
+
+The TypeSafe pilot remains opt-in while the reviewed PR and VPS rollout gates are pending.
+Gemini excerpt assistance remains disabled by default.
+
+
 ## v2 candidate verification
 
 The candidate asks Gemini to retain an announced ĐRL benefit with a verbatim excerpt and null

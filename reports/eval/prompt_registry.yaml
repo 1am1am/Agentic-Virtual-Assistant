@@ -34,6 +34,15 @@ prompts:
   extraction/v7:
     sha256: 78c0f3f25f1e0ce4bfed61d6d23b05961ca0660b798b857674c007d6ecfc75d0
     evaluation: prompts/extraction/2026-11-26_extraction_v7.md
+  extraction/v19:
+    sha256: e891efd1bbeb7d08bb0bf65721925252f6a4d0a79bdbd2794e48396075fc5f58
+    evaluation: prompts/extraction/2026-12-07_extraction_jev_pilot.md
+  extraction/v23:
+    sha256: 4873224c537d37b1394fe1b3afe1d9436ef53d7c15f8343b0d4d288f99b1997d
+    evaluation: prompts/extraction/2026-12-07_extraction_v23.md
+  extraction/v24:
+    sha256: 7b5b7e03314f45bd981986d4b690de329a59dfde3d3f53c65e388ebf2ae330c2
+    evaluation: prompts/extraction/2026-12-07_extraction_jev_pilot.md
   drl_tagger/v1:
     sha256: 8628d6e4ae6fea32f8151866507f98a1707f9fd11c59615699aa8c56b303c582
     evaluation: reports/eval/2026-11-24_drl.md
