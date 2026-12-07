@@ -25,7 +25,7 @@ from app.llm.fake import FakeLLM, FakeRequest
 from app.llm.logging import capture_payloads
 from app.modules.drl import regulation
 from app.modules.extraction.dates import LOCAL_TZ
-from app.modules.extraction.service import extract
+from app.modules.extraction.service import current_prompt_version, extract
 
 _ROOT = Path(__file__).resolve().parents[3]
 _FIXTURE = _ROOT / "tests/fixtures/llm/extraction/t2-7-inputs.json"
@@ -117,6 +117,43 @@ def _reply(
 
 def _register(**decisions: Any) -> None:
     FakeLLM.register(LLMPurpose.EXTRACTION, None, lambda request: _reply(request, **decisions))
+
+
+def test_canary_uses_v23_for_enrolled_accounts_and_rolls_back_to_v7(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    enrolled = uuid4()
+    monkeypatch.setenv("EXTRACTION_PROVIDER", "gemini")
+    monkeypatch.setenv("JEV_CANARY_USER_IDS", json.dumps([str(enrolled)]))
+    monkeypatch.setenv("JEV_GEMINI_ASSIST", "true")
+    get_settings.cache_clear()
+    FakeLLM.register(
+        LLMPurpose.EXTRACTION,
+        None,
+        {"is_activity": False, "detection_reason": "Phản hồi thử Gemini", "activities": []},
+    )
+    FakeLLM.register(
+        LLMPurpose.EXTRACTION, lambda request: request.schema_name == "SystemOneResponse", _reply
+    )
+    text = "Hội thảo Dữ liệu Mở lúc 08:00 ngày 21/11/2026 tại Hội trường A."
+    reference = date(2026, 11, 12)
+
+    with capture_payloads() as payloads:
+        result = _run(text, reference, private_id=enrolled)
+    assert result.prompt_version == "extraction/v23"
+    assert result.status == ExtractionStatus.OK
+    assert [payload.schema_name for payload in payloads] == ["SystemOneResponse"] * 2
+    assert all(str(enrolled) not in payload.user_content for payload in payloads)
+    assert current_prompt_version() == "extraction/v7"
+
+    for other in (uuid4(), None):
+        result = _run(text, reference, private_id=other)
+        assert result.prompt_version == "extraction/v7"
+        assert result.status == ExtractionStatus.NOT_ACTIVITY
+
+    monkeypatch.setenv("JEV_CANARY_USER_IDS", "[]")
+    get_settings.cache_clear()
+    assert _run(text, reference, private_id=enrolled).prompt_version == "extraction/v7"
 
 
 def test_jev_extracts_g024_with_clocks_attached_to_their_own_activities() -> None:

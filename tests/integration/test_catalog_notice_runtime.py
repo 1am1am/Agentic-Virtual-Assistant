@@ -46,6 +46,7 @@ _ORIGINAL_END = datetime(2026, 11, 21, 4, tzinfo=UTC)
         ("postponed-with-date", "jev"),
         ("postponed-no-date", "jev"),
         ("mixed-link", "jev"),
+        ("mixed-link", "jev_canary"),
         ("cancelled", "automatic"),
         ("postponed-with-date", "automatic"),
         ("postponed-no-date", "automatic"),
@@ -85,9 +86,14 @@ def test_catalog_notice_handoff(case, mode, app, session_factory, make_user, mon
     if mode in {"missing_original", "uncertain_schedule"}:
         result = result.model_copy(update={"activities": [notice]})
     inputs = json.loads((_FIXTURES / "t2-7-inputs.json").read_text(encoding="utf-8"))
-    if mode == "jev":
+    uses_jev = mode in {"jev", "jev_canary"}
+    if uses_jev:
         request.getfixturevalue("fake_llm")
-        monkeypatch.setenv("EXTRACTION_PROVIDER", "jev")
+        if mode == "jev_canary":
+            monkeypatch.setenv("EXTRACTION_PROVIDER", "gemini")
+            monkeypatch.setenv("JEV_CANARY_USER_IDS", json.dumps([str(submitter)]))
+        else:
+            monkeypatch.setenv("EXTRACTION_PROVIDER", "jev")
         monkeypatch.setenv("JEV_GEMINI_ASSIST", "false")
         get_settings.cache_clear()
         FakeLLM.register(
@@ -99,7 +105,7 @@ def test_catalog_notice_handoff(case, mode, app, session_factory, make_user, mon
         monkeypatch.setattr(pipeline, "_extract_fn_override", lambda _db, _raw: result)
     mixed = case == "mixed-link"
     url = "https://example.org/campus-notice" if mixed or mode not in {"confirm", "jev"} else None
-    confirms = mode in {"confirm", "jev", "missing_original", "uncertain_schedule"}
+    confirms = uses_jev or mode in {"confirm", "missing_original", "uncertain_schedule"}
     date_only_target = mode == "new_date_only"
     initial_start = notice.start_at if date_only_target else _ORIGINAL_START
     initial_end = notice.end_at if date_only_target else _ORIGINAL_END
@@ -137,7 +143,7 @@ def test_catalog_notice_handoff(case, mode, app, session_factory, make_user, mon
         original_id = original.id
         pipeline.process_raw_announcement_in_session(db, raw.id)
         assert raw.status == RawStatus.DONE
-        if mode == "jev":
+        if uses_jev:
             assert raw.extraction_prompt_version == "extraction/v23"
         expected_kind = {
             "automatic": PipelineOutcomeKind.MERGED,
@@ -150,7 +156,7 @@ def test_catalog_notice_handoff(case, mode, app, session_factory, make_user, mon
             assert len(raw.outcome) == 2
             expected_other = (
                 PipelineOutcomeKind.CREATED_PUBLISHED
-                if mode == "jev"
+                if uses_jev
                 else PipelineOutcomeKind.NEEDS_CONFIRMATION
             )
             assert raw.outcome[1]["kind"] == expected_other
@@ -190,6 +196,6 @@ def test_catalog_notice_handoff(case, mode, app, session_factory, make_user, mon
             assert other is not None
             assert other.title == result.activities[1].title
             assert other.status == (
-                ActivityStatus.PUBLISHED if mode == "jev" else ActivityStatus.PENDING_CONFIRMATION
+                ActivityStatus.PUBLISHED if uses_jev else ActivityStatus.PENDING_CONFIRMATION
             )
             assert other.start_at == result.activities[1].start_at

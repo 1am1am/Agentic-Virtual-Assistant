@@ -50,6 +50,7 @@ from app.core.templating import templates
 from app.models.ingestion import RawAnnouncement
 from app.modules.catalog import search as catalog_search
 from app.modules.catalog.storage import CATALOG_MODELS
+from app.modules.extraction import service as extraction_service
 from app.modules.ingestion import pipeline as pipeline_mod
 from app.modules.ingestion import service as ingestion_service
 from app.modules.ingestion import web as ingestion_web
@@ -928,9 +929,7 @@ def test_reused_previous_fails_closed_when_activity_status_lookup_errors(
     policy = ModerationPolicy(mode="admin_review")
     db, catalog, _ = _setup_env(monkeypatch, policy=policy, user_meta=meta)
     monkeypatch.setattr(ingestion_service, "_catalog_service", catalog)
-    monkeypatch.setattr(
-        ingestion_service._extraction_service, "current_prompt_version", lambda: "extraction/v3"
-    )
+    monkeypatch.setattr(extraction_service, "current_prompt_version", lambda: "extraction/v3")
 
     text = (
         "Thông báo Hội thảo AI HCMUS 2026 tổ chức ngày 10/12 tại Hội trường I dành cho sinh viên."

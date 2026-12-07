@@ -12,6 +12,7 @@ from enum import StrEnum
 from functools import lru_cache
 from typing import Literal, Self
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from cryptography.fernet import Fernet
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -28,6 +29,7 @@ class AppEnv(StrEnum):
 
 LLMMode = Literal["real", "fake", "replay"]
 CalendarMode = Literal["real", "fake"]
+JEV_EXTRACTION_PROMPT_VERSION = "extraction/v23"
 
 _PSYCOPG_PREFIX = "postgresql+psycopg://"
 _LEGACY_PREFIXES = ("postgresql://", "postgres://")
@@ -71,6 +73,8 @@ class Settings(BaseSettings):
     # Token bucket of the gateway (M01 §8): at most this many Gemini requests per minute.
     llm_max_calls_per_minute: int = Field(default=10, ge=1)
     extraction_provider: Literal["gemini", "jev"] = "gemini"
+    # Internal account allowlist for the reviewed Jev v23 canary.
+    jev_canary_user_ids: frozenset[UUID] = Field(default_factory=frozenset, repr=False)
     jev_gemini_assist: bool = False
     typesafe_api_key: SecretStr = SecretStr("")
     typesafe_model: str = Field(default="jev-1.14.0", pattern=r"^jev-\d+\.\d+\.\d+$")
@@ -101,6 +105,12 @@ class Settings(BaseSettings):
     auth_smtp_username: str = Field(default="", repr=False)
     auth_smtp_password: SecretStr = SecretStr("")
     auth_mail_from: str = ""
+
+    def jev_canary_prompt_version(self, user_id: UUID | None) -> str | None:
+        """Return the reviewed prompt for an enrolled submitter under the Gemini default."""
+        if self.extraction_provider == "gemini" and user_id in self.jev_canary_user_ids:
+            return JEV_EXTRACTION_PROMPT_VERSION
+        return None
 
     @model_validator(mode="after")
     def _check_auth_mail(self) -> Self:
@@ -196,13 +206,15 @@ class Settings(BaseSettings):
             problems.append("PUBLIC_BASE_URL must be an https:// URL with a public host")
         if self.llm_mode != "real":
             problems.append("LLM_MODE must be real")
-        if self.extraction_provider == "jev":
-            if not self.typesafe_api_key.get_secret_value().strip():
-                problems.append("TYPESAFE_API_KEY is required for Jev extraction")
-            if self.jev_gemini_assist and not (
-                self.gemini_api_key.get_secret_value().strip() and self.gemini_model
-            ):
-                problems.append("GEMINI_API_KEY and GEMINI_MODEL are required for Jev assist")
+        use_jev = self.extraction_provider == "jev" or bool(self.jev_canary_user_ids)
+        if use_jev and not self.typesafe_api_key.get_secret_value().strip():
+            problems.append("TYPESAFE_API_KEY is required for Jev extraction")
+        if (
+            self.extraction_provider == "jev"
+            and self.jev_gemini_assist
+            and not (self.gemini_api_key.get_secret_value().strip() and self.gemini_model)
+        ):
+            problems.append("GEMINI_API_KEY and GEMINI_MODEL are required for Jev assist")
         if self.google_calendar_mode != "real":
             problems.append("GOOGLE_CALENDAR_MODE must be real")
         if problems:

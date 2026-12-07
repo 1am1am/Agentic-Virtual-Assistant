@@ -1,6 +1,8 @@
 """Settings: explicit values, mode validation, driver normalisation, unknown variables ignored,
 and the production guard (T1.12.3)."""
 
+from uuid import UUID
+
 import pytest
 from cryptography.fernet import Fernet
 from pydantic import ValidationError
@@ -138,6 +140,21 @@ def test_production_accepts_an_https_scheme_in_any_case() -> None:
 def test_production_rejects_fake_modes(field: str, mode: str) -> None:
     with pytest.raises(ValidationError):
         _prod(**{field: mode})
+
+
+def test_production_canary_loads_account_ids_and_requires_a_typesafe_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = UUID("00000000-0000-0000-0000-000000000001")
+    monkeypatch.setenv("JEV_CANARY_USER_IDS", f'["{user_id}"]')
+
+    with pytest.raises(ValidationError, match="TYPESAFE_API_KEY is required for Jev extraction"):
+        _prod(extraction_provider="gemini", typesafe_api_key="")
+
+    settings = _prod(extraction_provider="gemini", typesafe_api_key="test-placeholder")
+    assert settings.jev_canary_user_ids == frozenset({user_id})
+    assert settings.jev_canary_prompt_version(user_id) == "extraction/v23"
+    assert settings.jev_canary_prompt_version(None) is None
 
 
 def test_production_forces_secure_cookie_and_hides_llm_logs() -> None:

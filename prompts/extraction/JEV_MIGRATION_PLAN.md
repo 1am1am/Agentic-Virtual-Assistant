@@ -1,6 +1,6 @@
 # Kế hoạch chuyển CampusQuest M2 sang Jev của TypeSafe
 
-Ngày lập **07/12/2026**. Mốc nghiệm thu `origin/main` **`694f0aa`**. Trạng thái **đã nghiệm thu trên VPS đánh giá**. Một người triển khai xuyên suốt và có quyền sửa các module liên quan. M1, M2, M3, M6 và M9 trong kế hoạch là đầu mối kỹ thuật để đối chiếu trách nhiệm, giao diện và bộ test. [Quy tắc repo](../../AGENTS.md) · [Phạm vi M2](../../docs/modules/M02_AI_Extraction.md#12-ai-coding-assistant-handoff)
+Ngày lập **07/12/2026**. Mốc nghiệm thu VPS **`694f0aa`**, đã lưu kết quả trên `main` qua **#131**. Trạng thái **chuẩn bị canary production**. Một người triển khai xuyên suốt và có quyền sửa các module liên quan. M1, M2, M3, M6 và M9 trong kế hoạch là đầu mối kỹ thuật để đối chiếu trách nhiệm, giao diện và bộ test. [Quy tắc repo](../../AGENTS.md) · [Phạm vi M2](../../docs/modules/M02_AI_Extraction.md#12-ai-coding-assistant-handoff)
 
 ## 1. Đích đến và phạm vi
 
@@ -126,7 +126,7 @@ Bản nghiệm thu trên VPS chạy commit **694f0aa**. Ứng viên Jev thuần 
 | 2. Nối Jev | Smoke thật thành công. Luồng phân loại và trích xuất đã qua golden, hồi quy hủy/hoãn và các ca kiểm tra phạm vi. |
 | 3. Đề xuất từ Gemini | Đã xây dựng và đo cặp cùng bộ đầu vào. Chọn tắt hỗ trợ vì phép so sánh chưa có trường được cải thiện. |
 | 4. Nghiệm thu liên module | Trên VPS, v23 cache lạnh đạt 10/10 ngưỡng, khớp 47/47 và p90 4,074 giây. Replay khớp điểm từng mẫu và p90 38 ms. Bốn notice thật và diễn tập rollback đã hoàn tất trong môi trường đánh giá. |
-| 5. Đổi mặc định trên VPS | Chuẩn bị canary Jev v23 sau khi xác nhận triển khai và cấu hình khóa TypeSafe cho production. Website đang dùng Gemini v7. |
+| 5. Đổi mặc định trên VPS | Canary Jev v23 cho các tài khoản trong `JEV_CANARY_USER_IDS`, với Gemini v7 là mặc định. Cần cấu hình khóa TypeSafe của production, chọn nhóm thử và chạy smoke trước khi theo dõi usage. |
 | 6. Chuyển toàn hệ thống | Chờ M2 qua rollout. Danh sách tác vụ còn dùng Gemini ở mục 7. |
 
 Dùng cùng tệp công khai đã rà, cùng quy chế và cơ sở dữ liệu đánh giá cô lập. Giữ đầu vào, nhãn và kết quả JSON đầy đủ ở môi trường thử. Báo cáo trong repo lưu số liệu và mã ca. So riêng p90 cache lạnh và replay. Chỉ dùng --no-database để kiểm tra nhanh khi quy chế ở trạng thái none.
@@ -197,9 +197,11 @@ khớp từng mẫu. Bốn ca notice chạy qua M2 → M9 → M6 trong DB thử 
 Diễn tập rollback trên VPS đi từ Gemini v7 sang Jev v23, mô phỏng HTTP 402
 rồi quay về Gemini v7. DB đánh giá đã dừng sau kiểm tra.
 
-Bước kế tiếp là triển khai canary Jev v23, tắt Gemini hỗ trợ và theo dõi
-usage theo runbook. Cần xác nhận triển khai trên VPS production và cấu hình
-khóa TypeSafe trong cơ chế secret của dịch vụ.
+Canary chọn các tài khoản thử theo `JEV_CANARY_USER_IDS` và dùng v23
+với Gemini hỗ trợ tắt. M9 dùng đúng phiên bản trích xuất của người gửi
+khi kiểm tra tái sử dụng nội dung. Nguồn tự động đi theo provider mặc định.
+Sau khi triển khai bản canary đã duyệt, cần khóa TypeSafe của production
+và danh sách tài khoản thử để chạy smoke rồi theo dõi usage theo runbook.
 [Báo cáo VPS](2026-12-07_extraction_v23_vps.md) · [Runbook VPS](../../docs/notes/deploy-runbook.md#31-jev-extraction-rollout)
 
 ## 9. Ngân sách Jev trên web

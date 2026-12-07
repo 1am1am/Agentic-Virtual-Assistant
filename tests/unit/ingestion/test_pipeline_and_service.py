@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.contracts.activity import SimilarityBreakdown, UpsertOutcome
 from app.contracts.common import UncertainField
 from app.contracts.enums import (
@@ -34,8 +34,10 @@ from app.contracts.extraction import (
     ExtractionResult,
     NormalizedActivity,
 )
+from app.contracts.ingestion import FetchResult
 from app.models.ingestion import RawAnnouncement
 from app.models.verification import VerificationTask
+from app.modules.extraction import service as extraction_service
 from app.modules.ingestion import pipeline as pipeline_mod
 from app.modules.ingestion import poster as poster_mod
 from app.modules.ingestion import service as ingestion_service
@@ -272,7 +274,7 @@ def test_submit_text_saves_before_pipeline_and_reuses_same_hash(
     settings = get_settings().model_copy(
         update={"extraction_provider": "gemini", "jev_gemini_assist": False}
     )
-    monkeypatch.setattr(ingestion_service._extraction_service, "get_settings", lambda: settings)
+    monkeypatch.setattr(extraction_service, "get_settings", lambda: settings)
 
     linked_calls: list[tuple[UUID, UUID, str | None]] = []
     monkeypatch.setattr(
@@ -295,7 +297,7 @@ def test_submit_text_saves_before_pipeline_and_reuses_same_hash(
     # Simulate pipeline completing sub1 with current prompt version
     raw1 = session.raws[0]
     raw1.status = RawStatus.DONE.value
-    raw1.extraction_prompt_version = ingestion_service._extraction_service.current_prompt_version()
+    raw1.extraction_prompt_version = extraction_service.current_prompt_version()
     raw1.outcome = [
         {
             "kind": PipelineOutcomeKind.CREATED_PUBLISHED.value,
@@ -335,6 +337,69 @@ def test_submit_text_saves_before_pipeline_and_reuses_same_hash(
     # get_submission enforces ownership (user1 cannot view user2's submission)
     with pytest.raises(NotFoundError):
         ingestion_service.get_submission(session, user1, sub2.raw_announcement_id)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("through_url", [False, True])
+def test_submission_hash_reuse_stays_with_the_canary_prompt_version(
+    monkeypatch: pytest.MonkeyPatch, through_url: bool
+) -> None:
+    session = FakeSession()
+    regular, enrolled = uuid4(), uuid4()
+    settings = Settings(
+        _env_file=None, extraction_provider="gemini", jev_canary_user_ids=frozenset({enrolled})
+    )
+    monkeypatch.setattr(pipeline_mod, "get_settings", lambda: settings)
+    monkeypatch.setattr(extraction_service, "get_settings", lambda: settings)
+    monkeypatch.setattr(ingestion_service._catalog_service, "link_source", lambda *_args: None)
+    monkeypatch.setattr(
+        ingestion_service._catalog_service,
+        "get_activity_for_admin",
+        lambda *_args: SimpleNamespace(status=ActivityStatus.PUBLISHED, created_by=regular),
+    )
+    monkeypatch.setattr(
+        ingestion_service._catalog_service, "find_by_canonical_url", lambda *_a, **_kw: None
+    )
+    text = "Thông báo tổ chức hội thảo khoa học cho sinh viên tại hội trường I cơ sở 1."
+    url = "https://fit.hcmus.edu.vn/hoi-thao"
+    fetched = FetchResult(
+        status=FetchStatus.OK,
+        final_url=url,
+        text=text,
+        published_date=None,
+        error_code=None,
+        error_vi=None,
+    )
+    monkeypatch.setattr(ingestion_service, "fetch_url", lambda _url: fetched)
+
+    for user_id, version, activity_id in (
+        (regular, "extraction/v7", uuid4()),
+        (enrolled, "extraction/v23", uuid4()),
+    ):
+        first = ingestion_service.submit_text(session, user_id, text)  # type: ignore[arg-type]
+        assert first.status == RawStatus.RECEIVED
+        pending = next(row for row in session.raws if row.id == first.raw_announcement_id)
+        pending.status = RawStatus.DONE.value
+        pending.extraction_prompt_version = version
+        pending.outcome = [
+            {
+                "kind": PipelineOutcomeKind.CREATED_PUBLISHED.value,
+                "activity_id": str(activity_id),
+            }
+        ]
+
+        submit = ingestion_service.submit_url if through_url else ingestion_service.submit_text
+        repeated = submit(session, user_id, url if through_url else text)  # type: ignore[arg-type]
+        assert repeated.status == RawStatus.DONE
+        assert repeated.outcomes[0].kind == PipelineOutcomeKind.REUSED_PREVIOUS
+        assert repeated.outcomes[0].activity_id == activity_id
+        stored = next(row for row in session.raws if row.id == repeated.raw_announcement_id)
+        assert stored.extraction_prompt_version == version
+
+    settings = settings.model_copy(update={"jev_canary_user_ids": frozenset()})
+    after = submit(session, enrolled, url if through_url else text)  # type: ignore[arg-type]
+    stored = next(row for row in session.raws if row.id == after.raw_announcement_id)
+    assert stored.extraction_prompt_version == "extraction/v7"
+    assert after.outcomes[0].activity_id == UUID(session.raws[0].outcome[0]["activity_id"])
 
 
 def test_pipeline_savepoint_isolates_failing_activity_and_keeps_successful_one(

@@ -532,7 +532,7 @@ def process_raw_announcement(raw_announcement_id: UUID) -> None                 
 def fetch_url(url: str) -> FetchResult      # no db; SSRF-guarded; FetchResult §3.3
 ```
 
-M9 stores `ExtractionResult.prompt_version` in `raw_announcements.extraction_prompt_version` and reuses a `done` raw with the same `content_hash` only when it equals `extraction.current_prompt_version()`; the new raw is linked to the same activities with `catalog.link_source`.
+M9 stores `ExtractionResult.prompt_version` in `raw_announcements.extraction_prompt_version` and reuses a `done` raw with the same `content_hash` and the submitter's effective prompt version. The default is `extraction.current_prompt_version()`. During the Jev canary the configured account IDs select `extraction/v23`. M9 links the new raw to the same activities with `catalog.link_source`.
 
 ### 4.3 Extraction (M2) — `app/modules/extraction/service.py`
 
