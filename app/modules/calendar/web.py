@@ -47,6 +47,7 @@ router = APIRouter(tags=["calendar"])
 register_filters(templates.env)
 
 _PREVIEW_WINDOW = timedelta(days=60)
+_CATALOG_LIMIT = 500
 _SETTINGS_PATH = "/calendar/settings"
 _TRACKED_STATUSES = [
     ParticipationStatus.INTERESTED,
@@ -157,6 +158,7 @@ def _load_layer_inputs(
     list[ActivitySummaryDTO],
     dict[UUID, ActivityDTO],
     dict[UUID, EvaluationDTO],
+    bool,
     list[Interval],
 ]:
     participations: list[ParticipationDTO] = []
@@ -180,6 +182,7 @@ def _load_layer_inputs(
         busy_intervals = [i for i in raw_busy if i.kind != IntervalKind.ACTIVITY]
 
     catalog_activities: list[ActivitySummaryDTO] = []
+    catalog_truncated = False
     if "all" in active_layers:
         catalog_page = catalog_service.search_activities(
             db,
@@ -188,10 +191,11 @@ def _load_layer_inputs(
                 date_to=date_to,
                 include_past=True,
                 page=1,
-                page_size=200,
+                page_size=_CATALOG_LIMIT,
             ),
         )
         catalog_activities = catalog_page.items
+        catalog_truncated = catalog_page.total > _CATALOG_LIMIT
 
     all_activity_ids = list(
         dict.fromkeys(
@@ -215,6 +219,7 @@ def _load_layer_inputs(
         catalog_activities,
         activities_by_id,
         evaluations_by_id,
+        catalog_truncated,
         busy_intervals,
     )
 
@@ -256,6 +261,7 @@ def calendar_month(
         catalog_activities,
         activities_by_id,
         evaluations_by_id,
+        catalog_truncated,
         busy_intervals,
     ) = _load_layer_inputs(
         db,
@@ -301,6 +307,8 @@ def calendar_month(
         "next_url": next_url,
         "today_url": today_url,
         "is_htmx": is_grid_htmx,
+        "truncated_limit": _CATALOG_LIMIT if catalog_truncated else None,
+        "all_layer_label": month_view.LAYER_LABELS_VI["all"],
     }
     if is_grid_htmx:
         response = templates.TemplateResponse(request, "calendar/_grid.html", context)
@@ -420,6 +428,7 @@ def calendar_day_list(
         catalog_activities,
         activities_by_id,
         evaluations_by_id,
+        _,
         busy_intervals,
     ) = _load_layer_inputs(
         db,

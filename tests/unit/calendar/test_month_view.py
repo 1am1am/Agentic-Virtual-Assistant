@@ -903,3 +903,29 @@ def test_calendar_tracked_layer_includes_confirmed_and_skips_dead_statuses(
         ParticipationStatus.NOT_AWARDED,
     ):
         assert dead not in seen[0]
+
+
+@pytest.mark.parametrize(("total", "warned"), [(500, False), (501, True)])
+def test_calendar_all_layer_warns_only_when_results_are_truncated(
+    month_client, monkeypatch: pytest.MonkeyPatch, total: int, warned: bool
+) -> None:
+    client, _, _ = month_client
+    page_sizes: list[int] = []
+    monkeypatch.setattr(
+        calendar_web.catalog_service,
+        "search_activities",
+        lambda db, q: (
+            page_sizes.append(q.page_size)
+            or Page(items=[], total=total, page=1, page_size=q.page_size)
+        ),
+    )
+
+    url = "/calendar?month=2026-12&layers=all"
+    full = client.get(url).text
+    partial = client.get(
+        url, headers={"HX-Request": "true", "HX-Target": "calendar-grid-region"}
+    ).text
+
+    assert page_sizes == [500, 500]
+    for html in (full, partial):
+        assert ("Hiển thị 500 hoạt động đầu tiên" in html) is warned

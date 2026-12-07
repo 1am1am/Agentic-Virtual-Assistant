@@ -27,6 +27,12 @@
     </nav>
   </div>
 
+  {% if truncated_limit %}
+    <div class="flash flash-warning" role="status">
+      <span class="flash-text">Hiển thị {{ truncated_limit }} hoạt động đầu tiên của lớp "{{ all_layer_label }}".</span>
+    </div>
+  {% endif %}
+
   {% if not grid.has_any_events %}
     <div class="empty-state cq-cal-empty-banner" role="status">
       <strong class="empty-state-title">Chưa có sự kiện nào trong {{ grid.bounds.month_label_vi }}</strong>
