@@ -114,6 +114,8 @@ def resolve_cycle_proxy(explicit_proxy: str | None = None) -> str | None:
         ok, detail = trigger_ip_rotation(proxy_cfg.rotate_url)
         status = "OK" if ok else "LOI"
         print(f"Goi doi IP (CRAWLER_PROXY_ROTATE_URL): {status} - {detail}")
+        if ok:
+            time.sleep(3)
     chosen = select_proxy_for_cycle(proxy_cfg.proxies)
     if chosen:
         print(f"Proxy chu ky nay: {mask_proxy_url(chosen)}")
