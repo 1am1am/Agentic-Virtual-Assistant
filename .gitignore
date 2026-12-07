@@ -34,3 +34,10 @@ Thumbs.db
 
 # Crawler Facebook (workers/facebook_crawler/.gitignore lo phan con lai)
 .venv-bot/
+
+# fb_bot: session/cookie va du lieu crawl - KHONG commit
+fb_bot/fb_state.json
+fb_bot/seen_posts.json
+fb_bot/output/
+fb_bot/*.png
+fb_bot/crawl.log
