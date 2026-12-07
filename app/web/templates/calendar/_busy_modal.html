@@ -1,0 +1,27 @@
+{# Busy time detail modal fragment | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (Plan 5) #}
+{% from "components/icon.html" import icon %}
+<div class="cq-cal-modal__header">
+  <div>
+    <h2 id="calendar-modal-title">Bận · {{ day | vn_date }}</h2>
+    <p class="cq-muted">{{ ranges | length }} khoảng bận trong ngày</p>
+  </div>
+  <button type="button" class="secondary outline cq-cal-modal__close" data-modal-close aria-label="Đóng hộp thoại">
+    {{ icon("x", label="Đóng") }}
+  </button>
+</div>
+
+<div class="cq-cal-modal__content">
+  {% if ranges %}
+    <ul>
+      {% for range in ranges %}
+        <li>{{ range.time_range_label }} · {{ range.detail_text }}</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="cq-muted">Không có lịch bận nào trong ngày này.</p>
+  {% endif %}
+</div>
+
+<div class="cq-cal-modal__actions">
+  <button type="button" class="secondary outline" data-modal-close>Đóng</button>
+</div>

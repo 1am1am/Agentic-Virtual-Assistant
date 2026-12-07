@@ -355,21 +355,21 @@ def test_build_month_grid_dedup_sessions_busy_and_category_colors() -> None:
 
     by_date = {cell.date: cell for week in grid.weeks for cell in week}
     dec5 = by_date[date(2026, 12, 5)].pills.visible
-    # Multi is deduplicated to tracked only (1 pill), plus 2 non-ACTIVITY busy pills (CLASS, GOOGLE)
-    assert len(dec5) == 3
+    # Multi is deduplicated to tracked only (1 pill); CLASS + GOOGLE merge into 1 busy pill
+    assert len(dec5) == 2
     assert dec5[0].layer == "tracked"
     assert dec5[0].category_code == "C3"
     assert dec5[0].color_class == "cq-cal-pill--c3"
     assert dec5[0].session_id == s1.id
 
-    busy_pills = [p for p in dec5 if p.layer == "busy"]
-    assert len(busy_pills) == 2
-    assert all(p.title == "Bận" and p.color_class == "cq-cal-pill--busy" for p in busy_pills)
-    google_pill = next(p for p in busy_pills if p.interval_kind == IntervalKind.GOOGLE)
-    assert "Secret Dentist" not in google_pill.tooltip
-    assert google_pill.detail_text == "Lịch Google"
-    class_pill = next(p for p in busy_pills if p.interval_kind == IntervalKind.CLASS)
-    assert "Cấu trúc dữ liệu" in (class_pill.detail_text or "")
+    busy = dec5[1]
+    assert busy.title == "Bận" and busy.color_class == "cq-cal-pill--busy"
+    assert busy.modal_url == "/calendar/busy/2026-12-05"
+    assert len(busy.busy_ranges) == 2
+    details = [r.detail_text for r in busy.busy_ranges]
+    assert "Lịch Google" in details
+    assert any("Cấu trúc dữ liệu" in d for d in details)
+    assert "Secret Dentist" not in busy.tooltip + "".join(details)
 
     # Session 2 lands on Dec 12
     dec12 = by_date[date(2026, 12, 12)].pills.visible
@@ -786,6 +786,53 @@ def test_calendar_cancelled_activity_only_stays_in_tracked_layer(
     modal = client.get(f"/calendar/modal/activity/{act.id}").text
     assert "badge-status-cancelled" in modal
     assert f'action="/tracker/track/{act.id}"' not in modal
+
+
+def test_calendar_busy_intervals_merge_per_day_with_detail_modal(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = month_client
+
+    def _busy(start, end, kind, label=None):
+        return Interval(
+            start=start.astimezone(UTC), end=end.astimezone(UTC), kind=kind, label=label
+        )
+
+    intervals = [
+        _busy(vn(2026, 12, 10, 13, 0), vn(2026, 12, 10, 15, 0), IntervalKind.GOOGLE, "SECRET"),
+        _busy(vn(2026, 12, 10, 7, 0), vn(2026, 12, 10, 9, 0), IntervalKind.CLASS),
+        _busy(vn(2026, 12, 10, 22, 0), vn(2026, 12, 11, 2, 0), IntervalKind.BUSY),
+    ]
+    monkeypatch.setattr(
+        calendar_web.profile_service,
+        "get_busy_intervals",
+        lambda db, u, s, e: [i for i in intervals if i.start < e and i.end > s],
+    )
+
+    # Grid: one pill per day; the interval crossing midnight also marks the next day.
+    resp = client.get("/calendar?month=2026-12&layers=busy")
+    assert "SECRET" not in resp.text
+    soup = BeautifulSoup(resp.text, "html.parser")
+    for day_iso, text in (("2026-12-10", "Bận · 3 khoảng"), ("2026-12-11", "Bận · 1 khoảng")):
+        pills = soup.find("div", attrs={"data-date": day_iso}).find_all(class_="cq-cal-pill")
+        assert len(pills) == 1
+        assert pills[0].get_text(strip=True) == text
+        assert pills[0]["hx-get"] == f"/calendar/busy/{day_iso}"
+
+    # Modal: every range of the day, in time order, without the Google title.
+    modal = client.get("/calendar/busy/2026-12-10")
+    assert modal.status_code == 200
+    assert "SECRET" not in modal.text
+    items = [li.get_text(" ", strip=True) for li in BeautifulSoup(modal.text, "html.parser")("li")]
+    assert items == ["07:00–09:00 · Lịch học", "13:00–15:00 · Lịch Google", "Từ 22:00 · Lịch bận"]
+    assert "Đến 02:00" in client.get("/calendar/busy/2026-12-11").text
+
+    day_list = client.get("/calendar/day/2026-12-10?layers=busy").text
+    assert 'hx-get="/calendar/busy/2026-12-10"' in day_list
+    assert "SECRET" not in day_list
+
+    assert "Không có lịch bận" in client.get("/calendar/busy/2026-12-20").text
+    assert client.get("/calendar/busy/2026-02-30").status_code == 422
 
 
 def test_calendar_10_event_day_renders_plus_7_and_compact_plus_8(

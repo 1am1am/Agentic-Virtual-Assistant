@@ -34,16 +34,22 @@
               </span>
             </button>
           {% else %}
-            <div class="cq-cal-day-pill {{ pill.color_class }} cq-cal-pill--layer-busy">
+            <button type="button"
+                    class="cq-cal-day-pill {{ pill.color_class }} cq-cal-pill--layer-busy"
+                    hx-get="{{ pill.modal_url }}"
+                    hx-target="#calendar-modal-body"
+                    hx-swap="innerHTML">
               <span class="cq-cal-day-pill__time">{{ pill.time_range_label }}</span>
               <span class="cq-cal-day-pill__body">
-                <strong>{{ pill.title }}</strong>
-                {% if pill.detail_text %}<small> · {{ pill.detail_text }}</small>{% endif %}
+                <strong>{{ pill.title }} · {{ pill.busy_ranges | length }} khoảng</strong>
+                {% for range in pill.busy_ranges %}
+                  <br><small>{% if pill.busy_ranges | length > 1 %}{{ range.time_range_label }} · {% endif %}{{ range.detail_text }}</small>
+                {% endfor %}
               </span>
               <span class="cq-cal-day-pill__meta">
-                <span class="badge badge-outline">Lịch bận</span>
+                <span class="badge badge-outline">{{ pill.layer_label }}</span>
               </span>
-            </div>
+            </button>
           {% endif %}
         </li>
       {% endfor %}

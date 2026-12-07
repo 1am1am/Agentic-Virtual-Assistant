@@ -73,12 +73,15 @@
                       {% if pill.category_code %}<span class="cq-cal-pill__cat">{{ pill.category_code }}</span>{% endif %}
                     </button>
                   {% else %}
-                    <div class="cq-cal-pill {{ pill.color_class }} cq-cal-pill--layer-busy"
-                         title="{{ pill.tooltip }}"
-                         data-layer="busy">
-                      {% if pill.time_label %}<span class="cq-cal-pill__time">{{ pill.time_label }}</span>{% endif %}
-                      <span class="cq-cal-pill__title">{{ pill.title }}</span>
-                    </div>
+                    <button type="button"
+                            class="cq-cal-pill {{ pill.color_class }} cq-cal-pill--layer-busy"
+                            hx-get="{{ pill.modal_url }}"
+                            hx-target="#calendar-modal-body"
+                            hx-swap="innerHTML"
+                            title="{{ pill.tooltip }}"
+                            data-layer="busy">
+                      <span class="cq-cal-pill__title">{{ pill.title }} · {{ pill.busy_ranges | length }} khoảng</span>
+                    </button>
                   {% endif %}
                 </li>
               {% endfor %}
