@@ -10,7 +10,7 @@ SQLite through `with_variant` (app/models/profile.py, tracker.py). PostgreSQL sc
 """
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -27,6 +27,7 @@ from app.contracts.extraction import EligibilityConstraints
 from app.core import timeutil
 from app.models.profile import BusySlot, StudentProfile, Term
 from app.models.tracker import Evidence, Participation
+from app.modules.notifications.service import TRACKER_REMINDER_TYPES, ReminderSpec
 from app.modules.profile import integrations as profile_integrations
 from app.modules.tracker import integrations as tracker_integrations
 
@@ -184,6 +185,26 @@ def env(monkeypatch: pytest.MonkeyPatch) -> Iterator[M8Env]:
         for name in ("catalog_service", "calendar_service", "drl_service", "notifications_service"):
             if hasattr(module, name):
                 monkeypatch.setattr(module, name, SimpleNamespace())
+
+    def reconcile_stub(
+        db: Session, user_id: uuid.UUID, activity_id: uuid.UUID, desired: Sequence[ReminderSpec]
+    ) -> None:
+        # Unit tests observe the final pending set. Row identity and catch-up are tested on PG.
+        tracker_integrations.cancel_pending(db, user_id, activity_id, list(TRACKER_REMINDER_TYPES))
+        for item in desired:
+            if item.due_at > timeutil.now():
+                tracker_integrations.notify(
+                    db,
+                    user_id,
+                    item.type,
+                    activity_id,
+                    item.title_vi,
+                    item.message_vi,
+                    payload=item.payload,
+                    due_at=item.due_at,
+                )
+
+    monkeypatch.setattr(tracker_integrations, "reconcile_reminders", reconcile_stub)
     profile_integrations.reset_fakes()
     tracker_integrations.reset_fakes()
     yield M8Env()
