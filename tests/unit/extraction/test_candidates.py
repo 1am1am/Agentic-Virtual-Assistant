@@ -168,6 +168,15 @@ def test_assessment_and_registration_windows_do_not_supply_an_attached_activity_
     ]
 
 
+def test_plus_signed_explicit_drl_is_a_numeric_claim() -> None:
+    item = _read("data/golden/items/G052.json")
+    index = build_candidates(item["text"])
+    (anchor,) = index.for_kind("title")
+    (claim,) = index.for_activity(anchor, "drl")
+    assert (claim.points_min, claim.points_max) == (10, 10)
+    assert "+10" in claim.text
+
+
 def test_first_labelled_replacement_is_also_a_session() -> None:
     cases = _read("tests/fixtures/llm/extraction/t2-7-inputs.json")["cases"]
     index = build_candidates(cases["postponed-sessions"])
