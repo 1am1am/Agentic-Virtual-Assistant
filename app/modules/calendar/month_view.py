@@ -562,17 +562,15 @@ def _collect_pills_for_range(
 
 def _pill_sort_key(pill: CalendarPill) -> tuple[int, int, int, int, int, str, str, str]:
     priority = _CELL_PRIORITY.get(pill.layer, 99)
+    # Within a layer, all-day items come before timed ones.
+    time_group = 0
+    hour, minute, second = 0, 0, 0
     if pill.has_time and pill.start_at is not None:
-        start_local = timeutil.to_local(_as_utc(pill.start_at))
-        if start_local.date() == pill.local_date:
-            time_group = 0
-            hour, minute, second = start_local.hour, start_local.minute, start_local.second
-        else:
-            time_group = 0
-            hour, minute, second = 0, 0, 0
-    else:
         time_group = 1
-        hour, minute, second = 0, 0, 0
+        start_local = timeutil.to_local(_as_utc(pill.start_at))
+        # A timed item carried over from an earlier day counts as 00:00.
+        if start_local.date() == pill.local_date:
+            hour, minute, second = start_local.hour, start_local.minute, start_local.second
     return (
         priority,
         time_group,
