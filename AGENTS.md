@@ -11,7 +11,7 @@ CampusQuest Assistant is a web application for HCMUS-VNU students. It runs on **
 - Python 3.12; FastAPI with **sync** routes; Pydantic v2; SQLAlchemy 2.0 typed ORM; Alembic.
 - PostgreSQL 16 + pgvector, in Docker Compose: localhost for development; one VPS for production (`docker-compose.prod.yml`, Caddy for HTTPS, one uvicorn worker).
 - Jinja2 + HTMX + Pico.css; **no JavaScript build, no React/Vue**; no JSON API in P0.
-- Gemini via `google-genai`, **only through `app/llm/gateway.py`**.
+- Gemini via `google-genai` and opt-in Jev via TypeSafe System One, **only through `app/llm/gateway.py`**.
 - Google Calendar via `google-auth-oauthlib` / `google-api-python-client`, **only through `app/modules/calendar/google_client.py`**.
 - APScheduler in-process; FastAPI `BackgroundTasks` for the pipeline.
 - pytest, ruff, uv. No Celery, Redis, LangChain, microservices, new databases, serverless platforms or hosting setups other than the single-VPS Compose + Caddy files of T1.12.
@@ -30,7 +30,7 @@ CampusQuest Assistant is a web application for HCMUS-VNU students. It runs on **
 
 ## 4. AI and data rules (most important)
 
-1. **The LLM understands; Python decides.** Gemini reads text and tags features. Validation, dates, duplicates, ĐRL points, caps, conflicts, ranking and scores are deterministic Python.
+1. **The LLM understands; Python decides.** Models read text and make bounded semantic judgments. Validation, dates, duplicates, ĐRL points, caps, conflicts, ranking and scores are deterministic Python.
 2. **Never invent ĐRL rules, categories or points.** Only the official regulation YAML is a source. Estimates must reference a rule. The LLM never outputs points.
 3. **No personal data to the LLM:** no email, name, profile, busy slots, **Google Calendar data**, scores, participations, feedback or evidence. Prompt builders accept only public data. The only exception is the P1 pasted timetable (that text only, with a warning, not stored).
 4. **The user is the reviewer.** Never publish uncertain AI output silently: put it in `uncertain_fields` with a Vietnamese reason. Never overwrite a user-confirmed value with AI output (only a user action or a same-URL re-fetch may change it).
