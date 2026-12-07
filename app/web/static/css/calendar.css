@@ -445,8 +445,8 @@
 .cq-cal-day-pill__meta { display: flex; flex-wrap: wrap; gap: var(--cq-s1); justify-content: flex-end; }
 .cq-cal-cat-badge { font-weight: 600; }
 
-/* --- responsive tablet (<= 900px: max 2 visible pills + compact overflow) ---------------------- */
-@media (max-width: 900px) {
+/* --- responsive tablet (640-900px grid only: max 2 visible pills + compact overflow) ----------- */
+@media (min-width: 640.02px) and (max-width: 900px) {
   .cq-cal-cell__pills > li:nth-child(n + 3) { display: none; }
   .cq-cal-cell .cq-cal-more--compact-only,
   .cq-cal-cell button.cq-cal-more--compact-only { display: inline-flex; }
