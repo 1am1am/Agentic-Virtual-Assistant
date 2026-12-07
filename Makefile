@@ -112,6 +112,9 @@ prod-env-check:
 		fi; \
 	else \
 		keys="$$keys GEMINI_API_KEY"; \
+		if grep -Eq "^JEV_CANARY_USER_IDS=[[:space:]]*['\"]?\[[[:space:]]*[^][:space:]]" .env.production; then \
+			keys="$$keys TYPESAFE_API_KEY"; \
+		fi; \
 	fi; \
 	for key in $$keys; do \
 		grep -q "^$$key=." .env.production || { echo "$$key is empty in .env.production."; exit 1; }; \

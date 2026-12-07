@@ -16,7 +16,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as _catalog_service
-import app.modules.extraction.service as _extraction_service
 import app.modules.moderation.service as _moderation_service
 from app.contracts.enums import (
     ActivityStatus,
@@ -228,7 +227,7 @@ def submit_text(
         canonical_url = canonicalize_input_url(source_url)
 
     ref_date = local_today_date()
-    prompt_ver = _extraction_service.current_prompt_version()
+    prompt_ver = _pipeline_mod._prompt_version_for_submitter(user_id)
     reused_ids = _find_reusable_done_raw(db, content_hash, prompt_ver)
     if reused_ids is not None:
         return _create_reused_previous_submission(
@@ -345,7 +344,7 @@ def _submit_fetched_url(
 
     content_hash = compute_content_hash(fetch_res.text)
     effective_ref_date = fetch_res.published_date or ref_date
-    prompt_ver = _extraction_service.current_prompt_version()
+    prompt_ver = _pipeline_mod._prompt_version_for_submitter(user_id)
 
     if allow_existing_url_shortcut:
         reused_ids = _find_reusable_done_raw(db, content_hash, prompt_ver)

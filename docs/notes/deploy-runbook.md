@@ -41,7 +41,8 @@ Source: `.env.production.example`. One `KEY=value` per line, no spaces, no inlin
 | `LLM_MAX_CALLS_PER_MINUTE` | yes | Gateway token bucket, template value `10` |
 | `GEMINI_API_KEY` | yes | Type it yourself in `nano` |
 | `GEMINI_MODEL`, `GEMINI_EMBED_MODEL` | yes | Model IDs the team confirmed (D-01). While empty, `/health` shows `llm: misconfigured` and calls fail. The guard does not check them |
-| `EXTRACTION_PROVIDER` | yes | Extraction provider. `gemini` during review and `jev` for the approved rollout |
+| `EXTRACTION_PROVIDER` | yes | Default provider. Set `gemini` during canary and `jev` after approval for the general rollout. |
+| `JEV_CANARY_USER_IDS` | optional | JSON array of account UUIDs for the Jev v23 canary while Gemini is the default. Use `[]` to clear the cohort. |
 | `TYPESAFE_API_KEY` | for Jev | Set on the server through the existing secret workflow |
 | `TYPESAFE_MODEL`, `TYPESAFE_MAX_CALLS_PER_MINUTE`, `JEV_EXTRACTION_TIMEOUT_SECONDS` | for Jev | Pilot values are `jev-1.14.0`, 30 calls/minute and 18 seconds per extraction |
 | `JEV_GEMINI_ASSIST` | for Jev | Leave `false` until excerpt proposals improve both evaluation sets |
@@ -206,11 +207,32 @@ confirmation tasks.
 
 [M2 rollout gates](../../prompts/extraction/JEV_MIGRATION_PLAN.md#6-kế-hoạch-đo-và-cổng-nghiệm-thu)
 
-After the rollout gates pass, set `EXTRACTION_PROVIDER=jev` and `JEV_GEMINI_ASSIST=false`
-for the approved deployment. Run `make prod-env-check`, recreate `app` and
-check `/health` and an approved public announcement. To roll back extraction, set
-`EXTRACTION_PROVIDER=gemini`, recreate `app` and recheck health and processing.
-Keep completed and confirmed activities intact. Use section 4 if the image also needs rollback.
+#### Production canary
+
+Use the reviewed release with green CI. Back up the database using section 8 and
+confirm that the rollback image supports the current Alembic revision. In the protected
+`.env.production`, provision `TYPESAFE_API_KEY` for the production service and configure
+the selected test accounts. Keep the Gemini credentials for the default provider.
+
+~~~dotenv
+EXTRACTION_PROVIDER=gemini
+JEV_CANARY_USER_IDS=["00000000-0000-0000-0000-000000000001"]
+JEV_GEMINI_ASSIST=false
+TYPESAFE_MODEL=jev-1.14.0
+~~~
+
+Replace the example UUID with the enrolled test account IDs. Run `make prod-env-check`,
+deploy the reviewed image and recreate `app` to load the configuration. Check
+`/health`. Submit a new approved public announcement from an enrolled account and
+another from an account outside the cohort. Check their saved extraction versions
+for `extraction/v23` and `extraction/v7` respectively. Use new announcements to exercise
+the extraction path. Automated sources without a submitter follow the default.
+Review the canary's provider usage and errors using section 3.2 before expanding.
+
+Switch the default to `EXTRACTION_PROVIDER=jev` and clear `JEV_CANARY_USER_IDS` after
+canary acceptance. Keep `JEV_GEMINI_ASSIST=false`. To roll back the provider, set
+`EXTRACTION_PROVIDER=gemini` and `JEV_CANARY_USER_IDS=[]`. Recreate `app`, then
+check health and processing with a new submission. Use section 4 for an image rollback.
 
 ### 3.2 Jev usage budget
 

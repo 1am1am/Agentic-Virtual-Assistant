@@ -7,6 +7,7 @@ Module doc: docs/modules/M02_AI_Extraction.md
 """
 
 from datetime import date, datetime
+from uuid import UUID
 
 from sqlalchemy.orm import Session
 
@@ -41,7 +42,7 @@ _REGULATION_CODES = frozenset(
 
 def extract(db: Session, raw: RawAnnouncementDTO) -> ExtractionResult:
     """[service] Extract one announcement and append its run in the caller's transaction."""
-    settings = get_settings()
+    settings = _settings_for_submitter(get_settings(), raw.submitted_by)
     version = _prompt_version(settings)
     content = prompt.prepare_content(raw.raw_text or "")
     warnings = [warning(None, WarningCode.TEXT_TRUNCATED)] if content.truncated else []
@@ -150,6 +151,15 @@ def current_prompt_version() -> str:
     'extraction/v7'
     """
     return _prompt_version(get_settings())
+
+
+def _settings_for_submitter(settings: Settings, user_id: UUID | None) -> Settings:
+    """Select the reviewed Jev v23 canary locally, using only the submitter ID."""
+    if settings.jev_canary_prompt_version(user_id) is not None:
+        return settings.model_copy(
+            update={"extraction_provider": "jev", "jev_gemini_assist": False}
+        )
+    return settings
 
 
 def _prompt_version(settings: Settings) -> str:

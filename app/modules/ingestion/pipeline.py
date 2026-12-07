@@ -23,6 +23,7 @@ import app.modules.catalog.service as _catalog_service
 import app.modules.extraction.service as _extraction_service
 import app.modules.moderation.service as _moderation_service
 import app.modules.verification.service as _verification_service
+from app.config import get_settings
 from app.contracts.activity import ActivityEdit, SessionEdit, UpsertOutcome
 from app.contracts.common import UncertainField
 from app.contracts.enums import (
@@ -265,6 +266,14 @@ def plan_outcome_tasks_and_pipeline_outcome(
     )
 
 
+def _prompt_version_for_submitter(user_id: UUID | None) -> str:
+    """Version eligible for content-hash reuse under the submitter's configuration."""
+    return (
+        get_settings().jev_canary_prompt_version(user_id)
+        or _extraction_service.current_prompt_version()
+    )
+
+
 def _call_extract(db: Session, raw_dto: RawAnnouncementDTO) -> ExtractionResult:
     if _extract_fn_override is not None:
         return _extract_fn_override(db, raw_dto)
@@ -274,7 +283,7 @@ def _call_extract(db: Session, raw_dto: RawAnnouncementDTO) -> ExtractionResult:
     return ExtractionResult(
         raw_announcement_id=raw_dto.id,
         extraction_run_id=None,
-        prompt_version=_extraction_service.current_prompt_version(),
+        prompt_version=_prompt_version_for_submitter(raw_dto.submitted_by),
         status=ExtractionStatus.FAILED,
         is_activity=False,
         detection_reason=None,

@@ -13,7 +13,7 @@ from typing import Any
 import yaml
 from pydantic import Field
 
-from app.config import Settings
+from app.config import JEV_EXTRACTION_PROMPT_VERSION, Settings
 from app.contracts.common import FrozenModel
 from app.contracts.enums import (
     ActivityFormat,
@@ -44,7 +44,6 @@ from app.modules.extraction.vocab import VOCAB_DIR
 
 logger = logging.getLogger(__name__)
 
-JEV_PROMPT_VERSION = "extraction/v23"
 _TABLE_TEMPLATE_VERSION = "extraction/v19"
 _CONFIG_PATH = Path(__file__).resolve().parents[3] / "data/config/extraction_jev.yaml"
 _FIELD_QUESTIONS = {
@@ -159,7 +158,7 @@ class ActivityOptions:
 
 
 def prompt_version(assist: bool) -> str:
-    return jev_assist.ASSIST_PROMPT_VERSION if assist else JEV_PROMPT_VERSION
+    return jev_assist.ASSIST_PROMPT_VERSION if assist else JEV_EXTRACTION_PROMPT_VERSION
 
 
 def _remaining(deadline: float) -> float:
@@ -719,7 +718,7 @@ def extract(
     template_version = (
         _TABLE_TEMPLATE_VERSION
         if any(c.role == "table_row" for c in titles)
-        else JEV_PROMPT_VERSION
+        else JEV_EXTRACTION_PROMPT_VERSION
     )
     template = load_prompt(LLMPurpose.EXTRACTION, template_version)
     announcement = render_user(
