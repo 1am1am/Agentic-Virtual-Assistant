@@ -102,8 +102,16 @@ class MonthGridBounds:
 
 
 @dataclass(frozen=True)
+class BusyRange:
+    """One busy time range inside the merged "Bận" pill of a day."""
+
+    time_range_label: str
+    detail_text: str
+
+
+@dataclass(frozen=True)
 class CalendarPill:
-    """A single day-cell item representing an activity session or a busy slot."""
+    """A single day-cell item: an activity session, or all busy time of one day."""
 
     layer: str
     kind: str
@@ -125,7 +133,8 @@ class CalendarPill:
     detail_text: str | None = None
     tooltip: str = ""
     layer_label: str = ""
-    interval_kind: IntervalKind | None = None
+    cancelled: bool = False
+    busy_ranges: tuple[BusyRange, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -401,14 +410,55 @@ def _activity_modal_url(activity_id: UUID, session_id: UUID | None) -> str:
     return f"/calendar/modal/activity/{activity_id}"
 
 
-def _busy_detail(interval: Interval) -> tuple[str, str]:
+def _busy_detail(interval: Interval) -> str:
+    """Describe a busy interval; a Google event label is never exposed."""
     if interval.kind == IntervalKind.GOOGLE:
-        return "Lịch Google", "Bận (Lịch Google)"
+        return "Lịch Google"
     base = "Lịch học" if interval.kind == IntervalKind.CLASS else "Lịch bận"
-    if interval.label and interval.label.strip():
-        detail = f"{base}: {interval.label.strip()}"
-        return detail, f"Bận · {detail}"
-    return base, f"Bận ({base})"
+    label = (interval.label or "").strip()
+    return f"{base}: {label}" if label else base
+
+
+def _merged_busy_pills(
+    intervals: Sequence[Interval], range_start: date, range_end: date
+) -> list[CalendarPill]:
+    """Merge busy intervals into one "Bận" pill per local day, split at VN midnight."""
+    ranges_by_day: dict[date, list[BusyRange]] = {}
+    for interval in sorted(intervals, key=lambda i: (_as_utc(i.start), _as_utc(i.end))):
+        if interval.kind not in _BUSY_INTERVAL_KINDS:
+            continue
+        start_utc = _as_utc(interval.start)
+        end_utc = _as_utc(interval.end)
+        if end_utc <= start_utc:
+            continue
+        for local_day in _local_day_span(start_utc, end_utc, range_start, range_end):
+            _, range_time = _format_day_times(local_day, start_utc, end_utc, has_time=True)
+            ranges_by_day.setdefault(local_day, []).append(
+                BusyRange(time_range_label=range_time, detail_text=_busy_detail(interval))
+            )
+
+    pills: list[CalendarPill] = []
+    for local_day, ranges in ranges_by_day.items():
+        single = ranges[0] if len(ranges) == 1 else None
+        pills.append(
+            CalendarPill(
+                layer="busy",
+                kind="busy",
+                title="Bận",
+                local_date=local_day,
+                start_at=None,
+                end_at=None,
+                has_time=False,
+                time_label="",
+                time_range_label=single.time_range_label if single else "Nhiều khung giờ",
+                color_class="cq-cal-pill--busy",
+                modal_url=f"/calendar/busy/{local_day.isoformat()}",
+                tooltip="; ".join(f"{r.time_range_label} · {r.detail_text}" for r in ranges),
+                layer_label=LAYER_LABELS_VI["busy"],
+                busy_ranges=tuple(ranges),
+            )
+        )
+    return pills
 
 
 def _collect_pills_for_range(
@@ -436,7 +486,9 @@ def _collect_pills_for_range(
         participation: ParticipationDTO | None = None,
     ) -> None:
         activity = resolved_activities.get(summary_or_dto.id, summary_or_dto)
-        if activity.status != ActivityStatus.PUBLISHED:
+        # A cancelled activity stays visible only to someone already following it.
+        cancelled = activity.status == ActivityStatus.CANCELLED
+        if activity.status != ActivityStatus.PUBLISHED and not (cancelled and layer == "tracked"):
             return
         cat_code = primary_drl_category(resolved_evals.get(activity.id))
         color_cls = _pill_color_class(layer, cat_code)
@@ -460,6 +512,8 @@ def _collect_pills_for_range(
                 if session_label:
                     tooltip_parts.append(session_label)
                 tooltip_parts.append(LAYER_LABELS_VI[layer])
+                if cancelled:
+                    tooltip_parts.append("Đã hủy")
                 deduped_activity_pills[key] = CalendarPill(
                     layer=layer,
                     kind="activity",
@@ -480,6 +534,7 @@ def _collect_pills_for_range(
                     modal_url=_activity_modal_url(activity.id, session_id),
                     tooltip=" · ".join(part for part in tooltip_parts if part),
                     layer_label=LAYER_LABELS_VI[layer],
+                    cancelled=cancelled,
                 )
 
     if "tracked" in active_layers:
@@ -499,36 +554,8 @@ def _collect_pills_for_range(
         by_day.setdefault(pill.local_date, []).append(pill)
 
     if "busy" in active_layers:
-        for interval in busy_intervals:
-            if interval.kind not in _BUSY_INTERVAL_KINDS:
-                continue
-            start_utc = _as_utc(interval.start)
-            end_utc = _as_utc(interval.end)
-            if end_utc <= start_utc:
-                continue
-            detail_text, tooltip_prefix = _busy_detail(interval)
-            for local_day in _local_day_span(start_utc, end_utc, range_start, range_end):
-                compact_time, range_time = _format_day_times(
-                    local_day, start_utc, end_utc, has_time=True
-                )
-                by_day.setdefault(local_day, []).append(
-                    CalendarPill(
-                        layer="busy",
-                        kind="busy",
-                        title="Bận",
-                        local_date=local_day,
-                        start_at=start_utc,
-                        end_at=end_utc,
-                        has_time=True,
-                        time_label=compact_time,
-                        time_range_label=range_time,
-                        color_class="cq-cal-pill--busy",
-                        detail_text=detail_text,
-                        tooltip=f"{range_time} · {tooltip_prefix}",
-                        layer_label=LAYER_LABELS_VI["busy"],
-                        interval_kind=interval.kind,
-                    )
-                )
+        for pill in _merged_busy_pills(busy_intervals, range_start, range_end):
+            by_day.setdefault(pill.local_date, []).append(pill)
 
     return by_day
 

@@ -1,5 +1,6 @@
 {# Day full event list modal fragment | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (Plan 5) #}
 {% from "components/icon.html" import icon %}
+{% from "components/badge.html" import status_badge %}
 <div class="cq-cal-modal__header">
   <div>
     <h2 id="calendar-modal-title">{{ day | vn_date }}</h2>
@@ -17,7 +18,7 @@
         <li class="cq-cal-day-item">
           {% if pill.kind == "activity" %}
             <button type="button"
-                    class="cq-cal-day-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}"
+                    class="cq-cal-day-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}{% if pill.cancelled %} cq-cal-pill--cancelled{% endif %}"
                     hx-get="{{ pill.modal_url }}"
                     hx-target="#calendar-modal-body"
                     hx-swap="innerHTML">
@@ -27,21 +28,28 @@
                 {% if pill.session_label %}<small> · {{ pill.session_label }}</small>{% endif %}
               </span>
               <span class="cq-cal-day-pill__meta">
+                {% if pill.cancelled %}{{ status_badge("cancelled") }}{% endif %}
                 {% if pill.category_code %}<span class="badge cq-cal-cat-badge">{{ pill.category_code }}</span>{% endif %}
                 <span class="badge badge-outline">{{ pill.layer_label }}</span>
               </span>
             </button>
           {% else %}
-            <div class="cq-cal-day-pill {{ pill.color_class }} cq-cal-pill--layer-busy">
+            <button type="button"
+                    class="cq-cal-day-pill {{ pill.color_class }} cq-cal-pill--layer-busy"
+                    hx-get="{{ pill.modal_url }}"
+                    hx-target="#calendar-modal-body"
+                    hx-swap="innerHTML">
               <span class="cq-cal-day-pill__time">{{ pill.time_range_label }}</span>
               <span class="cq-cal-day-pill__body">
-                <strong>{{ pill.title }}</strong>
-                {% if pill.detail_text %}<small> · {{ pill.detail_text }}</small>{% endif %}
+                <strong>{{ pill.title }} · {{ pill.busy_ranges | length }} khoảng</strong>
+                {% for range in pill.busy_ranges %}
+                  <br><small>{% if pill.busy_ranges | length > 1 %}{{ range.time_range_label }} · {% endif %}{{ range.detail_text }}</small>
+                {% endfor %}
               </span>
               <span class="cq-cal-day-pill__meta">
-                <span class="badge badge-outline">Lịch bận</span>
+                <span class="badge badge-outline">{{ pill.layer_label }}</span>
               </span>
-            </div>
+            </button>
           {% endif %}
         </li>
       {% endfor %}

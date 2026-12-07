@@ -63,6 +63,10 @@ def test_only_future_due_at() -> None:
     act = make_activity(start_at=vn(2026, 11, 18, 10), start_has_time=True)
     out = reminders.plan_reminders(act, PS.PLANNED, None, NOW, NOW)
     assert _types(out) == []  # -24 h and -2 h are both in the past at 09:00
+    assert _types(reminders.plan_reminders(act, PS.PLANNED, None, NOW, NOW, include_due=True)) == [
+        (NT.REMINDER_START, vn(2026, 11, 17, 10)),
+        (NT.REMINDER_START, vn(2026, 11, 18, 8)),
+    ]
     act2 = make_activity(start_at=vn(2026, 11, 18, 12), start_has_time=True)
     assert _types(reminders.plan_reminders(act2, PS.PLANNED, None, NOW, NOW)) == [
         (NT.REMINDER_START, vn(2026, 11, 18, 10))

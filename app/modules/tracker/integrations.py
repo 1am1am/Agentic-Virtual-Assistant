@@ -17,6 +17,7 @@ function of the other module's ``service.py`` (exact contract signature, docs/03
 """
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,6 +36,7 @@ from app.core.stubs import load_fixture
 from app.modules.catalog import service as catalog_service
 from app.modules.drl import service as drl_service
 from app.modules.notifications import service as notifications_service
+from app.modules.notifications.service import ReminderSpec
 
 logger = logging.getLogger(__name__)
 _CONTRACT_FIXTURES = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "contracts"
@@ -179,6 +181,13 @@ def sync_participation_scores(db: Session, snapshot: ParticipationSnapshot) -> N
 
 
 # --- M4 notifications -------------------------------------------------------------------------
+
+
+def reconcile_reminders(
+    db: Session, user_id: UUID, activity_id: UUID, desired: Sequence[ReminderSpec]
+) -> None:
+    """Reconcile Tracker reminders through M4 in the caller's transaction."""
+    notifications_service.reconcile_reminders(db, user_id, activity_id, desired)
 
 
 def _dedupe_key(

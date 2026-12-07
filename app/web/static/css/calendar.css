@@ -254,7 +254,6 @@
   box-shadow: none;
   cursor: pointer;
 }
-.cq-cal-cell div.cq-cal-pill { cursor: default; }
 .cq-cal-cell button.cq-cal-pill:active:not(:disabled) { transform: none; box-shadow: none; }
 .cq-cal-cell button.cq-cal-pill:hover { filter: brightness(.97); }
 .cq-cal-cell button.cq-cal-pill:focus-visible { outline: 2px solid var(--cq-ink); outline-offset: 1px; box-shadow: none; }
@@ -302,6 +301,10 @@
 .cq-cal-cell .cq-cal-pill--layer-recommended { border-top-style: dashed; border-right-style: dashed; border-bottom-style: dashed; }
 .cq-cal-cell .cq-cal-pill--layer-all { border-style: dotted; }
 .cq-cal-cell .cq-cal-pill--layer-busy { border-style: solid; }
+
+/* Cancelled activities stay visible but struck through */
+.cq-cal-pill--cancelled .cq-cal-pill__title,
+.cq-cal-pill--cancelled .cq-cal-day-pill__body { text-decoration: line-through; }
 
 .cq-cal-cell .cq-cal-more,
 .cq-cal-cell button.cq-cal-more {
@@ -435,7 +438,6 @@
   box-shadow: none;
   cursor: pointer;
 }
-.cq-cal-day-list div.cq-cal-day-pill { cursor: default; }
 .cq-cal-day-list button.cq-cal-day-pill:hover { filter: brightness(.97); }
 .cq-cal-day-list button.cq-cal-day-pill:active:not(:disabled) { transform: none; box-shadow: none; }
 .cq-cal-day-pill__time { font-variant-numeric: tabular-nums; font-weight: 600; font-size: var(--cq-text-sm); }

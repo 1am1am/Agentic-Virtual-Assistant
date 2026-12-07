@@ -53,6 +53,7 @@ _TRACKED_STATUSES = [
     ParticipationStatus.PLANNED,
     ParticipationStatus.REGISTERED,
     ParticipationStatus.ATTENDED,
+    ParticipationStatus.CONFIRMED,
 ]
 
 _FLASH_BY_NOTICE: dict[str, dict[str, str]] = {
@@ -450,6 +451,35 @@ def calendar_day_list(
             "pills": pills,
             "active_layers": active_layers,
         },
+    )
+
+
+@router.get("/calendar/busy/{day_iso}", response_class=HTMLResponse)
+def calendar_busy_modal(
+    request: Request,
+    day_iso: str,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """GET /calendar/busy/{day_iso} — các khung giờ bận của chính người dùng trong một ngày."""
+    day = month_view.parse_day_iso(day_iso)
+    day_start_utc, day_end_utc = month_view.day_utc_bounds(day)
+    busy_only = frozenset({"busy"})
+    *_, busy_intervals = _load_layer_inputs(
+        db,
+        user.id,
+        active_layers=busy_only,
+        date_from=day,
+        date_to=day,
+        busy_start_utc=day_start_utc,
+        busy_end_utc=day_end_utc,
+    )
+    pills = month_view.build_day_pills(
+        day=day, active_layers=busy_only, busy_intervals=busy_intervals
+    )
+    ranges = pills[0].busy_ranges if pills else ()
+    return templates.TemplateResponse(
+        request, "calendar/_busy_modal.html", {"day": day, "ranges": ranges}
     )
 
 
