@@ -230,7 +230,9 @@
 
 .cq-cal-cell .cq-cal-pill,
 .cq-cal-cell button.cq-cal-pill,
-.cq-cal-cell button.cq-cal-pill:hover {
+.cq-cal-cell button.cq-cal-pill:hover,
+.cq-cal-cell a.cq-cal-pill,
+.cq-cal-cell a.cq-cal-pill:hover {
   display: flex;
   align-items: center;
   gap: var(--cq-s1);
@@ -253,9 +255,12 @@
   overflow: hidden;
   box-shadow: none;
   cursor: pointer;
+  text-decoration: none;
 }
 .cq-cal-cell button.cq-cal-pill:active:not(:disabled) { transform: none; box-shadow: none; }
-.cq-cal-cell button.cq-cal-pill:hover { filter: brightness(.97); }
+.cq-cal-cell button.cq-cal-pill:hover,
+.cq-cal-cell a.cq-cal-pill:hover { filter: brightness(.97); }
+.cq-cal-cell a.cq-cal-pill:focus-visible,
 .cq-cal-cell button.cq-cal-pill:focus-visible { outline: 2px solid var(--cq-ink); outline-offset: 1px; box-shadow: none; }
 
 .cq-cal-pill__time {
@@ -420,7 +425,9 @@
 .cq-cal-day-item { margin: 0; padding: 0; list-style: none; }
 .cq-cal-day-list .cq-cal-day-pill,
 .cq-cal-day-list button.cq-cal-day-pill,
-.cq-cal-day-list button.cq-cal-day-pill:hover {
+.cq-cal-day-list button.cq-cal-day-pill:hover,
+.cq-cal-day-list a.cq-cal-day-pill,
+.cq-cal-day-list a.cq-cal-day-pill:hover {
   display: grid;
   grid-template-columns: minmax(5.5rem, auto) minmax(0, 1fr) auto;
   align-items: center;
@@ -437,8 +444,10 @@
   text-align: start;
   box-shadow: none;
   cursor: pointer;
+  text-decoration: none;
 }
-.cq-cal-day-list button.cq-cal-day-pill:hover { filter: brightness(.97); }
+.cq-cal-day-list button.cq-cal-day-pill:hover,
+.cq-cal-day-list a.cq-cal-day-pill:hover { filter: brightness(.97); }
 .cq-cal-day-list button.cq-cal-day-pill:active:not(:disabled) { transform: none; box-shadow: none; }
 .cq-cal-day-pill__time { font-variant-numeric: tabular-nums; font-weight: 600; font-size: var(--cq-text-sm); }
 .cq-cal-day-pill__body { min-inline-size: 0; overflow-wrap: anywhere; }
@@ -498,6 +507,8 @@
   .cq-cal-cell .cq-cal-pill,
   .cq-cal-cell button.cq-cal-pill,
   .cq-cal-cell button.cq-cal-pill:hover,
+  .cq-cal-cell a.cq-cal-pill,
+  .cq-cal-cell a.cq-cal-pill:hover,
   .cq-cal-cell .cq-cal-more,
   .cq-cal-cell button.cq-cal-more {
     min-block-size: var(--cq-tap);
@@ -509,7 +520,9 @@
   .cq-cal-modal__facts > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .cq-cal-day-list .cq-cal-day-pill,
   .cq-cal-day-list button.cq-cal-day-pill,
-  .cq-cal-day-list button.cq-cal-day-pill:hover { grid-template-columns: minmax(0, 1fr); gap: var(--cq-s1); }
+  .cq-cal-day-list button.cq-cal-day-pill:hover,
+  .cq-cal-day-list a.cq-cal-day-pill,
+  .cq-cal-day-list a.cq-cal-day-pill:hover { grid-template-columns: minmax(0, 1fr); gap: var(--cq-s1); }
   .cq-cal-day-pill__meta { justify-content: flex-start; }
   .cq-cal-modal__actions > * { inline-size: 100%; }
 }

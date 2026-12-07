@@ -108,10 +108,10 @@
 
 <div class="cq-cal-modal__actions">
   <a href="/activities/{{ activity.id }}" role="button" class="outline">Xem chi tiết</a>
-  {% if gcal_link %}
+  {% if gcal_link and activity.status != "cancelled" %}
     <a href="{{ gcal_link }}" role="button" class="outline" target="_blank" rel="noopener noreferrer nofollow">Thêm vào Google Calendar</a>
   {% endif %}
-  {% if has_ics %}
+  {% if has_ics and activity.status != "cancelled" %}
     <a href="{{ ics_url }}" role="button" class="secondary outline">Tải .ics</a>
   {% endif %}
   <button type="button" class="secondary outline" data-modal-close>Đóng</button>

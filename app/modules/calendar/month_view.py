@@ -27,7 +27,7 @@ from app.contracts.enums import (
 from app.contracts.recommendation import RecommendationItem
 from app.contracts.tracker import ParticipationDTO
 from app.core import timeutil
-from app.core.errors import ValidationError
+from app.core.errors import NotFoundError
 
 LAYER_ORDER: tuple[str, ...] = ("tracked", "recommended", "busy", "all")
 DEFAULT_LAYERS: frozenset[str] = frozenset({"tracked", "recommended", "busy"})
@@ -68,11 +68,6 @@ _CELL_PRIORITY: dict[str, int] = {
     "busy": 1,
     "recommended": 2,
     "all": 3,
-}
-_DEDUP_PRIORITY: dict[str, int] = {
-    "tracked": 0,
-    "recommended": 1,
-    "all": 2,
 }
 _BUSY_INTERVAL_KINDS: frozenset[IntervalKind] = frozenset(
     {IntervalKind.CLASS, IntervalKind.BUSY, IntervalKind.GOOGLE}
@@ -194,26 +189,16 @@ def parse_month(raw: str | None, today: date) -> tuple[int, int]:
 
 
 def parse_day_iso(raw: str) -> date:
-    """Parse strict ``YYYY-MM-DD`` or raise ``ValidationError``."""
+    """Parse strict ``YYYY-MM-DD``; anything else is a page that does not exist."""
     text = raw.strip()
-    match = _DAY_RE.fullmatch(text)
-    if not match:
-        raise ValidationError(
-            "Ngày không hợp lệ (dùng định dạng YYYY-MM-DD).",
-            details={"day": "Ngày không hợp lệ."},
-        )
+    if not _DAY_RE.fullmatch(text):
+        raise NotFoundError("Không tìm thấy ngày này trên lịch.")
     try:
         parsed = date.fromisoformat(text)
     except ValueError as exc:
-        raise ValidationError(
-            "Ngày không hợp lệ (dùng định dạng YYYY-MM-DD).",
-            details={"day": "Ngày không hợp lệ."},
-        ) from exc
+        raise NotFoundError("Không tìm thấy ngày này trên lịch.") from exc
     if not (_MIN_YEAR <= parsed.year <= _MAX_YEAR):
-        raise ValidationError(
-            "Ngày nằm ngoài phạm vi hỗ trợ.",
-            details={"day": "Ngày nằm ngoài phạm vi hỗ trợ."},
-        )
+        raise NotFoundError("Không tìm thấy ngày này trên lịch.")
     return parsed
 
 
@@ -221,6 +206,9 @@ def parse_layers(raw_values: list[str] | None, *, submitted: bool = False) -> fr
     """Parse repeated or comma-separated layer parameters with safe defaults."""
     if not raw_values:
         return frozenset() if submitted else DEFAULT_LAYERS
+    # An explicit empty value (``?layers=``) turns every layer off.
+    if not any(raw.strip() for raw in raw_values):
+        return frozenset()
     parsed: set[str] = set()
     for raw in raw_values:
         for token in raw.split(","):
@@ -478,6 +466,8 @@ def _collect_pills_for_range(
     resolved_evals = evaluations_by_id or {}
 
     deduped_activity_pills: dict[tuple[UUID, UUID | None, date], CalendarPill] = {}
+    # Layers are added from highest to lowest priority; the first one keeps the activity.
+    layer_of_activity: dict[UUID, str] = {}
 
     def _add_activity_layer(
         layer: str,
@@ -490,6 +480,8 @@ def _collect_pills_for_range(
         cancelled = activity.status == ActivityStatus.CANCELLED
         if activity.status != ActivityStatus.PUBLISHED and not (cancelled and layer == "tracked"):
             return
+        if layer_of_activity.setdefault(activity.id, layer) != layer:
+            return
         cat_code = primary_drl_category(resolved_evals.get(activity.id))
         color_cls = _pill_color_class(layer, cat_code)
         selected_ids = participation.selected_session_ids if participation else None
@@ -499,11 +491,7 @@ def _collect_pills_for_range(
             session_label = sess.label.strip() if (sess and sess.label) else None
             for local_day in _local_day_span(start_at, end_at, range_start, range_end):
                 key = (activity.id, session_id, local_day)
-                existing = deduped_activity_pills.get(key)
-                if (
-                    existing is not None
-                    and _DEDUP_PRIORITY[existing.layer] <= _DEDUP_PRIORITY[layer]
-                ):
+                if key in deduped_activity_pills:
                     continue
                 compact_time, range_time = _format_day_times(
                     local_day, start_at, end_at, has_time=has_time

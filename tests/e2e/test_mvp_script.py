@@ -1491,6 +1491,54 @@ def test_step1_google_calendar_connect(
         )
 
 
+def test_calendar_month_view_flow(
+    pipeline_on_test_db: None,  # first: the clock is frozen before the student registers
+    student: TestClient,
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+    active_test_regulation: None,
+) -> None:
+    """Plan 5 F7: tracked pill, month navigation, the "all" layer, the activity modal with its
+    .ics download, then a (fake) Google connection that adds "Bận" pills to the month."""
+    uid = user_id(session_factory, "sv.e2e@example.com")
+    raw_id = submit_text(student, csrf_for, COMPLETE_TEXT)
+    with session_factory() as db:
+        activity_id = (
+            ingestion_service.get_submission(db, uid, UUID(raw_id)).outcomes[0].activity_id
+        )
+    student.post(f"/tracker/track/{activity_id}", data={"csrf_token": csrf_for(student)})
+
+    def pills(url: str, selector: str) -> list:
+        response = student.get(url)
+        assert response.status_code == 200, response.text
+        return BeautifulSoup(response.text, "html.parser").select(selector)
+
+    tracked = f'[data-date="2026-12-10"] [data-activity-id="{activity_id}"][data-layer="tracked"]'
+    assert pills("/calendar?month=2026-12", tracked)
+    assert not pills("/calendar?month=2027-01", f'[data-activity-id="{activity_id}"]')
+    assert pills("/calendar?month=2026-12", tracked)
+    assert pills("/calendar?month=2026-12&layers=all", '[data-layer="all"]')
+
+    modal = student.get(f"/calendar/modal/activity/{activity_id}", headers={"HX-Request": "true"})
+    assert modal.status_code == 200
+    ics_url = f"/activities/{activity_id}/calendar.ics"
+    assert ics_url in modal.text
+    ics_resp = student.get(ics_url)
+    assert ics_resp.status_code == 200
+    assert "text/calendar" in ics_resp.headers["content-type"]
+
+    assert not pills("/calendar?month=2026-12", '[data-layer="busy"]')
+    connect_resp = student.post(
+        "/calendar/connect", data={"csrf_token": csrf_for(student), "next": "/calendar/settings"}
+    )
+    assert connect_resp.status_code == 303
+    callback_url = urlsplit(connect_resp.headers["location"])
+    cb_resp = student.get(f"{callback_url.path}?{callback_url.query}")
+    assert cb_resp.status_code == 303
+    assert cb_resp.headers["location"].startswith("/calendar/settings?notice=")
+    assert pills("/calendar?month=2026-12", '[data-layer="busy"]')
+
+
 def test_step6_recommendations_with_calendar_conflict(
     pipeline_on_test_db: None,
     make_client: Callable[..., TestClient],
