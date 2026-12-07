@@ -70,6 +70,8 @@ class Settings(BaseSettings):
     gemini_embed_model: str = ""
     # Token bucket of the gateway (M01 §8): at most this many Gemini requests per minute.
     llm_max_calls_per_minute: int = Field(default=10, ge=1)
+    extraction_provider: Literal["gemini", "jev"] = "gemini"
+    jev_gemini_assist: bool = False
     typesafe_api_key: SecretStr = SecretStr("")
     typesafe_model: str = Field(default="jev-1.14.0", pattern=r"^jev-\d+\.\d+\.\d+$")
     typesafe_max_calls_per_minute: int = Field(default=30, ge=1)
@@ -194,6 +196,13 @@ class Settings(BaseSettings):
             problems.append("PUBLIC_BASE_URL must be an https:// URL with a public host")
         if self.llm_mode != "real":
             problems.append("LLM_MODE must be real")
+        if self.extraction_provider == "jev":
+            if not self.typesafe_api_key.get_secret_value().strip():
+                problems.append("TYPESAFE_API_KEY is required for Jev extraction")
+            if self.jev_gemini_assist and not (
+                self.gemini_api_key.get_secret_value().strip() and self.gemini_model
+            ):
+                problems.append("GEMINI_API_KEY and GEMINI_MODEL are required for Jev assist")
         if self.google_calendar_mode != "real":
             problems.append("GOOGLE_CALENDAR_MODE must be real")
         if problems:

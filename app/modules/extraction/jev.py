@@ -3,6 +3,7 @@
 import logging
 import re
 from dataclasses import dataclass
+from datetime import date
 from functools import lru_cache
 from itertools import combinations
 from pathlib import Path
@@ -12,15 +13,18 @@ from typing import Any
 import yaml
 from pydantic import Field
 
+from app.config import Settings
 from app.contracts.common import FrozenModel
 from app.contracts.enums import (
     ActivityFormat,
     ActivityTag,
     AttendanceRequirement,
+    LLMPurpose,
     NoticeKind,
     ParticipantRole,
 )
 from app.contracts.extraction import (
+    ExtractionOutputLLM,
     LLMActivity,
     LLMEligibility,
     LLMExplicitDRL,
@@ -30,14 +34,18 @@ from app.contracts.extraction import (
 )
 from app.core.errors import LLMOutputInvalidError, LLMUnavailableError
 from app.llm import gateway
+from app.llm.prompts import load_prompt, render_user
+from app.llm.schema import LLMResult
 from app.modules.extraction import jev_assist, prompt
-from app.modules.extraction.candidates import Candidate, CandidateSet
-from app.modules.extraction.validate import fold
+from app.modules.extraction.candidates import Candidate, CandidateSet, build_candidates
+from app.modules.extraction.normalize import MAX_ACTIVITIES
+from app.modules.extraction.validate import fold, without_ai_directives
 from app.modules.extraction.vocab import VOCAB_DIR
 
 logger = logging.getLogger(__name__)
 
 JEV_PROMPT_VERSION = "extraction/v23"
+_TABLE_TEMPLATE_VERSION = "extraction/v19"
 _CONFIG_PATH = Path(__file__).resolve().parents[3] / "data/config/extraction_jev.yaml"
 _FIELD_QUESTIONS = {
     "name": "Tên đầy đủ của chính hoạt động, chỉ chọn nếu rõ hơn tiêu đề gốc, "
@@ -78,6 +86,23 @@ _NOTICE_OPTIONS = {
     "cancelled": "Toàn bộ hoạt động này bị hủy",
     "postponed": "Hoạt động này bị dời hoặc tạm hoãn",
     "unclear": "Có thay đổi khiến lịch gốc không còn chắc chắn, chưa rõ hủy hay hoãn",
+}
+_INTENT_OPTIONS = {
+    "event": (
+        "Thông báo trực tiếp về một chương trình sinh viên cụ thể: mời tham dự, đăng ký, "
+        "lịch, tổng kết hoặc hủy/hoãn đúng chương trình. Hoạt động sinh hoạt công dân, "
+        "ngoại khóa, hội thảo nghề nghiệp hoặc workshop có thể thuộc nhóm này."
+    ),
+    "academic_admin": (
+        "Lịch học, thời khóa biểu môn, lịch thi, đăng ký học phần, thời hạn phúc khảo, "
+        "hủy lớp tín chỉ hoặc thông báo nghỉ học theo lịch chung."
+    ),
+    "job_listing": "Tin tuyển nhân viên hoặc đăng tuyển một vị trí công việc, không có sự kiện sinh viên.",
+    "paperwork_only": (
+        "Chỉ nộp, nhận hay bổ sung giấy tờ, hồ sơ xét thưởng, minh chứng, kết quả hoặc lệ phí. "
+        "Có thể nhắc đến sự kiện đã qua làm bối cảnh, nhưng sự kiện không phải nội dung thông báo."
+    ),
+    "unknown": "Không đủ căn cứ để xếp nhóm theo nội dung chính.",
 }
 _ATTENDANCE_OPTIONS = {
     "all_sessions": "Phải học đủ tất cả buổi/chuyên đề, dù được chọn một lớp cho mỗi chuyên đề.",
@@ -674,3 +699,146 @@ def _try_assist(
                 "selected" if candidate_selected else "rejected",
             )
             return
+
+
+def extract(
+    source_text: str,
+    reference_date: date,
+    settings: Settings,
+    *,
+    truncated: bool,
+) -> LLMResult[ExtractionOutputLLM]:
+    """Use Jev to classify the notice, identify activities, and assign fields."""
+    started = monotonic()
+    deadline = started + settings.jev_extraction_timeout_seconds
+    version = prompt_version(settings.jev_gemini_assist)
+    policy = _policy()
+    clean, _ = without_ai_directives(source_text)
+    index = build_candidates(clean)
+    titles = index.for_kind("title")[: policy.max_titles]
+    template_version = (
+        _TABLE_TEMPLATE_VERSION
+        if any(c.role == "table_row" for c in titles)
+        else JEV_PROMPT_VERSION
+    )
+    template = load_prompt(LLMPurpose.EXTRACTION, template_version)
+    announcement = render_user(
+        template, reference_date=reference_date.isoformat(), content=prompt.provider_evidence(clean)
+    )
+    questions = {
+        "is_activity": _noul(
+            template.system,
+            "Thông báo có nêu ít nhất một hoạt động sinh viên cụ thể được tổ chức, "
+            "đã diễn ra, mở đăng ký hoặc có thay đổi lịch không? Một hoạt động đã được định danh "
+            "vẫn được tính khi chi tiết lịch nằm trong tệp hoặc chưa được công bố. "
+            "Loại thông báo học vụ, đóng phí hoặc thủ tục nếu không nêu hoạt động cụ thể.",
+        )
+    }
+    questions.update(
+        {
+            f"title_{item.id}": _noul(
+                template.system,
+                f"Tiêu đề {_ref(item)} có định danh một hoạt động cụ thể đang được thông báo, "
+                "kể cả hoạt động chính bao trùm chương trình, thông báo hủy hoặc thông báo "
+                "đăng ký lịch còn thiếu chi tiết không? Loại thủ tục hành chính, tiêu đề rỗng "
+                "và tiết mục riêng lẻ chỉ là nội dung của một hoạt động khác.",
+            )
+            for item in titles
+        }
+    )
+    repeats = _nearby_titles(titles)
+    questions.update(
+        {
+            f"same_{item.id}": _noul(
+                template.system,
+                f"{_ref(titles[0])} và {_ref(item)} có nhắc lại cùng một hoạt động chính "
+                "với tên viết khác nhau không? Trả không nếu là hai đợt, hai hoạt động con, "
+                "hai nhóm hoặc hai đăng ký riêng.",
+            )
+            for item in repeats
+        }
+    )
+    questions["article_intent"] = _choice(
+        template.system,
+        "Mục đích chính của toàn bài là gì? Một hoạt động được nhắc làm bối cảnh "
+        "cho thủ tục, lịch học tín chỉ hoặc tin tuyển vị trí không biến toàn bài thành "
+        "thông báo hoạt động. Nếu bài mời sinh viên tham dự một chương trình cụ thể, "
+        "chọn event dù đơn vị tổ chức là doanh nghiệp.",
+        _INTENT_OPTIONS,
+    )
+    first = gateway.evaluate_jev(
+        prompt_version=version,
+        state=_state(announcement, titles),
+        questions=questions,
+        timeout_seconds=_remaining(deadline),
+    )
+    classified = first.value.answers
+    activity_probability = _probability(classified, "is_activity")
+    selected, uncertain_titles = _choose_titles(titles, repeats, classified, policy)
+    needs_title_confirmation = False
+    if (
+        not selected
+        and len(titles) == 1
+        and _selected_label(classified, "article_intent", policy) == "event"
+        and activity_probability > policy.absence_max
+        and _probability(classified, f"title_{titles[0].id}") >= policy.choice_min
+    ):
+        roles = {item.role for item in index.for_activity(titles[0], "schedule")}
+        if {"event", "deadline"} <= roles:
+            # Allow review when the event and its cutoff have distinct source evidence.
+            selected = [titles[0]]
+            needs_title_confirmation = True
+    intent = classified.get("article_intent")
+    label = getattr(intent, "choice", "")
+    administrative = label in {"academic_admin", "job_listing", "paperwork_only"} and (
+        getattr(intent, "probabilities", {}).get(label, 0.0) >= policy.presence_min
+    )
+    non_activity = not truncated and (
+        administrative or (activity_probability <= policy.absence_max and not selected)
+    )
+    output = ExtractionOutputLLM(
+        is_activity=not non_activity,
+        detection_reason=(
+            "Nguồn không nêu hoạt động sinh viên cụ thể."
+            if non_activity
+            else "Nguồn có nội dung cần kiểm tra như thông báo hoạt động."
+        ),
+        activities=[],
+    )
+    cache_hit = first.cache_hit
+    if not non_activity and 0 < len(selected) <= MAX_ACTIVITIES:
+        options = [_options(index, item, policy.max_candidates_per_field) for item in selected]
+        second = gateway.evaluate_jev(
+            prompt_version=version,
+            state=_state(announcement, tuple(c for item in options for c in _collect(item))),
+            questions={
+                key: question
+                for item in options
+                for key, question in _questions(template.system, item).items()
+            },
+            timeout_seconds=_remaining(deadline),
+        )
+        answers = dict(second.value.answers)
+        if settings.jev_gemini_assist and not truncated:
+            _try_assist(
+                index, options, answers, template.system, announcement, deadline, version, policy
+            )
+        activities = [_activity(item, answers, policy) for item in options]
+        if needs_title_confirmation:
+            activity = activities[0]
+            activities[0] = activity.model_copy(
+                update={"ambiguities": [*activity.ambiguities, f"title: {selected[0].text}"]}
+            )
+        if any(a.is_cancellation_notice for a in activities) and (
+            truncated or len(index.for_kind("title")) > len(titles) or uncertain_titles
+        ):
+            activities = []
+        output = output.model_copy(update={"activities": activities})
+        cache_hit = cache_hit and second.cache_hit
+    return LLMResult(
+        value=output,
+        model_id=first.model_id,
+        prompt_version=version,
+        cache_hit=cache_hit and not settings.jev_gemini_assist,
+        latency_ms=int((monotonic() - started) * 1000),
+    )
