@@ -58,6 +58,7 @@ def test_admin_home_groups_the_review_action_and_reference_links() -> None:
     page = BeautifulSoup(response.text, "html.parser")
     main = page.find("main")
     assert main is not None
+    assert main.find("svg") is None
     assert main.h1.get_text(strip=True) == "Khu vực quản trị"
     assert [link["href"] for link in main.select("a[href]")] == [
         "/admin/moderation",

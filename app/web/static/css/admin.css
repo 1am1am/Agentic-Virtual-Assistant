@@ -18,17 +18,6 @@
   border-color: var(--cq-tray-mint-edge);
 }
 
-.cq-admin-review__icon {
-  display: grid;
-  place-items: center;
-  inline-size: var(--cq-tap);
-  block-size: var(--cq-tap);
-  border: 1px solid var(--cq-tray-mint-edge);
-  border-radius: var(--cq-radius);
-  background: var(--cq-surface);
-  color: var(--cq-action);
-}
-
 .cq-admin-review h2 {
   font-size: var(--cq-text-2xl);
   margin-block-end: var(--cq-s2);
