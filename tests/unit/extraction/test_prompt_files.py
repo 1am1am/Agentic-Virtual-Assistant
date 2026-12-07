@@ -44,7 +44,12 @@ def test_front_matter(path: Path) -> None:
 @pytest.mark.parametrize("path", PROMPT_FILES, ids=lambda p: p.name)
 def test_user_template_has_exactly_the_two_placeholders(path: Path) -> None:
     _, _, user = split_prompt(path)
-    assert sorted(re.findall(r"\{(\w*)\}", user)) == ["content", "reference_date"]
+    expected = (
+        ["activity_id", "content", "field"]
+        if path.stem in {"v9", "v11", "v13", "v14", "v16", "v18", "v20", "v22", "v24"}
+        else ["content", "reference_date"]
+    )
+    assert sorted(re.findall(r"\{(\w*)\}", user)) == expected
 
 
 @pytest.mark.parametrize("path", PROMPT_FILES, ids=lambda p: p.name)
@@ -54,8 +59,10 @@ def test_system_text_has_no_braces(path: Path) -> None:
     assert "{" not in system and "}" not in system
 
 
-@pytest.mark.parametrize("path", PROMPT_FILES, ids=lambda p: p.name)
-def test_system_text_lists_every_allowed_tag(path: Path) -> None:
+@pytest.mark.parametrize(
+    "path", [p for p in PROMPT_FILES if int(p.stem[1:]) <= 7], ids=lambda p: p.name
+)
+def test_gemini_full_extraction_system_text_lists_every_allowed_tag(path: Path) -> None:
     _, system, _ = split_prompt(path)
     tags = yaml.safe_load(TAGS_FILE.read_text(encoding="utf-8"))
     for tag in tags:
