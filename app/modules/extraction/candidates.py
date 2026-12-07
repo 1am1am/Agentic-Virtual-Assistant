@@ -14,11 +14,56 @@ from app.modules.extraction.validate import without_ai_directives
 from app.modules.extraction.vocab import fold
 
 _DOCUMENT = -1
+_RANGE = re.compile(r"\s*(?:[-–—~]|đến(?:\s+hết)?|tới|to|until)\s*(?:ngày|lúc|on)?\s*", re.I)
 _DATE_HEADING = re.compile(
     r"^\s*(?:(?:thứ\s+(?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ nhật)[, ]+)?(?:ngày|date\s*:?)\s+",
     re.I,
 )
 _TIME_LABEL = re.compile(r"\b(?:thời gian(?: tổ chức)?|date and time|schedule|time)\s*:", re.I)
+_REPEATING_SCHEDULE = re.compile(
+    r"\b(?:tkb(?: chi tiết)?|thời khóa biểu|lịch học|sessions?)\s*:", re.I
+)
+_DATE_LIST_GAP = re.compile(
+    r"\s*(?:,|&|và|and)\s*(?:(?:thứ\s+(?:hai|ba|tư|năm|sáu|bảy|[2-7])|"
+    r"chủ nhật)\s+)?(?:ngày\s+)?",
+    re.I,
+)
+_DEADLINE = re.compile(
+    r"(?:hạn|thời gian|từ nay|trước|đến hết|gia hạn|đóng)\b.{0,28}\bđăng ký|"
+    r"\bđăng ký\b.{0,20}\b(?:trước(?!\s+(?:đó|đây|khi)\b)|đến hết|hạn)|"
+    r"^(?:đăng ký|register|rsvp)\b.{0,240}?\b(?:trước(?!\s+(?:đó|đây|khi)\b)|by|đến hết)\b|"
+    r"\b(?:hạn(?:\s+chót)?\s+nộp|thời hạn\s*:\s*(?:trước|đến(?: hết)?))\b|"
+    r"\b(?:nộp\s+hồ sơ|dự tuyển|ứng tuyển)\b.{0,100}\b(?:trước|đến hết|hạn chót)\b|"
+    r"\b(?:registration deadline|register by|deadline|rsvp by)\b",
+    re.I,
+)
+_NON_EVENT_DATE = re.compile(
+    r"\b(?:thời gian (?:tính tích luỹ|tính tích lũy|kiểm tra)|"
+    r"danh sách (?:lớp (?:chính thức )?|sinh viên )?(?:sẽ |được )?đăng|"
+    r"(?:quyết định|quy chế|văn bản)\s+số)\b",
+    re.I,
+)
+_REGISTRATION_WINDOW = re.compile(r"\bthời gian đăng ký\s*:", re.I)
+_DEADLINE_EXTENSION = re.compile(r"(?<=[.!?;])\s+(?=gia hạn\s+(?:đến|tới)\b)", re.I)
+_WINDOW_END = re.compile(r"\b(?:đến(?: hết)?|tới|until)\b", re.I)
+_NOTICE = re.compile(
+    r"(?<!\w)(?:hủy(?!\s+đăng ký)|huỷ(?!\s+đăng ký)|hoãn|"
+    r"(?:dời|đổi|chuyển)\s+(?:lịch|sang|từ\s+(?:ngày|\d))|"
+    r"không diễn ra theo (?:kế hoạch|lịch(?: cũ| đã công bố)?)|"
+    r"postponed|cancelled|canceled|rescheduled|lịch mới)(?!\w)",
+    re.I,
+)
+_NEW_SCHEDULE = re.compile(
+    r"(?<!\w)(?:(?:dời|đổi|chuyển)\s+(?:lịch\s+)?sang|"
+    r"(?:lịch|thời gian|ngày|giờ)\s+mới|rescheduled\s+to)(?!\w)",
+    re.I,
+)
+_ORIGINAL_TO_REPLACEMENT = re.compile(r"\b(?:sang|to)\b", re.I)
+_SESSION_LABEL = re.compile(
+    r"(?:^(?:(?:[-+*•–—]|[\dIVX]+\.)\s+)?|[:.;?!]\s+)"
+    r"(?:buổi\s+(?:\d+|sáng|chiều|tối)|session\s+\d+)\b",
+    re.I,
+)
 _VENUE = re.compile(
     r"\b(?:địa điểm(?:\s+(?:tổ chức|tham gia|học tập chính))?\s*:|"
     r"điểm xuất phát(?:\s+thi)?\s*:|(?:location|venue)\s*(?::|remains\b)|"
@@ -300,6 +345,261 @@ def _make(
     )
 
 
+def _schedule_parts(row: SourceSpan, old_schedule: bool) -> list[tuple[SourceSpan, str]]:
+    text = row.value
+    marker = _NEW_SCHEDULE.search(text)
+    if marker is None and _NOTICE.search(text):
+        written_dates = date_spans(text, 0)
+        if len(written_dates) >= 2:
+            first, second = written_dates[:2]
+            marker = _ORIGINAL_TO_REPLACEMENT.search(text, first.end, second.start)
+    if marker and marker.start():
+        cut = row.start + marker.start()
+        return [
+            (SourceSpan(row.start, cut, text[: marker.start()]), "original"),
+            (SourceSpan(cut, row.end, text[marker.start() :]), "replacement"),
+        ]
+    if marker:
+        role = "replacement"
+    elif _DEADLINE.search(text):
+        if extension := _DEADLINE_EXTENSION.search(text):
+            return [
+                (
+                    SourceSpan(row.start, row.start + extension.start(), text[: extension.start()]),
+                    "deadline",
+                ),
+                (
+                    SourceSpan(row.start + extension.end(), row.end, text[extension.end() :]),
+                    "deadline",
+                ),
+            ]
+        role = "deadline"
+    elif _NON_EVENT_DATE.search(text):
+        return []
+    elif _SESSION_LABEL.search(text):
+        role = "session"
+    elif "|" in text and CLOCK_PATTERN.match(text):
+        role = "agenda_row"
+    else:
+        role = "original" if old_schedule else "event"
+    return [(row, role)]
+
+
+def _clock_for_day(
+    clocks: list[SourceSpan],
+    day: SourceSpan,
+    previous: SourceSpan | None,
+    following: SourceSpan | None,
+) -> list[SourceSpan]:
+    return [
+        clock
+        for clock in clocks
+        if (previous is None or clock.start >= previous.end)
+        and (following is None or clock.end <= following.start)
+        and (
+            previous is None
+            or clock.start >= day.start
+            or day.start - clock.end < clock.start - previous.end
+        )
+        and (
+            following is None
+            or clock.start <= day.start
+            or clock.start - day.end <= following.start - clock.end
+        )
+    ]
+
+
+def _repeated_sessions(
+    source: str, scope: int, row: SourceSpan, days: list[SourceSpan], clocks: list[SourceSpan]
+) -> list[Candidate]:
+    if len(days) < 2 or len(clocks) != 2 or not _REPEATING_SCHEDULE.search(row.value):
+        return []
+    start_clock, end_clock = clocks
+    if (
+        end_clock.end > days[0].start
+        or start_clock.value >= end_clock.value
+        or not _RANGE.fullmatch(source[start_clock.end : end_clock.start])
+        or not all(
+            _DATE_LIST_GAP.fullmatch(source[before.end : after.start])
+            for before, after in zip(days, days[1:], strict=False)
+        )
+        or len({day.value[:4] for day in days}) != 1
+        or (days[0].value.startswith("XXXX-") and len({day.value[5:7] for day in days}) != 1)
+    ):
+        return []
+    sessions = [
+        _make(
+            source,
+            scope,
+            "schedule",
+            row.start,
+            day.end,
+            f"{day.value}T{start_clock.value}",
+            role="session",
+            end_value=f"{day.value}T{end_clock.value}",
+        )
+        for day in sorted(days, key=lambda item: item.value)
+    ]
+    total = _make(
+        source,
+        scope,
+        "schedule",
+        row.start,
+        row.end,
+        sessions[0].value,
+        role="event",
+        end_value=sessions[-1].end_value,
+    )
+    return [total, *sessions]
+
+
+def _schedule_candidates(
+    source: str,
+    scope: int,
+    row: SourceSpan,
+    role: str,
+    day_context: SourceSpan | None,
+) -> list[Candidate]:
+    dates = date_spans(row.value, row.start)
+    clocks = clock_spans(row.value, row.start)
+    if role == "deadline" and len(dates) > 1 and _REGISTRATION_WINDOW.search(row.value):
+        separator = _WINDOW_END.search(source[dates[-2].end : dates[-1].start])
+        if separator:
+            bound_start = dates[-2].end + separator.end()
+            dates = dates[-1:]
+            clocks = [clock for clock in clocks if clock.start >= bound_start]
+    if role == "event" and (repeated := _repeated_sessions(source, scope, row, dates, clocks)):
+        return repeated
+    explicit_dates = bool(dates)
+    candidates = []
+    if not dates and day_context and clocks and role in {"event", "agenda_row", "session"}:
+        dates = [day_context]
+    if len(dates) == 2 and not clocks and _RANGE.fullmatch(source[dates[0].end : dates[1].start]):
+        return [
+            _make(
+                source,
+                scope,
+                "schedule",
+                row.start,
+                row.end,
+                dates[0].value,
+                role=role,
+                end_value=dates[1].value,
+            )
+        ]
+    for index, day in enumerate(dates):
+        near = _clock_for_day(
+            clocks,
+            day,
+            dates[index - 1] if index else None,
+            dates[index + 1] if index + 1 < len(dates) else None,
+        )
+        start, end = day.value, None
+        if len(near) == 1:
+            start = f"{start}T{near[0].value}"
+        elif len(near) == 2 and _RANGE.fullmatch(source[near[0].end : near[1].start]):
+            start, end = f"{start}T{near[0].value}", f"{start}T{near[1].value}"
+        low, high = row.start, row.end
+        if len(dates) > 1 and explicit_dates:
+            low = min([day.start, *(c.start for c in near)])
+            high = max([day.end, *(c.end for c in near)])
+        candidates.append(
+            _make(source, scope, "schedule", low, high, start, role=role, end_value=end)
+        )
+    return candidates
+
+
+def _agenda_range(source: str, partners: list[Candidate]) -> Candidate | None:
+    if len(partners) < 2:
+        return None
+    if len({item.value.partition("T")[0] for item in partners}) != 1:
+        return None
+    return _make(
+        source,
+        partners[0].scope,
+        "schedule",
+        partners[0].start,
+        partners[-1].end,
+        min(item.value for item in partners),
+        role="agenda",
+        end_value=max(item.end_value or item.value for item in partners),
+    )
+
+
+def _schedule_rows(source: str, scope: _Scope, *, inherited: bool = True) -> list[Candidate]:
+    schedules: list[Candidate] = []
+    day = scope.day
+    replacement = False
+    previous: SourceSpan | None = None
+    old_schedule = any(_NOTICE.search(row.value) for row in scope.rows) and not all(
+        _DEADLINE.search(row.value) for row in scope.rows if _NOTICE.search(row.value)
+    )
+    if day and scope.title and inherited:
+        schedules.append(
+            _make(source, scope.id, "schedule", day.start, day.end, day.value, role="inherited")
+        )
+    days = 0
+    for row in scope.rows:
+        if heading := _heading_date(row):
+            day = heading
+            days += 1
+        if previous and _TIME_LABEL.search(previous.value) and clock_spans(previous.value, 0):
+            row_dates = date_spans(row.value, row.start)
+            if row_dates and row_dates[0].start == row.start and not date_spans(previous.value, 0):
+                row = SourceSpan(previous.start, row.end, source[previous.start : row.end])
+        previous = row
+        for part, role in _schedule_parts(row, old_schedule and not replacement):
+            replacement = replacement or role == "replacement"
+            found = _schedule_candidates(source, scope.id, part, role, day)
+            schedules.extend(found)
+            if role == "replacement" and _SESSION_LABEL.search(part.value):
+                schedules.extend(
+                    _make(
+                        source,
+                        scope.id,
+                        "schedule",
+                        item.start,
+                        item.end,
+                        item.value,
+                        role="session",
+                        end_value=item.end_value,
+                    )
+                    for item in found
+                )
+            eligible = date_spans(part.value, part.start)
+            if (
+                len(eligible) == 1
+                and role in {"event", "session", "replacement"}
+                and (_TIME_LABEL.search(part.value) or role in {"session", "replacement"})
+            ):
+                day = eligible[0]
+    agenda = [
+        item for item in schedules if item.role == "agenda_row" and item.end_value is not None
+    ]
+    if combined := _agenda_range(source, agenda):
+        schedules.append(combined)
+    day_times = [
+        item for item in schedules if item.role in {"event", "agenda_row"} and "T" in item.value
+    ]
+    if days >= 2 and len({item.value.partition("T")[0] for item in day_times}) >= 2:
+        start = min(day_times, key=lambda item: item.value)
+        end = max(day_times, key=lambda item: item.end_value or item.value)
+        if end.end_value:
+            schedules.append(
+                _make(
+                    source,
+                    scope.id,
+                    "schedule",
+                    min(start.start, end.start),
+                    max(start.end, end.end),
+                    start.value,
+                    role="agenda",
+                    end_value=end.end_value,
+                )
+            )
+    return schedules
+
+
 def build_candidates(source: str) -> CandidateSet:
     """Build an evidence index for canonical announcement text (directives removed)."""
     source, _ = without_ai_directives(source)
@@ -318,5 +618,6 @@ def build_candidates(source: str) -> CandidateSet:
                     value = match[group]
                     start = heading.start + match.start(group)
                     items.append(_make(source, scope.id, "name", start, start + len(value), value))
+        items.extend(_schedule_rows(source, scope))
     items.sort(key=lambda item: (item.start, item.end, item.kind, item.role))
     return CandidateSet(source, tuple({item.id: item for item in items}.values()), scopes)
