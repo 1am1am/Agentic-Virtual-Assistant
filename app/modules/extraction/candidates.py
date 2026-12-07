@@ -10,7 +10,7 @@ from app.modules.extraction.source_spans import (
     clock_spans,
     date_spans,
 )
-from app.modules.extraction.validate import without_ai_directives
+from app.modules.extraction.validate import registration_link, without_ai_directives
 from app.modules.extraction.vocab import fold
 
 _DOCUMENT = -1
@@ -64,6 +64,21 @@ _SESSION_LABEL = re.compile(
     r"(?:buổi\s+(?:\d+|sáng|chiều|tối)|session\s+\d+)\b",
     re.I,
 )
+_ATTENDANCE = re.compile(
+    r"\b(?:điểm danh|chuyên cần|bắt buộc|tham gia đầy đủ|"
+    r"all sessions|attendance|check[- ]in)\b",
+    re.I,
+)
+_DRL = re.compile(
+    r"(?:điểm\s+rèn\s+luyện|(?<!\w)(?:đrl|drl)(?!\w)|"
+    r"\b(?:student activity grades|conduct points|training points)\b)",
+    re.I,
+)
+_DRL_VALUE = re.compile(
+    r"(?:(?<![\w./+\-–−])(?:\+\s*)?|\bcộng(?=\d))(\d+(?:[.,]\d+)?)"
+    r"(?:\s*[-–—]\s*(\d+(?:[.,]\d+)?))?\s*(?=điểm\s+rèn\s+luyện|đrl\b|drl\b)",
+    re.I,
+)
 _VENUE = re.compile(
     r"\b(?:địa điểm(?:\s+(?:tổ chức|tham gia|học tập chính))?\s*:|"
     r"điểm xuất phát(?:\s+thi)?\s*:|(?:location|venue)\s*(?::|remains\b)|"
@@ -71,6 +86,41 @@ _VENUE = re.compile(
     r"tòa nhà|trường đại học|hall|room)\b))\s*(?P<value>.+)",
     re.I,
 )
+_LOCATION_END = re.compile(
+    r"[,.;]?\s+\b(?:đã bị hủy|bị hủy|tạm hoãn|được dời|sẽ diễn ra|lịch mới)\b|"
+    r"[:;]\s+(?=(?:buổi|session)\s+\d+\b)|"
+    r"[.!?]\s+(?=(?:sinh viên|ban tổ chức|vui lòng|hạn đăng ký|sự kiện|the)\b)",
+    re.I,
+)
+_ORGANIZER = re.compile(r"\b(?:đơn vị tổ chức|ban tổ chức|organizer)\s*:\s*(?P<value>.+)", re.I)
+_ORGANIZER_ATTESTED = re.compile(
+    r"(?<!\w)(?P<value>(?:trường\s+đại học|đại học|hội\s+sinh viên|"
+    r"đoàn\s+(?:trường|khoa)|trung tâm|khoa|phòng|ban)\s+"
+    r"[^,;:.!?\n]{2,100}?)\s+(?=(?:(?:sẽ|đã|tiếp tục)\s+)?"
+    r"(?:thông báo\s+tổ chức|tổ chức|phát động|chủ trì|phối hợp|"
+    r"gửi\s+đến\s+.{0,80}\bthông tin\s+về)\b)",
+    re.I,
+)
+_ONLINE_CONTEXT = re.compile(r"\b(?:nền tảng|platform|trực tuyến|online|webinar|qua|via)\b", re.I)
+_ONLINE_PLATFORM = re.compile(r"\b(?:Microsoft Teams|MS Teams|Google Meet|Zoom|Webex)\b", re.I)
+_EVENT_NAME = re.compile(
+    r"\b(?:tổ chức|phát động|chủ trì)\s+(?P<value>"
+    r"(?:ngày hội|hội thảo|hội thao|cuộc thi|tập huấn|lễ|"
+    r"chương trình|tọa đàm|toạ đàm)\s+[^,;.!?\n]{4,140}?)"
+    r"(?=\s+[“\"(]|\s+(?:vào ngày|tại|nhằm|với mục đích)\b|[,;.!?]|$)",
+    re.I,
+)
+_ELIGIBILITY = re.compile(
+    r"\b(?:đối tượng(?:\s+tham\s+(?:gia|dự))?|điều kiện tham gia|eligibility)"
+    r"\s*:\s*(?P<value>.+)",
+    re.I,
+)
+_EVIDENCE = re.compile(
+    r"\b(?:(?:yêu cầu\s+)?minh chứng|proof(?:\s+required)?)"
+    r"\s*:\s*(?P<value>.+)",
+    re.I,
+)
+_FORMAT = re.compile(r"\b(?:trực tuyến|trực tiếp|online|offline|hybrid|kết hợp)\b", re.I)
 _EVENT_HEAD = re.compile(
     r"^(?:chuỗi\s+)?(?:hội thảo|hội thao|ngày hội|ngày truyền thống|lễ|"
     r"tọa đàm|toạ đàm|workshop|webinar|talkshow|chương trình|cuộc thi|"
@@ -117,6 +167,11 @@ _REGISTRATION_HEADING = re.compile(
 _REGISTRATION_PREFIX = re.compile(r"^(?:đăng ký|registration for)\b", re.I)
 _EN_EVENT_TAIL = re.compile(r"\b(?:workshop|webinar|conference|seminar|festival)\b", re.I)
 _NARRATIVE_START = re.compile(r"^(?:chương trình|hội thảo|sự kiện)\s+(?:có|hướng đến|gồm)\b", re.I)
+_NAME_LABEL = re.compile(
+    r"^\W*(?:chủ đề|tên hoạt động|tên khóa học|tên chương trình|"
+    r"chương trình training|title|topic)\s*:\s*",
+    re.I,
+)
 _TABLE_TITLE = re.compile(r"^\|\s*(?:\d+\s*\|\s*)?(?P<name>[^|]+?)\s*\|")
 _TITLE_ALIAS = re.compile(r'(?:\[([^\]\n]{4,170})\]|["“]([^"”\n]{4,170})["”])')
 MAX_TITLES = 24
@@ -509,6 +564,87 @@ def _schedule_candidates(
     return candidates
 
 
+def _fields(source: str, row: SourceSpan, scope: int) -> list[Candidate]:
+    text = row.value
+    items = []
+    if label := _NAME_LABEL.match(text):
+        remainder = text[label.end() :]
+        value = remainder.strip(' "“”.,;:')
+        if value:
+            start = row.start + label.end() + remainder.index(value)
+            items.append(
+                _make(source, scope, "name", start, start + len(value), value, role="labelled")
+            )
+    for match in _EVENT_NAME.finditer(text):
+        value = match["value"].rstrip()
+        start = row.start + match.start("value")
+        items.append(_make(source, scope, "name", start, start + len(value), value))
+    for match in _ORGANIZER_ATTESTED.finditer(text):
+        value = match["value"].strip()
+        start = row.start + match.start("value")
+        items.append(
+            _make(source, scope, "organizer", start, start + len(value), value, role="attributed")
+        )
+    if _ONLINE_CONTEXT.search(text):
+        for platform in _ONLINE_PLATFORM.finditer(text):
+            items.append(
+                _make(
+                    source,
+                    scope,
+                    "platform",
+                    row.start + platform.start(),
+                    row.start + platform.end(),
+                    platform[0],
+                    role="named_platform",
+                )
+            )
+    for pattern, kind in (
+        (_VENUE, "location"),
+        (_ORGANIZER, "organizer"),
+        (_ELIGIBILITY, "eligibility"),
+        (_EVIDENCE, "required_evidence"),
+    ):
+        for match in pattern.finditer(text):
+            quote = match["value"]
+            if kind == "location":
+                quote = _LOCATION_END.split(quote, maxsplit=1)[0]
+            value = quote.rstrip(" ,:;.")
+            start = row.start + match.start("value")
+            if value:
+                role = "labelled" if ":" in match[0][: match.start("value") - match.start()] else ""
+                items.append(
+                    _make(source, scope, kind, start, start + len(value), value, role=role)
+                )
+    for match in URL_PATTERN.finditer(text):
+        value = match[0].rstrip(".,;:!?")
+        while value.endswith(")") and value.count(")") > value.count("("):
+            value = value[:-1]
+        link, _ = registration_link(value, source, url_directive=False)
+        if link is not None:
+            start = row.start + match.start()
+            items.append(_make(source, scope, "url", start, start + len(value), value))
+    for pattern, kind in (
+        (_ATTENDANCE, "attendance"),
+        (_NOTICE, "notice"),
+        (_DRL, "drl"),
+        (_FORMAT, "format"),
+    ):
+        if not pattern.search(text):
+            continue
+        values = [(None, None)]
+        if kind == "drl":
+            values = [
+                (float(match[1].replace(",", ".")), float((match[2] or match[1]).replace(",", ".")))
+                for match in _DRL_VALUE.finditer(text)
+            ] or values
+        for rank, points in enumerate(values):
+            role = str(rank + 1) if len(values) > 1 else ""
+            items.append(
+                _make(source, scope, kind, row.start, row.end, text, role=role, points=points)
+            )
+    return items
+
+
 def _agenda_range(source: str, partners: list[Candidate]) -> Candidate | None:
     if len(partners) < 2:
         return None
@@ -618,6 +754,30 @@ def build_candidates(source: str) -> CandidateSet:
                     value = match[group]
                     start = heading.start + match.start(group)
                     items.append(_make(source, scope.id, "name", start, start + len(value), value))
+        for row in scope.rows:
+            items.extend(_fields(source, row, scope.id))
         items.extend(_schedule_rows(source, scope))
     items.sort(key=lambda item: (item.start, item.end, item.kind, item.role))
     return CandidateSet(source, tuple({item.id: item for item in items}.values()), scopes)
+
+
+def candidates_from_excerpt(
+    index: CandidateSet, anchor: Candidate, kind: str, start: int, end: int
+) -> tuple[Candidate, ...]:
+    """Parse only the proposed quote, within the previously identified activity."""
+    allowed_start, allowed_end = index.activity_span(anchor)
+    if not allowed_start <= start < end <= allowed_end:
+        return ()
+    rows = tuple(_rows(index.source, start, end))
+    if kind == "schedule":
+        scope = next((scope for scope in index._scopes if scope.id == anchor.scope), None)
+        parsed = _schedule_rows(
+            index.source,
+            _Scope(anchor.scope, start, end, rows, day=scope.day if scope else None),
+            inherited=False,
+        )
+    else:
+        parsed = [item for row in rows for item in _fields(index.source, row, anchor.scope)]
+    return tuple(
+        item for item in parsed if item.kind == kind and start <= item.start < item.end <= end
+    )
