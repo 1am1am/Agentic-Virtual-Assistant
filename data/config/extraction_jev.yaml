@@ -1,0 +1,6 @@
+# Initial thresholds to calibrate on development data before rollout.
+presence_min: 0.70
+absence_max: 0.20
+choice_min: 0.60
+max_titles: 12
+max_candidates_per_field: 6
