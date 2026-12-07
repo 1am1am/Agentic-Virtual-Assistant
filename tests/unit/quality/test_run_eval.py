@@ -17,12 +17,15 @@ from sqlalchemy.orm import Session
 
 from app.contracts.drl import CategoryDTO, RegulationDTO, RuleConditions, RuleDTO, TaggerOutputLLM
 from app.contracts.enums import (
+    ExtractionStatus,
+    LLMCallStatus,
     LLMPurpose,
     OrganizerLevel,
     TermScope,
 )
-from app.contracts.extraction import ExtractionOutputLLM
+from app.contracts.extraction import ExtractionOutputLLM, ExtractionResult
 from app.llm.fake import FakeLLM
+from app.llm.logging import make_log_entry
 from app.modules.drl import regulation
 from app.modules.extraction.service import current_prompt_version
 
@@ -241,6 +244,112 @@ def test_llm_mode_is_restored_after_the_run(tmp_path: Path, fake_llm, stub_sessi
         ]
     )
     assert os.environ.get("LLM_MODE") == before
+
+
+def test_gateway_usage_reports_only_content_free_statuses_and_errors() -> None:
+    class ProviderError(Exception):
+        code = 429
+
+    success = make_log_entry(
+        purpose=LLMPurpose.EXTRACTION,
+        model_id="jev-1.14.0",
+        prompt_version="extraction/v11",
+        input_hash="example",
+        cache_hit=False,
+        latency_ms=1000,
+        status=LLMCallStatus.OK,
+        input_tokens=11,
+        output_tokens=3,
+    )
+    cache_hit = success.model_copy(update={"cache_hit": True})
+    failure = make_log_entry(
+        purpose=LLMPurpose.EXTRACTION,
+        model_id="gemini",
+        prompt_version="extraction/v11",
+        input_hash="example",
+        cache_hit=False,
+        latency_ms=1000,
+        status=LLMCallStatus.RATE_LIMITED,
+        error=ProviderError("private provider body"),
+    )
+    unclassified = failure.model_copy(update={"error": "private provider body with |"})
+    usage = load_script()._gateway_usage([success, cache_hit, failure, unclassified])
+
+    assert usage["jev-1.14.0"] == {
+        "calls": 2,
+        "cache_hits": 1,
+        "input_tokens": 11,
+        "output_tokens": 3,
+        "status_counts": {"ok": 2},
+        "error_types": {},
+        "error_codes": {},
+    }
+    assert usage["gemini"]["status_counts"] == {"rate_limited": 2}
+    assert usage["gemini"]["error_types"] == {"ProviderError": 1, "unclassified": 1}
+    assert usage["gemini"]["error_codes"] == {"429": 1}
+    assert "private provider body" not in json.dumps(usage)
+
+
+def test_jev_engine_uses_reviewed_text_and_restores_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_eval = load_script()
+    monkeypatch.setenv("EXTRACTION_PROVIDER", "gemini")
+    monkeypatch.setenv("JEV_GEMINI_ASSIST", "false")
+    monkeypatch.setenv("TYPESAFE_MODEL", "jev-1.14.0")
+    run_eval.get_settings.cache_clear()
+    previous_gateway = run_eval.gateway.get_gateway()
+    run_eval.open_session = Mock(side_effect=AssertionError("no database was requested"))
+    run_eval.current_prompt_version = lambda: "extraction/v11"
+    reviewed = tmp_path / "reviewed.json"
+    reviewed.write_text(json.dumps({"G024": "Reviewed public text"}), encoding="utf-8")
+
+    def extract(_session: Session, raw):
+        """Isolate the runner from HTTP while checking the actual text and engine routing."""
+        assert raw.raw_text == "Reviewed public text"
+        assert run_eval.gateway.get_gateway() is not previous_gateway
+        settings = run_eval.get_settings()
+        assert settings.extraction_provider == "jev" and settings.jev_gemini_assist
+        return ExtractionResult.model_validate(run_of("G024")["result"]).model_copy(
+            update={
+                "prompt_version": run_eval.current_prompt_version(),
+                "status": ExtractionStatus.INVALID,
+                "is_activity": True,
+            }
+        )
+
+    run_eval.extract = Mock(side_effect=extract)
+    args = [
+        "--suite",
+        "extraction",
+        "--item",
+        "G024",
+        "--extraction-engine",
+        "jev-assist",
+        "--llm-mode",
+        "real",
+        "--no-database",
+        "--public-inputs",
+        str(reviewed),
+        "--out",
+        str(tmp_path),
+        "--date",
+        "2026-12-07",
+    ]
+    run_eval.main(args)  # The spec's detection recall counts a positive flag even on INVALID.
+    assert run_eval.gateway.get_gateway() is previous_gateway
+    run_eval.extract.assert_called_once()
+    settings = run_eval.get_settings()
+    assert settings.extraction_provider == "gemini" and not settings.jev_gemini_assist
+    run_eval.get_settings.cache_clear()
+    result = json.loads((tmp_path / "2026-12-07_extraction_v11.json").read_text(encoding="utf-8"))
+    assert result["engine"] == "jev-assist"
+    assert result["model"] == "jev-1.14.0" and result["regulation"] is None
+    assert result["gateway_usage"] == {}
+    assert result["run_stats"]["missed_activities"] == 3
+    assert result["run_stats"]["materialized_true_positives"] == 0
+    assert result["run_stats"]["materialized_expected"] == 1
+    assert result["table"]["detection_recall"]["value"] == 1.0
 
 
 @pytest.mark.parametrize(
