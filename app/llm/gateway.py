@@ -201,6 +201,24 @@ def _correction_text(exc: BaseException) -> str:
     )
 
 
+def _generate_with_timeout(
+    remaining: float,
+    *,
+    send: Callable[..., Any],
+    config: genai_types.GenerateContentConfig,
+) -> Any:
+    """Set the per-call SDK timeout and disable SDK retries for Gemini assist."""
+    # google-genai otherwise copies the short client timeout into X-Server-Timeout.
+    # Gemini rejects that header for short assist budgets. Keep the normal server
+    # deadline and enforce the remaining budget at the client.
+    options = genai_types.HttpOptions(
+        timeout=max(1, int(remaining * 1000)),
+        headers={"X-Server-Timeout": str(REQUEST_TIMEOUT_MS // 1000)},
+        retry_options=genai_types.HttpRetryOptions(attempts=1),
+    )
+    return send(config=config.model_copy(update={"http_options": options}))
+
+
 class Gateway:
     """The gateway with injectable collaborators (tests pass fakes; production uses defaults)."""
 
@@ -307,8 +325,9 @@ class Gateway:
         temperature: float = 0.1,
         cacheable: bool = True,
         user_id: UUID | None = None,
+        timeout_seconds: float | None = None,
     ) -> LLMResult[T]:
-        """[service] Ask the model for JSON that validates against `schema` (docs/03 §6)."""
+        """Ask for validated JSON. A supplied budget permits one live request (docs/03 §6)."""
         settings = self._settings_provider()
         mode = settings.llm_mode
         schema_json = to_gemini_schema(schema)
@@ -355,7 +374,8 @@ class Gateway:
         usage = _Usage()
         extra: str | None = None
         value: T | None = None
-        for attempt in (1, 2):  # attempt 2 is the single corrective retry
+        attempts = 1 if timeout_seconds is not None else 2
+        for attempt in range(1, attempts + 1):
             config = genai_types.GenerateContentConfig(
                 system_instruction=system_instruction,
                 temperature=temperature,
@@ -364,16 +384,12 @@ class Gateway:
             )
             contents = _contents(user_content, extra)
             client = self._get_client(settings)
-            response = self._send(
-                ctx,
-                usage,
-                partial(
-                    client.models.generate_content,
-                    model=ctx.model_id,
-                    contents=contents,
-                    config=config,
-                ),
-            )
+            send = partial(client.models.generate_content, model=ctx.model_id, contents=contents)
+            if timeout_seconds is None:
+                response = self._send(ctx, usage, partial(send, config=config))
+            else:
+                bounded = partial(_generate_with_timeout, send=send, config=config)
+                response = self._send_bounded(ctx, settings, timeout_seconds, bounded)
             usage.add(response)
             try:
                 text = getattr(response, "text", None)
@@ -382,9 +398,9 @@ class Gateway:
                 value = schema.model_validate_json(text)
                 break
             except ValueError as exc:  # pydantic's ValidationError is a ValueError
-                if attempt == 2:
+                if attempt == attempts:
                     self._record(ctx, LLMCallStatus.INVALID_OUTPUT, usage=usage, error=exc)
-                    raise LLMOutputInvalidError() from exc
+                    raise LLMOutputInvalidError() from None
                 extra = _correction_text(exc)
         assert value is not None
         if use_cache:
@@ -736,6 +752,24 @@ class Gateway:
             self._fail(ctx, LLMCallStatus.TIMEOUT, None, _Usage())
         return remaining
 
+    def _send_bounded[R](
+        self, ctx: _Ctx, settings: Settings, budget: float, send: Callable[[float], R]
+    ) -> R:
+        """Send a Gemini assist request without retries and within the remaining job budget."""
+        deadline = ctx.started + budget
+        wait = min(self._remaining(ctx, deadline), MAX_QUOTA_WAIT_SECONDS)
+        if not self._get_bucket(settings).acquire(max_wait_seconds=wait):
+            self._fail(ctx, LLMCallStatus.RATE_LIMITED, None, _Usage())
+        remaining = self._remaining(ctx, deadline)
+        try:
+            response = send(remaining)
+        except Exception as exc:  # noqa: BLE001 - classify SDK errors without logging bodies
+            _, status = _classify_error(exc)
+            self._record(ctx, status, error=exc)
+            raise LLMUnavailableError() from None
+        self._remaining(ctx, deadline)
+        return response
+
     def _send_jev(
         self, ctx: _Ctx, settings: Settings, body: str, key: str, deadline: float
     ) -> httpx.Response:
@@ -943,6 +977,7 @@ def generate_structured[T: BaseModel](
     temperature: float = 0.1,
     cacheable: bool = True,
     user_id: UUID | None = None,
+    timeout_seconds: float | None = None,
 ) -> LLMResult[T]:
     """[service] Structured generation through the process-wide gateway (docs/03 §6)."""
     return get_gateway().generate_structured(
@@ -954,6 +989,7 @@ def generate_structured[T: BaseModel](
         temperature=temperature,
         cacheable=cacheable,
         user_id=user_id,
+        timeout_seconds=timeout_seconds,
     )
 
 

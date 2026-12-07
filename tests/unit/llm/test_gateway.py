@@ -715,8 +715,10 @@ def test_public_signatures_match_doc_03() -> None:
         "temperature",
         "cacheable",
         "user_id",
+        "timeout_seconds",
     ]
     assert structured_sig.parameters["temperature"].default == 0.1
+    assert structured_sig.parameters["timeout_seconds"].default is None
     text_sig = inspect.signature(gateway.generate_text)
     assert list(text_sig.parameters) == [
         "purpose",
@@ -765,3 +767,17 @@ def test_real_http_library_exceptions_are_recognised(package: str) -> None:
     assert _classify_error(lib.ConnectTimeout("t")) == (True, LLMCallStatus.TIMEOUT)
     assert _classify_error(lib.ReadTimeout("t")) == (True, LLMCallStatus.TIMEOUT)
     assert _classify_error(lib.ConnectError("c")) == (True, LLMCallStatus.ERROR)
+
+
+@pytest.mark.parametrize("scripted", [api_error(429), resp(INVALID)])
+def test_bounded_generation_makes_one_attempt(scripted: Any) -> None:
+    h = build(gen=[scripted], monotonic=lambda: 0.0)
+    expected = LLMUnavailableError if isinstance(scripted, Exception) else LLMOutputInvalidError
+    with pytest.raises(expected):
+        structured(h, timeout_seconds=1.25)
+    assert len(h.models.generate_calls) == 1
+    options = h.models.generate_calls[0]["config"].http_options
+    assert options.timeout == 1250
+    assert options.headers == {"X-Server-Timeout": "30"}
+    assert options.retry_options.attempts == 1
+    assert h.sleeps == []
