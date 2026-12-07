@@ -56,6 +56,10 @@
 {%- endif -%}
 {%- endmacro %}
 
+{% macro postponed_badge() -%}
+<span class="badge badge-status-pending">Tạm hoãn</span>
+{%- endmacro %}
+
 {% macro confidence_badge(level) -%}
 {%- set key = level.value if (level is not none and level.value is defined) else level -%}
 {%- set labels = {"high": "Cao", "medium": "Trung bình", "low": "Thấp"} -%}

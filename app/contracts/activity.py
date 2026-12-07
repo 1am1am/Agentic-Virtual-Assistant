@@ -140,6 +140,7 @@ class ActivitySummaryDTO(FrozenModel):
     registration_deadline: datetime | None
     tags: list[ActivityTag]
     status: ActivityStatus
+    schedule_postponed: bool = False
     # Read from the view activity_drl_filter (owned by M5); None if not evaluated.
     overall_basis: OverallBasis | None
 

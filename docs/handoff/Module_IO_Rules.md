@@ -80,6 +80,7 @@ A module may call any module in a **lower** layer. Same-layer calls are listed e
 | L5 | `app/modules/tracker` (`service.py`) | M8 |
 | L5 | `app/modules/ingestion` (`service.py`), `app/modules/verification` (`service.py`) | M9 |
 | L6 | `app/modules/recommendation` (`service.py`) | M7 |
+| L6 | `app/modules/discord` (`service.py`) | Discord MVP owner |
 | Edge | every module's `web.py`; `app/main.py`; `app/jobs.py`; `scripts/`; `tests/` | — |
 
 **IO-13** The `drl` package has **two** entry files: `regulation.py` (M4, L1) and `service.py` (M5, L4). M5's internal files may import `regulation.py`; M4's files must never import M5 files.
@@ -100,6 +101,7 @@ A module may call any module in a **lower** layer. Same-layer calls are listed e
 | M8 tracker | `catalog`, `drl.service`, `notifications`, `profile`, `calendar` |
 | M9 ingestion/verification | `extraction`, `catalog`, `notifications`, `quality.guardrails`, `llm` (P1 poster only) |
 | M7 recommendation | `catalog`, `drl.service`, `drl.regulation`, `profile`, `tracker`, `calendar`, `verification` (`list_reported_activity_ids`) |
+| Discord MVP | `catalog` (public search/read and recent revisions), `notifications` (owner-scoped delivered reads), `tracker` (current reminder expiry) |
 
 **IO-16** These v1.2 calls are **removed** because they create cycles `[v1.3]`:
 
@@ -281,10 +283,10 @@ class UserContextChanged(DomainEvent):                      # replaces CalendarS
 
 | Event | Published by (function) | Subscribers and their action |
 |---|---|---|
-| `ActivityPublished` | M6: `publish_activity`; `upsert_from_extraction` and `create_manual_activity` when the result is `published` | M5 `evaluate_activity(activity_id)` |
-| `ActivityChanged` | M6: any function that writes a revision with ≥ 1 change, **except** `set_cancelled` | M5 `evaluate_activity(force=True)` if `drl_relevant`; M8 notify `planned`/`registered` users except `actor_user_id` and reschedule reminders if `significant` |
-| `ActivityCancelled` | M6: `set_cancelled` | M8 notify `planned`/`registered` users (type `activity_changed`) and cancel their reminders |
-| `ActivityMerged` | M6: `merge_into` | M8 move participations (keep the more advanced status); M7 move `hidden_activities` rows; M9 close open tasks of `from_activity_id` |
+| `ActivityPublished` | M6: `publish_activity`; `upsert_from_extraction` and `create_manual_activity` when the result is `published` | M5 `evaluate_activity(activity_id)`. The Discord feed queues public card when activated |
+| `ActivityChanged` | M6: any function that writes a revision with ≥ 1 change, **except** `set_cancelled` | M5 `evaluate_activity(force=True)` if `drl_relevant`; M8 notify `planned`/`registered` users except `actor_user_id` and reschedule reminders if `significant`. The Discord feed refreshes a mirrored card |
+| `ActivityCancelled` | M6: `set_cancelled` | M8 notify `planned`/`registered` users (type `activity_changed`) and cancel their reminders. The Discord feed updates a mirrored card as cancelled |
+| `ActivityMerged` | M6: `merge_into` | M8 move participations (keep the more advanced status); M7 move `hidden_activities` rows; M9 close open tasks of `from_activity_id`. The Discord feed refreshes visibility for the mirrored source card |
 | `RegulationActivated` | M4: `activate_version` | M5 re-evaluate published, not-ended activities |
 | `UserContextChanged` | M5 (score entries, target), M7 calendar (connect, sync, select calendars, disconnect), M8 (profile, busy slots, transitions) | M7 recommendation clears the user's cache (its own actions, such as hide, clear the cache directly) |
 

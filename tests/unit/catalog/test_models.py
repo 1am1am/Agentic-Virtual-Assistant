@@ -393,12 +393,12 @@ def test_compile_pg_ddl_all_indexes(fresh_base_with_standins: type[DeclarativeBa
 def test_exact_columns_and_nullability_activities(
     fresh_base_with_standins: type[DeclarativeBase],
 ) -> None:
-    """Verify exact 37 owned columns on activities matching DB doc 4.4 and DTO alignment."""
+    """Verify exact 38 owned columns on activities matching DB doc 4.4 and DTO alignment."""
     clock = _make_clock()
     bundle = _catalog_models_for(fresh_base_with_standins, now_fn=clock)
     cols = bundle.Activity.__table__.c
 
-    assert len(cols) == 37
+    assert len(cols) == 38
 
     # Non-nullable columns:
     expected_not_null = {
@@ -411,6 +411,7 @@ def test_exact_columns_and_nullability_activities(
         "tags",
         "explicit_drl",
         "status",
+        "schedule_postponed",
         "confidence_level",
         "missing_fields",
         "warnings",

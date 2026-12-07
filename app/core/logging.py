@@ -39,6 +39,8 @@ _KEY_VALUE_RE = re.compile(
     r"auth_smtp_password|current_password|password_confirmation)\b"
     r"""(["']?\s*[:=]\s*)(\[REDACTED\]|"[^"]*"|'[^']*'|[^\s,;&)}\]]+)"""
 )
+_DISCORD_CALLBACK_QUERY_RE = re.compile(r"(/settings/discord/callback)\?[^\s\"']*")
+
 # Sensitive query parameters; "code", "state" and "key" only count inside a URL query.
 _QUERY_RE = re.compile(
     r"(?i)(?<=[?&])(code|state|key|token|access_token|refresh_token|id_token|client_secret|"
@@ -65,6 +67,7 @@ def redact(text: str) -> str:
     >>> redact("nothing secret here")
     'nothing secret here'
     """
+    text = _DISCORD_CALLBACK_QUERY_RE.sub(r"\1", text)
     text = _HEADER_RE.sub(rf"\1\2{REDACTED}", text)
     text = _KEY_VALUE_RE.sub(rf"\1\2{REDACTED}", text)
     text = _QUERY_RE.sub(rf"\1={REDACTED}", text)
@@ -124,4 +127,5 @@ def configure_logging(level: str | int = "INFO") -> None:
         logger = logging.getLogger(name)
         logger.handlers.clear()
         logger.propagate = True
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    for name in ("httpx", "httpx2", "httpcore", "httpcore2"):
+        logging.getLogger(name).setLevel(logging.WARNING)

@@ -36,6 +36,7 @@ from app.core import timeutil
 from app.core.accounts import purge_expired_auth_state
 from app.core.security import MIN_SECRET_KEY_LENGTH
 from app.modules.calendar import jobs as calendar_jobs
+from app.modules.discord import jobs as discord_jobs
 from app.modules.drl import jobs as drl_jobs
 from app.modules.ingestion import jobs as ingestion_jobs
 from app.modules.notifications import service as notifications_service
@@ -200,6 +201,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     check_startup_config(settings)
     scheduler = build_scheduler()
     register_jobs(scheduler)
+    if discord_jobs.enabled(settings):
+        run_discord = discord_jobs.runner(settings)
+        scheduler.add_job(
+            lambda: _run_safely("discord-dispatch", run_discord),
+            "interval",
+            seconds=10,
+            id="discord-dispatch",
+            max_instances=1,
+            coalesce=True,
+        )
     scheduler.start()
     start_startup_jobs()
     try:

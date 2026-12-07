@@ -14,7 +14,7 @@ Status changes happen ONLY through ``track`` / ``transition`` (M08 §12 hard rul
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import select
@@ -27,10 +27,12 @@ from app.contracts.enums import (
     ActivityStatus,
     AttendanceRequirement,
     EvidenceKind,
+    NotificationType,
     ParticipantRole,
     ParticipationStatus,
 )
 from app.contracts.events import UserContextChanged
+from app.contracts.notifications import NotificationDTO
 from app.contracts.tracker import ParticipationDTO, StatusHistoryEntry, TransitionRequest
 from app.core import events, timeutil
 from app.core.errors import InvalidTransitionError, NotFoundError, ValidationError
@@ -354,6 +356,47 @@ def get_participation_for_activity(
         return None
     activity = integrations.get_activity(db, activity_id, viewer_user_id=user_id)
     return _to_dto(db, row, activity, timeutil.now())
+
+
+def current_reminder_expiry(
+    db: Session,
+    user_id: UUID,
+    activity: ActivityDTO,
+    notification: NotificationDTO,
+) -> datetime | None:
+    """Return the actual deadline/start only if this reminder still matches the current schedule."""
+    if (
+        activity.status != ActivityStatus.PUBLISHED
+        or notification.activity_id != activity.id
+        or notification.type
+        not in (NotificationType.REMINDER_DEADLINE, NotificationType.REMINDER_START)
+    ):
+        return None
+    row = db.scalar(
+        select(Participation).where(
+            Participation.user_id == user_id, Participation.activity_id == activity.id
+        )
+    )
+    if not row:
+        return None
+    selected = _selected(row)
+    candidates = reminders.plan_reminders(
+        activity, PS(row.status), selected, None, notification.due_at - timedelta(microseconds=1)
+    )
+    session_id = notification.payload.session_id
+    if not any(
+        planned.type == notification.type
+        and planned.due_at == notification.due_at
+        and planned.payload.session_id == session_id
+        for planned in candidates
+    ):
+        return None
+    if notification.type == NotificationType.REMINDER_DEADLINE:
+        return activity.registration_deadline
+    return next(
+        (start for key, start, _ in timing.timed_starts(activity, selected) if key == session_id),
+        None,
+    )
 
 
 def list_tracker_user_ids(

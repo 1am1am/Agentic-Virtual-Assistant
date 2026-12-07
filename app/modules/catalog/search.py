@@ -261,12 +261,13 @@ def _build_activity_search_predicates(
 
     # 5. Past activities
     if not query.include_past:
-        predicates.append(
-            or_(
-                models.Activity.end_at.is_(None),
-                models.Activity.end_at > now,
-            )
-        )
+        past_clauses = [
+            models.Activity.end_at.is_(None),
+            models.Activity.end_at > now,
+        ]
+        if hasattr(models.Activity, "schedule_postponed"):
+            past_clauses.insert(0, models.Activity.schedule_postponed.is_(True))
+        predicates.append(or_(*past_clauses))
 
     # 6. Registration open only
     if query.registration_open_only:

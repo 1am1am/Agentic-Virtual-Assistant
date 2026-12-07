@@ -5,6 +5,7 @@ Shared platform code (owner M1). Any module may import it.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 """
 
+from datetime import datetime
 from email.errors import HeaderParseError
 from email.headerregistry import Address
 from enum import StrEnum
@@ -76,6 +77,18 @@ class Settings(BaseSettings):
     # of this variable from .env until M4 switches to this field).
     allow_test_regulation: bool = False
     feature_llm_change_summary: bool = False
+    feature_discord_enabled: bool = False
+    feature_discord_dms_enabled: bool = False
+    feature_discord_digest_enabled: bool = False
+    discord_app_id: str = ""
+    discord_guild_id: str = ""
+    discord_feed_channel_id: str = ""
+    discord_command_channel_id: str = ""
+    discord_public_key: str = ""
+    discord_bot_token: SecretStr = SecretStr("")
+    discord_client_secret: SecretStr = SecretStr("")
+    discord_oauth_redirect_uri: str = ""
+    discord_feed_activated_at: datetime | None = None
     auth_smtp_host: str = ""
     auth_smtp_port: int = Field(default=587, ge=1, le=65535)
     auth_smtp_mode: Literal["starttls", "tls", "plain"] = "starttls"
@@ -127,6 +140,17 @@ class Settings(BaseSettings):
         ):
             raise ValueError("Account email needs PUBLIC_BASE_URL set to the app origin")
         return self
+
+    @field_validator("discord_feed_activated_at", mode="before")
+    @classmethod
+    def _parse_discord_activation(cls, value: object) -> datetime | None:
+        """An invalid activation time turns off the feed without stopping the web process."""
+        if isinstance(value, str):
+            try:
+                value = datetime.fromisoformat(value)
+            except ValueError:
+                return None
+        return value if isinstance(value, datetime) and value.utcoffset() is not None else None
 
     @field_validator("database_url")
     @classmethod

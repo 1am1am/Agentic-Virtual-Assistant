@@ -1040,3 +1040,22 @@ def test_catalog_detail_empty_sessions_state(
     # Empty sessions must say unknown/no supplied session info, NOT assert activity has no sessions
     assert "Chưa có thông tin các buổi hoạt động." in rendered
     assert "Hoạt động không chia buổi riêng lẻ" not in rendered
+
+
+@pytest.mark.parametrize(
+    "status",
+    [ActivityStatus.PENDING_REVIEW, ActivityStatus.PENDING_CONFIRMATION],
+)
+def test_catalog_detail_pending_skips_revisions_htmx_fetch(
+    jinja_env: jinja2.Environment,
+    status: ActivityStatus,
+) -> None:
+    template = jinja_env.get_template("catalog/detail.html")
+    act_id = uuid4()
+    act = make_sample_detail(activity_id=act_id, status=status)
+    ctx = build_catalog_detail_context(act)
+    rendered = template.render(**ctx)
+
+    assert 'id="partial-slot-revisions"' in rendered
+    assert f'hx-get="/partials/revisions/{act_id}"' not in rendered
+    assert "Lịch sử chỉ hiển thị sau khi hoạt động được công bố." in rendered

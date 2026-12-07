@@ -214,7 +214,7 @@ def _imports(path: Path) -> list[ast.stmt]:
 
 
 def test_model_files_were_found() -> None:
-    assert len(_MODEL_FILES) == 14  # 13 modules + __init__.py
+    assert len(_MODEL_FILES) == 15  # 14 modules + __init__.py
 
 
 @pytest.mark.parametrize("path", _MODEL_FILES, ids=lambda p: p.name)

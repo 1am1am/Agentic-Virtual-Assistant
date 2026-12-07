@@ -106,6 +106,8 @@ def plan_reminders(
     Lỗi: không có.
     Tác dụng: không có.
     """
+    if activity.schedule_postponed:
+        return []
     reminders: list[PlannedReminder] = []
     title = activity.title
     if status in (PS.INTERESTED, PS.PLANNED) and activity.registration_deadline:

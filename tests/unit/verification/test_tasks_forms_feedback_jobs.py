@@ -518,6 +518,7 @@ def test_notice_confirmation_cancel_vs_postpone_with_and_without_schedule_and_am
 
     act = _make_activity_dto(activity_id, created_by=user_id, status=ActivityStatus.PUBLISHED)
     cancelled_calls: list[tuple[UUID | None, UUID, UUID | None]] = []
+    postponed_calls: list[tuple[UUID | None, UUID, UUID | None]] = []
     applied_edits: list[tuple[UUID | None, UUID, ActivityEdit, RevisionReason]] = []
 
     monkeypatch.setattr(
@@ -529,6 +530,11 @@ def test_notice_confirmation_cancel_vs_postpone_with_and_without_schedule_and_am
         verification_service._catalog_service,
         "set_cancelled",
         lambda _db, actor, aid, rid: cancelled_calls.append((actor, aid, rid)),
+    )
+    monkeypatch.setattr(
+        verification_service._catalog_service,
+        "set_postponed",
+        lambda _db, actor, aid, rid: postponed_calls.append((actor, aid, rid)),
     )
     monkeypatch.setattr(
         verification_service._catalog_service,
@@ -690,6 +696,7 @@ def test_notice_confirmation_cancel_vs_postpone_with_and_without_schedule_and_am
     )
     assert res_postpone_no_sched.status == ActivityStatus.PUBLISHED
     assert len(cancelled_calls) == 0
+    assert postponed_calls == [(user_id, activity_id, raw_id)]
     assert len(applied_edits) == 0  # Old schedule preserved intact!
     assert t_postpone_no_sched.status == TaskStatus.ANSWERED.value
 

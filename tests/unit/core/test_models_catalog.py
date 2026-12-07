@@ -60,6 +60,7 @@ ACTIVITY_COLUMNS = {
     "tags": ("TEXT[]", False),
     "explicit_drl": ("JSONB", False),
     "status": ("TEXT", False),
+    "schedule_postponed": ("BOOLEAN", False),
     "reject_reason": ("TEXT", True),
     "merged_into_id": ("UUID", True),
     "confidence_level": ("TEXT", False),

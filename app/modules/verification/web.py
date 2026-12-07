@@ -51,6 +51,7 @@ from app.modules.verification.forms import (
     validate_merge_conflict_choices,
 )
 from app.modules.verification.tasks import (
+    InvalidStateError,
     NotFoundError,
     NotSubmitterError,
     TaskClosedError,
@@ -581,10 +582,14 @@ def get_submitter_edit_page(
     id: UUID,
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
-) -> HTMLResponse:
+) -> Response:
     activity = _catalog_service.get_activity(db, id, viewer_user_id=user.id)
     if activity.created_by != user.id:
         raise NotSubmitterError("Chỉ người đăng hoạt động mới có quyền chỉnh sửa.")
+    if activity.status == ActivityStatus.PENDING_CONFIRMATION:
+        return _redirect_or_hx(request, f"/confirm/{id}")
+    if activity.status == ActivityStatus.CANCELLED:
+        raise InvalidStateError("Hoạt động đã hủy không thể chỉnh sửa.")
     return render_template(
         "ingestion/manual_form.html",
         {
@@ -610,6 +615,10 @@ async def post_submitter_edit_page(
     activity = _catalog_service.get_activity(db, id, viewer_user_id=user.id)
     if activity.created_by != user.id:
         raise NotSubmitterError("Chỉ người đăng hoạt động mới có quyền chỉnh sửa.")
+    if activity.status == ActivityStatus.PENDING_CONFIRMATION:
+        return _redirect_or_hx(request, f"/confirm/{id}")
+    if activity.status == ActivityStatus.CANCELLED:
+        raise InvalidStateError("Hoạt động đã hủy không thể chỉnh sửa.")
 
     form = await request.form()
     form_dict = {k: form.get(k) for k in form}

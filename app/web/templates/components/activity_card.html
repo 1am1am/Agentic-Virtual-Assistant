@@ -1,12 +1,18 @@
 {# activity_card(activity, extras=None) | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
-{% from "components/badge.html" import basis_badge, status_badge %}
+{% from "components/badge.html" import basis_badge, postponed_badge, status_badge %}
 {% macro activity_card(activity, extras=None) %}
 <article class="activity-card" data-activity-id="{{ activity.id }}">
   {#- Time column of the activity tray. vn_datetime prints "Thứ Bảy, 21/11/2026 · 07:30" (Frontend §5); the
       part after " · " is the clock time, shown large. An end on the same day shows only its time. -#}
   <div class="cq-when activity-schedule">
     <span class="schedule-label">Thời gian:</span>
-    {% if activity.start_at is not none %}
+    {% if activity.schedule_postponed | default(false) %}
+      <span class="schedule-value cq-when__date">Tạm hoãn</span>
+      <span class="cq-when__time is-unknown">Chưa công bố thời gian mới</span>
+      {% if activity.start_at is not none %}
+        <span class="cq-when__end">Lịch cũ: {{ activity.start_at | vn_datetime if activity.start_has_time else activity.start_at | vn_date }}</span>
+      {% endif %}
+    {% elif activity.start_at is not none %}
       {% if activity.start_has_time %}
         {% set start_parts = (activity.start_at | vn_datetime).split(' · ') %}
         <span class="schedule-value cq-when__date">{{ start_parts[0] }}</span>
@@ -32,6 +38,9 @@
     <div class="activity-meta-badges">
       {% if activity.status %}
         {{ status_badge(activity.status) }}
+      {% endif %}
+      {% if activity.schedule_postponed | default(false) %}
+        {{ postponed_badge() }}
       {% endif %}
 
       {% if activity.overall_basis == "mixed" %}
