@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from uuid import uuid4
 
+from bs4 import BeautifulSoup
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -50,6 +51,22 @@ def test_admin_route_rejects_regular_user_and_allows_admin() -> None:
     resp_admin = admin_client.get("/admin")
     assert resp_admin.status_code == 200
     assert "Khu vực quản trị" in resp_admin.text
+
+
+def test_admin_home_groups_the_review_action_and_reference_links() -> None:
+    response = TestClient(_test_app("admin")).get("/admin")
+    page = BeautifulSoup(response.text, "html.parser")
+    main = page.find("main")
+    assert main is not None
+    assert main.h1.get_text(strip=True) == "Khu vực quản trị"
+    assert [link["href"] for link in main.select("a[href]")] == [
+        "/admin/moderation",
+        "/sources",
+        "/dashboard",
+    ]
+    primary = main.select_one('[aria-labelledby="admin-review-title"] a[role="button"]')
+    assert primary is not None and primary["href"] == "/admin/moderation"
+    assert main.select_one('[aria-labelledby="admin-reference-title"] a[href="/dashboard"]')
 
 
 def test_base_template_shows_admin_nav_only_for_admin() -> None:

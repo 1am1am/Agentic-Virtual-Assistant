@@ -1,14 +1,42 @@
 {# Admin landing page (/admin) | Owner: M5 | Plan 3 RBAC #}
 {% extends "base.html" %}
-{% block title %}Quản trị — CampusQuest{% endblock %}
+{% from "components/icon.html" import icon %}
+{% block title %}Quản trị - CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
 {% block content %}
-  <main class="container">
-    <h1>Khu vực quản trị</h1>
-    <p>Bạn đang đăng nhập với quyền quản trị viên.</p>
-    <p>
-      <a href="/admin/moderation" role="button">Hàng đợi duyệt bài</a>
-      <a href="/sources">Xem nguồn thông báo mới</a> ·
-      <a href="/dashboard">Bảng điểm ĐRL</a>
-    </p>
-  </main>
+<main class="container cq-admin-home" aria-labelledby="admin-title">
+  <header class="cq-page-head">
+    <h1 id="admin-title">Khu vực quản trị</h1>
+    <p>Kiểm tra thông báo hoạt động trước khi công bố.</p>
+  </header>
+
+  <div class="cq-admin-grid">
+    <section class="cq-panel cq-admin-review" aria-labelledby="admin-review-title">
+      <span class="cq-admin-review__icon">{{ icon("check") }}</span>
+      <div>
+        <h2 id="admin-review-title">Hàng đợi duyệt bài</h2>
+        <p>Đối chiếu thông tin trích xuất với thông báo gốc, rồi chọn duyệt hoặc từ chối từng bài.</p>
+      </div>
+      <a href="/admin/moderation" role="button">Mở hàng đợi</a>
+    </section>
+
+    <section class="cq-panel cq-admin-reference" aria-labelledby="admin-reference-title">
+      <h2 id="admin-reference-title">Tra cứu nhanh</h2>
+      <ul>
+        <li>
+          <a href="/sources" aria-labelledby="admin-sources-label" aria-describedby="admin-sources-hint">
+            <strong id="admin-sources-label">Nguồn thông báo mới</strong>
+            <span id="admin-sources-hint">Xem bài mới từ các trang của Trường và Khoa.</span>
+          </a>
+        </li>
+        <li>
+          <a href="/dashboard" aria-labelledby="admin-drl-label" aria-describedby="admin-drl-hint">
+            <strong id="admin-drl-label">Bảng điểm ĐRL</strong>
+            <span id="admin-drl-hint">Xem điểm rèn luyện của tài khoản đang đăng nhập.</span>
+          </a>
+        </li>
+      </ul>
+    </section>
+  </div>
+</main>
 {% endblock %}

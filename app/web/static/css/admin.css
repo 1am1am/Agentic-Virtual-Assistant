@@ -1,0 +1,89 @@
+/* Admin landing workspace. Shared tokens and controls come from app.css. */
+.cq-admin-grid {
+  display: grid;
+  gap: var(--cq-s4);
+  align-items: stretch;
+}
+
+.cq-admin-grid > .cq-panel {
+  padding: clamp(var(--cq-s5), 4vw, var(--cq-s8));
+}
+
+.cq-admin-review {
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  gap: var(--cq-s5);
+  background: var(--cq-tray-mint);
+  border-color: var(--cq-tray-mint-edge);
+}
+
+.cq-admin-review__icon {
+  display: grid;
+  place-items: center;
+  inline-size: var(--cq-tap);
+  block-size: var(--cq-tap);
+  border: 1px solid var(--cq-tray-mint-edge);
+  border-radius: var(--cq-radius);
+  background: var(--cq-surface);
+  color: var(--cq-action);
+}
+
+.cq-admin-review h2 {
+  font-size: var(--cq-text-2xl);
+  margin-block-end: var(--cq-s2);
+}
+
+.cq-admin-review p {
+  max-inline-size: 42ch;
+  margin: 0;
+}
+
+.cq-admin-reference {
+  background: var(--cq-tray-cream);
+  border-color: var(--cq-tray-cream-edge);
+}
+
+.cq-admin-reference ul {
+  display: grid;
+  gap: var(--cq-s2);
+  margin: 0;
+  padding: 0;
+}
+
+.cq-admin-reference li {
+  margin: 0;
+  list-style: none;
+}
+
+.cq-admin-reference li a {
+  display: grid;
+  gap: var(--cq-s1);
+  min-block-size: var(--cq-tap);
+  padding: var(--cq-s3) var(--cq-s4);
+  border: 1px solid var(--cq-rule);
+  border-radius: var(--cq-radius);
+  background: var(--cq-surface);
+  text-decoration: none;
+}
+
+.cq-admin-reference li a strong {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.cq-admin-reference li a span {
+  color: var(--cq-ink-2);
+  font-size: var(--cq-text-sm);
+}
+
+.cq-admin-reference li a:hover {
+  border-color: var(--cq-action);
+}
+
+@media (min-width: 52rem) {
+  .cq-admin-grid {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: var(--cq-s6);
+  }
+}
