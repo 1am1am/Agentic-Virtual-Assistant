@@ -21,7 +21,7 @@ Return a ranked, explained list of activities that best close the student's ĐRL
 **Google Calendar**
 - Google Cloud project setup in testing mode (Day 1–2): OAuth consent screen, Web client with redirect `http://localhost:8000/calendar/oauth/callback`, all team/demo Google accounts as test users; client ID/secret shared via the password manager.
 - Verify scopes and API calls with a smoke script (DEV-07).
-- `google_client.py` (real + fake), OAuth with `state` + PKCE, Fernet-encrypted refresh token, free/busy sync (now → +60 days), optional calendar selection, start-up sync of stale connections, disconnect (revoke + delete), `/calendar` page with preview of imported busy blocks (times only).
+- `google_client.py` (real + fake), OAuth with `state` + PKCE, Fernet-encrypted refresh token, free/busy sync (now → +60 days), optional calendar selection, start-up sync of stale connections, disconnect (revoke + delete), `/calendar/settings` page with preview of imported busy blocks (times only).
 - CAL-01: `google_calendar_link` and `.ics` (pure), add-to-calendar partial for the tracker.
 
 ## 3. Inputs and outputs
@@ -49,7 +49,7 @@ preference: {no_interests_default: 0.5, format_bonus: 0.1, embedding_weight: 0.0
 Settings: `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URI`, `CALENDAR_TOKEN_KEY`, `GOOGLE_CALENDAR_MODE=real|fake`, `PUBLIC_BASE_URL=http://localhost:8000`.
 
 ## 5. APIs and interfaces
-Doc 03 §4.9, §4.10, §7. Pure ranking helpers: `components_for(...)`, `rank_score(...)`, `reasons(...)`. Routes: `/`, `/recommendations`, `/partials/for-me/{id}`, `POST /recommendations/hide`, `POST /recommendations/not-interested`, `/calendar`, `POST /calendar/connect|sync|calendars|disconnect`, `/calendar/oauth/callback`, `/partials/add-to-calendar/{participation_id}`, `/activities/{id}/calendar.ics`.
+Doc 03 §4.9, §4.10, §7. Pure ranking helpers: `components_for(...)`, `rank_score(...)`, `reasons(...)`. Routes: `/`, `/recommendations`, `/partials/for-me/{id}`, `POST /recommendations/hide`, `POST /recommendations/not-interested`, `/calendar` (month view), `/calendar/day/{date}`, `/calendar/busy/{date}`, `/calendar/modal/activity/{id}`, `/calendar/settings`, `POST /calendar/connect|sync|calendars|disconnect`, `/calendar/oauth/callback`, `/partials/add-to-calendar/{participation_id}`, `/activities/{id}/calendar.ics`.
 
 ## 6. Dependencies
 | Needs | From | When | If late |
@@ -69,7 +69,7 @@ Doc 03 §4.9, §4.10, §7. Pure ranking helpers: `components_for(...)`, `rank_sc
 
 **Connect Google Calendar:**
 1. `POST /calendar/connect` → `start_oauth` → state + PKCE verifier stored in the signed session → redirect to Google.
-2. Callback: compare `state`; error/denied → message "Bạn chưa cấp quyền. Bạn vẫn có thể nhập lịch bận thủ công." → `exchange_code` → require a refresh token → encrypt and store, scopes, `calendar_ids=["primary"]` → `sync_busy_intervals` → redirect to `/calendar` (or back to onboarding step 3).
+2. Callback: compare `state`; error/denied → message "Bạn chưa cấp quyền. Bạn vẫn có thể nhập lịch bận thủ công." → `exchange_code` → require a refresh token → encrypt and store, scopes, `calendar_ids=["primary"]` → `sync_busy_intervals` → redirect to `/calendar/settings` (or back to onboarding step 3).
 3. Sync: refresh access token (in memory) → free/busy for selected calendars, now → +60 days, `timeZone=Asia/Ho_Chi_Minh` → delete + insert intervals in one transaction → `last_synced_at` → `UserContextChanged(reason="calendar")`.
 4. `invalid_grant` (expired after ~7 days in testing mode, or revoked) → status `expired`, banner "Kết nối Google Calendar đã hết hạn — Kết nối lại"; keep old intervals but label them "có thể đã cũ".
 5. Disconnect: revoke (best effort) → delete connection + intervals → `UserContextChanged(reason="calendar")`.
@@ -93,7 +93,7 @@ Doc 03 §4.9, §4.10, §7. Pure ranking helpers: `components_for(...)`, `rank_sc
 - Performance: 1,000 activities, p95 ≤ 2 s.
 
 ## 10. Files / components
-`app/modules/recommendation/{service,eligibility,ranking,explain,config,handlers,web}.py` (P1: `interest.py`), `app/modules/calendar/{service,google_client,oauth,links,ics,jobs,web}.py`, `app/models/{recommendation,calendar}.py`, `data/config/ranking.yaml`, `scripts/smoke_google_calendar.py`, templates `recommendation/{home,list,item}.html`, `calendar/{settings,preview}.html`, `components/{for_me_box,add_to_calendar}.html`, `tests/fixtures/calendar/default.json`, tests.
+`app/modules/recommendation/{service,eligibility,ranking,explain,config,handlers,web}.py` (P1: `interest.py`), `app/modules/calendar/{service,google_client,oauth,links,ics,jobs,web}.py`, `app/models/{recommendation,calendar}.py`, `data/config/ranking.yaml`, `scripts/smoke_google_calendar.py`, templates `recommendation/{home,list,item}.html`, `calendar/{month,settings,preview,_grid,_day_list,_busy_modal,_event_modal}.html`, `components/{for_me_box,add_to_calendar}.html`, `tests/fixtures/calendar/default.json`, tests.
 
 ## 11. Acceptance criteria
 REC-01, REC-03, REC-04, CAL-01, CAL-02 rows (spec §6.8.3); S3, S5, S9; scenario suite passes; every item shows 2–4 reasons and all mandatory warnings; free/busy sync ≤ 10 s; no calendar titles in the DB; disconnect leaves no calendar rows.

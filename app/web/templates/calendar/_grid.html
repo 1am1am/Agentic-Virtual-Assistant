@@ -27,6 +27,12 @@
     </nav>
   </div>
 
+  {% if busy_warning %}
+    <div class="flash flash-warning" role="status">
+      <span class="flash-text">Không tải được lịch bận lúc này. Các lớp khác vẫn hiển thị.</span>
+    </div>
+  {% endif %}
+
   {% if truncated_limit %}
     <div class="flash flash-warning" role="status">
       <span class="flash-text">Hiển thị {{ truncated_limit }} hoạt động đầu tiên của lớp "{{ all_layer_label }}".</span>
@@ -65,7 +71,7 @@
               {% for pill in cell.pills.visible %}
                 <li>
                   {% if pill.kind == "activity" %}
-                    <button type="button"
+                    <a href="/activities/{{ pill.activity_id }}"
                             class="cq-cal-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}{% if pill.cancelled %} cq-cal-pill--cancelled{% endif %}"
                             {% if pill.cancelled %}aria-label="{{ pill.tooltip }}"{% endif %}
                             hx-get="{{ pill.modal_url }}"
@@ -77,7 +83,7 @@
                       {% if pill.time_label %}<span class="cq-cal-pill__time">{{ pill.time_label }}</span>{% endif %}
                       <span class="cq-cal-pill__title">{{ pill.title }}</span>
                       {% if pill.category_code %}<span class="cq-cal-pill__cat">{{ pill.category_code }}</span>{% endif %}
-                    </button>
+                    </a>
                   {% else %}
                     <button type="button"
                             class="cq-cal-pill {{ pill.color_class }} cq-cal-pill--layer-busy"

@@ -11,7 +11,9 @@
 </div>
 
 <div class="cq-cal-modal__content">
-  {% if ranges %}
+  {% if busy_warning %}
+    <p class="flash flash-warning" role="status">Không tải được lịch bận lúc này.</p>
+  {% elif ranges %}
     <ul>
       {% for range in ranges %}
         <li>{{ range.time_range_label }} · {{ range.detail_text }}</li>

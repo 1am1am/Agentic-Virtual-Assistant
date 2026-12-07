@@ -12,12 +12,17 @@
 </div>
 
 <div class="cq-cal-modal__content">
+  {% if busy_warning %}
+    <div class="flash flash-warning" role="status">
+      <span class="flash-text">Không tải được lịch bận lúc này.</span>
+    </div>
+  {% endif %}
   {% if pills %}
     <ul class="cq-cal-day-list">
       {% for pill in pills %}
         <li class="cq-cal-day-item">
           {% if pill.kind == "activity" %}
-            <button type="button"
+            <a href="/activities/{{ pill.activity_id }}"
                     class="cq-cal-day-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}{% if pill.cancelled %} cq-cal-pill--cancelled{% endif %}"
                     hx-get="{{ pill.modal_url }}"
                     hx-target="#calendar-modal-body"
@@ -32,7 +37,7 @@
                 {% if pill.category_code %}<span class="badge cq-cal-cat-badge">{{ pill.category_code }}</span>{% endif %}
                 <span class="badge badge-outline">{{ pill.layer_label }}</span>
               </span>
-            </button>
+            </a>
           {% else %}
             <button type="button"
                     class="cq-cal-day-pill {{ pill.color_class }} cq-cal-pill--layer-busy"
@@ -54,7 +59,7 @@
         </li>
       {% endfor %}
     </ul>
-  {% else %}
+  {% elif not busy_warning %}
     <p class="cq-muted">Không có hoạt động hay lịch bận nào trong ngày này.</p>
   {% endif %}
 </div>

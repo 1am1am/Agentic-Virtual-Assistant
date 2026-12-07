@@ -164,6 +164,14 @@ Open items for this CR:
 | Still say "localhost" without the production exception: `docs/01_Architecture_Overview.md` (P10, §10, ADR "public hosting out of scope"), `docs/README.md`, `docs/planning/03_Integration_and_Testing.md` | M1 | Not in the T1.12.2 file list; propose a follow-up edit in the same CR |
 | The plan names `docs/04_Local_Runtime_and_Demonstration.md`; the real path is `docs/planning/04_Local_Runtime_and_Demonstration.md` (edited there) | M1 | Ruling recorded |
 
+## Calendar month view (Plan 5, CR recorded on 2026-12-07)
+
+| Topic | Decision | Affects |
+|---|---|---|
+| Routes | `/calendar` is now the month view; the Google connection page moved to `/calendar/settings`. New fragments: `/calendar/day/{date}`, `/calendar/busy/{date}`, `/calendar/modal/activity/{activity_id}` | M7, M8 |
+| Owner | M8 does the Plan 5 work in place of M7 | M7, M8 |
+| Contracts, schema | No change. `CONTRACTS_VERSION` unchanged; no migration | M1 |
+
 ## GitHub setup (repository `1am1am/Agentic-Virtual-Assistant`)
 
 Done in the repository files: PR template, issue templates (Task, Contract change), CODEOWNERS skeleton, `.gitattributes`, CI workflow (`.github/workflows/ci.yml`), pre-commit config (T1.1).

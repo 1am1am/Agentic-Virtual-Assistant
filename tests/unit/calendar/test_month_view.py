@@ -35,7 +35,7 @@ from app.contracts.recommendation import (
 )
 from app.contracts.tracker import ParticipationDTO
 from app.core.deps import csrf_protect, get_db, require_user
-from app.core.errors import NotFoundError
+from app.core.errors import CalendarUnavailableError, NotFoundError
 from app.core.templating import templates
 from app.main import create_app
 from app.modules.calendar import month_view
@@ -168,6 +168,7 @@ def test_parse_layers_defaults_all_off_and_supports_formats() -> None:
     assert month_view.parse_layers(["tracked,all", "unknown"]) == frozenset({"tracked", "all"})
     assert month_view.parse_layers(["bogus"], submitted=False) == month_view.DEFAULT_LAYERS
     assert month_view.parse_layers(["bogus"], submitted=True) == frozenset()
+    assert month_view.parse_layers([""]) == frozenset()
 
 
 def test_month_grid_bounds_vn_tz_rollovers_and_leap_year() -> None:
@@ -671,8 +672,8 @@ def test_calendar_day_route_validation_and_modal_links(
     month_client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     client, _, _ = month_client
-    bad = client.get("/calendar/day/2026-02-30")
-    assert bad.status_code == 422
+    for bad_day in ("abc", "2026-02-30", "1800-01-01"):
+        assert client.get(f"/calendar/day/{bad_day}").status_code == 404
 
     act = make_activity(
         title="Hội thảo Ngày 5",
@@ -898,7 +899,7 @@ def test_calendar_busy_intervals_merge_per_day_with_detail_modal(
     assert "SECRET" not in day_list
 
     assert "Không có lịch bận" in client.get("/calendar/busy/2026-12-20").text
-    assert client.get("/calendar/busy/2026-02-30").status_code == 422
+    assert client.get("/calendar/busy/2026-02-30").status_code == 404
 
 
 def test_calendar_10_event_day_renders_plus_7_and_compact_plus_8(
@@ -995,3 +996,113 @@ def test_calendar_all_layer_warns_only_when_results_are_truncated(
     assert page_sizes == [500, 500]
     for html in (full, partial):
         assert ("Hiển thị 500 hoạt động đầu tiên" in html) is warned
+
+
+def test_calendar_empty_layers_parameter_turns_every_layer_off(month_client) -> None:
+    client, _, calls = month_client
+
+    assert client.get("/calendar?layers=").status_code == 200
+    assert calls["participations"] == calls["recommendations"] == calls["busy"] == 0
+
+
+def test_build_month_grid_keeps_a_tracked_activity_out_of_lower_layers() -> None:
+    first = make_session(vn(2026, 12, 8, 8, 0).astimezone(UTC), label="Ca 1")
+    second = make_session(vn(2026, 12, 15, 8, 0).astimezone(UTC), label="Ca 2")
+    act = make_activity(title="Hai ca", sessions=[first, second])
+    followed = _participation(act).model_copy(update={"selected_session_ids": [first.id]})
+
+    for layers, expected in (
+        ({"tracked", "all"}, [("2026-12-08", "tracked")]),
+        ({"all"}, [("2026-12-08", "all"), ("2026-12-15", "all")]),
+    ):
+        grid = month_view.build_month_grid(
+            bounds=month_view.month_grid_bounds(2026, 12),
+            today=date(2026, 12, 1),
+            active_layers=frozenset(layers),
+            participations=[followed],
+            catalog_activities=[act],
+            activities_by_id={act.id: act},
+        )
+        shown = [
+            (cell.day_iso, pill.layer)
+            for week in grid.weeks
+            for cell in week
+            for pill in cell.pills.visible
+        ]
+        assert shown == expected
+
+
+def test_calendar_activity_pills_link_to_the_detail_page_without_javascript(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = month_client
+    act = make_activity(title="Có đường dẫn", start_at=vn(2026, 12, 10, 8, 0).astimezone(UTC))
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "list_participations",
+        lambda db, u, statuses=None: [_participation(act)],
+    )
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activities", lambda db, ids: [act])
+
+    for url in (
+        "/calendar?month=2026-12&layers=tracked",
+        "/calendar/day/2026-12-10?layers=tracked",
+    ):
+        soup = BeautifulSoup(client.get(url).text, "html.parser")
+        link = soup.find("a", attrs={"href": f"/activities/{act.id}"})
+        assert link is not None
+        assert link["hx-get"] == f"/calendar/modal/activity/{act.id}"
+
+
+def test_calendar_busy_failure_keeps_the_other_layers(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = month_client
+    act = make_activity(title="Vẫn hiển thị", start_at=vn(2026, 12, 10, 8, 0).astimezone(UTC))
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "list_participations",
+        lambda db, u, statuses=None: [_participation(act)],
+    )
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activities", lambda db, ids: [act])
+
+    def _boom(db, user_id, start, end):
+        raise CalendarUnavailableError()
+
+    monkeypatch.setattr(calendar_web.profile_service, "get_busy_intervals", _boom)
+    warning = "Không tải được lịch bận lúc này."
+
+    for url in ("/calendar?month=2026-12", "/calendar/day/2026-12-10"):
+        resp = client.get(url)
+        assert resp.status_code == 200
+        assert "Vẫn hiển thị" in resp.text and warning in resp.text
+    busy = client.get("/calendar/busy/2026-12-10")
+    assert warning in busy.text and "Không có lịch bận" not in busy.text
+
+
+def test_calendar_cancelled_activity_modal_offers_no_calendar_actions(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = month_client
+    act = make_activity(
+        title="Đã hủy rồi",
+        start_at=vn(2026, 12, 10, 8, 0).astimezone(UTC),
+        start_has_time=True,
+        status=ActivityStatus.CANCELLED,
+    )
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activity", lambda db, aid, **kw: act)
+    monkeypatch.setattr(
+        calendar_web.profile_service,
+        "check_conflict",
+        lambda db, u, activity, selected_session_ids=None: ConflictResult(
+            status=ConflictStatus.NO_CONFLICT,
+            conflicts_with=[],
+            feasible_session_ids=[],
+            conflicting_session_ids=[],
+            message_vi="Không trùng lịch",
+        ),
+    )
+
+    text = client.get(f"/calendar/modal/activity/{act.id}").text
+    assert "Xem chi tiết" in text
+    assert "calendar.ics" not in text and "Thêm vào Google Calendar" not in text

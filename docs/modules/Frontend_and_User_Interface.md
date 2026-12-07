@@ -33,7 +33,8 @@ One consistent, responsive, Vietnamese UI built by nine people without a fronten
 | Catalog | `/activities` | M6 | Filters (collapsible on mobile), cards, pagination |
 | Activity detail | `/activities/{id}` | M6 shell | Facts with field source labels, sessions, sources, report banner + buttons (M9), ĐRL panel (M5/M4), "Dành cho bạn" (M7), conflict badge + Track button (M8), revision history (M6) |
 | Recommendations | `/recommendations` | M7 | Filters, ranked items with reasons, warnings, conflict badges, hide / not interested; banner to connect Google Calendar |
-| Calendar | `/calendar` | M7 | Status, connect/reconnect/disconnect, calendar selection (if allowed), "Cập nhật lịch", list of imported busy blocks (times only) |
+| Calendar month | `/calendar` | M7 | Month grid with four layers (tracked, recommended, busy, all published), previous/next month, day list and activity modals |
+| Calendar settings | `/calendar/settings` | M7 | Status, connect/reconnect/disconnect, calendar selection (if allowed), "Cập nhật lịch", list of imported busy blocks (times only) |
 | Tracker | `/tracker` | M8 | Grouped by status, allowed actions only, session picker, "Thêm vào Google Calendar" (M7 partial), official result form |
 | Dashboard | `/dashboard` | M5 | Per-category bars: confirmed / current / expected / potential / target; score entry table |
 | Profile | `/profile` | M8 | Profile form, weekly busy grid, one-off slots, timetable paste (P1) |
@@ -118,7 +119,7 @@ Spec workflows W1–W9 (doc 00 §6.4). The activity page loads its partials inde
 - Partial error → "Không tải được phần này" + retry (`hx-get` again).
 - Session expired during HTMX → `HX-Redirect: /login`.
 - Long titles → CSS line clamp; full text on the detail page.
-- Google OAuth denied/failed → `/calendar` shows the reason and the manual-slot alternative.
+- Google OAuth denied/failed → `/calendar/settings` shows the reason and the manual-slot alternative.
 
 ## 9. Testing requirements
 - Render tests per page (status 200, key labels present).

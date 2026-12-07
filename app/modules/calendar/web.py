@@ -161,6 +161,7 @@ def _load_layer_inputs(
     dict[UUID, EvaluationDTO],
     bool,
     list[Interval],
+    bool,
 ]:
     participations: list[ParticipationDTO] = []
     if "tracked" in active_layers:
@@ -178,8 +179,12 @@ def _load_layer_inputs(
         recommendations = rec_list.items
 
     busy_intervals: list[Interval] = []
+    busy_warning = False
     if "busy" in active_layers:
-        raw_busy = profile_service.get_busy_intervals(db, user_id, busy_start_utc, busy_end_utc)
+        try:
+            raw_busy = profile_service.get_busy_intervals(db, user_id, busy_start_utc, busy_end_utc)
+        except (CalendarUnavailableError, CalendarAuthExpiredError):
+            raw_busy, busy_warning = [], True
         busy_intervals = [i for i in raw_busy if i.kind != IntervalKind.ACTIVITY]
 
     catalog_activities: list[ActivitySummaryDTO] = []
@@ -222,6 +227,7 @@ def _load_layer_inputs(
         evaluations_by_id,
         catalog_truncated,
         busy_intervals,
+        busy_warning,
     )
 
 
@@ -270,6 +276,7 @@ def calendar_month(
         evaluations_by_id,
         catalog_truncated,
         busy_intervals,
+        busy_warning,
     ) = _load_layer_inputs(
         db,
         user.id,
@@ -315,6 +322,7 @@ def calendar_month(
         "today_url": today_url,
         "is_htmx": is_grid_htmx,
         "truncated_limit": _CATALOG_LIMIT if catalog_truncated else None,
+        "busy_warning": busy_warning,
         "all_layer_label": month_view.LAYER_LABELS_VI["all"],
     }
     if is_grid_htmx:
@@ -437,6 +445,7 @@ def calendar_day_list(
         evaluations_by_id,
         _,
         busy_intervals,
+        busy_warning,
     ) = _load_layer_inputs(
         db,
         user.id,
@@ -466,6 +475,7 @@ def calendar_day_list(
             "day_iso": day.isoformat(),
             "pills": pills,
             "active_layers": active_layers,
+            "busy_warning": busy_warning,
         },
     )
 
@@ -481,7 +491,7 @@ def calendar_busy_modal(
     day = month_view.parse_day_iso(day_iso)
     day_start_utc, day_end_utc = month_view.day_utc_bounds(day)
     busy_only = frozenset({"busy"})
-    *_, busy_intervals = _load_layer_inputs(
+    *_, busy_intervals, busy_warning = _load_layer_inputs(
         db,
         user.id,
         active_layers=busy_only,
@@ -495,7 +505,9 @@ def calendar_busy_modal(
     )
     ranges = pills[0].busy_ranges if pills else ()
     return templates.TemplateResponse(
-        request, "calendar/_busy_modal.html", {"day": day, "ranges": ranges}
+        request,
+        "calendar/_busy_modal.html",
+        {"day": day, "ranges": ranges, "busy_warning": busy_warning},
     )
 
 
