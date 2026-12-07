@@ -9,7 +9,8 @@ Rules (spec §6.6.11, TRK-03, M08 §7):
 * each selected session start − 24 h and − 2 h, for planned / registered
   (no session selected → every session; no sessions → the overall start);
 * time unknown → one ``time_unknown`` note 3 days after planning (planned only);
-* include reminders already due so M4 can retain pending deliveries eligible for catch-up.
+* future reminders by default; reconciliation also includes reminders already due so M4 can
+  retain pending deliveries eligible for catch-up.
   M4 creates or restores only future reminders and owns the dedupe key. The payload carries
   ``activity_end_at`` for catch-up and the link to the activity page.
 The notification texts (Vietnamese templates) live here, in the creating module (IO §14.4).
@@ -27,7 +28,7 @@ from app.contracts.enums import NotificationType, ParticipationStatus
 from app.contracts.events import ActivityChanged
 from app.contracts.notifications import NotificationPayload
 from app.core.timeutil import to_local
-from app.modules.notifications.service import ReminderSpec
+from app.modules.notifications.service import ReminderSpec as PlannedReminder
 from app.modules.tracker import timing
 
 CONFIG_PATH = Path(__file__).resolve().parents[3] / "data" / "config" / "reminders.yaml"
@@ -91,24 +92,28 @@ def plan_reminders(
     status: ParticipationStatus,
     selected_session_ids: list[UUID] | None,
     planned_at: datetime | None,
+    now: datetime,
     config: ReminderConfig = CONFIG,
-) -> list[ReminderSpec]:
+    *,
+    include_due: bool = False,
+) -> list[PlannedReminder]:
     """[pure] Danh sách nhắc nhở cần có cho một participation ở trạng thái ``status``.
 
-    Đầu vào: activity, status, buổi đã chọn, planned_at (lần vào "planned" gần nhất), config.
-    Đầu ra: list[ReminderSpec], gồm cả các mốc đã đến hạn để M4 xét giao bù.
+    Đầu vào: activity, status, buổi đã chọn, planned_at (lần vào "planned" gần nhất), now, config.
+    Đầu ra: list[PlannedReminder], mặc định chỉ gồm due_at > now. include_due=True gồm cả mốc
+            đã đến hạn để M4 xét giao bù.
     Cam kết: đúng bảng spec §6.6.11; trạng thái khác interested/planned/registered → [].
     Lỗi: không có.
     Tác dụng: không có.
     """
-    reminders: list[ReminderSpec] = []
+    reminders: list[PlannedReminder] = []
     title = activity.title
     if status in (PS.INTERESTED, PS.PLANNED) and activity.registration_deadline:
         deadline = timing.as_utc(activity.registration_deadline)
         for hours in config.deadline_before_hours:
             due = deadline - timedelta(hours=hours)
             reminders.append(
-                ReminderSpec(
+                PlannedReminder(
                     NotificationType.REMINDER_DEADLINE,
                     due,
                     f"Sắp hết hạn đăng ký: {title}",
@@ -123,7 +128,7 @@ def plan_reminders(
             for hours in config.start_before_hours:
                 due = start - timedelta(hours=hours)
                 reminders.append(
-                    ReminderSpec(
+                    PlannedReminder(
                         NotificationType.REMINDER_START,
                         due,
                         f"Sắp diễn ra: {title}",
@@ -134,7 +139,7 @@ def plan_reminders(
         if status == PS.PLANNED and not starts and planned_at is not None:
             due = planned_at + timedelta(days=config.time_unknown_after_days)
             reminders.append(
-                ReminderSpec(
+                PlannedReminder(
                     NotificationType.TIME_UNKNOWN,
                     due,
                     f"Thời gian chưa rõ: {title}",
@@ -143,7 +148,9 @@ def plan_reminders(
                     _payload(activity),
                 )
             )
-    return reminders
+    return (
+        reminders if include_due else [reminder for reminder in reminders if reminder.due_at > now]
+    )
 
 
 def change_notice(activity: ActivityDTO, event: ActivityChanged) -> tuple[str, str]:

@@ -128,7 +128,12 @@ def _apply_reminders(db: Session, row: Participation, activity: ActivityDTO) -> 
     desired = []
     if activity.status != ActivityStatus.CANCELLED:
         desired = reminders.plan_reminders(
-            activity, PS(row.status), _selected(row) or None, _planned_at(row)
+            activity,
+            PS(row.status),
+            _selected(row) or None,
+            _planned_at(row),
+            timeutil.now(),
+            include_due=True,
         )
     integrations.reconcile_reminders(db, row.user_id, row.activity_id, desired)
 
