@@ -55,6 +55,7 @@ from app.llm.logging import (
     describe_parts,
     make_log_entry,
     notify_payload_observers,
+    write_call_log,
 )
 from app.llm.prompts import load_prompt
 from app.llm.quota import TokenBucket
@@ -638,7 +639,8 @@ class Gateway:
         error: BaseException | None = None,
     ) -> None:
         """Write the single log row of a call (own session; never raises)."""
-        self._logs.write(
+        write_call_log(
+            self._logs,
             make_log_entry(
                 purpose=ctx.purpose,
                 model_id=ctx.model_id or "unconfigured",
@@ -651,7 +653,7 @@ class Gateway:
                 output_tokens=usage.output_tokens if usage else None,
                 error=error,
                 user_id=ctx.user_id,
-            )
+            ),
         )
 
     def _fail(

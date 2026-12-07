@@ -154,6 +154,15 @@ def test_extraction_suite_writes_markdown_and_json(
     assert data["run_stats"]["status_counts"] == {"not_activity": 3}
     assert data["run_stats"]["missed_activities"] == 3
     assert data["run_stats"]["timed_items"] == 3
+    assert data["gateway_usage"]["fake"] == {
+        "calls": 3,
+        "cache_hits": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "status_counts": {"ok": 3},
+        "error_types": {},
+        "error_codes": {},
+    }
     assert f"`{version}`" in report
     assert "detection_recall" in report
     stub_session.rollback.assert_called_once()  # nothing is kept in the database
@@ -186,6 +195,7 @@ def test_extraction_can_be_rescored_without_llm_or_database(
     stem = report_stem("2026-11-24", first["prompt_version"])  # the source report's version
     again = json.loads((rescored_dir / f"{stem}.json").read_text(encoding="utf-8"))
     assert again["table"] == first["table"]
+    assert again["gateway_usage"] == first["gateway_usage"]
     assert again["prompt_version"] == first["prompt_version"]
     assert again["llm_mode"].startswith("rescored")
 

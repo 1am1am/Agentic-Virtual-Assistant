@@ -48,7 +48,7 @@ from app.core.timeutil import now, to_local  # noqa: E402
 from app.db import get_session_factory, ping_db  # noqa: E402
 from app.llm import gateway  # noqa: E402
 from app.llm.gateway import embed_texts  # noqa: E402  (L0: any module may import it)
-from app.llm.logging import CallLogEntry  # noqa: E402
+from app.llm.logging import CallLogEntry, capture_call_logs  # noqa: E402
 
 # docs/handoff/Module_IO_Rules.md §10.3: evaluation scripts may call the catalog's pure dedup
 # functions (similarity, decide), which live in catalog/dedup.py (§10.6).
@@ -465,9 +465,9 @@ def extraction_suite(args: argparse.Namespace, run_date: date) -> int:
                     )
                     return 2
                 active = get_active_regulation(session) if session is not None else None
-                runs = run_extraction(selected, session)
-                if memory is not None:
-                    usage = _gateway_usage(memory.logs.entries)
+                with capture_call_logs() as calls:
+                    runs = run_extraction(selected, session)
+                usage = _gateway_usage(calls)
             prompt, regulation, mode = (
                 current_prompt_version(),
                 active.code if active else None,
