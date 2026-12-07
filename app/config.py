@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     gemini_embed_model: str = ""
     # Token bucket of the gateway (M01 §8): at most this many Gemini requests per minute.
     llm_max_calls_per_minute: int = Field(default=10, ge=1)
+    typesafe_api_key: SecretStr = SecretStr("")
+    typesafe_model: str = Field(default="jev-1.14.0", pattern=r"^jev-\d+\.\d+\.\d+$")
+    typesafe_max_calls_per_minute: int = Field(default=30, ge=1)
+    jev_extraction_timeout_seconds: float = Field(default=18.0, gt=0, le=60)
     # Flag of GET /dev/llm-logs (docs/03 §8). Off unless .env turns it on.
     show_llm_log_page: bool = False
     # INV-9 (docs/02 §5): with APP_ENV=demo a TEST regulation may be activated only when this is

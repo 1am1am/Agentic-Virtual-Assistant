@@ -762,6 +762,8 @@ class LLMResult(BaseModel, Generic[T]):
 def generate_structured(*, purpose: LLMPurpose, prompt_version: str, system_instruction: str,
                         user_content: str | list[Part], schema: type[T], temperature: float = 0.1,
                         cacheable: bool = True, user_id: UUID | None = None) -> LLMResult[T]
+def evaluate_jev(*, prompt_version: str, state: dict | str, questions: dict[str, dict],
+                 timeout_seconds: float | None = None) -> LLMResult[SystemOneResponse]
 def generate_text(*, purpose: LLMPurpose, prompt_version: str, system_instruction: str, user_content: str,
                   temperature: float = 0.3, cacheable: bool = True) -> LLMResult[str]     # P1 change summary
 def embed_texts(texts: list[str], *, task: Literal["similarity", "retrieval_document", "retrieval_query"]) -> list[list[float]]
@@ -777,6 +779,8 @@ Behavior: `google-genai` `client.models.generate_content(model=GEMINI_MODEL, con
 | `real`     | cache, else Gemini                                                                                                                                          | read and write | yes (a cache hit needs none) |
 | `fake`     | `FakeLLM` rules, else `tests/fixtures/llm/<purpose>/<sha>.json` (`<sha>` = SHA-256 of the normalized input without the model); validated like a real answer | not used       | no                           |
 | `replay`   | cache only; a miss raises `LLMUnavailableError`                                                                                                             | read           | no                           |
+
+`evaluate_jev` uses the TypeSafe System One API, a separate request bucket and cache keys that preserve question and option order. Only allowlisted public announcement facts may be passed in `state`. M2 continues to select the configured extraction path.
 
 SDK names were verified against `google-genai` 3.3.0 on 2026-11-21 (DEV-07): `response_schema` accepts the converted dict (the raw Pydantic schema is rejected for `additionalProperties`; `response_json_schema` also works but is not used); `HttpOptions(timeout=...)` in milliseconds; `EmbedContentConfig(task_type, output_dimensionality)`; errors are `errors.ClientError` / `errors.ServerError` with an integer `code`.
 
