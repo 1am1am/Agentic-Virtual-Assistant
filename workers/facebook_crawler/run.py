@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from payload import Payload, build_payload
+from proxy import load_proxy_config, mask_proxy_url, select_proxy_for_cycle, trigger_ip_rotation
 from scrape_all import page_slug, read_pages
 from sender import PermanentSendError, SendError, send
 from settings import ROOT, load_ingest_config
@@ -89,10 +90,34 @@ def write_outbox(p: Payload, outbox: Path = OUTBOX) -> Path:
     return target
 
 
-def scrape(url: str, max_posts: int, out_dir: Path, debug: bool) -> bool:
+def scrape(
+    url: str,
+    max_posts: int,
+    out_dir: Path,
+    debug: bool,
+    proxy: str | None = None,
+) -> bool:
     cmd = [sys.executable, str(SCRAPER), url, "--max-posts", str(max_posts)]
     cmd += ["--out-dir", str(out_dir)] + (["--debug"] if debug else [])
+    if proxy:
+        cmd += ["--proxy", proxy]
     return subprocess.call(cmd) == 0
+
+
+def resolve_cycle_proxy(explicit_proxy: str | None = None) -> str | None:
+    """Chon 1 proxy cho toan bo chu ky crawl va goi rotate URL (neu co)."""
+    if explicit_proxy:
+        print(f"Proxy chu ky nay (CLI): {mask_proxy_url(explicit_proxy)}")
+        return explicit_proxy
+    proxy_cfg = load_proxy_config()
+    if proxy_cfg.rotate_url:
+        ok, detail = trigger_ip_rotation(proxy_cfg.rotate_url)
+        status = "OK" if ok else "LOI"
+        print(f"Goi doi IP (CRAWLER_PROXY_ROTATE_URL): {status} - {detail}")
+    chosen = select_proxy_for_cycle(proxy_cfg.proxies)
+    if chosen:
+        print(f"Proxy chu ky nay: {mask_proxy_url(chosen)}")
+    return chosen
 
 
 def main() -> None:
@@ -103,6 +128,7 @@ def main() -> None:
     ap.add_argument("--send-only", action="store_true", help="khong cao, chi gui output/ da co")
     ap.add_argument("--pause", type=int, default=30, help="nghi giua 2 trang (giay)")
     ap.add_argument("--debug", action="store_true")
+    ap.add_argument("--proxy", default=None, help="proxy URL cho ca chu ky (bo qua xoay vong)")
     args = ap.parse_args()
 
     cfg = load_ingest_config()
@@ -114,13 +140,15 @@ def main() -> None:
     if not pages:
         sys.exit(f"Khong co link nao trong {args.file}")
 
+    cycle_proxy = None if args.send_only else resolve_cycle_proxy(args.proxy)
+
     ledger = load_ledger()
     totals = {"sent": 0, "skipped": 0, "failed": 0, "outbox": 0}
     for i, (url, n) in enumerate(pages, 1):
         slug = page_slug(url)
         out_dir = OUT_ROOT / slug
         print(f"\n===== [{i}/{len(pages)}] {slug} =====")
-        if not args.send_only and not scrape(url, n, out_dir, args.debug):
+        if not args.send_only and not scrape(url, n, out_dir, args.debug, proxy=cycle_proxy):
             print(f"-> {slug}: cao loi, bo qua trang nay")
             continue
         crawled_at = datetime.now().astimezone().isoformat(timespec="seconds")
