@@ -1,5 +1,6 @@
 """M1 mailbox proof, password recovery and account settings routes."""
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
@@ -209,6 +210,8 @@ def _account_form(
     user: User,
     *,
     error: str | None = None,
+    error_area: Literal["profile", "password", "email"] | None = None,
+    submitted_name: str | None = None,
     notice: str | None = None,
     status: int = 200,
 ) -> Response:
@@ -218,7 +221,9 @@ def _account_form(
         "auth/account.html",
         {
             "account_email": user.email,
-            "display_name": user.display_name or "",
+            "display_name": submitted_name
+            if submitted_name is not None
+            else user.display_name or "",
             "role": user.role,
             "verified_at": user.email_verified_at,
             "created_at": user.created_at,
@@ -229,6 +234,7 @@ def _account_form(
                 request.app.state, "discord_settings_enabled", False
             ),
             "error_vi": error,
+            "error_area": error_area,
             "notice_vi": notice,
         },
         status=status,
@@ -260,7 +266,15 @@ def update_account(
     user = _locked_account(request, db, current.id, settings)
     name = display_name.strip()
     if error := display_name_error(name):
-        return _account_form(request, settings, user, error=error, status=422)
+        return _account_form(
+            request,
+            settings,
+            user,
+            error=error,
+            error_area="profile",
+            submitted_name=display_name,
+            status=422,
+        )
     user.display_name = name or None
     db.commit()
     return _redirect(request, "/account?updated=1")
@@ -283,10 +297,17 @@ def change_password(
         current_password, user.password_hash
     ):
         return _account_form(
-            request, settings, user, error="Mật khẩu hiện tại không đúng.", status=422
+            request,
+            settings,
+            user,
+            error="Mật khẩu hiện tại không đúng.",
+            error_area="password",
+            status=422,
         )
     if error := new_password_error(password, password_confirmation):
-        return _account_form(request, settings, user, error=error, status=422)
+        return _account_form(
+            request, settings, user, error=error, error_area="password", status=422
+        )
     recipient = user.email if user.email_verified_at is not None else None
     set_password(db, user, password)
     db.commit()
@@ -307,13 +328,16 @@ def request_verification(
 ) -> Response:
     user = _account_user(db, current.id)
     if not settings.auth_smtp_host:
-        return _account_form(request, settings, user, error=_UNAVAILABLE, status=503)
+        return _account_form(
+            request, settings, user, error=_UNAVAILABLE, error_area="email", status=503
+        )
     if email_error(user.email) or mailbox_address(user.email) is None:
         return _account_form(
             request,
             settings,
             user,
             error="Liên hệ nhóm vận hành để xác minh email này.",
+            error_area="email",
             status=422,
         )
     queue_challenge_email(request, db, settings, background, "verify", user.email, user.id)

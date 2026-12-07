@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 import pytest
+from bs4 import BeautifulSoup
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select, update
@@ -276,6 +277,13 @@ def test_self_service_cannot_edit_role_or_email_and_reauthenticates_for_password
     assert response.status_code == 303
     page = client.get("/account")
     assert page.headers["cache-control"] == "no-store"
+    invalid_name = "<b>" + "a" * 100
+    invalid = _post(client, csrf_for, "/account", display_name=invalid_name)
+    assert invalid.status_code == 422
+    form = BeautifulSoup(invalid.text, "html.parser")
+    field = form.select_one('input[name="display_name"]')
+    assert field["value"] == invalid_name and field["aria-invalid"] == "true"
+    assert form.select_one(f"#{field['aria-describedby']}")["role"] == "alert"
     assert "&lt;b&gt;tên hiển thị&lt;/b&gt;" in page.text and _OTHER not in page.text
     with session_factory() as db:
         assert db.get(User, user_id).role == "user" and db.get(User, user_id).email == _EMAIL
@@ -284,6 +292,13 @@ def test_self_service_cannot_edit_role_or_email_and_reauthenticates_for_password
         client, csrf_for, "/account/password", current_password="wrong", **_password_fields()
     )
     assert rejected.status_code == 422 and client.get("/account").status_code == 200
+    password_form = BeautifulSoup(rejected.text, "html.parser").select_one(
+        'form[action="/account/password"]'
+    )
+    assert "Mật khẩu hiện tại không đúng." in password_form.select_one('[role="alert"]').text
+    assert all(
+        "value" not in field.attrs for field in password_form.select('input[type="password"]')
+    )
     updated = _post(
         client, csrf_for, "/account/password", current_password=_PASSWORD, **_password_fields()
     )
