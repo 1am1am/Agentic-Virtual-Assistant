@@ -654,6 +654,19 @@ def test_calendar_month_zero_n_plus_one_10_events_and_xss(
     assert "+8 khác" in more.get_text()  # 10 activities + 1 Google busy = 11 total -> +8 desktop!
 
 
+def test_calendar_old_notice_links_redirect_to_settings(month_client) -> None:
+    client, _, calls = month_client
+
+    resp = client.get("/calendar?notice=connected", follow_redirects=False)
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/calendar/settings?notice=connected"
+    assert calls["participations"] == 0
+
+    # The value stays one query parameter even when it contains separators.
+    odd = client.get("/calendar?notice=a%26next%3Dx", follow_redirects=False)
+    assert odd.headers["location"] == "/calendar/settings?notice=a%26next%3Dx"
+
+
 def test_calendar_day_route_validation_and_modal_links(
     month_client, monkeypatch: pytest.MonkeyPatch
 ) -> None:

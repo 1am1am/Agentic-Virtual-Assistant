@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date, datetime, timedelta
+from urllib.parse import urlencode
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, Query, Request
@@ -246,10 +247,16 @@ def calendar_month(
     month: str | None = None,
     layers: list[str] = Query(default=[]),
     layers_submitted: bool = False,
+    notice: str | None = None,
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
-) -> HTMLResponse:
+) -> Response:
     """GET /calendar — lịch tháng kiểu Moodle với bộ lọc lớp và chi tiết HTMX."""
+    # Old links such as /calendar?notice=connected now belong to the settings page.
+    if notice is not None:
+        return RedirectResponse(
+            f"{_SETTINGS_PATH}?{urlencode({'notice': notice})}", status_code=303
+        )
     today = timeutil.to_local(timeutil.now()).date()
     year, month_num = month_view.parse_month(month, today)
     active_layers = month_view.parse_layers(layers, submitted=layers_submitted)
