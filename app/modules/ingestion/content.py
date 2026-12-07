@@ -8,6 +8,7 @@ Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import re
 import unicodedata
 from collections.abc import Mapping
@@ -16,10 +17,11 @@ from datetime import UTC, date, datetime, time
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urljoin, urlsplit
 
 import trafilatura
 import yaml
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 import app.core.errors as _core_errors
 from app.contracts.activity import ActivityEdit
@@ -33,6 +35,7 @@ from app.contracts.ingestion import PipelineOutcome, SubmissionDTO
 from app.core.timeutil import LOCAL_TZ
 from app.core.timeutil import now as _timeutil_now
 from app.core.timeutil import to_local as _timeutil_to_local
+from app.core.urls import canonicalize_url
 from app.models.ingestion import RawAnnouncement
 from app.modules.quality.guardrails import prepare_untrusted_text
 
@@ -159,6 +162,9 @@ class IngestionConfig:
     unsupported_domains: tuple[str, ...]
     limits: IngestionLimits
     user_agent: str
+    registration_link_labels: tuple[str, ...] = ()
+    registration_pointer_labels: tuple[str, ...] = ()
+    registration_link_exclusions: tuple[str, ...] = ()
 
 
 @lru_cache(maxsize=1)
@@ -186,6 +192,9 @@ def load_ingestion_config(path: Path | None = None) -> IngestionConfig:
         unsupported_domains=domains,
         limits=limits,
         user_agent=user_agent,
+        registration_link_labels=tuple(raw.get("registration_link_labels") or ()),
+        registration_pointer_labels=tuple(raw.get("registration_pointer_labels") or ()),
+        registration_link_exclusions=tuple(raw.get("registration_link_exclusions") or ()),
     )
 
 
@@ -354,28 +363,121 @@ def is_login_wall(html: str, extracted_text: str | None = None) -> bool:
     return bool(len(body_text) < 250 and _LOGIN_WALL_PATTERNS.search(body_text))
 
 
-def extract_main_content(
-    html: str,
-    *,
-    url: str | None = None,
-    max_chars: int | None = None,
-) -> tuple[str | None, date | None]:
-    """[pure] Extract main article text and optional publish date from HTML.
+_BOILERPLATE_TAGS = ("script", "style", "noscript", "nav", "footer", "header", "aside", "template")
+_HIDDEN_LINK_STYLE = re.compile(r"\b(?:display\s*:\s*none|visibility\s*:\s*hidden)\b", re.I)
+_PRIVATE_LINK_PARAMS = frozenset(
+    {
+        "access_token",
+        "auth",
+        "email",
+        "id_token",
+        "key",
+        "password",
+        "session",
+        "signature",
+        "token",
+    }
+)
 
-    Uses `trafilatura.extract` first and falls back to `BeautifulSoup` main/article/body text
-    after stripping boilerplate tags (`script`, `style`, `noscript`, `nav`, `footer`, `header`).
 
-    >>> text, pub = extract_main_content('<html><body><article><h1>Hội thảo Khoa học 2026</h1><p>Đăng ngày 15/11/2026 tại Hội trường I cơ sở Nguyễn Văn Cừ.</p></article></body></html>')
-    >>> "Hội thảo Khoa học 2026" in (text or "") and pub == date(2026, 11, 15)
-    True
-    """
-    if not html or not html.strip():
-        return None, None
+def _registration_target(href: str, article_url: str | None) -> str | None:
+    """Resolve an HTML link without fetching it or rewriting its path and query."""
+    if (
+        not href
+        or href.startswith(("#", "//"))
+        or any(
+            char.isspace() or char in '\\<>"' or unicodedata.category(char) in {"Cc", "Cf"}
+            for char in href
+        )
+    ):
+        return None
+    try:
+        raw_target = urlsplit(href)
+        if raw_target.scheme and not raw_target.netloc:
+            return None
+        target = urljoin(article_url or "", href)
+        canonicalize_url(target)
+    except (ValueError, _core_errors.ValidationError):
+        return None
+    parts = urlsplit(target)
+    host = (parts.hostname or "").rstrip(".")
+    if (
+        parts.username is not None
+        or parts.password is not None
+        or parts.port not in (None, 80, 443)
+        or (":" not in host and "." not in host)
+        or host.endswith((".local", ".internal", ".localhost"))
+        or "%" in host
+    ):
+        return None
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        if host.rsplit(".", 1)[-1].isdigit():
+            return None  # Browsers also interpret shortened and integer IPv4 hosts.
+    else:
+        if not address.is_global or address.is_multicast:
+            return None
+    for key, _ in parse_qsl(parts.query):
+        lowered = key.casefold()
+        if lowered in _PRIVATE_LINK_PARAMS or lowered.startswith(("entry.", "x-amz-")):
+            return None
+    return target
 
-    cfg = load_ingestion_config()
-    limit = max_chars if max_chars is not None else cfg.limits.text_max_chars
 
-    extracted: str | None = None
+def _previous_link_text(anchor: Tag) -> str:
+    """Read visible context before a generic link without borrowing a sibling's label."""
+    fragments = []
+    for sibling in anchor.previous_siblings:
+        if isinstance(sibling, Tag) and (sibling.name == "a" or sibling.find("a")):
+            break
+        fragments.append(sibling.get_text(" ", strip=True))
+    return " ".join(reversed(fragments))
+
+
+def _html_with_registration_links(
+    html: str, url: str | None, cfg: IngestionConfig
+) -> tuple[str, set[str]]:
+    """Expose registration targets as text beside their anchors in the original HTML."""
+    if not cfg.registration_link_labels:
+        return html, set()
+    labels = "|".join(re.escape(label.casefold()) for label in cfg.registration_link_labels)
+    pattern = re.compile(rf"(?<!\w)(?:{labels})(?!\w)")
+    exclusions = tuple(label.casefold() for label in cfg.registration_link_exclusions)
+    soup = BeautifulSoup(html, "html.parser")
+    main = soup.find("main") or soup.find("article") or soup.find("body") or soup
+    added: set[str] = set()
+    for anchor in main.find_all("a", href=True):
+        if any(
+            node.name in _BOILERPLATE_TAGS
+            or node.has_attr("hidden")
+            or node.get("aria-hidden") == "true"
+            or _HIDDEN_LINK_STYLE.search(str(node.get("style", "")))
+            for node in (anchor, *anchor.parents)
+        ):
+            continue
+        label = " ".join(unicodedata.normalize("NFC", anchor.get_text()).casefold().split())
+        context = (
+            _previous_link_text(anchor).casefold()
+            if label in cfg.registration_pointer_labels
+            else label
+        )
+        if not pattern.search(context) or any(excluded in context for excluded in exclusions):
+            continue
+        href = anchor.get("href")
+        if not isinstance(href, str):
+            continue
+        target = _registration_target(href.strip(" "), url)
+        if target is None or target in anchor.get_text():
+            continue
+        snippet = f"({target})"
+        anchor.append(f" {snippet}")
+        added.add(snippet)
+    return (str(soup), added) if added else (html, added)
+
+
+def _extract_article_text(html: str, url: str | None, min_chars: int) -> str | None:
+    """Extract main article text with the existing boilerplate-stripping fallback."""
     try:
         extracted = trafilatura.extract(
             html,
@@ -387,20 +489,40 @@ def extract_main_content(
     except Exception:
         extracted = None
 
-    if not extracted or len(extracted.strip()) < cfg.limits.fetched_min_chars:
+    if not extracted or len(extracted.strip()) < min_chars:
         soup = BeautifulSoup(html, "html.parser")
-        for tag_name in ("script", "style", "noscript", "nav", "footer", "header", "aside"):
-            for elem in soup.find_all(tag_name):
-                elem.decompose()
-        main_node = soup.find("article") or soup.find("main") or soup.find("body") or soup
-        fallback_text = main_node.get_text("\n", strip=True)
-        if fallback_text and len(fallback_text) > len((extracted or "").strip()):
-            extracted = fallback_text
+        for elem in soup.find_all(_BOILERPLATE_TAGS):
+            elem.decompose()
+        main = soup.find("article") or soup.find("main") or soup.find("body") or soup
+        fallback = main.get_text("\n", strip=True)
+        if len(fallback) > len((extracted or "").strip()):
+            return fallback
+    return extracted
 
-    if is_login_wall(html, extracted):
+
+def extract_main_content(
+    html: str,
+    *,
+    url: str | None = None,
+    max_chars: int | None = None,
+) -> tuple[str | None, date | None]:
+    """[pure] Extract main article text and optional publish date from HTML.
+
+    Uses Trafilatura or BeautifulSoup fallback. Registration targets stay beside their
+    anchors when the visible article passes the normal length and login-wall checks.
+
+    >>> text, pub = extract_main_content('<html><body><article><h1>Hội thảo Khoa học 2026</h1><p>Đăng ngày 15/11/2026 tại Hội trường I cơ sở Nguyễn Văn Cừ.</p></article></body></html>')
+    >>> "Hội thảo Khoa học 2026" in (text or "") and pub == date(2026, 11, 15)
+    True
+    """
+    if not html or not html.strip():
         return None, None
 
-    if not extracted:
+    cfg = load_ingestion_config()
+    limit = max_chars if max_chars is not None else cfg.limits.text_max_chars
+
+    extracted = _extract_article_text(html, url, cfg.limits.fetched_min_chars)
+    if is_login_wall(html, extracted) or not extracted:
         return None, None
 
     cleaned = prepare_untrusted_text(extracted, max_chars=limit)
@@ -408,6 +530,19 @@ def extract_main_content(
         return None, None
 
     pub_date = detect_published_date(html, cleaned)
+    if len(cleaned) >= cfg.limits.fetched_min_chars:
+        enriched_html, additions = _html_with_registration_links(html, url, cfg)
+        if additions:
+            enriched_text = _extract_article_text(enriched_html, url, cfg.limits.fetched_min_chars)
+            if enriched_text:
+                enriched = prepare_untrusted_text(enriched_text, max_chars=limit + 1)
+                original_text = enriched
+                for snippet in additions:
+                    original_text = original_text.replace(snippet, "")
+                # The links may change Trafilatura's article selection. Keep the original
+                # extraction unless the same visible text and order survived enrichment.
+                if len(enriched) <= limit and original_text.split() == cleaned.split():
+                    cleaned = enriched
     return cleaned, pub_date
 
 

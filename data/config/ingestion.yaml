@@ -1,5 +1,8 @@
 # Owner: M9 (docs/modules/M09 §4, spec §6.6.1).
 unsupported_domains: [facebook.com, fb.com, zalo.me, messenger.com, instagram.com, tiktok.com, discord.com]
+registration_link_labels: [đăng ký, đăng kí, dang ky, dang ki, ghi danh, register, registration, sign up, sign-up]
+registration_pointer_labels: [tại đây, ở đây, bấm vào đây, nhấn vào đây, here, click here]
+registration_link_exclusions: [hủy đăng ký, huỷ đăng ký, hủy đăng kí, kết quả đăng ký, cancel registration, registration results]
 limits:
   text_min_chars: 30
   text_max_chars: 20000
