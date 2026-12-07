@@ -142,6 +142,22 @@ def _published_activity(db: Session) -> UUID:
     return activity.id
 
 
+def _pending_activity(db: Session, owner_id: UUID) -> UUID:
+    """An unconfirmed activity that only its submitter may see (INV-10)."""
+    activity = Activity(
+        title="Hoạt động chờ xác nhận (authz)",
+        status=ActivityStatus.PENDING_CONFIRMATION.value,
+        confidence_level=ConfidenceLevel.HIGH.value,
+        start_at=timeutil.now() + timedelta(days=7),
+        start_has_time=True,
+        roles_offered=["participant"],
+        created_by=owner_id,
+    )
+    db.add(activity)
+    db.flush()
+    return activity.id
+
+
 def _participation(db: Session, owner_id: UUID) -> UUID:
     """M8 tracker: the owner tracks a published activity (status "interested")."""
     return tracker_service.track(db, owner_id, _published_activity(db)).id
@@ -224,6 +240,12 @@ AUTHZ_CASES: list[AuthzCase] = [
         setup=lambda db, owner_id: f"/partials/add-to-calendar/{_participation(db, owner_id)}",
         htmx=True,
         missing_path=f"/partials/add-to-calendar/{uuid.uuid4()}",
+    ),
+    AuthzCase(
+        name="calendar-modal-pending-activity",
+        setup=lambda db, owner_id: f"/calendar/modal/activity/{_pending_activity(db, owner_id)}",
+        htmx=True,
+        missing_path=f"/calendar/modal/activity/{uuid.uuid4()}",
     ),
 ]
 

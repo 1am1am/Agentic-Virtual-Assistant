@@ -766,6 +766,24 @@ def test_calendar_activity_modal_track_and_tracked_states(
     assert client.get(f"/calendar/modal/activity/{uuid4()}").status_code == 404
 
 
+def test_calendar_activity_modal_reads_the_catalog_as_the_logged_in_user(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The catalog hides other students' pending activities based on this viewer id.
+    client, user, _ = month_client
+    viewers: list[object] = []
+
+    def _hidden(db, aid, *, viewer_user_id):
+        del db, aid
+        viewers.append(viewer_user_id)
+        raise NotFoundError()
+
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activity", _hidden)
+
+    assert client.get(f"/calendar/modal/activity/{uuid4()}").status_code == 404
+    assert viewers == [user.id]
+
+
 def test_calendar_cancelled_activity_only_stays_in_tracked_layer(
     month_client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
