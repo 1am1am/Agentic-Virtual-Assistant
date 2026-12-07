@@ -40,8 +40,6 @@ from app.modules.tracker import evidence, integrations, reminders, state_machine
 
 PS = ParticipationStatus
 MAX_NOTE_CHARS = 1000
-_RESCHEDULE_STATUSES = frozenset({PS.INTERESTED, PS.PLANNED, PS.REGISTERED})
-_CANCEL_STATUSES = frozenset({PS.WITHDRAWN, PS.MISSED, PS.ATTENDED})
 
 
 # --- helpers (private) --------------------------------------------------------------------------
@@ -71,9 +69,16 @@ def _selected(row: Participation) -> list[UUID]:
     return [UUID(str(i)) for i in (row.selected_session_ids or [])]
 
 
-def _own_row(db: Session, user_id: UUID, participation_id: UUID) -> Participation:
-    row = db.get(Participation, participation_id)
-    if row is None or row.user_id != user_id:
+def _own_row(
+    db: Session, user_id: UUID, participation_id: UUID, *, for_update: bool = False
+) -> Participation:
+    stmt = select(Participation).where(
+        Participation.id == participation_id, Participation.user_id == user_id
+    )
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    row = db.scalar(stmt)
+    if row is None:
         raise NotFoundError("Không tìm thấy hoạt động đang theo dõi.")
     return row
 
@@ -118,48 +123,25 @@ def _to_dto(
     )
 
 
-def _cancel_reminders(db: Session, row: Participation) -> None:
-    integrations.cancel_pending(db, row.user_id, row.activity_id, reminders.REMINDER_TYPES)
-
-
-def _reschedule(db: Session, row: Participation, activity: ActivityDTO, now: datetime) -> None:
-    """Drop the participation's undelivered reminders and create the ones its status needs."""
-    _cancel_reminders(db, row)
-    planned = reminders.plan_reminders(
-        activity, PS(row.status), _selected(row) or None, _planned_at(row), now
-    )
-    for r in planned:
-        integrations.notify(
-            db,
-            row.user_id,
-            r.type,
-            row.activity_id,
-            r.title_vi,
-            r.message_vi,
-            payload=r.payload,
-            due_at=r.due_at,
+def _apply_reminders(db: Session, row: Participation, activity: ActivityDTO) -> None:
+    """Send M4 the current schedule, or an empty scope for a cancelled activity."""
+    desired = []
+    if activity.status != ActivityStatus.CANCELLED:
+        desired = reminders.plan_reminders(
+            activity, PS(row.status), _selected(row) or None, _planned_at(row)
         )
-
-
-def _apply_reminders(db: Session, row: Participation, activity: ActivityDTO, now: datetime) -> None:
-    status = PS(row.status)
-    if status in _RESCHEDULE_STATUSES and activity.status != ActivityStatus.CANCELLED:
-        _reschedule(db, row, activity, now)
-    elif status in _CANCEL_STATUSES or activity.status == ActivityStatus.CANCELLED:
-        _cancel_reminders(db, row)
-    # confirmed / not_awarded: nothing (reminders were cancelled at "attended")
+    integrations.reconcile_reminders(db, row.user_id, row.activity_id, desired)
 
 
 def _after_change(
     db: Session,
     row: Participation,
     activity: ActivityDTO,
-    now: datetime,
     official_points: list[OfficialPoints] | None = None,
 ) -> None:
     """Score sync (same transaction, ADR-15) + reminders + UserContextChanged."""
     integrations.sync_participation_scores(db, _snapshot(row, official_points))
-    _apply_reminders(db, row, activity, now)
+    _apply_reminders(db, row, activity)
     events.publish(db, UserContextChanged(user_id=row.user_id, reason="participation"))
 
 
@@ -216,7 +198,7 @@ def track(db: Session, user_id: UUID, activity_id: UUID) -> ParticipationDTO:
             )
         ).one()
         return _to_dto(db, existing, activity, now)
-    _after_change(db, row, activity, now)
+    _after_change(db, row, activity)
     return _to_dto(db, row, activity, now)
 
 
@@ -269,7 +251,8 @@ def transition(
          (buổi/vai trò sai, thiếu buổi, thiếu điểm chính thức khi confirmed).
     Tác dụng: UPDATE participations (flush); ghi điểm (M5) và thông báo (M4) trong transaction.
     """
-    row = _own_row(db, user_id, participation_id)
+    # Order participation edits before M4 locks reminders so concurrent edits plan from fresh state.
+    row = _own_row(db, user_id, participation_id, for_update=True)
     activity = integrations.get_activity(db, row.activity_id, viewer_user_id=user_id)
     now = timeutil.now()
     current, target = PS(row.status), req.to_status
@@ -306,7 +289,7 @@ def transition(
         _append_history(row, target, now)
     row.updated_at = now
     db.flush()
-    _after_change(db, row, activity, now, req.official_points if target == PS.CONFIRMED else None)
+    _after_change(db, row, activity, req.official_points if target == PS.CONFIRMED else None)
     return _to_dto(db, row, activity, now)
 
 
@@ -414,10 +397,10 @@ def schedule_reminders_for(db: Session, participation_id: UUID) -> None:
     Cam kết: idempotent (M4 chống trùng bằng dedupe key); trạng thái không còn hoạt động →
              chỉ hủy nhắc nhở chưa gửi.
     Lỗi: NotFoundError nếu participation không tồn tại.
-    Tác dụng: gọi notifications.cancel_pending / notify (trong transaction của caller).
+    Tác dụng: gọi notifications.reconcile_reminders (trong transaction của caller).
     """
-    row = db.get(Participation, participation_id)
+    row = db.get(Participation, participation_id, with_for_update=True, populate_existing=True)
     if row is None:
         raise NotFoundError("Không tìm thấy hoạt động đang theo dõi.")
     activity = integrations.get_activity(db, row.activity_id, viewer_user_id=row.user_id)
-    _apply_reminders(db, row, activity, timeutil.now())
+    _apply_reminders(db, row, activity)

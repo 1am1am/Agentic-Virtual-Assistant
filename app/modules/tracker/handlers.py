@@ -9,7 +9,7 @@ errors and never raises to the publisher. The work itself is in ``handle_*`` fun
 a ``db`` so tests can run them inside one transaction.
 
 Idempotency: notifications are deduplicated by M4 (``activity_changed:{user}:{revision}``);
-rescheduling reminders cancels then re-creates them; merging moves rows only once (a second
+M4 reconciles reminders against the current schedule; merging moves rows only once (a second
 delivery finds nothing left on ``from_activity_id``).
 """
 
@@ -51,7 +51,7 @@ def handle_activity_changed(db: Session, event: ActivityChanged) -> int:
              nội dung có "Hãy cập nhật sự kiện trong Google Calendar của bạn nếu đã thêm";
              nhắc nhở của mọi người đang theo dõi được tính lại theo giờ mới.
     Lỗi: không ném lỗi khi hoạt động không còn xem được (bỏ qua).
-    Tác dụng: notify (M4), cancel/notify nhắc nhở — trong transaction của db.
+    Tác dụng: notify và đối soát nhắc nhở (M4) trong transaction của db.
     """
     if not event.significant:
         return 0
@@ -82,10 +82,12 @@ def handle_activity_changed(db: Session, event: ActivityChanged) -> int:
             payload=payload,
         )
     rows = db.scalars(
-        select(Participation.id).where(
+        select(Participation.id)
+        .where(
             Participation.activity_id == event.activity_id,
             Participation.status.in_([s.value for s in state_machine.ACTIVE_STATUSES]),
         )
+        .order_by(Participation.id)
     ).all()
     for participation_id in rows:
         service.schedule_reminders_for(db, participation_id)
@@ -100,7 +102,7 @@ def handle_activity_cancelled(db: Session, event: ActivityCancelled) -> int:
     Cam kết: participation KHÔNG bị đổi trạng thái (user tự rút lui, M08 §8); nhắc nhở chưa gửi
              của mọi người đang theo dõi bị hủy.
     Lỗi: không ném lỗi khi hoạt động không còn xem được.
-    Tác dụng: notify + cancel_pending (M4).
+    Tác dụng: notify và đối soát với lịch nhắc rỗng (M4).
     """
     try:
         activity = integrations.get_activity(db, event.activity_id, viewer_user_id=None)
@@ -124,9 +126,14 @@ def handle_activity_cancelled(db: Session, event: ActivityCancelled) -> int:
                 message,
                 payload=payload,
             )
-    trackers = service.list_tracker_user_ids(db, event.activity_id, list(PS))
-    for user_id in set(trackers):
-        integrations.cancel_pending(db, user_id, event.activity_id, reminders.REMINDER_TYPES)
+    trackers = db.scalars(
+        select(Participation.user_id)
+        .where(Participation.activity_id == event.activity_id)
+        .order_by(Participation.id)
+        .with_for_update()
+    )
+    for user_id in trackers:
+        integrations.reconcile_reminders(db, user_id, event.activity_id, [])
     return len(recipients)
 
 
@@ -141,9 +148,8 @@ def handle_activity_merged(db: Session, event: ActivityMerged) -> int:
     Lỗi: không có.
     Tác dụng: UPDATE/DELETE participations, UPDATE evidence; gọi M5/M4.
     """
-    moved = db.scalars(
-        select(Participation).where(Participation.activity_id == event.from_activity_id)
-    ).all()
+    source = select(Participation).where(Participation.activity_id == event.from_activity_id)
+    moved = db.scalars(source.order_by(Participation.id).with_for_update()).all()
     now = timeutil.now()
     affected: list[UUID] = []
     for old in moved:
