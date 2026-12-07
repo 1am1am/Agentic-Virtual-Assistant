@@ -1,9 +1,30 @@
-{# /sources: newest article links of public HCMUS pages (ING-03 options C and B) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{# /sources: newest article links of public HCMUS pages (ING-03 options C and B) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md, DESIGN.md | Status: card layout (UI task, 2026-12-07): one cream tray per source, one white card per link nobody has sent yet, a compact "Đã xử lý" list for the rest. Styles: static/css/sources.css. Exactly ONE post form lives in this file: the macro below, used in a loop (tests/unit/verification/test_web_and_templates.py counts the forms in the raw text, comments included). #}
 {% extends "base.html" %}
+{% from "components/empty_state.html" import empty_state %}
+{% from "components/icon.html" import icon %}
 
 {% block title %}Nguồn mới - CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/sources.css">{% endblock %}
 
 {% block content %}
+{#- source_card: one link nobody has sent yet. `dom_id` is unique per link on the page; the button points at the title with
+    aria-describedby, so a screen reader hears which article "Gửi thông báo này" belongs to. The CSRF values are passed in
+    on purpose: they are the same for every card and a macro should not depend on the caller's context. -#}
+{% macro source_card(link, state, dom_id, csrf_field_name, csrf_token) %}
+<li class="source-card">
+  <h3 class="source-card__title">
+    <a id="{{ dom_id }}" href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
+  </h3>
+  {% if state and state.reason_vi %}
+    <p class="source-card__reason">{{ icon("info") }}<span>{{ state.reason_vi }}</span></p>
+  {% endif %}
+  <form method="post" action="/submit/url" class="source-card__form">
+    <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+    <input type="hidden" name="url" value="{{ link.url }}">
+    <button type="submit" aria-describedby="{{ dom_id }}">Gửi thông báo này</button>
+  </form>
+</li>
+{% endmacro %}
 <main class="container sources-page">
   <header>
     <h1>Thông báo mới từ trang của Trường và Khoa</h1>
@@ -20,44 +41,58 @@
   </header>
 
   {% if not snapshots %}
-    <article>
-      <p>Chưa đọc được trang nguồn nào. Danh sách sẽ có sau lần kiểm tra đầu tiên (vài phút sau khi mở ứng dụng).</p>
-    </article>
+    {{ empty_state("Chưa đọc được trang nguồn nào", "Danh sách sẽ có sau lần kiểm tra đầu tiên (vài phút sau khi mở ứng dụng).") }}
   {% endif %}
 
   {% for snap in snapshots %}
-    <section aria-labelledby="source-{{ snap.code }}">
-      <h2 id="source-{{ snap.code }}">{{ snap.name }}</h2>
-      <p>
-        <small>
-          Kiểm tra lúc {{ snap.checked_at|vn_datetime }} ·
-          <a href="{{ snap.listing_url }}" target="_blank" rel="noopener noreferrer">Mở trang nguồn</a>
-        </small>
-      </p>
-      {% if snap.error_vi %}
-        <p role="status"><small>{{ snap.error_vi }}</small></p>
+    {#- Count first: a link is "done" when the app published it or a student sent it; every other link is still open. -#}
+    {% set ns = namespace(todo=0, done=0) %}
+    {% for link in snap.links %}
+      {% set state = states.get(link.url) %}
+      {% if state and state.kind in ("auto_published", "sent") %}
+        {% set ns.done = ns.done + 1 %}
+      {% else %}
+        {% set ns.todo = ns.todo + 1 %}
       {% endif %}
-      {% if snap.links %}
-        <ul class="source-links">
+    {% endfor %}
+
+    <section class="cq-tray source-tray" aria-labelledby="source-{{ snap.code }}">
+      <div class="cq-tray__head">
+        <h2 id="source-{{ snap.code }}">{{ snap.name }}</h2>
+        <a href="{{ snap.listing_url }}" target="_blank" rel="noopener noreferrer">Mở trang nguồn</a>
+      </div>
+      <p class="cq-tray__note">Kiểm tra lúc <time datetime="{{ snap.checked_at.isoformat() }}">{{ snap.checked_at|vn_datetime }}</time></p>
+      {% if snap.error_vi %}
+        <p class="cq-tray__note" role="status">{{ snap.error_vi }}</p>
+      {% endif %}
+
+      {% if ns.todo %}
+        <ul class="source-cards">
           {% for link in snap.links %}
-            <li>
-              <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
-              {% set state = states.get(link.url) %}
-              {% if state and state.kind == 'auto_published' %}
-                <small>· <a href="/activities/{{ state.activity_id }}">Đã tự đăng</a></small>
-              {% elif state and state.kind == 'sent' %}
-                <small>· Đã có người gửi</small>
-              {% else %}
-                {% if state and state.reason_vi %}
-                  <small>· {{ state.reason_vi }}</small>
-                {% endif %}
-                <form method="post" action="/submit/url" class="inline-form">
-                  <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-                  <input type="hidden" name="url" value="{{ link.url }}">
-                  <button type="submit" class="secondary outline">Gửi thông báo này</button>
-                </form>
-              {% endif %}
-            </li>
+            {% set state = states.get(link.url) %}
+            {% if not (state and state.kind in ("auto_published", "sent")) %}
+              {{ source_card(link, state, "source-" ~ snap.code ~ "-link-" ~ loop.index, csrf_field_name, csrf_token) }}
+            {% endif %}
+          {% endfor %}
+        </ul>
+      {% elif ns.done %}
+        <p class="cq-tray__note">Tất cả bài mới của nguồn này đã được xử lý.</p>
+      {% endif %}
+
+      {% if ns.done %}
+        <p class="source-done__title">Đã xử lý</p>
+        <ul class="source-done">
+          {% for link in snap.links %}
+            {% set state = states.get(link.url) %}
+            {% if state and state.kind in ("auto_published", "sent") %}
+              <li>
+                <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
+                <span class="source-done__state">
+                  {{ icon("check") }}
+                  {% if state.kind == "auto_published" %}<a href="/activities/{{ state.activity_id }}">Đã tự đăng</a>{% else %}Đã có người gửi{% endif %}
+                </span>
+              </li>
+            {% endif %}
           {% endfor %}
         </ul>
       {% endif %}

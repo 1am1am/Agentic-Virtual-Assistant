@@ -1,0 +1,48 @@
+/* /sources: one cream tray per source (.cq-tray, app.css), white cards inside, a compact list of processed links.
+   Owner: M9 page, styles written by M1 (UI task 2026-12-07) | Page: app/web/templates/ingestion/sources.html | Rules: DESIGN.md.
+   Tokens only (tests/unit/core/test_ui_guards.py): no colour literal outside app.css's :root blocks. No animation is added,
+   so there is nothing for prefers-reduced-motion to switch off. Focus rings come from the shared :focus-visible rule. */
+
+/* tray head: the source name and "Mở trang nguồn"; the link keeps a touch target of --cq-tap */
+.source-tray .cq-tray__head a { display: inline-flex; align-items: center; min-block-size: var(--cq-tap); }
+
+/* the cards: one column on a phone, as many 17rem columns as fit on a wide screen */
+.source-cards {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: var(--cq-s2); margin: 0; padding: 0; list-style: none;
+}
+.source-card {
+  display: flex; flex-direction: column; gap: var(--cq-s2); min-inline-size: 0; margin: 0; padding: var(--cq-s4);
+  list-style: none; background: var(--cq-surface); border: 1px solid var(--cq-rule); border-radius: var(--cq-radius);
+  box-shadow: var(--cq-shadow-label);
+}
+.source-card__title { margin: 0; font-size: var(--cq-text-md); line-height: 1.35; }
+/* a long Vietnamese title stops after three lines (Frontend §8); the whole title is one touch target.
+   overflow: hidden would clip an outside focus ring, so the ring is drawn inside the link. */
+.source-card__title a {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+  overflow-wrap: anywhere; min-block-size: var(--cq-tap); color: var(--cq-ink); text-decoration: none;
+}
+.source-card__title a:hover { text-decoration: underline; }
+.source-card__title a:focus-visible { outline-offset: -2px; }
+/* why the app did not publish this link itself: text with an icon, never colour alone */
+.source-card__reason { display: flex; align-items: flex-start; gap: var(--cq-s2); margin: 0; color: var(--cq-muted); font-size: var(--cq-text-sm); }
+.source-card__reason .cq-icon { flex: none; inline-size: 1.1em; block-size: 1.1em; margin-block-start: .15em; }
+/* the button sits at the bottom of every card, so a row of cards lines up whatever the title length.
+   It is compact: small text, tight padding, only as wide as its label (also on a phone). It sets NO height:
+   app.css gives every button min-block-size: var(--cq-tap), the touch-target floor of DESIGN.md and Frontend §8. */
+.source-card__form { margin: auto 0 0; padding-block-start: var(--cq-s2); }
+.source-card .source-card__form button {
+  inline-size: auto; margin: 0; padding-block: var(--cq-s1); padding-inline: var(--cq-s3); font-size: var(--cq-text-sm);
+}
+
+/* links that are already published or sent: a quiet list under the cards */
+.source-done__title { margin: var(--cq-s3) 0 var(--cq-s1); padding-inline: var(--cq-s3); color: var(--cq-ink-2); font-size: var(--cq-text-sm); font-weight: 600; }
+.source-done { margin: 0; padding: 0 var(--cq-s3) var(--cq-s2); list-style: none; font-size: var(--cq-text-sm); }
+.source-done > li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cq-s1) var(--cq-s3);
+  margin: 0; padding-block: var(--cq-s1); border-block-start: 1px solid var(--cq-tray-cream-edge);
+}
+.source-done a { display: inline-flex; align-items: center; min-block-size: var(--cq-tap); }
+.source-done__state { display: inline-flex; align-items: center; gap: var(--cq-s1); color: var(--cq-ink-2); }
+.source-done__state .cq-icon { flex: none; inline-size: 1em; block-size: 1em; color: var(--cq-success); }
