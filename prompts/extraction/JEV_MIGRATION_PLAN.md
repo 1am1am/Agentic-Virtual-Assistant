@@ -1,6 +1,6 @@
 # Kế hoạch chuyển CampusQuest M2 sang Jev của TypeSafe
 
-Ngày lập **07/12/2026**. Mốc đối chiếu `origin/main` **`70faff0`**. Trạng thái **đang kiểm chứng trên nhánh thử**. Một người triển khai xuyên suốt và có quyền sửa các module liên quan. M1, M2, M3, M6 và M9 trong kế hoạch là đầu mối kỹ thuật để đối chiếu trách nhiệm, giao diện và bộ test. [Quy tắc repo](../../AGENTS.md) · [Phạm vi M2](../../docs/modules/M02_AI_Extraction.md#12-ai-coding-assistant-handoff)
+Ngày lập **07/12/2026**. Mốc đối chiếu `origin/main` **`1476593`**. Trạng thái **đang kiểm chứng trên nhánh thử**. Một người triển khai xuyên suốt và có quyền sửa các module liên quan. M1, M2, M3, M6 và M9 trong kế hoạch là đầu mối kỹ thuật để đối chiếu trách nhiệm, giao diện và bộ test. [Quy tắc repo](../../AGENTS.md) · [Phạm vi M2](../../docs/modules/M02_AI_Extraction.md#12-ai-coding-assistant-handoff)
 
 ## 1. Đích đến và phạm vi
 
@@ -75,7 +75,7 @@ Giá công bố của Jev là **0,042 USD trên một triệu token đầu vào*
 | **5. Đổi mặc định trên VPS** | M1 + M2 + M9 | Chạy song song để so kết quả mà lượt thử không tạo hoạt động, câu hỏi xác nhận hay sự kiện. Sau khi qua cổng nghiệm thu, bật cho nhóm thử có giám sát rồi chuyển mặc định. Diễn tập lỗi provider, tắt hỗ trợ và quay về phiên bản đã nghiệm thu trước khi chuyển rộng. |
 | **6. Hoàn tất chuyển hạ tầng** | M1 + owner ở mục 7 | Chuyển từng tác vụ ngoài M2 ra khỏi Gemini theo giải pháp đã kiểm chứng. Sau thời gian ổn định đã chốt, gỡ đường trích xuất toàn bài của Gemini khỏi mặc định vận hành. Xác minh telemetry chỉ ghi Gemini cho đề xuất ứng viên khi kết thúc mốc toàn hệ thống. |
 
-Chia PR theo owner và phụ thuộc. Có thể làm song song PR gateway M1, PR tạo ứng viên M2 và fixture HTML M9 sau khi chốt ranh giới. Tiếp theo là PR nối Jev với M2, PR đề xuất Gemini, rồi PR nghiệm thu và bật cấu hình. Mỗi PR theo giới hạn **400 dòng thay đổi, trừ fixture**, có reviewer phù hợp và squash merge sau CI xanh. M3 xác nhận báo cáo và registry khi đổi prompt. [Quy tắc PR](../../docs/planning/02_Team_Responsibilities.md#4-version-control) · [QA-03](../../app/modules/quality/prompt_registry.py)
+Chia PR theo owner và phụ thuộc. Có thể làm song song PR gateway M1, PR tạo ứng viên M2 và fixture HTML M9 sau khi chốt ranh giới. Tiếp theo là PR nối Jev với M2, PR đề xuất Gemini, rồi PR nghiệm thu và bật cấu hình. Đợt chuyển Jev áp dụng ngoại lệ về giới hạn dòng. Chia PR theo phạm vi nghiệm thu và phụ thuộc thực tế, có reviewer phù hợp và squash merge sau CI xanh. M3 xác nhận báo cáo và registry khi đổi prompt. [Quy tắc PR](../../docs/planning/02_Team_Responsibilities.md#4-version-control) · [QA-03](../../app/modules/quality/prompt_registry.py)
 
 ## 6. Kế hoạch đo và cổng nghiệm thu
 
@@ -117,7 +117,7 @@ Kiểm kê dưới đây tránh việc vô hiệu hóa chìa khóa Gemini trư�
 
 ## 8. Tiến độ trên nhánh thử
 
-Nhánh **m2/jev-main-validation** đối chiếu với **70faff0**. Ứng viên Jev thuần là **extraction/v23**. Bản đề xuất **extraction/v24** dùng cho thử nghiệm. Cặp so sánh có quy chế là **extraction/v17** và **extraction/v18**.
+Nhánh **m2/jev-main-evaluation-ops** đối chiếu với **1476593**. Ứng viên Jev thuần là **extraction/v23**. Bản đề xuất **extraction/v24** dùng cho thử nghiệm. Cặp so sánh có quy chế là **extraction/v17** và **extraction/v18**.
 
 | Giai đoạn | Trạng thái trên nhánh thử |
 | --- | --- |
@@ -143,7 +143,7 @@ uv run python -m pytest tests/unit/extraction tests/unit/llm tests/integration/t
 
 ### Hàng đợi tích hợp và rollout
 
-Đối chiếu ngày 07/12/2026, `origin/main` tại `70faff0` đã có #124 và #125.
+Đối chiếu ngày 07/12/2026, `origin/main` tại `1476593` đã có #124, #125 và #127.
 Transport Jev, phạm vi nguồn và đăng ký QA-03 đã vào main qua #106, #107
 và #112. Hai patch lịch nguồn và timeout đã có commit squash trên main.
 
@@ -153,15 +153,14 @@ và #112. Hai patch lịch nguồn và timeout đã có commit squash trên main
 | 1. Timeout Gemini | [#122](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/122) đã đưa patch #111 vào main qua commit `25e7067`. |
 | 2. Trường ứng viên | [#124](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/124) đã đưa patch #109 vào main qua `04106f3`. Kiểm tra 514 ứng viên trên 57 mẫu golden và 11 đầu vào T2.7. |
 | 2. Chuẩn hóa cảnh báo | [#125](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/125) đã đưa patch #110 vào main qua `70faff0`. |
-| 2. Chọn hoạt động và khoanh ứng viên | [#127](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/127) gộp #113 với phần khoanh bằng chứng và chuẩn bị câu hỏi theo trường của #114, 318 dòng. |
-| 2. Hoàn tất câu hỏi và dựng kết quả | Sau #127, đưa phần còn lại của #114 và DTO từ #115 vào cùng PR. Commit đã chuẩn bị là `389eb5d`, 374 dòng. |
-| 3. Nối luồng M2 | Áp phần đề xuất #116 sau #115 và #122. Tiếp nối runtime opt-in, kiểm thử hủy/hoãn và kiểm tra rollback. |
-| 4. Nghiệm thu vận hành | Đưa harness, kiểm thử usage, smoke VPS và tài liệu vào main. Đo cache lạnh trên VPS, so với replay và diễn tập rollback ở deployment đánh giá cô lập. |
+| 2. Chọn hoạt động và khoanh ứng viên | [#127](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/127) đã đưa #113 và phần khoanh bằng chứng của #114 vào main qua `1476593`. |
+| 3. Nối luồng M2 | [#128](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/128) đưa phần câu hỏi và DTO còn lại, đề xuất #116, runtime opt-in và kiểm thử hủy/hoãn, đổi provider vào một PR. Mặc định Gemini v7. |
+| 4. Nghiệm thu vận hành | Nhánh `m2/jev-main-evaluation-ops` bổ sung harness, số liệu usage theo lượt, preflight và runbook. Mở PR này sau khi #128 vào main. Đo cache lạnh trên VPS, so với replay và diễn tập rollback ở môi trường đánh giá cô lập. |
 
-Mọi PR của đợt này trỏ main. Trước khi mở PR kế tiếp, kiểm tra trên origin/main
-rằng phần đứng trước đã có mặt, rồi áp riêng patch đang chờ lên nền mới. Giữ
-mỗi diff trong 400 dòng. Mở review sau kiểm thử cục bộ và để GitHub Actions
-chạy song song. Duyệt và squash từng phần theo quy tắc nhóm.
+Mọi PR của đợt này trỏ main. Ghép phần có cùng tiêu chí nghiệm thu trong
+một PR. Chuẩn bị và kiểm thử trước các phần phụ thuộc trên nhánh tích hợp.
+Khi phần phụ thuộc đã có trên origin/main, mở review của phần tiếp theo
+và để GitHub Actions chạy song song. Duyệt và squash theo quy tắc nhóm.
 
 Commit `e661a2e` của #124 đạt 814 test với PostgreSQL thử, gồm extraction,
 gateway, contract, quyền riêng tư và hủy/hoãn. Kiểm tra ngoại tuyến đối chiếu
@@ -175,19 +174,32 @@ quyền riêng tư và hủy/hoãn. Phần dựng kết quả vượt qua 73 tes
 Hai commit ghép lại có cùng nội dung với bản #113–#115 đã kiểm chứng.
 Nhánh tích hợp đạt 1.209 test với PostgreSQL thử. Chấm lại phản hồi v23
 đã lưu cho đủ 57 mẫu vẫn đạt 10/10 ngưỡng.
-[CI #127](https://github.com/1am1am/Agentic-Virtual-Assistant/actions/runs/47860883393)
+CI #127 và CI của commit squash trên main đều đạt 3/3.
+[CI #127](https://github.com/1am1am/Agentic-Virtual-Assistant/actions/runs/47860883393) · [CI main](https://github.com/1am1am/Agentic-Virtual-Assistant/actions/runs/47862510049)
 
-Nhánh kiểm chứng `m2/jev-main-validation` đã cập nhật lên nền `70faff0`.
-Runtime M2, gateway, prompt, golden và quy chế khớp với bản kiểm chứng trước.
+Commit `2ca01f7` của #128 có cùng nội dung runtime đã kiểm chứng, đạt
+1.016 test với PostgreSQL thử và CI 3/3. Nhánh nghiệm thu vận hành đạt
+1.267 test. Chấm lại phản hồi v23 đã lưu khớp điểm của cả 57 mẫu và đạt
+10/10 ngưỡng. Lượt kiểm tra với phản hồi HTTP giả lập trên PostgreSQL
+ghi đúng token khi cache lạnh, đạt 2/2 cache hit và 0 token ở replay,
+đồng thời giữ nguyên số hoạt động, lần trích xuất và tác vụ xác nhận.
+[CI #128](https://github.com/1am1am/Agentic-Virtual-Assistant/actions/runs/47863274536)
 Đợt kiểm chứng trên nền `7cbb42e` chấm lại JSON đã lưu và khớp điểm từng mẫu,
 đạt 10/10 ngưỡng và 47/47 hoạt động. Nhóm test dùng PostgreSQL thử đạt 1.205.
 Bộ test toàn repo của đợt đó đạt 5.500, bỏ qua 8 ca phụ thuộc Unix socket
 hoặc quyền tạo symlink trên Windows. Các số p90 trong báo cáo v23 thuộc lần
 đo API thật trên máy phát triển.
 
-Cổng VPS cần xác minh khóa SSH của máy chủ và kết nối bằng tài khoản deploy
-đã được cấp. Dùng kho mã đã review, PostgreSQL đánh giá riêng và corpus
-công khai đã rà. [Báo cáo v23](2026-12-07_extraction_v23.md) · [Runbook VPS](../../docs/notes/deploy-runbook.md#31-jev-extraction-rollout)
+Đã kết nối VPS bằng tài khoản deploy với host key đã lưu của IP máy chủ.
+Checkout riêng tại `/home/deploy/campusquest-eval/repo` đang ghim `1476593`.
+PostgreSQL đánh giá đã qua migration `0007`, có pgvector, cache rỗng và
+chạy trên mạng Docker riêng. Container DB đánh giá đã dừng sau khi kiểm tra.
+Tệp 57 mẫu đã rà được sao nguyên vẹn vào thư mục đánh giá. Web production
+tiếp tục chạy với cấu hình hiện tại.
+
+Để đo thật trên VPS, cập nhật checkout theo commit nghiệm thu, nạp quy chế
+đã duyệt vào DB đánh giá và cung cấp TypeSafe qua env file riêng trên máy chủ.
+Khi có đủ cấu hình, chạy cold, replay và diễn tập rollback. [Báo cáo v23](2026-12-07_extraction_v23.md) · [Runbook VPS](../../docs/notes/deploy-runbook.md#31-jev-extraction-rollout)
 
 ## 9. Ngân sách Jev trên web
 

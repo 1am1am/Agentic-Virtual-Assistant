@@ -75,7 +75,7 @@ In production, `/register` sends a code by email. With `AUTH_SMTP_HOST` empty it
 
 ### 1.4 Checks the app does at start (APP_ENV=production)
 
-`SECRET_KEY` length, valid Fernet `CALENDAR_TOKEN_KEY`, https public `PUBLIC_BASE_URL`, `LLM_MODE=real`, `GOOGLE_CALENDAR_MODE=real`. One error lists all problems and names variables, never values. `make prod-env-check` only checks that `SECRET_KEY`, `CALENDAR_TOKEN_KEY`, `GEMINI_API_KEY` and `POSTGRES_PASSWORD` are non-empty.
+`SECRET_KEY` length, valid Fernet `CALENDAR_TOKEN_KEY`, https public `PUBLIC_BASE_URL`, `LLM_MODE=real`, `GOOGLE_CALENDAR_MODE=real`. One error lists all problems and names variables, never values. `make prod-env-check` checks required values for the database, application and selected extraction provider.
 
 ## 2. First deploy (order that worked on 2026-12-05)
 
@@ -147,31 +147,59 @@ curl -s https://campusquest.online/health; echo
 ### 3.1 Jev extraction rollout
 
 Use the [M2 acceptance report](../../prompts/extraction/2026-12-07_extraction_jev_pilot.md)
-and green CI for the reviewed tag. From the evaluation deployment on the VPS, check
-configuration and run a billable inference probe.
+and green CI for the reviewed tag. Update the checkout in `/home/deploy/campusquest-eval/repo`
+to the reviewed commit. Set `CQ_EVAL_IMAGE` to an app image built with the same
+`uv.lock` and `CQ_EVAL_ENV` to the path of the protected evaluation env file
+containing the TypeSafe configuration. The checkout is mounted read-only so the
+CLI can access the documentation and fixtures excluded from the image.
+
+The evaluation container uses the dedicated `campusquest-jev-eval` network and
+`campusquest_jev_eval` database. That database has no published port. Set up the
+approved regulation there using `scripts.load_regulation` before the benchmark.
+Use a fresh evaluation cache for the cold run and the same cache for replay.
+The inference probe and cold run are billable.
 
 ~~~bash
-dcp exec -T app python -m scripts.llm_smoke --provider jev --check-config
-dcp exec -T app python -m scripts.llm_smoke --provider jev
+(
+  set -eu
+  root=/home/deploy/campusquest-eval
+  : "${CQ_EVAL_IMAGE:?Set CQ_EVAL_IMAGE for the reviewed lockfile}"
+  : "${CQ_EVAL_ENV:?Set CQ_EVAL_ENV to the protected evaluation env file}"
+  test -r "$CQ_EVAL_ENV"
+  test -r "$root/reviewed-inputs.json"
+  docker start campusquest-jev-eval-db >/dev/null
+  trap 'docker stop --time 8 campusquest-jev-eval-db >/dev/null' EXIT
+  for attempt in $(seq 1 20); do
+    docker exec campusquest-jev-eval-db pg_isready -q -h 127.0.0.1 -U campusquest_eval -d campusquest_jev_eval && break
+    sleep 1
+  done
+  docker exec campusquest-jev-eval-db pg_isready -q -h 127.0.0.1 -U campusquest_eval -d campusquest_jev_eval
+
+  cq_eval() {
+    docker run --rm --network campusquest-jev-eval --user "$(id -u):$(id -g)" \
+      --mount "type=bind,src=$root/repo,dst=/app,readonly" --workdir /app \
+      --mount "type=bind,src=$root/reports,dst=/eval-out" \
+      --mount "type=bind,src=$root/reviewed-inputs.json,dst=/reviewed-inputs.json,readonly" \
+      --env-file "$CQ_EVAL_ENV" --env APP_ENV=development --env PYTHONDONTWRITEBYTECODE=1 \
+      --env DATABASE_URL=postgresql+psycopg://campusquest_eval@eval-db:5432/campusquest_jev_eval \
+      --env JEV_GEMINI_ASSIST=false --entrypoint python "$CQ_EVAL_IMAGE" "$@"
+  }
+
+  cq_eval -m scripts.llm_smoke --provider jev --check-config
+  cq_eval -m scripts.llm_smoke --provider jev
+  cq_eval -m scripts.run_eval --suite extraction --extraction-engine jev --llm-mode real \
+    --public-inputs /reviewed-inputs.json --out /eval-out/jev-cold
+  cq_eval -m scripts.run_eval --suite extraction --extraction-engine jev --llm-mode replay \
+    --public-inputs /reviewed-inputs.json --out /eval-out/jev-replay
+)
 ~~~
 
-Run the golden benchmark from the reviewed Git checkout on the VPS. The QA runner
-imports repository documentation and fixtures that the production image excludes.
-Use the evaluation deployment's secret configuration and a separate PostgreSQL
-database initialized with the approved regulation. Set CQ_REVIEWED_INPUT to the
-local path of the reviewed golden text file. Run the cold evaluation on an empty
-evaluation cache and replay against the same evaluation database.
-
-~~~bash
-uv sync --locked
-uv run python -m scripts.run_eval --suite extraction --extraction-engine jev --llm-mode real --public-inputs "$CQ_REVIEWED_INPUT" --out reports/eval/jev-cold
-uv run python -m scripts.run_eval --suite extraction --extraction-engine jev --llm-mode replay --public-inputs "$CQ_REVIEWED_INPUT" --out reports/eval/jev-replay
-~~~
-
-Record the cold p90 and scored outcomes. Use the evaluation deployment for the
-four notice workflows, repeat-submission check and provider rollback drill. The
-eval CLI writes cache and usage records in the evaluation database. It captures
-extraction outputs without publishing activities or confirmation tasks.
+Use the same input and database for both runs. Record cold p90, scored outcomes
+and the per-model token and cache counters in each report. Use the evaluation
+deployment for the four notice workflows, repeat-submission check and provider
+rollback drill. The eval CLI writes cache and usage records in the evaluation
+database and captures extraction outputs without publishing activities or
+confirmation tasks.
 
 [M2 rollout gates](../../prompts/extraction/JEV_MIGRATION_PLAN.md#6-kế-hoạch-đo-và-cổng-nghiệm-thu)
 
