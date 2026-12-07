@@ -395,6 +395,7 @@ def main() -> None:
     ap.add_argument("--debug", action="store_true")
     ap.add_argument("--out-dir", default=str(OUT_DIR), help="thu muc ket qua (mac dinh: output/)")
     ap.add_argument("--proxy", default=None, help="proxy URL (http://, https://, socks5://)")
+    ap.add_argument("--no-proxy", action="store_true", help="chay truc tiep bang IP may")
     args = ap.parse_args()
 
     OUT_DIR = Path(args.out_dir)
@@ -405,8 +406,8 @@ def main() -> None:
         sys.exit("Chua co fb_profile/. Chay browser_login.py de dang nhap truoc.")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    proxy_url = args.proxy
-    if proxy_url is None:
+    proxy_url = None if args.no_proxy else args.proxy
+    if not args.no_proxy and proxy_url is None:
         cfg = load_proxy_config()
         proxy_url = cfg.proxies[0] if cfg.proxies else None
 

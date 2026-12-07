@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -27,6 +28,11 @@ PROXY_STATE_FILE = ROOT / "output" / "_proxy_state.json"
 class ProxyConfig:
     proxies: list[str]
     rotate_url: str = ""
+    fallback_direct: bool = False
+
+
+def _parse_bool(val: str) -> bool:
+    return val.strip().lower() in ("1", "true", "yes", "on")
 
 
 def read_proxy_file(path: Path) -> list[str]:
@@ -68,7 +74,11 @@ def load_proxy_config(env_file: Path = ENV_FILE) -> ProxyConfig:
     raw_items.extend(read_proxy_file(proxy_file))
 
     deduped = list(dict.fromkeys(raw_items))
-    return ProxyConfig(proxies=deduped, rotate_url=get("CRAWLER_PROXY_ROTATE_URL"))
+    return ProxyConfig(
+        proxies=deduped,
+        rotate_url=get("CRAWLER_PROXY_ROTATE_URL"),
+        fallback_direct=_parse_bool(get("CRAWLER_PROXY_FALLBACK_DIRECT")),
+    )
 
 
 def to_playwright_proxy(proxy_url: str) -> dict[str, str]:
@@ -139,5 +149,39 @@ def trigger_ip_rotation(rotate_url: str, timeout: float = 15.0) -> tuple[bool, s
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             body = resp.read(200).decode("utf-8", errors="replace").strip()
             return 200 <= resp.status < 300, f"HTTP {resp.status}" + (f" ({body})" if body else "")
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        return False, str(exc)
+
+
+def check_proxy_alive(
+    proxy_url: str,
+    probe_url: str = "https://www.facebook.com/favicon.ico",
+    timeout: float = 10.0,
+) -> tuple[bool, str]:
+    """Kiem tra nhanh proxy co ket noi duoc truoc khi mo trinh duyet."""
+    u = urlparse((proxy_url or "").strip())
+    if u.scheme not in ("http", "https", "socks5") or not u.hostname:
+        return False, f"Proxy URL khong hop le: {mask_proxy_url(proxy_url)!r}"
+    if u.scheme == "socks5":
+        port = u.port or 1080
+        try:
+            with socket.create_connection((u.hostname, port), timeout=timeout):
+                return True, f"TCP {u.hostname}:{port} OK"
+        except OSError as exc:
+            return False, str(exc)
+
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url})
+    )
+    req = urllib.request.Request(
+        probe_url, method="HEAD", headers={"User-Agent": "campusquest-crawler/1.0"}
+    )
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            return resp.status < 500, f"HTTP {resp.status}"
+    except urllib.error.HTTPError as exc:
+        if exc.code < 500 and exc.code != 407:
+            return True, f"HTTP {exc.code}"
+        return False, f"HTTP {exc.code}"
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         return False, str(exc)

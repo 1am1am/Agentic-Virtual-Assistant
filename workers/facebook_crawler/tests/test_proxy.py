@@ -7,6 +7,7 @@ import threading
 
 import pytest
 from proxy import (
+    check_proxy_alive,
     load_proxy_config,
     mask_proxy_url,
     read_proxy_file,
@@ -97,3 +98,16 @@ def test_trigger_ip_rotation_hits_local_endpoint():
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_load_proxy_config_reads_fallback_direct(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text("CRAWLER_PROXY_FALLBACK_DIRECT=true\n", encoding="utf-8")
+    monkeypatch.delenv("CRAWLER_PROXY_FALLBACK_DIRECT", raising=False)
+    assert load_proxy_config(env_file).fallback_direct is True
+
+
+def test_check_proxy_alive_detects_unreachable_proxy():
+    ok, reason = check_proxy_alive("http://127.0.0.1:1", timeout=1.0)
+    assert ok is False
+    assert reason
