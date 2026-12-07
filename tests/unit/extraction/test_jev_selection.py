@@ -2,7 +2,14 @@
 
 from app.llm.typesafe import NoulAnswer
 from app.modules.extraction.candidates import build_candidates
-from app.modules.extraction.jev import _choose_titles, _nearby_titles, _policy, _state
+from app.modules.extraction.jev import (
+    _choose_titles,
+    _nearby_titles,
+    _options,
+    _policy,
+    _questions,
+    _state,
+)
 
 
 def test_repeated_notice_title_does_not_select_a_second_event() -> None:
@@ -35,3 +42,22 @@ def test_state_masks_contact_from_selected_text() -> None:
     state = _state("<announcement>Hội thảo</announcement>", candidates)
     assert candidates
     assert "organizer@example.test" not in state["candidates"][candidates[0].id]["text"]
+
+
+def test_question_options_do_not_include_the_sibling_row_schedule() -> None:
+    source = (
+        "Cập nhật hai hoạt động\n"
+        "Hội thảo Vật liệu dự kiến lúc 08:00 ngày 19/12/2026 đã bị hủy.\n"
+        "Ngày hội Kỹ năng vẫn tổ chức lúc 09:00 ngày 20/12/2026."
+    )
+    index = build_candidates(source)
+    first, second = index.for_kind("title")
+    cancelled = _options(index, first, 6)
+    ordinary = _options(index, second, 6)
+    assert [item.value for item in cancelled.fields["original"]] == ["2026-12-19T08:00"]
+    assert not ordinary.fields["original"]
+    assert [item.value for item in ordinary.fields["schedule"]] == ["2026-12-20T09:00"]
+
+    compiled = _questions("Chỉ sử dụng văn bản nguồn.", cancelled)
+    assert f"{first.id}_original_present" in compiled
+    assert f"{first.id}_replacement_present" not in compiled
