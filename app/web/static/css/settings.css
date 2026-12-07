@@ -77,7 +77,8 @@
 
 .cq-settings :is(button, [role="button"]) { margin: 0; }
 
-.cq-settings-actions > a:not([role="button"]) {
+.cq-settings-actions > a:not([role="button"]),
+.cq-discord .cq-settings-heading > a {
   min-block-size: var(--cq-tap);
   display: inline-flex;
   align-items: center;
@@ -93,7 +94,12 @@
 
 .cq-settings-form input:not([type="hidden"]) { margin: 0; }
 
-.cq-settings-form button { margin-block-start: var(--cq-s4); }
+.cq-settings .cq-settings-form > button { margin-block-start: var(--cq-s4); }
+
+.cq-settings .cq-settings-form > input + small {
+  display: block;
+  margin-block: var(--cq-s1) 0;
+}
 
 .cq-settings-form .cq-settings-error {
   margin-block-start: var(--cq-s1);
