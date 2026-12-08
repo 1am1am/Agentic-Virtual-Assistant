@@ -18,7 +18,7 @@ from app.contracts.activity import (
     RevisionDTO,
     UpsertOutcome,
 )
-from app.contracts.common import CurrentUser
+from app.contracts.common import CurrentUser, Page
 from app.contracts.enums import (
     ActivityField,
     ActivityFormat,
@@ -226,6 +226,38 @@ class InMemoryModerationCatalog:
         ]
         rows.sort(key=lambda a: (a.created_at, a.id))
         return rows[:limit]
+
+    @property
+    def admin_catalog(self):
+        return self
+
+    def page(
+        self,
+        _db: Any,
+        *,
+        statuses,
+        title="",
+        activity_ids=None,
+        page=1,
+        page_size=20,
+        oldest_first=False,
+    ) -> Page[ActivityDTO]:
+        rows = [
+            act
+            for act in self.activities.values()
+            if act.status in statuses
+            and title.casefold() in act.title.casefold()
+            and (activity_ids is None or act.id in activity_ids)
+        ]
+        rows.sort(key=lambda act: (act.created_at, act.id), reverse=not oldest_first)
+        page = min(page, max(1, (len(rows) + page_size - 1) // page_size))
+        start = (page - 1) * page_size
+        return Page[ActivityDTO](
+            items=rows[start : start + page_size],
+            total=len(rows),
+            page=page,
+            page_size=page_size,
+        )
 
     def list_activity_source_raw_ids(
         self, _db: Any, activity_ids: list[UUID]

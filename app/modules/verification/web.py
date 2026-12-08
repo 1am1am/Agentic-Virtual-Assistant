@@ -40,6 +40,7 @@ from app.contracts.verification import (
 from app.core.deps import get_db, require_user
 from app.core.templating import templates
 from app.models.verification import VerificationTask
+from app.modules.verification import admin_web
 from app.modules.verification import service as verification_service
 from app.modules.verification.diff import (
     build_conflict_diffs,
@@ -63,6 +64,7 @@ from app.modules.verification.tasks import (
 from app.web.filters import register_filters
 
 router = APIRouter()
+admin_router = admin_web.router
 
 register_filters(templates.env)
 

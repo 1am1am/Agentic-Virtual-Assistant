@@ -106,6 +106,7 @@ def test_documented_public_signatures_and_pure_identity():
         "list_pending_review_activities",
         "list_activity_source_raw_ids",
         "moderate_activity_status",
+        "admin_catalog",
     }
     assert service.decide is dedup.decide
     assert service.dedup_features is dedup.dedup_features

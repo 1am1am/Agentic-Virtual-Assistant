@@ -6,9 +6,10 @@
 <main class="container cq-admin-home" aria-labelledby="admin-title">
   <header class="cq-page-head">
     <h1 id="admin-title">Khu vực quản trị</h1>
-    <p>Kiểm tra thông báo hoạt động trước khi công bố.</p>
+    <p>Duyệt thông báo mới và xử lý các hoạt động cần cập nhật.</p>
   </header>
 
+  <div id="admin-work-summary" hx-get="/admin/summary" hx-trigger="load" aria-live="polite"></div>
   <div class="cq-admin-grid">
     <section class="cq-panel cq-admin-review" aria-labelledby="admin-review-title">
       <div>
@@ -21,6 +22,12 @@
     <section class="cq-panel cq-admin-reference" aria-labelledby="admin-reference-title">
       <h2 id="admin-reference-title">Tra cứu nhanh</h2>
       <ul>
+        <li>
+          <a href="/admin/activities" aria-labelledby="admin-activities-label" aria-describedby="admin-activities-hint">
+            <strong id="admin-activities-label">Hoạt động và báo sai</strong>
+            <span id="admin-activities-hint">Tìm bài đăng, xử lý báo sai và xem lịch sử thay đổi.</span>
+          </a>
+        </li>
         <li>
           <a href="/sources" aria-labelledby="admin-sources-label" aria-describedby="admin-sources-hint">
             <strong id="admin-sources-label">Nguồn thông báo mới</strong>

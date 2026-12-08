@@ -316,6 +316,10 @@ def test_two_distinct_user_reports_trigger_banner_task_and_resolution(
         lambda _db, actor, aid, edit, reason: applied_changes.append((actor, aid, edit, reason)),
     )
 
+    monkeypatch.setattr(
+        feedback_mod._catalog_service.admin_catalog, "lock_version", lambda *_: None
+    )
+
     # Submitter cannot report their own activity
     with pytest.raises((NotSubmitterError, ValidationError)):
         verification_service.submit_feedback(
