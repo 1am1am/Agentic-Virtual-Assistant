@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-from app.contracts.activity import ActivityDTO, ActivitySearchQuery, ActivitySummaryDTO
+from app.contracts.activity import ActivityDTO, ActivitySearchQuery, ActivitySummaryDTO, SessionDTO
 from app.contracts.calendar import CalendarInfo
 from app.contracts.common import CurrentUser, Interval
 from app.contracts.drl import EvaluationDTO
@@ -743,33 +743,26 @@ def add_to_calendar_partial(
     activity = catalog_service.get_activity(db, participation.activity.id, viewer_user_id=user.id)
     url = activity_url(activity.id)
 
+    selected = set(participation.selected_session_ids)
+    chosen: list[SessionDTO | None] = (
+        [session for session in activity.sessions if not selected or session.id in selected]
+        if activity.sessions
+        else [None]
+    )
     entries: list[dict[str, str | None]] = []
-    if activity.sessions:
-        selected = set(participation.selected_session_ids)
-        chosen = (
-            [s for s in activity.sessions if s.id in selected] if selected else activity.sessions
-        )
-        for idx, session in enumerate(chosen, start=1):
-            label = session.label or f"Buổi {idx}"
-            link = service.google_calendar_link(activity, session, url)
-            entries.append(
-                {
-                    "label": label,
-                    "link": link,
-                    "ics_url": f"/activities/{activity.id}/calendar.ics?session_id={session.id}",
-                }
-            )
-    else:
-        link = service.google_calendar_link(activity, None, url)
+    ics_path = f"/activities/{activity.id}/calendar.ics"
+    for idx, session in enumerate(chosen, start=1):
+        link = service.google_calendar_link(activity, session, url)
         entries.append(
             {
-                "label": activity.title,
+                "label": (session.label or f"Buổi {idx}") if session else activity.title,
                 "link": link,
-                "ics_url": f"/activities/{activity.id}/calendar.ics",
+                "day_link": links.google_calendar_day_link(activity, session, url),
+                "ics_url": f"{ics_path}?session_id={session.id}" if session else ics_path,
             }
         )
 
-    has_any_link = any(entry["link"] is not None for entry in entries)
+    has_any_link = any(entry["link"] or entry["day_link"] for entry in entries)
     return templates.TemplateResponse(
         request,
         "components/add_to_calendar.html",

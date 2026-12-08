@@ -11,9 +11,12 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 from app.contracts.activity import ActivityDTO, SessionDTO
+from app.contracts.enums import ActivityStatus
+from app.core.timeutil import to_local
 
 DEFAULT_DURATION = timedelta(hours=2)
 MISSING_END_NOTE_VI = "Chưa rõ giờ kết thúc; tạm tính 2 giờ."
+DATE_ONLY_NOTE_VI = "Thông báo chưa công bố giờ. Hãy cập nhật giờ khi có lịch chính thức."
 GOOGLE_RENDER_BASE = "https://calendar.google.com/calendar/render"
 
 
@@ -88,11 +91,44 @@ def google_calendar_link(
     if resolved is None:
         return None
     start_utc, end_utc, end_assumed = resolved
+    return _google_event_url(
+        activity,
+        session,
+        dates=f"{format_google_utc(start_utc)}/{format_google_utc(end_utc)}",
+        details=event_details(activity, activity_url, end_assumed=end_assumed),
+    )
+
+
+def google_calendar_day_link(
+    activity: ActivityDTO, session: SessionDTO | None, activity_url: str
+) -> str | None:
+    """Offer an all-day draft for a known local date with no announced start time."""
+    if activity.status == ActivityStatus.CANCELLED or activity.schedule_postponed:
+        return None
+    schedule = session if session is not None else activity
+    if schedule.start_at is None or schedule.start_has_time:
+        return None
+
+    first_day = to_local(as_utc(schedule.start_at)).date()
+    last_day = to_local(as_utc(schedule.end_at)).date() if schedule.end_at else first_day
+    exclusive_end = max(first_day, last_day) + timedelta(days=1)
+    details = event_details(activity, activity_url, end_assumed=False)
+    return _google_event_url(
+        activity,
+        session,
+        dates=f"{first_day:%Y%m%d}/{exclusive_end:%Y%m%d}",
+        details="\n".join(filter(None, (details, DATE_ONLY_NOTE_VI))),
+    )
+
+
+def _google_event_url(
+    activity: ActivityDTO, session: SessionDTO | None, *, dates: str, details: str
+) -> str:
     params = {
         "action": "TEMPLATE",
         "text": event_title(activity, session),
-        "dates": f"{format_google_utc(start_utc)}/{format_google_utc(end_utc)}",
+        "dates": dates,
         "location": event_location(activity, session),
-        "details": event_details(activity, activity_url, end_assumed=end_assumed),
+        "details": details,
     }
     return f"{GOOGLE_RENDER_BASE}?{urlencode(params)}"
