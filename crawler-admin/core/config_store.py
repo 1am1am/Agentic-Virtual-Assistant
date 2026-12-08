@@ -1,4 +1,5 @@
 """Lưu cấu hình crawler vào file JSON, validate bằng pydantic."""
+
 from __future__ import annotations
 
 import json
