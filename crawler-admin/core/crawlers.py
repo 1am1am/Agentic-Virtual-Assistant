@@ -2,6 +2,7 @@
 - facebook_graph_page: Graph API chính thức, cho Page mà nhóm quản lý (cần Page access token).
 - web: trang web thường, luôn tôn trọng robots.txt và có delay giữa các request.
 """
+
 from __future__ import annotations
 
 import json
@@ -11,8 +12,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import urllib.robotparser
+from collections.abc import Callable, Iterator
 from html.parser import HTMLParser
-from typing import Callable, Iterator
 
 from .config_store import GlobalSettings, Source
 
@@ -38,17 +39,22 @@ def graph_token() -> str | None:
     return os.getenv("FB_PAGE_ACCESS_TOKEN") or None
 
 
-def crawl_graph_page(src: Source, settings: GlobalSettings, fetch: Fetch,
-                     should_stop: Callable[[], bool]) -> Iterator[dict]:
+def crawl_graph_page(
+    src: Source, settings: GlobalSettings, fetch: Fetch, should_stop: Callable[[], bool]
+) -> Iterator[dict]:
     token = graph_token()
     if not token:
         raise CrawlError("Chưa đặt biến môi trường FB_PAGE_ACCESS_TOKEN")
-    params = urllib.parse.urlencode({
-        "fields": GRAPH_FIELDS,
-        "limit": min(src.max_items, 100),
-        "access_token": token,
-    })
-    url: str | None = f"https://graph.facebook.com/{GRAPH_VERSION}/{urllib.parse.quote(src.target)}/posts?{params}"
+    params = urllib.parse.urlencode(
+        {
+            "fields": GRAPH_FIELDS,
+            "limit": min(src.max_items, 100),
+            "access_token": token,
+        }
+    )
+    url: str | None = (
+        f"https://graph.facebook.com/{GRAPH_VERSION}/{urllib.parse.quote(src.target)}/posts?{params}"
+    )
     count = 0
     while url and count < src.max_items and not should_stop():
         try:
@@ -101,8 +107,9 @@ class _PageParser(HTMLParser):
             self.text.append(data.strip())
 
 
-def crawl_web(src: Source, settings: GlobalSettings, fetch: Fetch,
-              should_stop: Callable[[], bool]) -> Iterator[dict]:
+def crawl_web(
+    src: Source, settings: GlobalSettings, fetch: Fetch, should_stop: Callable[[], bool]
+) -> Iterator[dict]:
     start = src.target
     parsed = urllib.parse.urlparse(start)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -111,7 +118,11 @@ def crawl_web(src: Source, settings: GlobalSettings, fetch: Fetch,
     robots = urllib.robotparser.RobotFileParser()
     robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
     try:
-        robots.parse(fetch(robots_url, {"User-Agent": settings.user_agent}).decode("utf-8", "replace").splitlines())
+        robots.parse(
+            fetch(robots_url, {"User-Agent": settings.user_agent})
+            .decode("utf-8", "replace")
+            .splitlines()
+        )
     except Exception:
         robots.parse([])  # không có robots.txt => cho phép
 
@@ -128,7 +139,12 @@ def crawl_web(src: Source, settings: GlobalSettings, fetch: Fetch,
             continue
         p = _PageParser()
         p.feed(html)
-        yield {"source": "web", "url": url, "title": p.title.strip(), "text": " ".join(p.text)[:20000]}
+        yield {
+            "source": "web",
+            "url": url,
+            "title": p.title.strip(),
+            "text": " ".join(p.text)[:20000],
+        }
         count += 1
         if src.follow_links:
             for href in p.links:

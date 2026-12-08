@@ -1,9 +1,11 @@
 """Scheduler đơn giản: mỗi nguồn có schedule_minutes (0 = chỉ chạy tay).
 Nút "Cào ngay" không phụ thuộc vào đây; nó gọi thẳng JobManager.run_now()."""
+
 from __future__ import annotations
 
+import contextlib
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from .config_store import ConfigStore
 from .jobs import AlreadyRunning, JobManager
@@ -28,23 +30,23 @@ class Scheduler:
             return None
         last = self.jobs.last_finished(source_id)
         if not last:
-            return datetime.now(timezone.utc).isoformat(timespec="seconds")
-        return (datetime.fromisoformat(last) + timedelta(minutes=src.schedule_minutes)).isoformat(timespec="seconds")
+            return datetime.now(UTC).isoformat(timespec="seconds")
+        return (datetime.fromisoformat(last) + timedelta(minutes=src.schedule_minutes)).isoformat(
+            timespec="seconds"
+        )
 
     def tick(self) -> list[int]:
         cfg = self.store.load()
         if not cfg.settings.scheduler_enabled:
             return []
-        started, now = [], datetime.now(timezone.utc)
+        started, now = [], datetime.now(UTC)
         for s in cfg.sources:
             if not s.enabled or s.schedule_minutes == 0 or self.jobs.is_running(s.id):
                 continue
             nxt = self.next_run(s.id)
             if nxt and datetime.fromisoformat(nxt) <= now:
-                try:
+                with contextlib.suppress(AlreadyRunning):
                     started.append(self.jobs.run_now(s.id, trigger="schedule"))
-                except AlreadyRunning:
-                    pass
         return started
 
     def _loop(self) -> None:
