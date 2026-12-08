@@ -5,7 +5,7 @@ Private to this module: only `ingestion/web.py` and `ingestion/jobs.py` use it.
 Proposals: reports/proposals/2026-11-26_ING-03_tu_dong_lay_thong_bao.md (option C) and
 reports/proposals/2026-11-26_tu_dong_dang_theo_muc_tu_tin.md (option B, team decision 27/11).
 
-Every `interval_hours` the app reads each enabled listing page of `data/config/sources.yaml` once
+At each hour of `run_at_hours` (Vietnam time) the app reads each enabled listing page of `data/config/sources.yaml` once
 (through `fetcher.download_page`: SSRF guard, robots.txt, size and redirect limits) and keeps the
 newest article links in memory. `/sources` lists them; a student can send one with the normal URL
 submission and becomes its submitter.
@@ -14,7 +14,9 @@ Option B (`auto_publish`): after a check, at most `max_per_run` article pages th
 yet are fetched (`fetcher.fetch_url`, same guards) and run through the normal pipeline without a
 submitter. Python publishes an activity when its confidence is at least `min_confidence`, and it is
 not a past event or a cancel/postpone notice (`pipeline.auto_publish_refusal_vi`). Everything else
-stays unpublished and the student can still send it.
+stays unpublished. `/sources` hides a link the app read and judged not an activity, a past event
+or not reliable enough (`LinkState.hidden`); a cancel/postpone notice or a page it could not read
+stays open, so a student can still send it.
 
 The links live in this process only (no table: docs/02 is unchanged). The app runs on one
 laptop with one process, and the start-up job fills the list again after a restart.
@@ -114,12 +116,22 @@ class AutoPublishConfig(BaseModel):
 class SourcesConfig(BaseModel):
     """The whole `data/config/sources.yaml`."""
 
-    interval_hours: int = Field(default=3, ge=1)
+    run_at_hours: list[int] = Field(default_factory=lambda: [7, 13, 17], min_length=1)
     min_delay_seconds: float = Field(default=10, ge=0)
     max_links_per_source: int = Field(default=20, ge=1)
     min_title_chars: int = Field(default=15, ge=1)
     auto_publish: AutoPublishConfig = Field(default_factory=AutoPublishConfig)
     sources: list[SourceConfig] = Field(default_factory=list)
+
+    @field_validator("run_at_hours")
+    @classmethod
+    def _valid_hours(cls, value: list[int]) -> list[int]:
+        """Whole hours of the day in Vietnam time, each once, in order."""
+        if any(not 0 <= hour <= 23 for hour in value):
+            raise ValueError("run_at_hours must be hours from 0 to 23")
+        if len(value) != len(set(value)):
+            raise ValueError("run_at_hours must not repeat an hour")
+        return sorted(value)
 
     @model_validator(mode="after")
     def _unique_codes(self) -> SourcesConfig:
@@ -127,6 +139,20 @@ class SourcesConfig(BaseModel):
         if len(codes) != len(set(codes)):
             raise ValueError("source codes must be unique")
         return self
+
+
+def run_hours_vi(hours: Iterable[int]) -> str:
+    """[pure] The check hours as Vietnamese text for `/sources`.
+
+    >>> run_hours_vi([7, 13, 17])
+    '7:00, 13:00 và 17:00'
+    >>> run_hours_vi([8])
+    '8:00'
+    """
+    labels = [f"{hour}:00" for hour in hours]
+    if len(labels) == 1:
+        return labels[0]
+    return ", ".join(labels[:-1]) + " và " + labels[-1]
 
 
 @lru_cache(maxsize=1)
@@ -324,12 +350,40 @@ class LinkState:
 
     - `auto_published`: the app published it without a submitter (`activity_id` set);
     - `sent`: a student sent it (who is never shown);
-    - `auto_skipped`: the app read it but did not publish it (`reason_vi`); a student may send it.
+    - `auto_skipped`: the app read it but did not publish it (`reason_vi`). `hidden` is True when
+      every reason is final (not an activity, past event, confidence too low): `/sources` then
+      shows no send button. Otherwise (cancel/postpone notice, page not read) a student may send it.
     """
 
     kind: Literal["auto_published", "sent", "auto_skipped"]
     activity_id: UUID | None = None
     reason_vi: str | None = None
+    hidden: bool = False
+
+
+_HIDDEN_REFUSALS_VI = (
+    _pipeline.AUTO_SKIP_PREFIX_VI + _pipeline.AUTO_SKIP_PAST_VI,
+    _pipeline.AUTO_SKIP_PREFIX_VI + _pipeline.AUTO_SKIP_LOW_CONFIDENCE_VI,
+)
+
+
+def _is_final_refusal(outcome: PipelineOutcome) -> bool:
+    """[pure] True for an outcome that hides the link: not an activity, past event or low confidence.
+
+    >>> from app.contracts.enums import PipelineOutcomeKind as K
+    >>> _is_final_refusal(PipelineOutcome(kind=K.NOT_ACTIVITY, activity_id=None, message_vi="Tổng kết"))
+    True
+    >>> _is_final_refusal(PipelineOutcome(kind=K.FAILED, activity_id=None,
+    ...     message_vi="Không tự đăng: AI chưa đủ tự tin (mức thấp)."))
+    True
+    >>> _is_final_refusal(PipelineOutcome(kind=K.FAILED, activity_id=None,
+    ...     message_vi="Không tự đăng: Thông báo hủy hoặc dời lịch cần người xác nhận."))
+    False
+    """
+    if outcome.kind == PipelineOutcomeKind.NOT_ACTIVITY:
+        return True
+    message = outcome.message_vi or ""
+    return outcome.kind == PipelineOutcomeKind.FAILED and message.startswith(_HIDDEN_REFUSALS_VI)
 
 
 def _state_of(row: RawAnnouncement) -> LinkState:
@@ -340,7 +394,8 @@ def _state_of(row: RawAnnouncement) -> LinkState:
         if outcome.kind.value in _PUBLISHED_KINDS and outcome.activity_id is not None:
             return LinkState("auto_published", activity_id=outcome.activity_id)
     reason = next((o.message_vi for o in outcomes if o.message_vi), None) or row.fetch_error
-    return LinkState("auto_skipped", reason_vi=reason)
+    hidden = bool(outcomes) and all(_is_final_refusal(o) for o in outcomes)
+    return LinkState("auto_skipped", reason_vi=reason, hidden=hidden)
 
 
 _STATE_RANK = {"auto_published": 0, "sent": 1, "auto_skipped": 2}

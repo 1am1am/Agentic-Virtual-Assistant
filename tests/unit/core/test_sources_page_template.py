@@ -68,7 +68,7 @@ def render(
     return templates.env.get_template("ingestion/sources.html").render(
         snapshots=snapshots,
         states=states or {},
-        interval_hours=3,
+        run_hours_vi="7:00, 13:00 và 17:00",
         auto_publish=auto_publish,
         is_authenticated=True,
         csrf_token=TOKEN,
@@ -201,10 +201,11 @@ def test_a_source_with_only_processed_links_says_so_instead_of_an_empty_grid() -
     assert len(page.select("ul.source-done > li")) == 1
 
 
-def test_the_intro_names_the_interval_and_follows_the_auto_publish_setting() -> None:
+def test_the_intro_names_the_check_hours_and_follows_the_auto_publish_setting() -> None:
     on = soup(render([], auto_publish=True)).select_one("main > header").get_text(" ", strip=True)
     off = soup(render([], auto_publish=False)).select_one("main > header").get_text(" ", strip=True)
-    assert "mỗi 3 giờ" in on and "mỗi 3 giờ" in off
+    hours = "lúc 7:00, 13:00 và 17:00 mỗi ngày"
+    assert hours in on and hours in off
     assert "Bài mới được hệ thống tự trích xuất và tự đăng khi AI đủ tự tin" in on
     assert "tự đăng khi AI đủ tự tin" not in off
     assert "Thông báo mới từ trang của Trường và Khoa" in on
@@ -295,3 +296,25 @@ def test_the_send_button_is_compact_but_never_below_the_shared_tap_height() -> N
     assert "min-block-size: var(--cq-tap)" in global_rule
     tap = re.search(r"--cq-tap:\s*([\d.]+)rem", app)
     assert tap is not None and float(tap.group(1)) >= 2.5  # 2.5rem = 40 px
+
+
+def test_a_hidden_link_has_no_card_and_is_listed_as_hidden_with_its_reason() -> None:
+    """Not an activity, past event or low confidence (2026-12-08): no send form, reason in words."""
+    html = render(
+        [
+            snapshot(
+                SourceLink(OPEN_URL, "Hội thảo AI ngày 3/12"),
+                SourceLink(SKIPPED_URL, "Cuộc thi lập trình sinh viên"),
+            )
+        ],
+        {SKIPPED_URL: LinkState("auto_skipped", reason_vi=SKIP_REASON, hidden=True)},
+    )
+    page = soup(html)
+    assert [c.select_one("h3 a")["href"] for c in cards(page)] == [OPEN_URL]
+    assert html.count('action="/submit/url"') == 1
+    hidden = page.select("ul.source-done > li")
+    assert len(hidden) == 1
+    assert hidden[0].a["href"] == SKIPPED_URL
+    state = hidden[0].select_one(".source-done__state--hidden")
+    assert state is not None
+    assert state.get_text(" ", strip=True) == "Đã ẩn: AI chưa đủ tự tin (mức thấp)."

@@ -19,6 +19,7 @@ from pydantic import ValidationError
 
 from app.contracts.enums import ConfidenceLevel, FetchStatus
 from app.contracts.ingestion import FetchResult
+from app.models.ingestion import RawAnnouncement
 from app.modules.ingestion import sources
 from app.modules.ingestion.fetcher import DownloadedPage, download_page
 from app.modules.ingestion.sources import (
@@ -149,7 +150,7 @@ def test_markup_in_a_title_stays_text() -> None:
 
 def test_the_repository_config_is_valid_and_school_only() -> None:
     cfg = load_sources_config()
-    assert cfg.interval_hours == 3
+    assert cfg.run_at_hours == [7, 13, 17]  # Vietnam time
     assert cfg.min_delay_seconds >= 10  # hcmus.edu.vn robots.txt: Crawl-delay: 10
     assert [s.code for s in cfg.sources if s.enabled] == ["fit", "hcmus", "doantn", "fbb"]
     for s in cfg.sources:
@@ -378,3 +379,51 @@ def test_the_config_file_auto_publishes_from_medium_ten_per_run() -> None:
         10,
         ConfidenceLevel.MEDIUM,
     )
+
+
+# --- check hours and hidden links (2026-12-08) -------------------------------------------------
+
+
+def test_run_at_hours_are_whole_hours_once_each_and_sorted() -> None:
+    cfg = sources.SourcesConfig.model_validate({"run_at_hours": [17, 7, 13]})
+    assert cfg.run_at_hours == [7, 13, 17]
+    for bad in ([], [24], [-1], [7, 7]):
+        with pytest.raises(ValidationError):
+            sources.SourcesConfig.model_validate({"run_at_hours": bad})
+
+
+def test_run_hours_vi_joins_the_hours_in_vietnamese() -> None:
+    assert sources.run_hours_vi([7, 13, 17]) == "7:00, 13:00 và 17:00"
+    assert sources.run_hours_vi([8]) == "8:00"
+
+
+def _row(*outcomes: tuple[str, str | None], fetch_error: str | None = None) -> RawAnnouncement:
+    return RawAnnouncement(
+        submitted_by=None,
+        fetch_error=fetch_error,
+        outcome=[{"kind": k, "activity_id": None, "message_vi": m} for k, m in outcomes],
+    )
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "hidden"),
+    [
+        ([("not_activity", "Văn bản là bài viết tổng kết.")], True),
+        ([("failed", "Không tự đăng: Hoạt động đã diễn ra.")], True),
+        ([("failed", "Không tự đăng: AI chưa đủ tự tin (mức thấp).")], True),
+        ([("failed", "Không tự đăng: Thông báo hủy hoặc dời lịch cần người xác nhận.")], False),
+        ([("failed", "Trang web này không cho phép đọc tự động theo robots.txt.")], False),
+        (
+            [
+                ("failed", "Không tự đăng: Hoạt động đã diễn ra."),
+                ("failed", "Không tự đăng: Thông báo hủy hoặc dời lịch cần người xác nhận."),
+            ],
+            False,
+        ),
+        ([], False),
+    ],
+)
+def test_only_final_refusals_hide_a_link(outcomes: list[tuple[str, str]], hidden: bool) -> None:
+    state = sources._state_of(_row(*outcomes))
+    assert state.kind == "auto_skipped"
+    assert state.hidden is hidden

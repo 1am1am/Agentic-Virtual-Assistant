@@ -1,8 +1,8 @@
 """Scheduled jobs of the ingestion module: source-link monitor and auto-publish (ING-03, C and B), pushed-post queue (Plan 4B).
 
 Owner: M9 | Layer: L5 | Status: implemented (ING-03, written by M3 with M9's agreement; Plan 4B)
-Registered by `app/jobs.py` (composition root): the source links every `interval_hours` and once
-at start-up; the pushed-post queue every `facebook_queue.interval_minutes`.
+Registered by `app/jobs.py` (composition root): the source links at each hour of `run_at_hours`
+(Vietnam time) and once at start-up; the pushed-post queue every `facebook_queue.interval_minutes`.
 """
 
 from __future__ import annotations
@@ -20,9 +20,9 @@ from app.modules.ingestion.sources import (
 )
 
 
-def source_links_interval_hours() -> int:
-    """Hours between two checks of the listing pages (`data/config/sources.yaml`, default 3)."""
-    return load_sources_config().interval_hours
+def source_links_run_hours() -> list[int]:
+    """Hours of the day, in Vietnam time, when the listing pages are read (`run_at_hours`, sources.yaml)."""
+    return load_sources_config().run_at_hours
 
 
 def refresh_source_links(now: datetime) -> int:

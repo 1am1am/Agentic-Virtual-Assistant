@@ -1,5 +1,5 @@
 # Owner: M9. Source-link monitor (ING-03, reports/proposals/2026-11-26_ING-03_tu_dong_lay_thong_bao.md).
-# The app reads each listing page every `interval_hours` and shows the newest article links on
+# The app reads each listing page at each hour of `run_at_hours` (Vietnam time) and shows the newest article links on
 # /sources; a student can send one with the normal URL submission (/submit/url).
 #
 # Auto-publish (option B, team decision 27/11/2026, reports/proposals/
@@ -7,7 +7,8 @@
 # at most `max_per_run` new articles are fetched and extracted (only when the LLM mode is real), and
 # an activity is published without a submitter when Python rates its confidence at least
 # `min_confidence`. Past events, cancel/postpone notices and lower confidence are not published; a
-# student can still send those from /sources and confirm them.
+# student can still send a cancel/postpone notice from /sources and confirm it. /sources hides
+# links that are not an activity, past events and low-confidence results (no send button).
 #
 # Only public pages of *.hcmus.edu.vn. Never social media (spec NG-1). robots.txt is checked by the
 # shared fetcher; `min_delay_seconds` is the pause between two listing requests to the same host
@@ -21,7 +22,7 @@
 #   container     optional CSS selector: only links inside these elements count (WordPress: article)
 #   enabled       false keeps the source in the file without reading it
 
-interval_hours: 3
+run_at_hours: [7, 13, 17]  # 07:00, 13:00 and 17:00 Vietnam time (also once at app start-up)
 min_delay_seconds: 10
 max_links_per_source: 20
 min_title_chars: 15

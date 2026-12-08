@@ -13,6 +13,7 @@ import pytest
 
 from app import jobs
 from app.config import Settings
+from app.core import timeutil
 
 
 class FakeScheduler:
@@ -58,14 +59,16 @@ def test_register_jobs_adds_each_job_once_per_id() -> None:
     assert len(set(ids)) == 6
 
 
-def test_register_jobs_adds_the_source_links_check_every_three_hours() -> None:
-    """ING-03 option C: the listing pages are read every `interval_hours` of sources.yaml (3)."""
+def test_register_jobs_reads_the_sources_at_7_13_and_17_vietnam_time() -> None:
+    """ING-03 option C: the listing pages are read at `run_at_hours` of sources.yaml, Vietnam time."""
     scheduler = FakeScheduler()
     jobs.register_jobs(scheduler)
     args, kwargs = scheduler.added[4]
-    assert args == (jobs.run_source_links, "interval")
+    assert args == (jobs.run_source_links, "cron")
     assert kwargs == {
-        "hours": 3,
+        "hour": "7,13,17",
+        "minute": 0,
+        "timezone": timeutil.LOCAL_TZ,
         "id": jobs.SOURCE_LINKS_JOB_ID,
         "replace_existing": True,
         "max_instances": 1,

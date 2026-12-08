@@ -61,6 +61,7 @@ from app.modules.ingestion.sources import (
     latest_snapshots,
     link_states,
     load_sources_config,
+    run_hours_vi,
 )
 from app.modules.ingestion.ssrf import BlockedUrlError, UnsupportedSourceError
 from app.web.filters import register_filters
@@ -586,8 +587,9 @@ def get_sources_page(
     """Newest article links of the public HCMUS listing pages (ING-03, options C and B).
 
     A link the app published itself links to the activity; a link a student sent is marked (who
-    sent it is never shown); any other link has the normal URL submission form (`POST /submit/url`),
-    with the reason when the app read it but did not publish it.
+    sent it is never shown); a link the app judged not an activity, past or not reliable enough is
+    listed as hidden, without a form; any other link has the normal URL submission form
+    (`POST /submit/url`), with the reason when the app read it but did not publish it.
     """
     snapshots = latest_snapshots()
     urls = [link.url for snap in snapshots for link in snap.links]
@@ -598,7 +600,7 @@ def get_sources_page(
         {
             "snapshots": snapshots,
             "states": link_states(db, urls),
-            "interval_hours": config.interval_hours,
+            "run_hours_vi": run_hours_vi(config.run_at_hours),
             "auto_publish": config.auto_publish.enabled,
         },
     )
