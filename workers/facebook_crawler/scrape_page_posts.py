@@ -28,6 +28,26 @@ import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from proxy import load_proxy_config, mask_proxy_url, to_playwright_proxy
+
+BLOCKED_RESOURCE_TYPES = frozenset({"media", "font"})
+
+
+def is_fb_blocked(url: str) -> bool:
+    return any(k in (url or "") for k in ("/login", "/checkpoint", "/two_step_verification"))
+
+
+def handle_resource_route(route) -> None:
+    """Chan tai video/audio (media) va font de tiet kiem dung luong mang."""
+    if route.request.resource_type in BLOCKED_RESOURCE_TYPES:
+        route.abort()
+    else:
+        route.continue_()
+
+
+def install_bandwidth_saver(context) -> None:
+    context.route("**/*", handle_resource_route)
+
 
 ROOT = Path(__file__).parent
 PROFILE_DIR = ROOT / "fb_profile"
@@ -374,6 +394,8 @@ def main() -> None:
     ap.add_argument("--headless", action="store_true")
     ap.add_argument("--debug", action="store_true")
     ap.add_argument("--out-dir", default=str(OUT_DIR), help="thu muc ket qua (mac dinh: output/)")
+    ap.add_argument("--proxy", default=None, help="proxy URL (http://, https://, socks5://)")
+    ap.add_argument("--no-proxy", action="store_true", help="chay truc tiep bang IP may")
     args = ap.parse_args()
 
     OUT_DIR = Path(args.out_dir)
@@ -384,16 +406,32 @@ def main() -> None:
         sys.exit("Chua co fb_profile/. Chay browser_login.py de dang nhap truoc.")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
+    proxy_url = None if args.no_proxy else args.proxy
+    if not args.no_proxy and proxy_url is None:
+        cfg = load_proxy_config()
+        proxy_url = cfg.proxies[0] if cfg.proxies else None
+
+    launch_kwargs: dict = {
+        "user_data_dir": str(PROFILE_DIR),
+        "headless": args.headless,
+        "locale": "vi-VN",
+        "viewport": {"width": 1280, "height": 900},
+    }
+    if proxy_url:
+        launch_kwargs["proxy"] = to_playwright_proxy(proxy_url)
+        print(f"Dung proxy: {mask_proxy_url(proxy_url)}")
+
     with sync_playwright() as pw:
-        context = pw.chromium.launch_persistent_context(
-            user_data_dir=str(PROFILE_DIR),
-            headless=args.headless,
-            locale="vi-VN",
-            viewport={"width": 1280, "height": 900},
-        )
+        context = pw.chromium.launch_persistent_context(**launch_kwargs)
+        install_bandwidth_saver(context)
         page = context.pages[0] if context.pages else context.new_page()
         page.goto(args.url, wait_until="domcontentloaded")
         page.wait_for_timeout(4000)
+
+        if is_fb_blocked(page.url):
+            blocked_at = page.url
+            context.close()
+            sys.exit(f"Facebook chan / yeu cau xac minh ({blocked_at}). Dung ngay de tranh khoa.")
 
         if not any(c["name"] == "c_user" for c in context.cookies("https://www.facebook.com")):
             context.close()
@@ -405,6 +443,10 @@ def main() -> None:
         empty_rounds = 0
 
         for scroll in range(args.max_scrolls):
+            if is_fb_blocked(page.url):
+                blocked_at = page.url
+                context.close()
+                sys.exit(f"Facebook chan / yeu cau xac minh giua chung ({blocked_at}). Dung ngay.")
             if args.debug:
                 d = page.evaluate(DIAG_JS)
                 if scroll == 0:

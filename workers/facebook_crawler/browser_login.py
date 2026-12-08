@@ -14,11 +14,13 @@ Chay:
   python browser_login.py https://www.facebook.com/<ten-fanpage>
 """
 
+import argparse
 import sys
 import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from proxy import load_proxy_config, mask_proxy_url, to_playwright_proxy
 
 PROFILE_DIR = Path(__file__).with_name("fb_profile")
 LOGIN_TIMEOUT_S = 300  # 5 phut de dang nhap bang tay
@@ -29,14 +31,28 @@ def is_logged_in(context) -> bool:
 
 
 def main() -> None:
-    page_url = sys.argv[1] if len(sys.argv) > 1 else "https://www.facebook.com"
+    ap = argparse.ArgumentParser()
+    ap.add_argument("url", nargs="?", default="https://www.facebook.com")
+    ap.add_argument("--proxy", default=None, help="proxy URL (http://, https://, socks5://)")
+    args = ap.parse_args()
+    page_url = args.url
+
+    proxy_url = args.proxy
+    if proxy_url is None:
+        cfg = load_proxy_config()
+        proxy_url = cfg.proxies[0] if cfg.proxies else None
+
+    launch_kwargs: dict = {
+        "user_data_dir": str(PROFILE_DIR),
+        "headless": False,
+        "locale": "vi-VN",
+    }
+    if proxy_url:
+        launch_kwargs["proxy"] = to_playwright_proxy(proxy_url)
+        print(f"Dang mo trinh duyet qua proxy: {mask_proxy_url(proxy_url)}")
 
     with sync_playwright() as p:
-        context = p.chromium.launch_persistent_context(
-            user_data_dir=str(PROFILE_DIR),
-            headless=False,
-            locale="vi-VN",
-        )
+        context = p.chromium.launch_persistent_context(**launch_kwargs)
         page = context.pages[0] if context.pages else context.new_page()
         page.goto("https://www.facebook.com", wait_until="domcontentloaded")
 
