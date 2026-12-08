@@ -38,7 +38,7 @@ from app.models.verification import VerificationTask
 from app.modules.ingestion import facebook as _facebook_mod
 from app.modules.ingestion import fetcher as _fetcher_mod
 from app.modules.ingestion import pipeline as _pipeline_mod
-from app.modules.ingestion import poster as _poster_mod
+from app.modules.ingestion import poster_images as _poster_images_mod
 from app.modules.ingestion.content import (
     NotFoundError,
     ValidationError,
@@ -411,8 +411,18 @@ def submit_poster(
     image: bytes,
     mime: str,
 ) -> SubmissionDTO:
-    """[service, commits] Validate and transcribe a poster image via Gemini (P1), store transcription and schedule pipeline."""
-    transcribed_text = _poster_mod.transcribe_poster_image(image, mime)
+    """[service, commits] Validate and transcribe a poster image via Gemini (P1), store transcription and schedule pipeline.
+
+    The image itself goes to Gemini as a binary part (`poster_images.transcribe_images`,
+    `poster/v2`); before this fix only a `[mime:N bytes]` text stood for it.
+    """
+    transcribed_text = _poster_images_mod.transcribe_images([(image, mime)])
+    if transcribed_text is None:
+        raise_app_error(
+            ValidationError,
+            "Không đọc được chữ trên ảnh poster. Vui lòng dán nội dung văn bản thông báo.",
+        )
+    assert transcribed_text is not None
     normalized_text, content_hash = normalize_and_validate_text(transcribed_text)
     ref_date = local_today_date()
 
