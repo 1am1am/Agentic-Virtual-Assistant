@@ -539,3 +539,23 @@ def sync_participation_scores(db: Session, snapshot: ParticipationSnapshot) -> N
             )
         )
         db.flush()
+
+
+def get_admin_drl_confirmation_stats(db: Session) -> dict[str, object]:
+    """Return anonymous official ĐRL confirmation counts by category for the admin dashboard."""
+    rows = list(
+        db.scalars(
+            select(ScoreEntry.category_code).where(
+                ScoreEntry.source_type == ScoreSource.OFFICIAL.value,
+                ScoreEntry.superseded.is_(False),
+                ScoreEntry.participation_id.is_not(None),
+            )
+        ).all()
+    )
+    by_category: dict[str, int] = {}
+    for code in rows:
+        by_category[code] = by_category.get(code, 0) + 1
+    return {
+        "confirmed_count": len(rows),
+        "by_category": by_category,
+    }

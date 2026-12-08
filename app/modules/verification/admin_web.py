@@ -24,6 +24,7 @@ from app.web.filters import vn_input_datetime
 
 router = APIRouter(tags=["admin"], dependencies=[Depends(require_admin)])
 _PAGE_SIZE = 12
+_PAGE_SIZE_OPTIONS: tuple[int, ...] = (12, 24, 50)
 _STATUSES = {
     ActivityStatus.PUBLISHED: "Đã công bố",
     ActivityStatus.PENDING_REVIEW: "Chờ duyệt",
@@ -95,9 +96,12 @@ def activities_page(
     q: Annotated[str, Query(max_length=160)] = "",
     status: Literal["all", "published", "pending_review", "cancelled", "rejected"] = "all",
     reported: bool = False,
+    view: Literal["detail", "compact"] = "detail",
     page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query()] = _PAGE_SIZE,
 ) -> HTMLResponse:
     query = q.strip()
+    normalized_size = page_size if page_size in _PAGE_SIZE_OPTIONS else _PAGE_SIZE
     counts = feedback.get_open_report_counts(db)
     results = catalog.admin_catalog.page(
         db,
@@ -105,7 +109,7 @@ def activities_page(
         title=query,
         activity_ids=list(counts) if reported else None,
         page=page,
-        page_size=_PAGE_SIZE,
+        page_size=normalized_size,
     )
     return templates.TemplateResponse(
         request,
@@ -115,7 +119,11 @@ def activities_page(
             "query": query,
             "status": status,
             "status_labels": _STATUSES,
+            "editable_statuses": _EDITABLE,
             "reported": reported,
+            "view_mode": view,
+            "page_size": normalized_size,
+            "page_size_options": _PAGE_SIZE_OPTIONS,
             "report_counts": counts,
         },
     )

@@ -1,4 +1,4 @@
-{# /sources: newest article links of public HCMUS pages (ING-03 options C and B) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md, DESIGN.md | Status: card layout (UI task, 2026-12-07): one cream tray per source, one white card per link nobody has sent yet, a compact "Đã xử lý" list for the rest. Styles: static/css/sources.css. Exactly ONE post form lives in this file: the macro below, used in a loop (tests/unit/verification/test_web_and_templates.py counts the forms in the raw text, comments included). #}
+{# /sources: newest article links of public HCMUS pages (ING-03 options C and B) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md, DESIGN.md | Status: compact feed list with optional thumbnail, semantic visual tile & quick filter. Styles: static/css/sources.css. Exactly ONE post form lives in this file: the macro below, used in a loop. #}
 {% extends "base.html" %}
 {% from "components/empty_state.html" import empty_state %}
 {% from "components/icon.html" import icon %}
@@ -7,21 +7,51 @@
 {% block head %}<link rel="stylesheet" href="/static/css/sources.css">{% endblock %}
 
 {% block content %}
-{#- source_card: one link nobody has sent yet. `dom_id` is unique per link on the page; the button points at the title with
-    aria-describedby, so a screen reader hears which article "Gửi thông báo này" belongs to. The CSRF values are passed in
-    on purpose: they are the same for every card and a macro should not depend on the caller's context. -#}
 {% macro source_card(link, state, dom_id, csrf_field_name, csrf_token) %}
-<li class="source-card">
-  <h3 class="source-card__title">
-    <a id="{{ dom_id }}" href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
-  </h3>
-  {% if state and state.reason_vi %}
-    <p class="source-card__reason">{{ icon("info") }}<span>{{ state.reason_vi }}</span></p>
+{% set lower_title = link.title | lower %}
+{% if "học bổng" in lower_title or "quỹ" in lower_title %}
+  {% set kind_cls = "scholarship" %}
+  {% set kind_icon = "check" %}
+  {% set kind_label = "Học bổng" %}
+{% elif "tham quan" in lower_title or "phỏng vấn" in lower_title or "việc làm" in lower_title or "công ty" in lower_title or "tuyển" in lower_title %}
+  {% set kind_cls = "career" %}
+  {% set kind_icon = "pin" %}
+  {% set kind_label = "Nghề nghiệp" %}
+{% elif "hội thảo" in lower_title or "talkshow" in lower_title or "workshop" in lower_title or "chương trình" in lower_title or "sự kiện" in lower_title or "hiến máu" in lower_title or "cuộc thi" in lower_title %}
+  {% set kind_cls = "event" %}
+  {% set kind_icon = "calendar" %}
+  {% set kind_label = "Sự kiện" %}
+{% else %}
+  {% set kind_cls = "notice" %}
+  {% set kind_icon = "bell" %}
+  {% set kind_label = "Thông báo" %}
+{% endif %}
+<li class="source-card" data-source-title="{{ lower_title }}">
+  {% if link.image_url %}
+    <a class="source-card__media" href="{{ link.url }}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+      <img class="source-card__backdrop" src="{{ link.image_url }}" alt="" aria-hidden="true" loading="lazy" onerror="this.style.display='none'">
+      <img class="source-card__thumb" src="{{ link.image_url }}" alt="" loading="lazy" onerror="this.parentElement.style.display='none'">
+    </a>
+  {% else %}
+    <span class="source-card__tile source-card__tile--{{ kind_cls }}" aria-hidden="true">
+      {{ icon(kind_icon) }}
+    </span>
   {% endif %}
+  <div class="source-card__body">
+    <div class="source-card__kicker">
+      <span class="source-card__tag source-card__tag--{{ kind_cls }}">{{ kind_label }}</span>
+    </div>
+    <h3 class="source-card__title">
+      <a id="{{ dom_id }}" href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
+    </h3>
+    {% if state and state.reason_vi %}
+      <p class="source-card__reason">{{ icon("info") }}<span>{{ state.reason_vi }}</span></p>
+    {% endif %}
+  </div>
   <form method="post" action="/submit/url" class="source-card__form">
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
     <input type="hidden" name="url" value="{{ link.url }}">
-    <button type="submit" aria-describedby="{{ dom_id }}">Gửi thông báo này</button>
+    <button type="submit" class="secondary outline" aria-describedby="{{ dom_id }}">Gửi thông báo này</button>
   </form>
 </li>
 {% endmacro %}
@@ -42,10 +72,17 @@
 
   {% if not snapshots %}
     {{ empty_state("Chưa đọc được trang nguồn nào", "Danh sách sẽ có sau lần kiểm tra đầu tiên (vài phút sau khi mở ứng dụng).") }}
+  {% else %}
+    <div class="cq-panel source-filter-bar" role="region" aria-label="Lọc nhanh bài viết từ nguồn">
+      <input id="sources-search-input" type="search" placeholder="Tìm nhanh theo tiêu đề (ví dụ: hội thảo, học bổng, hiến máu...)" aria-label="Tìm nhanh theo tiêu đề">
+      <label class="source-filter-check">
+        <input id="sources-hide-lists" type="checkbox">
+        <span>Ẩn thông báo "Danh sách..."</span>
+      </label>
+    </div>
   {% endif %}
 
   {% for snap in snapshots %}
-    {#- Count first: a link is "done" when the app published it or a student sent it; every other link is still open. -#}
     {% set ns = namespace(todo=0, done=0) %}
     {% for link in snap.links %}
       {% set state = states.get(link.url) %}
@@ -61,13 +98,13 @@
         <h2 id="source-{{ snap.code }}">{{ snap.name }}</h2>
         <a href="{{ snap.listing_url }}" target="_blank" rel="noopener noreferrer">Mở trang nguồn</a>
       </div>
-      <p class="cq-tray__note">Kiểm tra lúc <time datetime="{{ snap.checked_at.isoformat() }}">{{ snap.checked_at|vn_datetime }}</time></p>
+      <p class="cq-tray__note">Kiểm tra lúc <time datetime="{{ snap.checked_at.isoformat() }}">{{ snap.checked_at|vn_datetime }}</time> · {{ ns.todo }} bài chưa gửi</p>
       {% if snap.error_vi %}
         <p class="cq-tray__note" role="status">{{ snap.error_vi }}</p>
       {% endif %}
 
       {% if ns.todo %}
-        <ul class="source-cards">
+        <ul class="source-cards" data-tray-limit="6">
           {% for link in snap.links %}
             {% set state = states.get(link.url) %}
             {% if not (state and state.kind in ("auto_published", "sent")) %}
@@ -75,28 +112,109 @@
             {% endif %}
           {% endfor %}
         </ul>
+        {% if ns.todo > 6 %}
+          <div class="source-tray__more">
+            <button type="button" class="secondary outline source-more-btn" data-more-for="source-{{ snap.code }}">Xem thêm (còn {{ ns.todo - 6 }} bài)</button>
+          </div>
+        {% endif %}
       {% elif ns.done %}
         <p class="cq-tray__note">Tất cả bài mới của nguồn này đã được xử lý.</p>
       {% endif %}
 
       {% if ns.done %}
-        <p class="source-done__title">Đã xử lý</p>
-        <ul class="source-done">
-          {% for link in snap.links %}
-            {% set state = states.get(link.url) %}
-            {% if state and state.kind in ("auto_published", "sent") %}
-              <li>
-                <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
-                <span class="source-done__state">
-                  {{ icon("check") }}
-                  {% if state.kind == "auto_published" %}<a href="/activities/{{ state.activity_id }}">Đã tự đăng</a>{% else %}Đã có người gửi{% endif %}
-                </span>
-              </li>
-            {% endif %}
-          {% endfor %}
-        </ul>
+        <details class="source-done-details">
+          <summary class="source-done__title"><span>Đã xử lý</span> <span>({{ ns.done }})</span></summary>
+          <ul class="source-done">
+            {% for link in snap.links %}
+              {% set state = states.get(link.url) %}
+              {% if state and state.kind in ("auto_published", "sent") %}
+                <li data-source-title="{{ link.title | lower }}">
+                  <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
+                  <span class="source-done__state">
+                    {{ icon("check") }}
+                    {% if state.kind == "auto_published" %}<a href="/activities/{{ state.activity_id }}">Đã tự đăng</a>{% else %}Đã có người gửi{% endif %}
+                  </span>
+                </li>
+              {% endif %}
+            {% endfor %}
+          </ul>
+        </details>
       {% endif %}
     </section>
   {% endfor %}
 </main>
+
+<script>
+(function () {
+  var searchInput = document.getElementById('sources-search-input');
+  var hideLists = document.getElementById('sources-hide-lists');
+  var trays = Array.prototype.slice.call(document.querySelectorAll('.source-tray'));
+  var INITIAL_LIMIT = 6;
+  var STEP = 6;
+
+  trays.forEach(function (tray) {
+    var list = tray.querySelector('.source-cards');
+    var btn = tray.querySelector('.source-more-btn');
+    if (!list) return;
+    list._visibleLimit = INITIAL_LIMIT;
+    if (btn) {
+      btn.addEventListener('click', function () {
+        var total = list.querySelectorAll('.source-card').length;
+        if (list._visibleLimit >= total) {
+          list._visibleLimit = INITIAL_LIMIT;
+        } else {
+          list._visibleLimit = Math.min(total, list._visibleLimit + STEP);
+        }
+        applyFilter();
+      });
+    }
+  });
+
+  function applyFilter() {
+    var q = searchInput ? (searchInput.value || '').trim().toLowerCase() : '';
+    var skipLists = Boolean(hideLists && hideLists.checked);
+    var filtering = Boolean(q || skipLists);
+
+    trays.forEach(function (tray) {
+      var list = tray.querySelector('.source-cards');
+      var btn = tray.querySelector('.source-more-btn');
+      if (!list) return;
+      var items = Array.prototype.slice.call(list.querySelectorAll('.source-card'));
+      var limit = list._visibleLimit || INITIAL_LIMIT;
+      var shown = 0;
+
+      items.forEach(function (item) {
+        var title = item.getAttribute('data-source-title') || '';
+        var matchesQuery = !q || title.indexOf(q) !== -1;
+        var isListPost = skipLists && title.indexOf('danh sách') === 0;
+        var passesFilter = matchesQuery && !isListPost;
+        if (!passesFilter) {
+          item.hidden = true;
+          return;
+        }
+        if (filtering || shown < limit) {
+          item.hidden = false;
+          shown += 1;
+        } else {
+          item.hidden = true;
+        }
+      });
+
+      if (btn) {
+        if (filtering || items.length <= INITIAL_LIMIT) {
+          btn.hidden = true;
+        } else {
+          btn.hidden = false;
+          var remaining = items.length - limit;
+          btn.textContent = remaining > 0 ? 'Xem thêm (còn ' + remaining + ' bài)' : 'Thu gọn';
+        }
+      }
+    });
+  }
+
+  if (searchInput) searchInput.addEventListener('input', applyFilter);
+  if (hideLists) hideLists.addEventListener('change', applyFilter);
+  applyFilter();
+})();
+</script>
 {% endblock %}

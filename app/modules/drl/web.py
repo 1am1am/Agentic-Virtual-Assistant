@@ -6,6 +6,7 @@ Routes and partials of this module. Edge layer: may call any module's service.py
 
 from __future__ import annotations
 
+from datetime import timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, Query, Request
@@ -14,17 +15,20 @@ from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as catalog_service
 import app.modules.drl.regulation as regulation_mod
+import app.modules.ingestion.service as ingestion_service
 import app.modules.profile.service as profile_service
+import app.modules.tracker.service as tracker_service
 from app.contracts.common import CurrentUser
 from app.contracts.drl import CategoryDTO, RegulationDTO, RuleDTO, ScoreEntryDTO, ScoreSummary
-from app.contracts.enums import ActivityField, ScoreSource, TermScope, ValueSource
-from app.core.deps import get_db, require_user
+from app.contracts.enums import ActivityField, ScoreSource, ScoreStage, TermScope, ValueSource
+from app.core.deps import get_db, require_admin, require_user
 from app.core.errors import AppError
 from app.core.templating import templates
 from app.modules.drl.evaluation import get_current_evaluation
 from app.modules.drl.scores import (
     add_score_entry,
     delete_score_entry,
+    get_admin_drl_confirmation_stats,
     get_score_summary,
     list_score_entries,
     set_target,
@@ -47,6 +51,68 @@ def _resolve_term_id(db: Session, term_id: UUID | None) -> UUID:
     return profile_service.get_current_term(db).id
 
 
+def _score_status_label(entry: ScoreEntryDTO) -> str:
+    if entry.source_type == ScoreSource.OFFICIAL:
+        return "Đã xác nhận"
+    if entry.source_type == ScoreSource.SELF_REPORTED:
+        return "Tự nhập"
+    if entry.stage == ScoreStage.ATTENDED:
+        return "Ước tính (Đã tham gia)"
+    if entry.stage == ScoreStage.PLANNED:
+        return "Ước tính (Dự kiến)"
+    return "Ước tính"
+
+
+def _score_points_label(entry: ScoreEntryDTO) -> str:
+    if entry.points_max is not None and entry.points_max > entry.points:
+        return f"+{_format_number(entry.points)}–{_format_number(entry.points_max)}"
+    return f"+{_format_number(entry.points)}"
+
+
+def _build_score_history(
+    db: Session,
+    user_id: UUID,
+    entries: list[ScoreEntryDTO],
+    category_names: dict[str, str],
+) -> list[dict[str, object]]:
+    """Build score history rows (newest first) linked to participation activities when available."""
+    participation_map: dict[UUID, tuple[UUID, str]] = {}
+    if any(e.participation_id is not None for e in entries):
+        list_parts = getattr(tracker_service, "list_participations", None)
+        if callable(list_parts):
+            for p in list_parts(db, user_id):
+                participation_map[p.id] = (p.activity.id, p.activity.title)
+
+    history_rows: list[dict[str, object]] = []
+    for entry in reversed(entries):
+        act_info = participation_map.get(entry.participation_id) if entry.participation_id else None
+        history_rows.append(
+            {
+                "entry": entry,
+                "category_name": category_names.get(entry.category_code, entry.category_code),
+                "status_label": _score_status_label(entry),
+                "points_label": _score_points_label(entry),
+                "activity_id": act_info[0] if act_info else None,
+                "activity_title": act_info[1] if act_info else None,
+            }
+        )
+    return history_rows
+
+
+def _group_contributors_by_category(
+    history_rows: list[dict[str, object]],
+) -> dict[str, list[dict[str, object]]]:
+    """Group non-superseded score rows by category code so each category lists its contributors."""
+    grouped: dict[str, list[dict[str, object]]] = {}
+    for row in history_rows:
+        entry = row["entry"]
+        assert isinstance(entry, ScoreEntryDTO)
+        if entry.superseded:
+            continue
+        grouped.setdefault(entry.category_code, []).append(row)
+    return grouped
+
+
 def _score_form_context(
     db: Session,
     user_id: UUID,
@@ -61,11 +127,15 @@ def _score_form_context(
     reg = _get_active_regulation(db)
     entries: list[ScoreEntryDTO] = list_score_entries(db, user_id, term_id) if reg else []
     categories = reg.categories if reg else []
+    category_names = {c.code: c.name for c in categories}
+    history_rows = _build_score_history(db, user_id, entries, category_names)
+
     return {
         "term_id": term_id,
         "categories": categories,
-        "category_names": {c.code: c.name for c in categories},
+        "category_names": category_names,
         "entries": entries,
+        "history_rows": history_rows,
         "error_vi": error_vi,
         "selected_category_code": selected_category_code,
         "entered_points": entered_points,
@@ -197,6 +267,8 @@ def drl_dashboard(
         entries = list_score_entries(db, user.id, resolved_term_id)
 
     categories = reg.categories if reg else []
+    category_names = {c.code: c.name for c in categories}
+    history_rows = _build_score_history(db, user.id, entries, category_names)
     return templates.TemplateResponse(
         request,
         "drl/dashboard.html",
@@ -206,8 +278,10 @@ def drl_dashboard(
             "regulation": reg,
             "summary": summary,
             "entries": entries,
+            "history_rows": history_rows,
+            "category_contributors": _group_contributors_by_category(history_rows),
             "categories": categories,
-            "category_names": {c.code: c.name for c in categories},
+            "category_names": category_names,
             "error_vi": error_vi,
         },
     )
@@ -343,4 +417,77 @@ def update_target(
         "components/target_form.html",
         {"term_id": term_id, "target_total": target_total, "saved": True, "error_vi": None},
         headers={"HX-Trigger": "targetSaved"},
+    )
+
+
+@router.get("/admin/analytics", response_class=HTMLResponse)
+def admin_analytics(
+    request: Request,
+    _admin: CurrentUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Render ingestion funnel, 14-day trend, and ĐRL distribution for the admin dashboard."""
+    days = 14
+    ing = ingestion_service.get_ingestion_analytics(db, days=days)
+    cat = catalog_service.get_catalog_analytics(db, days=days)
+    drl = get_admin_drl_confirmation_stats(db)
+    reg = _get_active_regulation(db)
+
+    total_posts: int = ing["total_posts"]  # type: ignore[assignment]
+    valid_total: int = cat["valid_total"]  # type: ignore[assignment]
+    filtered_out = max(0, total_posts - valid_total)
+    valid_pct = round(valid_total * 100 / total_posts) if total_posts > 0 else 0
+
+    start_day = ing["start_day"]
+    daily_posts = ing["daily_posts"]
+    daily_valid = cat["daily_valid"]
+    ingestion_trend = []
+    max_day = 1
+    for offset in range(days):
+        day = start_day + timedelta(days=offset)  # type: ignore[operator]
+        posts_cnt = daily_posts.get(day, 0)  # type: ignore[attr-defined]
+        valid_cnt = daily_valid.get(day, 0)  # type: ignore[attr-defined]
+        max_day = max(max_day, posts_cnt, valid_cnt)
+        ingestion_trend.append(
+            {
+                "label": day.strftime("%d/%m"),
+                "posts": posts_cnt,
+                "activities": valid_cnt,
+            }
+        )
+    for item in ingestion_trend:
+        item["posts_pct"] = round(item["posts"] * 100 / max_day)
+        item["activities_pct"] = round(item["activities"] * 100 / max_day)
+
+    act_by_cat: dict[str, int] = cat["category_counts"]  # type: ignore[assignment]
+    conf_by_cat: dict[str, int] = drl["by_category"]  # type: ignore[assignment]
+    categories = sorted(reg.categories, key=lambda c: c.position) if reg else []
+    max_cat = max((act_by_cat.get(c.code, 0) for c in categories), default=1) or 1
+    drl_categories = [
+        {
+            "code": c.code,
+            "name": c.name,
+            "activities": act_by_cat.get(c.code, 0),
+            "confirmed": conf_by_cat.get(c.code, 0),
+            "pct": round(act_by_cat.get(c.code, 0) * 100 / max_cat),
+        }
+        for c in categories
+    ]
+
+    return templates.TemplateResponse(
+        request,
+        "admin/_analytics.html",
+        {
+            "funnel": {
+                "total_posts": total_posts,
+                "valid_activities": valid_total,
+                "filtered_out": filtered_out,
+                "valid_pct": valid_pct,
+                "published_total": cat["published_total"],
+                "rejected_total": cat["rejected_total"],
+            },
+            "ingestion_trend": ingestion_trend,
+            "drl_categories": drl_categories,
+            "confirmed_total": drl["confirmed_count"],
+        },
     )

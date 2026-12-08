@@ -13,7 +13,9 @@
     <p>Đối chiếu nguồn và kiểm tra các trường chưa chắc chắn trước khi công bố.</p>
   </header>
 
-  <form class="cq-panel cq-admin-filters" action="/admin/moderation" method="get" role="search">
+  {% set has_active_filters = title_filter or source_filter != "all" or confidence_filter != "all" or readiness_filter != "all" %}
+  <form class="cq-panel cq-admin-filters cq-admin-filters--queue" action="/admin/moderation" method="get" role="search">
+    <input type="hidden" name="view" value="{{ view_mode }}">
     <div>
       <label for="queue-query">Tên hoạt động</label>
       <input id="queue-query" type="search" name="q" value="{{ title_filter }}" maxlength="160" placeholder="Tìm trong hàng đợi">
@@ -26,7 +28,36 @@
         {% endfor %}
       </select>
     </div>
-    <button type="submit">Áp dụng bộ lọc</button>
+    <div>
+      <label for="queue-confidence">Độ tin cậy</label>
+      <select id="queue-confidence" name="confidence">
+        {% for code, label in confidence_options %}
+        <option value="{{ code }}"{% if confidence_filter == code %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="queue-readiness">Tình trạng</label>
+      <select id="queue-readiness" name="readiness">
+        {% for code, label in readiness_options %}
+        <option value="{{ code }}"{% if readiness_filter == code %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="queue-page-size">Hiển thị</label>
+      <select id="queue-page-size" name="page_size">
+        {% for size in page_size_options %}
+        <option value="{{ size }}"{% if page_size == size %} selected{% endif %}>{{ size }} bài/trang</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="cq-admin-filter-actions">
+      <button type="submit">Áp dụng bộ lọc</button>
+      {% if has_active_filters %}
+      <a class="cq-admin-reset-link" href="/admin/moderation{% if view_mode == 'compact' %}?view=compact{% endif %}">Xóa bộ lọc</a>
+      {% endif %}
+    </div>
   </form>
 
   <details class="cq-admin-policy">
@@ -50,22 +81,159 @@
   {% if not items %}
   <section class="cq-panel">
     <h2>Không có bài chờ duyệt</h2>
-    {% if title_filter or source_filter != "all" %}
+    {% if has_active_filters %}
     <p>Không có bài khớp bộ lọc hiện tại.</p>
-    <a href="/admin/moderation">Xóa bộ lọc</a>
+    <a href="/admin/moderation{% if view_mode == 'compact' %}?view=compact{% endif %}">Xóa bộ lọc</a>
     {% else %}
     <p>Bài mới sẽ xuất hiện ở đây khi cần quản trị viên duyệt.</p>
     {% endif %}
   </section>
   {% else %}
-  <p class="cq-admin-results"><strong>{{ results.total }}</strong> bài chờ duyệt{% if title_filter or source_filter != "all" %} khớp bộ lọc{% endif %}. Đang xem {{ items|length }} bài.</p>
+  {% set base_filter_qs %}q={{ title_filter | urlencode }}&source={{ source_filter }}&confidence={{ confidence_filter }}&readiness={{ readiness_filter }}{% if page_size != 12 %}&page_size={{ page_size }}{% endif %}{% if results.page > 1 %}&page={{ results.page }}{% endif %}{% endset %}
+  <div class="cq-admin-view-bar">
+    <p class="cq-admin-results"><strong>{{ results.total }}</strong> bài chờ duyệt{% if has_active_filters %} khớp bộ lọc{% endif %}. Đang xem {{ items|length }} bài.</p>
+    <div class="cq-admin-view-toggle" aria-label="Chế độ hiển thị hàng đợi">
+      <a href="/admin/moderation?{{ base_filter_qs }}&view=detail"
+         class="cq-admin-view-btn{% if view_mode == 'detail' %} is-active{% endif %}"
+         {% if view_mode == 'detail' %}aria-current="true"{% endif %}>Chi tiết</a>
+      <a href="/admin/moderation?{{ base_filter_qs }}&view=compact"
+         class="cq-admin-view-btn{% if view_mode == 'compact' %} is-active{% endif %}"
+         {% if view_mode == 'compact' %}aria-current="true"{% endif %}>Tóm tắt</a>
+    </div>
+  </div>
 
+  <section class="cq-panel cq-admin-bulk-bar" aria-label="Thao tác đồng loạt">
+    <div class="cq-admin-bulk-select">
+      <label class="cq-admin-check-label">
+        <input type="checkbox" id="bulk-select-all">
+        <span>Chọn tất cả trên trang</span>
+      </label>
+      <div class="cq-admin-bulk-status">
+        <span class="cq-admin-bulk-count" id="bulk-selected-count" aria-live="polite">Đã chọn 0 bài</span>
+        <button type="button" id="bulk-clear-all" class="cq-admin-bulk-clear" hidden>Bỏ chọn tất cả</button>
+      </div>
+    </div>
+
+    <div class="cq-admin-bulk-forms">
+      <form method="post" action="/admin/moderation/bulk-approve" id="bulk-approve-form" class="cq-admin-bulk-form">
+        <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+        <input type="hidden" name="source" value="{{ source_filter }}">
+        <input type="hidden" name="confidence" value="{{ confidence_filter }}">
+        <input type="hidden" name="readiness" value="{{ readiness_filter }}">
+        <input type="hidden" name="view" value="{{ view_mode }}">
+        <input type="hidden" name="q" value="{{ title_filter }}">
+        <input type="hidden" name="page" value="{{ results.page }}">
+        <div class="cq-admin-bulk-inputs" data-bulk-ids-container></div>
+        <input type="text" name="note_vi" maxlength="300" placeholder="Ghi chú duyệt chung (tùy chọn)" aria-label="Ghi chú duyệt đồng loạt">
+        <button type="submit" data-bulk-submit disabled>Duyệt đã chọn</button>
+      </form>
+
+      <details class="cq-admin-bulk-reject-details"{% if form_values.get("bulk_reason_preset") %} open{% endif %}>
+        <summary>Từ chối đồng loạt</summary>
+        <form method="post" action="/admin/moderation/bulk-reject" id="bulk-reject-form" class="cq-admin-bulk-form cq-admin-bulk-form--reject">
+          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+          <input type="hidden" name="source" value="{{ source_filter }}">
+          <input type="hidden" name="confidence" value="{{ confidence_filter }}">
+          <input type="hidden" name="readiness" value="{{ readiness_filter }}">
+          <input type="hidden" name="view" value="{{ view_mode }}">
+          <input type="hidden" name="q" value="{{ title_filter }}">
+          <input type="hidden" name="page" value="{{ results.page }}">
+          <div class="cq-admin-bulk-inputs" data-bulk-ids-container></div>
+          <select name="reason_preset" aria-label="Lý do từ chối đồng loạt" required>
+            <option value="">Chọn lý do từ chối</option>
+            {% for code, label in reject_reason_presets %}
+            <option value="{{ code }}"{% if form_values.get("bulk_reason_preset") == code %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <input type="text" name="reason_vi" maxlength="500" placeholder="Ghi chú thêm (nếu cần)" value="{{ form_values.get('bulk_reason_vi', '') }}" aria-label="Chi tiết từ chối đồng loạt">
+          <button type="submit" class="secondary outline" data-bulk-submit disabled>Xác nhận từ chối đã chọn</button>
+        </form>
+      </details>
+    </div>
+  </section>
+
+  {% if view_mode == "compact" %}
+  <div class="cq-panel cq-table-wrap">
+    <table class="cq-admin-compact-table">
+      <thead>
+        <tr>
+          <th scope="col" class="cq-col-check"><span class="sr-only">Chọn</span></th>
+          <th scope="col">Hoạt động</th>
+          <th scope="col">Thời gian &amp; Địa điểm</th>
+          <th scope="col">Nguồn &amp; Tin cậy</th>
+          <th scope="col">Cần rà soát</th>
+          <th scope="col">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        {% set act = item.activity %}
+        {% set act_media = media_by_activity.get(act.id, []) %}
+        {% set warn_count = (act.uncertain_fields|length) + (act.missing_fields|length) %}
+        <tr id="moderation-item-{{ act.id }}" data-activity-id="{{ act.id }}">
+          <td class="cq-col-check">
+            <input type="checkbox" class="cq-bulk-item-check" value="{{ act.id }}" aria-label="Chọn {{ act.title }}">
+          </td>
+          <td>
+            <div class="cq-compact-title-wrap">
+              {% if act_media %}
+              <img class="cq-compact-thumb" src="/admin/moderation/media/{{ act_media[0] }}" alt="Ảnh minh họa {{ act.title }}" loading="lazy">
+              {% endif %}
+              <div>
+                <a class="cq-compact-title" href="/admin/activities/{{ act.id }}">{{ act.title }}</a>
+                <div class="cq-compact-sub">{{ act.organizer or "Chưa rõ đơn vị" }}</div>
+              </div>
+            </div>
+          </td>
+          <td class="cq-col-time">
+            <div>{{ (act.start_at | vn_datetime(has_time=act.start_has_time)) if act.start_at else "Chưa rõ" }}</div>
+            <div class="cq-compact-sub">{{ act.location_text or (act.campus_code | campus_label if act.campus_code else "Chưa rõ") }}</div>
+          </td>
+          <td class="cq-col-status">
+            <div class="cq-compact-badges">
+              <span>{{ source_labels.get(item.source_kind, item.source_kind) }}</span>
+              {{ confidence_badge(act.confidence_level) }}
+            </div>
+          </td>
+          <td class="cq-col-report">
+            {% if warn_count > 0 %}
+            <span class="cq-compact-warn">{{ warn_count }} cần rà soát</span>
+            {% else %}
+            <span class="cq-compact-ok">Đủ thông tin</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="cq-compact-actions">
+              <form method="post" action="/admin/moderation/{{ act.id }}/approve">
+                <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+                <input type="hidden" name="source" value="{{ source_filter }}">
+                <input type="hidden" name="confidence" value="{{ confidence_filter }}">
+                <input type="hidden" name="readiness" value="{{ readiness_filter }}">
+                <input type="hidden" name="view" value="{{ view_mode }}">
+                <input type="hidden" name="q" value="{{ title_filter }}">
+                <input type="hidden" name="page" value="{{ results.page }}">
+                <input type="hidden" name="version" value="{{ act.updated_at.isoformat() }}">
+                <button type="submit" class="cq-btn-compact">Duyệt</button>
+              </form>
+              <a href="/admin/activities/{{ act.id }}" class="cq-btn-compact-link">Sửa</a>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
   {% for item in items %}
   {% set act = item.activity %}
+  {% set act_media = media_by_activity.get(act.id, []) %}
   {% set failed = error_activity_id == act.id %}
   <article class="cq-panel cq-admin-card" id="moderation-item-{{ act.id }}" data-activity-id="{{ act.id }}">
     <header>
-      <h2>{{ act.title }}</h2>
+      <div class="cq-admin-card-head-row">
+        <input type="checkbox" class="cq-bulk-item-check" value="{{ act.id }}" aria-label="Chọn {{ act.title }}">
+        <h2>{{ act.title }}</h2>
+      </div>
       <div class="cq-admin-meta">
         {{ status_badge(act.status) }}
         <span>{{ source_labels.get(item.source_kind, item.source_kind) }}</span>
@@ -99,7 +267,22 @@
       </section>
 
       <section class="cq-admin-source">
-        <h3>Nội dung nguồn</h3>
+        <h3>Hình ảnh &amp; Nội dung nguồn</h3>
+        {% if act_media %}
+        <div class="cq-admin-media-strip">
+          {% for mid in act_media %}
+          <a href="/admin/moderation/media/{{ mid }}" target="_blank" rel="noopener noreferrer" class="cq-admin-media-thumb-link" title="Mở ảnh kích thước đầy đủ">
+            <img class="cq-admin-media-backdrop" src="/admin/moderation/media/{{ mid }}" alt="" aria-hidden="true" loading="lazy">
+            <img class="cq-admin-media-thumb" src="/admin/moderation/media/{{ mid }}" alt="Ảnh đính kèm của {{ act.title }}" loading="lazy">
+          </a>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="cq-admin-visual-fallback">
+          <span class="cq-admin-visual-pill">{{ act.format.value | upper }}</span>
+          <span>Không lưu ảnh gốc (tuân thủ chính sách xóa media sau trích xuất).</span>
+        </div>
+        {% endif %}
         <p>{{ item.source_count }} nguồn ghi nhận, {{ item.independent_source_count }} nguồn độc lập.</p>
         {% if item.raw_url %}
           {% if item.raw_url.startswith("https://") or item.raw_url.startswith("http://") %}
@@ -119,23 +302,31 @@
 
     <footer class="cq-admin-card-actions">
       <div class="cq-admin-action">
-        <a href="/admin/activities/{{ act.id }}">Mở chi tiết và chỉnh sửa</a>
-        <form method="post" action="/admin/moderation/{{ act.id }}/approve">
+        <form method="post" action="/admin/moderation/{{ act.id }}/approve" class="cq-admin-approve-form">
           <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
           <input type="hidden" name="source" value="{{ source_filter }}">
+          <input type="hidden" name="confidence" value="{{ confidence_filter }}">
+          <input type="hidden" name="readiness" value="{{ readiness_filter }}">
+          <input type="hidden" name="view" value="{{ view_mode }}">
           <input type="hidden" name="q" value="{{ title_filter }}">
           <input type="hidden" name="page" value="{{ results.page }}">
           <input type="hidden" name="version" value="{{ act.updated_at.isoformat() }}">
           <label for="approve-note-{{ act.id }}">Ghi chú duyệt (tùy chọn)</label>
-          <input id="approve-note-{{ act.id }}" type="text" name="note_vi" maxlength="300">
-          <button type="submit">Duyệt và công bố</button>
+          <div class="cq-admin-approve-row">
+            <input id="approve-note-{{ act.id }}" type="text" name="note_vi" maxlength="300" placeholder="Nhập ghi chú nếu có...">
+            <button type="submit">Duyệt và công bố</button>
+            <a href="/admin/activities/{{ act.id }}" class="cq-btn-compact-link">Chi tiết &amp; sửa</a>
+          </div>
         </form>
       </div>
-      <details{% if failed %} open{% endif %}>
+      <details class="cq-admin-reject-details"{% if failed %} open{% endif %}>
         <summary>Từ chối bài</summary>
         <form method="post" action="/admin/moderation/{{ act.id }}/reject">
           <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
           <input type="hidden" name="source" value="{{ source_filter }}">
+          <input type="hidden" name="confidence" value="{{ confidence_filter }}">
+          <input type="hidden" name="readiness" value="{{ readiness_filter }}">
+          <input type="hidden" name="view" value="{{ view_mode }}">
           <input type="hidden" name="q" value="{{ title_filter }}">
           <input type="hidden" name="page" value="{{ results.page }}">
           <input type="hidden" name="version" value="{{ act.updated_at.isoformat() }}">
@@ -156,7 +347,106 @@
     </footer>
   </article>
   {% endfor %}
-  {{ pagination(results, "/admin/moderation", {"q": title_filter, "source": source_filter}) }}
+  {% endif %}
+  {{ pagination(results, "/admin/moderation", {"q": title_filter, "source": source_filter, "confidence": confidence_filter, "readiness": readiness_filter, "page_size": page_size if page_size != 12 else none, "view": "compact" if view_mode == "compact" else none}) }}
   {% endif %}
 </main>
+
+<script>
+(function () {
+  var STORAGE_KEY = 'cq_moderation_selected_ids';
+  var checks = Array.prototype.slice.call(document.querySelectorAll('.cq-bulk-item-check'));
+  var selectAll = document.getElementById('bulk-select-all');
+  var countEl = document.getElementById('bulk-selected-count');
+  var clearBtn = document.getElementById('bulk-clear-all');
+  var submitBtns = Array.prototype.slice.call(document.querySelectorAll('[data-bulk-submit]'));
+  var containers = Array.prototype.slice.call(document.querySelectorAll('[data-bulk-ids-container]'));
+  if (!countEl) return;
+
+  function loadSelected() {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var done = params.get('done');
+      if (done === 'bulk_approved' || done === 'bulk_rejected') {
+        sessionStorage.removeItem(STORAGE_KEY);
+        return new Set();
+      }
+      var raw = sessionStorage.getItem(STORAGE_KEY);
+      if (!raw) return new Set();
+      var parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+    } catch (_err) {
+      return new Set();
+    }
+  }
+
+  function saveSelected(set) {
+    try {
+      if (set.size === 0) {
+        sessionStorage.removeItem(STORAGE_KEY);
+      } else {
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(set)));
+      }
+    } catch (_err) {}
+  }
+
+  var selectedSet = loadSelected();
+  checks.forEach(function (c) {
+    c.checked = selectedSet.has(c.value);
+  });
+
+  function syncSelection() {
+    var selected = Array.from(selectedSet);
+    var visibleChecked = checks.filter(function (c) { return c.checked; }).length;
+    if (selected.length > visibleChecked) {
+      countEl.textContent = 'Đã chọn ' + selected.length + ' bài (' + visibleChecked + ' trên trang này)';
+    } else {
+      countEl.textContent = 'Đã chọn ' + selected.length + ' bài';
+    }
+    if (clearBtn) clearBtn.hidden = selected.length === 0;
+    submitBtns.forEach(function (btn) { btn.disabled = selected.length === 0; });
+    if (selectAll) {
+      selectAll.checked = checks.length > 0 && visibleChecked === checks.length;
+      selectAll.indeterminate = visibleChecked > 0 && visibleChecked < checks.length;
+    }
+    containers.forEach(function (box) {
+      box.innerHTML = '';
+      selected.forEach(function (id) {
+        var input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'activity_ids';
+        input.value = id;
+        box.appendChild(input);
+      });
+    });
+    saveSelected(selectedSet);
+  }
+
+  checks.forEach(function (c) {
+    c.addEventListener('change', function () {
+      if (c.checked) selectedSet.add(c.value);
+      else selectedSet.delete(c.value);
+      syncSelection();
+    });
+  });
+  if (selectAll) {
+    selectAll.addEventListener('change', function () {
+      checks.forEach(function (c) {
+        c.checked = selectAll.checked;
+        if (selectAll.checked) selectedSet.add(c.value);
+        else selectedSet.delete(c.value);
+      });
+      syncSelection();
+    });
+  }
+  if (clearBtn) {
+    clearBtn.addEventListener('click', function () {
+      selectedSet.clear();
+      checks.forEach(function (c) { c.checked = false; });
+      syncSelection();
+    });
+  }
+  syncSelection();
+})();
+</script>
 {% endblock %}

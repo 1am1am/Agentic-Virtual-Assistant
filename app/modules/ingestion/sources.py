@@ -28,7 +28,7 @@ import threading
 import time
 import urllib.parse
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -140,10 +140,11 @@ def load_sources_config(path: Path | None = None) -> SourcesConfig:
 
 @dataclass(frozen=True)
 class SourceLink:
-    """An article link found on a listing page: canonical URL and the link text."""
+    """An article link found on a listing page: canonical URL, title, and optional thumbnail URL."""
 
     url: str
     title: str
+    image_url: str | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -160,6 +161,41 @@ class SourceSnapshot:
 
 def _clean_title(text: str) -> str:
     return " ".join(text.split())
+
+
+def _resolve_img_url(tag: object, page_url: str) -> str | None:
+    src = None
+    for attr in ("src", "data-src", "data-lazy-src"):
+        val = tag.get(attr) if hasattr(tag, "get") else None
+        if isinstance(val, str) and val.strip():
+            src = val.strip()
+            break
+    if not src or src.startswith("data:"):
+        return None
+    resolved = urllib.parse.urljoin(page_url, src)
+    scheme = urllib.parse.urlsplit(resolved).scheme.lower()
+    return resolved if scheme in {"http", "https"} else None
+
+
+def _anchor_image_url(anchor: object, page_url: str) -> str | None:
+    if hasattr(anchor, "find"):
+        img = anchor.find("img")
+        if img is not None:
+            found = _resolve_img_url(img, page_url)
+            if found:
+                return found
+    parent = getattr(anchor, "parent", None)
+    for _ in range(2):
+        if parent is None or getattr(parent, "name", None) in {"body", "html", "[document]"}:
+            break
+        if hasattr(parent, "find"):
+            img = parent.find("img")
+            if img is not None:
+                found = _resolve_img_url(img, page_url)
+                if found:
+                    return found
+        parent = getattr(parent, "parent", None)
+    return None
 
 
 def extract_article_links(
@@ -188,21 +224,28 @@ def extract_article_links(
     roots = soup.select(container) if container else [soup]
     pattern = re.compile(link_pattern)
     found: dict[str, str] = {}
+    images_by_url: dict[str, str] = {}
     for root in roots:
         for anchor in root.find_all("a", href=True):
             try:
                 url = canonicalize_url(urllib.parse.urljoin(page_url, str(anchor["href"]).strip()))
             except AppValidationError:
                 continue
-            if url in found or not pattern.match(url):
+            if not pattern.match(url):
+                continue
+            if url not in images_by_url:
+                img_url = _anchor_image_url(anchor, page_url)
+                if img_url:
+                    images_by_url[url] = img_url
+            if url in found:
                 continue
             title = _clean_title(anchor.get_text(" ", strip=True))
             if len(title) < min_title_chars:
                 continue
             found[url] = title
             if len(found) >= limit:
-                return [SourceLink(u, t) for u, t in found.items()]
-    return [SourceLink(u, t) for u, t in found.items()]
+                return [SourceLink(u, t, image_url=images_by_url.get(u)) for u, t in found.items()]
+    return [SourceLink(u, t, image_url=images_by_url.get(u)) for u, t in found.items()]
 
 
 def _host(url: str) -> str:

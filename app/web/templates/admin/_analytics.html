@@ -1,0 +1,73 @@
+<section class="cq-admin-analytics" aria-label="Thống kê thu thập và phân bố ĐRL">
+  <dl class="cq-admin-summary cq-admin-summary--analytics">
+    <div>
+      <dt>Tổng bài đã thu thập</dt>
+      <dd>{{ funnel.total_posts }}</dd>
+    </div>
+    <div>
+      <dt>Hoạt động hợp lệ</dt>
+      <dd>{{ funnel.valid_activities }} <span class="cq-admin-metric-sub">({{ funnel.valid_pct }}%)</span></dd>
+    </div>
+    <div>
+      <dt>Bài bị lọc bỏ</dt>
+      <dd>{{ funnel.filtered_out }}</dd>
+    </div>
+    <div>
+      <dt>Lượt xác nhận ĐRL</dt>
+      <dd>{{ confirmed_total }}</dd>
+    </div>
+  </dl>
+
+  <div class="cq-admin-charts">
+    <section class="cq-panel cq-admin-chart-panel" aria-labelledby="admin-trend-ingest-title">
+      <div class="cq-admin-chart-head">
+        <div>
+          <h2 id="admin-trend-ingest-title">Xu hướng thu thập và lọc bài (14 ngày)</h2>
+          <p class="cq-admin-chart-hint">So sánh tổng bài thu thập được với số bài trở thành hoạt động hợp lệ mỗi ngày.</p>
+        </div>
+        <div class="cq-admin-legend" aria-hidden="true">
+          <span><i class="cq-admin-swatch cq-admin-swatch--posts"></i>Tổng post</span>
+          <span><i class="cq-admin-swatch cq-admin-swatch--valid"></i>Hoạt động hợp lệ</span>
+        </div>
+      </div>
+      <div class="cq-bar-chart" role="img" aria-label="Biểu đồ cột 14 ngày thu thập và lọc hoạt động">
+        {% for item in ingestion_trend %}
+          <div class="cq-bar-group" title="{{ item.label }}: {{ item.posts }} post, {{ item.activities }} hoạt động hợp lệ">
+            <div class="cq-bar-pair">
+              <span class="cq-bar cq-bar--posts" style="height: {{ item.posts_pct }}%"></span>
+              <span class="cq-bar cq-bar--valid" style="height: {{ item.activities_pct }}%"></span>
+            </div>
+            <span class="cq-bar-val">{{ item.posts }}/{{ item.activities }}</span>
+            <span class="cq-bar-label">{{ item.label }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="cq-panel cq-admin-chart-panel" aria-labelledby="admin-drl-dist-title">
+      <div class="cq-admin-chart-head">
+        <div>
+          <h2 id="admin-drl-dist-title">Phân bố ĐRL theo tiêu chí C1–C5</h2>
+          <p class="cq-admin-chart-hint">Số hoạt động đang công bố và lượt sinh viên đã xác nhận nhận điểm.</p>
+        </div>
+      </div>
+      {% if drl_categories %}
+        <ul class="cq-hbar-list">
+          {% for cat in drl_categories %}
+            <li class="cq-hbar-item">
+              <div class="cq-hbar-meta">
+                <strong>{{ cat.code }} · {{ cat.name }}</strong>
+                <span>{{ cat.activities }} hoạt động · {{ cat.confirmed }} lượt xác nhận</span>
+              </div>
+              <div class="cq-hbar-track" aria-hidden="true">
+                <div class="cq-hbar-fill" style="width: {{ cat.pct }}%"></div>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="cq-admin-chart-hint">Chưa có quy chế ĐRL đang kích hoạt.</p>
+      {% endif %}
+    </section>
+  </div>
+</section>
