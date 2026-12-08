@@ -7,6 +7,7 @@ Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -404,6 +405,66 @@ def build_postponement_schedule_edit(
     )
 
 
+_NO_DRL_TEXTS = frozenset(
+    {"không", "không có", "khong", "khong co", "không cộng", "không cộng điểm"}
+)
+_ALL_STUDENTS_TEXTS = frozenset(
+    {"tất cả sinh viên", "mọi sinh viên", "toàn bộ sinh viên", "tất cả", "tat ca sinh vien"}
+)
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def explicit_drl_from_text(text: str) -> list[ExplicitDRLClaim]:
+    """[pure] The ĐRL a person says the announcement states, as one explicit claim (bug #43).
+
+    Deterministic, no LLM (AGENTS.md §4.1): the numbers in the text give `points_min`/`points_max`
+    (one number: both; two or more: the smallest and largest of the first two); no number leaves
+    them None. "không"/"không có" clears the claims. The text is kept as `points_text`/`excerpt`.
+    The estimate itself still comes only from the regulation (M5); this is what the post says.
+
+    >>> [c.points_min for c in explicit_drl_from_text("Cộng 5 điểm rèn luyện")]
+    [5.0]
+    >>> c = explicit_drl_from_text("từ 3 đến 5,5 điểm")[0]; (c.points_min, c.points_max)
+    (3.0, 5.5)
+    >>> explicit_drl_from_text("Không có"), explicit_drl_from_text("có cộng điểm")[0].points_max
+    ([], None)
+    """
+    cleaned = " ".join(text.split())
+    if cleaned.casefold() in _NO_DRL_TEXTS:
+        return []
+    numbers = [float(n.replace(",", ".")) for n in _NUMBER.findall(cleaned)[:2]]
+    low = min(numbers) if numbers else None
+    high = max(numbers) if numbers else None
+    return [
+        ExplicitDRLClaim(
+            category_text=None,
+            points_text=cleaned,
+            points_min=low,
+            points_max=high,
+            applies_to_role=None,
+            combination_hint=None,
+            excerpt=cleaned,
+        )
+    ]
+
+
+def eligibility_from_text(text: str) -> EligibilityConstraints:
+    """[pure] Who may join, from a person's correction (bug #43); free text goes to `other_conditions`.
+
+    Only "tất cả sinh viên" (and close forms) is read as open to all; any other text is kept as a
+    condition, without guessing faculty codes or cohorts (they stay empty = not stated).
+
+    >>> eligibility_from_text("Tất cả sinh viên").open_to_all_students
+    True
+    >>> eligibility_from_text("Chỉ sinh viên năm 1 khoa CNTT").other_conditions
+    'Chỉ sinh viên năm 1 khoa CNTT'
+    """
+    cleaned = " ".join(text.split())
+    if cleaned.casefold() in _ALL_STUDENTS_TEXTS:
+        return EligibilityConstraints(open_to_all_students=True)
+    return EligibilityConstraints(other_conditions=cleaned)
+
+
 def build_single_field_edit(field: ActivityField, value: str) -> ActivityEdit:
     """[pure] Build an `ActivityEdit` updating a single reportable `ActivityField` from a suggested string.
 
@@ -428,6 +489,11 @@ def build_single_field_edit(field: ActivityField, value: str) -> ActivityEdit:
     if field == ActivityField.REGISTRATION_DEADLINE:
         dt, _ = ingestion_service.parse_form_datetime(cleaned, ActivityField.REGISTRATION_DEADLINE)
         return ActivityEdit(registration_deadline=dt)
+    # Bug #43: both fields are reportable (data/vocab/report_fields.yaml) but are structured.
+    if field == ActivityField.EXPLICIT_DRL:
+        return ActivityEdit(explicit_drl=explicit_drl_from_text(cleaned))
+    if field == ActivityField.ELIGIBILITY:
+        return ActivityEdit(eligibility=eligibility_from_text(cleaned))
     raise_app_error(
         ValidationError,
         f"Không thể tự động áp dụng trường {field.value}.",
