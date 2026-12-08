@@ -54,67 +54,87 @@
 
   <div class="cq-cal-grid" role="region" aria-label="Lưới lịch {{ grid.bounds.month_label_vi }}">
     {% for week in grid.weeks %}
-      {% for cell in week %}
-        <div class="cq-cal-cell{% if not cell.in_month %} is-outside-month{% endif %}{% if cell.is_today %} is-today{% endif %}{% if cell.pills.total_count == 0 %} is-empty-day{% endif %}"
-             data-date="{{ cell.day_iso }}">
-          <div class="cq-cal-cell__head">
-            <span class="cq-cal-day-weekday">{{ cell.weekday_full_vi }}, </span>
-            <span class="cq-cal-day-num">{{ cell.day_num }}</span>
-            <span class="cq-cal-day-month-mobile">/{{ "%02d"|format(cell.date.month) }}</span>
-            {% if cell.is_today %}
-              <span class="cq-cal-today-tag">Hôm nay</span>
+      {% set week_idx = loop.index0 %}
+      <div class="cq-cal-week">
+        {% for cell in week %}
+          <div class="cq-cal-cell{% if not cell.in_month %} is-outside-month{% endif %}{% if cell.is_today %} is-today{% endif %}{% if cell.pills.total_count == 0 %} is-empty-day{% endif %}{% if cell.span_lanes > 0 %} cq-cal-cell--lanes-{{ cell.span_lanes }}{% endif %}"
+               data-date="{{ cell.day_iso }}">
+            <div class="cq-cal-cell__head">
+              <span class="cq-cal-day-weekday">{{ cell.weekday_full_vi }}, </span>
+              <span class="cq-cal-day-num">{{ cell.day_num }}</span>
+              <span class="cq-cal-day-month-mobile">/{{ "%02d"|format(cell.date.month) }}</span>
+              {% if cell.is_today %}
+                <span class="cq-cal-today-tag">Hôm nay</span>
+              {% endif %}
+            </div>
+
+            {% if cell.pills.visible %}
+              <ul class="cq-cal-cell__pills">
+                {% for pill in cell.pills.visible %}
+                  {% set is_spanned = pill.kind == "activity" and (pill.activity_id, pill.session_id, pill.layer) in cell.spanned_keys %}
+                  <li{% if is_spanned %} class="is-spanned-desktop"{% endif %}>
+                    {% if pill.kind == "activity" %}
+                      <a href="/activities/{{ pill.activity_id }}"
+                              class="cq-cal-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}{% if pill.cancelled %} cq-cal-pill--cancelled{% endif %}"
+                              {% if pill.cancelled %}aria-label="{{ pill.tooltip }}"{% endif %}
+                              hx-get="{{ pill.modal_url }}"
+                              hx-target="#calendar-modal-body"
+                              hx-swap="innerHTML"
+                              title="{{ pill.tooltip }}"
+                              data-layer="{{ pill.layer }}"
+                              data-activity-id="{{ pill.activity_id }}">
+                        {% if pill.time_label %}<span class="cq-cal-pill__time">{{ pill.time_label }}</span>{% endif %}
+                        <span class="cq-cal-pill__title">{{ pill.title }}</span>
+                        {% if pill.category_code %}<span class="cq-cal-pill__cat">{{ pill.category_code }}</span>{% endif %}
+                      </a>
+                    {% else %}
+                      <button type="button"
+                              class="cq-cal-pill {{ pill.color_class }} cq-cal-pill--layer-busy"
+                              hx-get="{{ pill.modal_url }}"
+                              hx-target="#calendar-modal-body"
+                              hx-swap="innerHTML"
+                              title="{{ pill.tooltip }}"
+                              data-layer="busy">
+                        <span class="cq-cal-pill__title">{{ pill.title }} · {{ pill.busy_ranges | length }} khoảng</span>
+                      </button>
+                    {% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            {% elif cell.is_today %}
+              <p class="cq-cal-mobile-empty">Không có lịch</p>
+            {% endif %}
+
+            {% if cell.pills.overflow_count > 0 or cell.pills.compact_overflow_count > 0 %}
+              <button type="button"
+                      class="cq-cal-more{% if cell.pills.overflow_count == 0 %} cq-cal-more--compact-only{% endif %}"
+                      hx-get="{{ cell.day_url }}"
+                      hx-target="#calendar-modal-body"
+                      hx-swap="innerHTML"
+                      aria-label="Xem tất cả {{ cell.pills.total_count }} mục ngày {{ cell.day_iso }}">
+                {% if cell.pills.overflow_count > 0 %}<span class="cq-cal-more-desktop">+{{ cell.pills.overflow_count }} khác</span>{% endif %}
+                {% if cell.pills.compact_overflow_count > 0 %}<span class="cq-cal-more-compact">+{{ cell.pills.compact_overflow_count }} khác</span>{% endif %}
+              </button>
             {% endif %}
           </div>
+        {% endfor %}
 
-          {% if cell.pills.visible %}
-            <ul class="cq-cal-cell__pills">
-              {% for pill in cell.pills.visible %}
-                <li>
-                  {% if pill.kind == "activity" %}
-                    <a href="/activities/{{ pill.activity_id }}"
-                            class="cq-cal-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}{% if pill.cancelled %} cq-cal-pill--cancelled{% endif %}"
-                            {% if pill.cancelled %}aria-label="{{ pill.tooltip }}"{% endif %}
-                            hx-get="{{ pill.modal_url }}"
-                            hx-target="#calendar-modal-body"
-                            hx-swap="innerHTML"
-                            title="{{ pill.tooltip }}"
-                            data-layer="{{ pill.layer }}"
-                            data-activity-id="{{ pill.activity_id }}">
-                      {% if pill.time_label %}<span class="cq-cal-pill__time">{{ pill.time_label }}</span>{% endif %}
-                      <span class="cq-cal-pill__title">{{ pill.title }}</span>
-                      {% if pill.category_code %}<span class="cq-cal-pill__cat">{{ pill.category_code }}</span>{% endif %}
-                    </a>
-                  {% else %}
-                    <button type="button"
-                            class="cq-cal-pill {{ pill.color_class }} cq-cal-pill--layer-busy"
-                            hx-get="{{ pill.modal_url }}"
-                            hx-target="#calendar-modal-body"
-                            hx-swap="innerHTML"
-                            title="{{ pill.tooltip }}"
-                            data-layer="busy">
-                      <span class="cq-cal-pill__title">{{ pill.title }} · {{ pill.busy_ranges | length }} khoảng</span>
-                    </button>
-                  {% endif %}
-                </li>
-              {% endfor %}
-            </ul>
-          {% elif cell.is_today %}
-            <p class="cq-cal-mobile-empty">Không có lịch</p>
-          {% endif %}
-
-          {% if cell.pills.overflow_count > 0 or cell.pills.compact_overflow_count > 0 %}
-            <button type="button"
-                    class="cq-cal-more{% if cell.pills.overflow_count == 0 %} cq-cal-more--compact-only{% endif %}"
-                    hx-get="{{ cell.day_url }}"
-                    hx-target="#calendar-modal-body"
-                    hx-swap="innerHTML"
-                    aria-label="Xem tất cả {{ cell.pills.total_count }} mục ngày {{ cell.day_iso }}">
-              {% if cell.pills.overflow_count > 0 %}<span class="cq-cal-more-desktop">+{{ cell.pills.overflow_count }} khác</span>{% endif %}
-              {% if cell.pills.compact_overflow_count > 0 %}<span class="cq-cal-more-compact">+{{ cell.pills.compact_overflow_count }} khác</span>{% endif %}
-            </button>
-          {% endif %}
-        </div>
-      {% endfor %}
+        {% for bar in grid.week_spans[week_idx] %}
+          <a href="/activities/{{ bar.pill.activity_id }}"
+             class="cq-cal-span-bar {{ bar.pill.color_class }} cq-cal-pill--layer-{{ bar.pill.layer }}{% if bar.pill.cancelled %} cq-cal-pill--cancelled{% endif %}{% if bar.continues_prev %} is-cont-prev{% endif %}{% if bar.continues_next %} is-cont-next{% endif %} cq-cal-span-col-{{ bar.start_col }} cq-cal-span-len-{{ bar.span }} cq-cal-span-lane-{{ bar.lane }}"
+             {% if bar.pill.cancelled %}aria-label="{{ bar.pill.tooltip }}"{% endif %}
+             hx-get="{{ bar.pill.modal_url }}"
+             hx-target="#calendar-modal-body"
+             hx-swap="innerHTML"
+             title="{{ bar.pill.tooltip }}"
+             data-layer="{{ bar.pill.layer }}"
+             data-activity-id="{{ bar.pill.activity_id }}">
+            {% if bar.pill.time_label and not bar.continues_prev %}<span class="cq-cal-pill__time">{{ bar.pill.time_label }}</span>{% endif %}
+            <span class="cq-cal-pill__title">{{ bar.pill.title }}</span>
+            {% if bar.pill.category_code %}<span class="cq-cal-pill__cat">{{ bar.pill.category_code }}</span>{% endif %}
+          </a>
+        {% endfor %}
+      </div>
     {% endfor %}
   </div>
 </div>

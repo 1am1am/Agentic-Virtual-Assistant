@@ -1106,3 +1106,87 @@ def test_calendar_cancelled_activity_modal_offers_no_calendar_actions(
     text = client.get(f"/calendar/modal/activity/{act.id}").text
     assert "Xem chi tiết" in text
     assert "calendar.ics" not in text and "Thêm vào Google Calendar" not in text
+
+
+def test_build_month_grid_groups_multi_day_activities_per_week(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Multi-day activities spanning >=2 consecutive days in a week become WeekSpanBars."""
+    client, _, _ = month_client
+    multi_act = make_activity(
+        title="HEALTHY CHALLENGE",
+        start_at=vn(2026, 12, 1, 0, 0).astimezone(UTC),
+        end_at=vn(2026, 12, 11, 0, 0).astimezone(UTC),
+        start_has_time=False,
+    )
+    weekend_act = make_activity(
+        title="Về với ngoại thành",
+        start_at=vn(2026, 12, 12, 8, 0).astimezone(UTC),
+        end_at=vn(2026, 12, 13, 17, 0).astimezone(UTC),
+        start_has_time=True,
+    )
+    single_act = make_activity(
+        title="Hội thảo AI",
+        start_at=vn(2026, 12, 12, 14, 0).astimezone(UTC),
+        start_has_time=True,
+    )
+    participations = [
+        _participation(multi_act),
+        _participation(weekend_act),
+        _participation(single_act),
+    ]
+    evals = {
+        multi_act.id: _evaluation(multi_act.id, category_code="C3"),
+        weekend_act.id: _evaluation(weekend_act.id, category_code="C3"),
+        single_act.id: _evaluation(single_act.id, category_code="C2"),
+    }
+
+    bounds = month_view.month_grid_bounds(2026, 12)
+    grid = month_view.build_month_grid(
+        bounds=bounds,
+        today=date(2026, 12, 8),
+        active_layers=frozenset({"tracked"}),
+        participations=participations,
+        evaluations_by_id=evals,
+    )
+
+    # Week 0 (Nov 30 - Dec 6): HEALTHY CHALLENGE spans Tue Dec 1 (col 2) .. Sun Dec 6 (col 7), continues next week.
+    assert len(grid.week_spans[0]) == 1
+    w0_bar = grid.week_spans[0][0]
+    assert w0_bar.pill.title == "HEALTHY CHALLENGE"
+    assert (w0_bar.start_col, w0_bar.span, w0_bar.lane) == (2, 6, 0)
+    assert w0_bar.continues_prev is False and w0_bar.continues_next is True
+
+    # Week 1 (Dec 7 - Dec 13): HEALTHY CHALLENGE spans Mon..Thu (col 1, len 4, lane 0);
+    # Về với ngoại thành spans Sat..Sun (col 6, len 2, lane 0 - non-overlapping!).
+    assert [(b.pill.title, b.start_col, b.span, b.lane) for b in grid.week_spans[1]] == [
+        ("HEALTHY CHALLENGE", 1, 4, 0),
+        ("Về với ngoại thành", 6, 2, 0),
+    ]
+    sat_cell = grid.weeks[1][5]
+    assert sat_cell.day_iso == "2026-12-12"
+    assert sat_cell.span_lanes == 1
+
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "list_participations",
+        lambda db, u, statuses=None: participations,
+    )
+    monkeypatch.setattr(
+        calendar_web.catalog_service,
+        "get_activities",
+        lambda db, ids: [multi_act, weekend_act, single_act],
+    )
+    monkeypatch.setattr(calendar_web.drl_service, "get_current_evaluations", lambda db, ids: evals)
+
+    html = client.get("/calendar?month=2026-12&layers=tracked").text
+    soup = BeautifulSoup(html, "html.parser")
+    span_bars = soup.select(".cq-cal-span-bar")
+    assert len(span_bars) == 3
+    assert any(
+        "cq-cal-span-col-6" in b["class"] and "cq-cal-span-len-2" in b["class"] for b in span_bars
+    )
+    sat_dom = soup.find("div", attrs={"data-date": "2026-12-12"})
+    assert sat_dom is not None
+    assert "cq-cal-cell--lanes-1" in sat_dom["class"]
+    assert len(sat_dom.select("li.is-spanned-desktop")) == 1
