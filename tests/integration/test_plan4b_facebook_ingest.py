@@ -357,8 +357,14 @@ def test_a_low_confidence_activity_is_dropped_not_queued_for_the_admin(
     """No start date = low confidence (M2 §7): no activity, so no admin review, no recommendation."""
     vague_title = "Chương trình giao lưu chưa rõ thời gian"
     vague = json.loads(json.dumps(EXTRACTION_ANSWER))
-    vague["activities"][0].update(title=vague_title, overall_start=None)
-    vague["activities"][0]["field_evidence"] = {"title": vague_title}
+    vague["activities"][0].update(
+        title=vague_title, overall_start=None, location_text=None, campus_hint=None
+    )
+    vague["activities"][0]["field_evidence"] = {
+        "title": vague_title,
+        "overall_start": None,
+        "location_text": None,
+    }
     FakeLLM.register(LLMPurpose.EXTRACTION, lambda r: vague_title in r.user_content, vague)
     raw_id = import_post(
         session_factory, "low1", text=f"{vague_title}. Mời các bạn theo dõi trang."
@@ -384,8 +390,14 @@ def test_admin_crawler_page_lists_only_crawled_activities(
     """/admin/crawler: the activity appears; a dropped (low-confidence) post never does."""
     vague_title = "Buổi gặp mặt chưa có lịch cụ thể"
     vague = json.loads(json.dumps(EXTRACTION_ANSWER))
-    vague["activities"][0].update(title=vague_title, overall_start=None)
-    vague["activities"][0]["field_evidence"] = {"title": vague_title}
+    vague["activities"][0].update(
+        title=vague_title, overall_start=None, location_text=None, campus_hint=None
+    )
+    vague["activities"][0]["field_evidence"] = {
+        "title": vague_title,
+        "overall_start": None,
+        "location_text": None,
+    }
     FakeLLM.register(LLMPurpose.EXTRACTION, lambda r: vague_title in r.user_content, vague)
     import_post(session_factory, "page1", text="Mời các bạn tham gia!")
     import_post(session_factory, "page2", text=f"{vague_title}. Theo dõi trang để biết thêm.")
