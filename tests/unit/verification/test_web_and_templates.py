@@ -1243,3 +1243,95 @@ def test_get_submission_reconciles_stale_needs_confirmation_from_closed_tasks(
         (PipelineOutcomeKind.MERGED, target_id),
         (PipelineOutcomeKind.FAILED, None),
     ]
+
+
+def _summary(activity_id: UUID) -> Any:
+    from app.contracts.verification import FeedbackSummary
+
+    return FeedbackSummary(
+        activity_id=activity_id,
+        correct_count=0,
+        reports=[],
+        show_banner=False,
+        viewer_reported_fields=[ActivityField.TITLE],
+        viewer_said_correct=False,
+        viewer_is_submitter=False,
+    )
+
+
+@pytest.mark.parametrize("hidden", [True, False])
+def test_report_that_hides_the_post_answers_without_a_reload_trigger(
+    monkeypatch: pytest.MonkeyPatch, hidden: bool
+) -> None:
+    """Bug #42: after the report that hides the post, the panel must not reload itself (404)."""
+    from app.core.errors import NotFoundError as CoreNotFoundError
+
+    user = CurrentUser(id=uuid4(), email="rep@hcmus.edu.vn", display_name="Rep")
+    activity_id = uuid4()
+    monkeypatch.setattr(
+        verification_web.verification_service,
+        "submit_feedback",
+        lambda *_a, **_k: _summary(activity_id),
+    )
+
+    def summary_after(*_a: Any, **_k: Any) -> Any:
+        if hidden:
+            raise CoreNotFoundError("Không tìm thấy hoạt động.")
+        return _summary(activity_id)
+
+    monkeypatch.setattr(
+        verification_web.verification_service, "get_feedback_summary", summary_after
+    )
+    client = TestClient(_build_test_app(CombinedFakeSession(), user))
+
+    response = client.post(
+        f"/activities/{activity_id}/feedback",
+        data={"kind": "wrong", "field": "title", "suggested_value": "Tên đúng"},
+        headers={"HX-Request": "true"},
+    )
+
+    assert response.status_code == 200
+    soup = BeautifulSoup(response.text, "html.parser")
+    panel = soup.select_one(f"#feedback-panel-{activity_id}")
+    assert panel is not None
+    if hidden:
+        assert "HX-Trigger" not in response.headers
+        assert panel.get("hx-get") is None and panel.get("hx-trigger") is None
+        assert "tạm ẩn để quản trị viên kiểm tra" in panel.get_text(" ", strip=True)
+        assert panel.select_one("form") is None
+    else:
+        assert response.headers.get("HX-Trigger") == "feedbackSent"
+        assert panel.get("hx-get") == f"/partials/feedback/{activity_id}"
+
+
+def test_report_corrections_for_drl_and_eligibility_are_applied() -> None:
+    """Bug #43: both fields are reportable, so accepting a correction must build an edit."""
+    from app.modules.verification.forms import build_single_field_edit
+
+    drl = build_single_field_edit(ActivityField.EXPLICIT_DRL, "Cộng 3 đến 5 điểm")
+    assert drl.explicit_drl is not None and len(drl.explicit_drl) == 1
+    claim = drl.explicit_drl[0]
+    assert (claim.points_min, claim.points_max, claim.points_text) == (
+        3.0,
+        5.0,
+        "Cộng 3 đến 5 điểm",
+    )
+    assert build_single_field_edit(ActivityField.EXPLICIT_DRL, "Không có").explicit_drl == []
+
+    elig = build_single_field_edit(ActivityField.ELIGIBILITY, "Sinh viên năm 1 khoa CNTT")
+    assert elig.eligibility == EligibilityConstraints(other_conditions="Sinh viên năm 1 khoa CNTT")
+    everyone = build_single_field_edit(ActivityField.ELIGIBILITY, "Tất cả sinh viên")
+    assert everyone.eligibility == EligibilityConstraints(open_to_all_students=True)
+
+    # Every reportable field can now be applied (the vocabulary and the builder agree).
+    import yaml
+
+    vocab = Path(__file__).resolve().parents[3] / "data" / "vocab" / "report_fields.yaml"
+    sample = {
+        "start": "2026-12-20T08:00",
+        "registration_deadline": "2026-12-18",
+        "format": "offline",
+        "registration_url": "https://forms.gle/abc",
+    }
+    for key in yaml.safe_load(vocab.read_text(encoding="utf-8"))["fields"]:
+        build_single_field_edit(ActivityField(key), sample.get(key, "Giá trị đúng"))

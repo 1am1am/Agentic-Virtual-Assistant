@@ -7,8 +7,13 @@ from urllib.parse import parse_qs, urlparse
 
 from icalendar import Calendar
 
+from app.contracts.enums import ActivityStatus
 from app.modules.calendar.ics import build_ics
-from app.modules.calendar.links import MISSING_END_NOTE_VI, google_calendar_link
+from app.modules.calendar.links import (
+    MISSING_END_NOTE_VI,
+    google_calendar_day_link,
+    google_calendar_link,
+)
 from tests.unit.calendar.conftest import make_activity, make_session, vn
 
 
@@ -55,6 +60,24 @@ def test_google_calendar_link_returns_none_when_time_unknown() -> None:
     assert google_calendar_link(no_start, None, "http://localhost:8000/a") is None
     assert google_calendar_link(date_only, None, "http://localhost:8000/a") is None
     assert google_calendar_link(no_start, sess_no_time, "http://localhost:8000/a") is None
+
+
+def test_google_calendar_day_link_preserves_a_local_date_range() -> None:
+    activity = make_activity(
+        start_at=vn(2026, 12, 31, 0, 0).astimezone(UTC),
+        end_at=vn(2027, 1, 1, 0, 0).astimezone(UTC),
+        start_has_time=False,
+    )
+    url = google_calendar_day_link(activity, None, "https://campusquest.example/activities/a")
+    assert url is not None
+    params = parse_qs(urlparse(url).query)
+    assert params["dates"] == ["20261231/20270102"]
+    assert MISSING_END_NOTE_VI not in params["details"][0]
+
+    postponed = activity.model_copy(update={"schedule_postponed": True})
+    cancelled = activity.model_copy(update={"status": ActivityStatus.CANCELLED})
+    assert google_calendar_day_link(postponed, None, "") is None
+    assert google_calendar_day_link(cancelled, None, "") is None
 
 
 def test_build_ics_round_trip_with_sessions_and_uids() -> None:

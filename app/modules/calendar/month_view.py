@@ -10,7 +10,7 @@ from __future__ import annotations
 import calendar
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
@@ -143,6 +143,18 @@ class DayCellPills:
 
 
 @dataclass(frozen=True)
+class WeekSpanBar:
+    """A multi-day activity bar spanning 2..7 consecutive days within one grid week."""
+
+    pill: CalendarPill
+    start_col: int
+    span: int
+    lane: int
+    continues_prev: bool = False
+    continues_next: bool = False
+
+
+@dataclass(frozen=True)
 class DayCell:
     """Rendered cell state for one date in the month grid."""
 
@@ -154,6 +166,8 @@ class DayCell:
     weekday_full_vi: str
     pills: DayCellPills
     day_url: str
+    spanned_keys: frozenset[tuple[UUID | None, UUID | None, str]] = frozenset()
+    span_lanes: int = 0
 
 
 @dataclass(frozen=True)
@@ -166,6 +180,8 @@ class MonthGrid:
     weeks: list[list[DayCell]]
     total_pills: int
     has_any_events: bool
+    week_spans: list[list[WeekSpanBar]] = field(default_factory=list)
+    week_span_lanes: list[int] = field(default_factory=list)
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -588,6 +604,111 @@ def select_day_pills(pills: Sequence[CalendarPill], max_visible: int = 3) -> Day
     )
 
 
+def _span_key(pill: CalendarPill) -> tuple[UUID | None, UUID | None, str]:
+    return (pill.activity_id, pill.session_id, pill.layer)
+
+
+def _pack_week_spans(
+    week: list[DayCell],
+    by_day: Mapping[date, list[CalendarPill]],
+    max_visible: int,
+) -> tuple[list[WeekSpanBar], list[DayCell], int]:
+    """Group multi-day activity pills (>=2 consecutive days in a week) into span bars."""
+    # Map each (activity_id, session_id, layer) to the columns (0..6) where it is visible.
+    cols_by_key: dict[tuple[UUID | None, UUID | None, str], list[tuple[int, CalendarPill]]] = {}
+    for col, cell in enumerate(week):
+        for pill in cell.pills.visible:
+            if pill.kind != "activity" or pill.activity_id is None:
+                continue
+            cols_by_key.setdefault(_span_key(pill), []).append((col, pill))
+
+    candidates: list[tuple[int, int, CalendarPill, bool, bool]] = []
+    for key, col_pills in cols_by_key.items():
+        # Split into maximal consecutive runs of columns (length >= 2).
+        run_start_idx = 0
+        for idx in range(1, len(col_pills) + 1):
+            is_break = idx == len(col_pills) or col_pills[idx][0] != col_pills[idx - 1][0] + 1
+            if not is_break:
+                continue
+            run = col_pills[run_start_idx:idx]
+            run_start_idx = idx
+            if len(run) < 2:
+                continue
+            first_col, first_pill = run[0]
+            last_col, _ = run[-1]
+            prev_day = week[first_col].date - timedelta(days=1)
+            next_day = week[last_col].date + timedelta(days=1)
+            cont_prev = any(
+                p.kind == "activity" and _span_key(p) == key for p in by_day.get(prev_day, ())
+            )
+            cont_next = any(
+                p.kind == "activity" and _span_key(p) == key for p in by_day.get(next_day, ())
+            )
+            candidates.append((first_col + 1, len(run), first_pill, cont_prev, cont_next))
+
+    # Sort by priority/layer, start column, then longer span first for clean packing.
+    candidates.sort(
+        key=lambda item: (
+            _CELL_PRIORITY.get(item[2].layer, 99),
+            item[0],
+            -item[1],
+            item[2].title.casefold(),
+        )
+    )
+
+    lane_occupied: list[set[int]] = []
+    bars: list[WeekSpanBar] = []
+    for start_col, span_len, rep_pill, cont_prev, cont_next in candidates:
+        cols = set(range(start_col, start_col + span_len))
+        chosen_lane: int | None = None
+        for lane_idx, used in enumerate(lane_occupied):
+            if not (used & cols):
+                chosen_lane = lane_idx
+                used.update(cols)
+                break
+        if chosen_lane is None:
+            chosen_lane = len(lane_occupied)
+            lane_occupied.append(set(cols))
+        if chosen_lane < max(0, max_visible):
+            bars.append(
+                WeekSpanBar(
+                    pill=rep_pill,
+                    start_col=start_col,
+                    span=span_len,
+                    lane=chosen_lane,
+                    continues_prev=cont_prev,
+                    continues_next=cont_next,
+                )
+            )
+
+    spanned_by_col: list[set[tuple[UUID | None, UUID | None, str]]] = [set() for _ in range(7)]
+    max_lane_by_col: list[int] = [0 for _ in range(7)]
+    for bar in bars:
+        key = _span_key(bar.pill)
+        for col_one in range(bar.start_col, bar.start_col + bar.span):
+            c = col_one - 1
+            spanned_by_col[c].add(key)
+            max_lane_by_col[c] = max(max_lane_by_col[c], bar.lane + 1)
+
+    updated_week = [
+        DayCell(
+            date=cell.date,
+            day_iso=cell.day_iso,
+            day_num=cell.day_num,
+            in_month=cell.in_month,
+            is_today=cell.is_today,
+            weekday_full_vi=cell.weekday_full_vi,
+            pills=cell.pills,
+            day_url=cell.day_url,
+            spanned_keys=frozenset(spanned_by_col[col]),
+            span_lanes=max_lane_by_col[col],
+        )
+        for col, cell in enumerate(week)
+    ]
+    week_lanes = max(max_lane_by_col, default=0)
+    return bars, updated_week, week_lanes
+
+
 def build_month_grid(
     *,
     bounds: MonthGridBounds,
@@ -615,6 +736,8 @@ def build_month_grid(
     )
 
     weeks: list[list[DayCell]] = []
+    week_spans: list[list[WeekSpanBar]] = []
+    week_span_lanes: list[int] = []
     total_pills = 0
     cur = bounds.grid_start
     while cur <= bounds.grid_end:
@@ -637,7 +760,10 @@ def build_month_grid(
                 )
             )
             cur += timedelta(days=1)
-        weeks.append(week)
+        bars, updated_week, w_lanes = _pack_week_spans(week, by_day, max_visible=max_visible)
+        weeks.append(updated_week)
+        week_spans.append(bars)
+        week_span_lanes.append(w_lanes)
 
     return MonthGrid(
         bounds=bounds,
@@ -646,6 +772,8 @@ def build_month_grid(
         weeks=weeks,
         total_pills=total_pills,
         has_any_events=(total_pills > 0),
+        week_spans=week_spans,
+        week_span_lanes=week_span_lanes,
     )
 
 

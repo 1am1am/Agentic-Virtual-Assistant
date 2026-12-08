@@ -62,6 +62,7 @@ def test_admin_home_groups_the_review_action_and_reference_links() -> None:
     assert main.h1.get_text(strip=True) == "Khu vực quản trị"
     assert [link["href"] for link in main.select("a[href]")] == [
         "/admin/moderation",
+        "/admin/activities",
         "/sources",
         "/admin/crawler",
     ]
@@ -71,7 +72,7 @@ def test_admin_home_groups_the_review_action_and_reference_links() -> None:
     assert main.select_one('[aria-labelledby="admin-reference-title"] a[href="/sources"]')
 
 
-def test_base_template_shows_admin_nav_only_for_admin() -> None:
+def test_base_template_shows_admin_link_in_account_menu_only_for_admin() -> None:
     tpl = templates.get_template("admin/index.html")
     user_html = tpl.render(
         is_authenticated=True,
@@ -91,7 +92,9 @@ def test_base_template_shows_admin_nav_only_for_admin() -> None:
         csrf_field_name="csrf_token",
         user=SimpleNamespace(email="a@hcmus.edu.vn"),
     )
-    assert 'href="/admin"' in admin_html
+    page = BeautifulSoup(admin_html, "html.parser")
+    assert page.select_one('.site-user a[href="/admin"]')
+    assert page.select_one('.site-nav a[href="/admin"]') is None
 
 
 def test_make_admin_parse_emails_dedupes_and_lowercases() -> None:

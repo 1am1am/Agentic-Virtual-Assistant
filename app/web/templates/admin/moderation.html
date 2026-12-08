@@ -1,141 +1,162 @@
-{# Admin moderation queue (/admin/moderation) | Owner: M9, M6 | Plan 4A #}
+{# Admin moderation queue | Owners: M9, M6 #}
 {% extends "base.html" %}
 {% from "components/badge.html" import status_badge, confidence_badge %}
-{% from "components/icon.html" import icon %}
-
-{% block title %}Hàng đợi duyệt bài — Quản trị — CampusQuest{% endblock %}
+{% from "components/pagination.html" import pagination %}
+{% block title %}Hàng đợi duyệt bài - CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
 
 {% block content %}
-<main class="container cq-admin-moderation">
-  <header>
-    <p><a href="/admin">Khu vực quản trị</a></p>
-    <h1>Hàng đợi duyệt bài</h1>
-    <p>
-      Chế độ hiện tại: <strong>{{ mode_label_vi }}</strong>
-      {% if policy.mode == "hybrid" and policy.auto_approve_min_independent_sources %}
-        · Tự duyệt từ {{ policy.auto_approve_min_independent_sources }} nguồn độc lập
-      {% endif %}
-      · Tự ẩn sau {{ policy.escalate_after_reports }} báo cáo sai.
-    </p>
+<main class="container cq-admin-workspace" aria-labelledby="queue-title">
+  <header class="cq-page-head">
+    <a class="cq-admin-back" href="/admin">Khu vực quản trị</a>
+    <h1 id="queue-title">Hàng đợi duyệt bài</h1>
+    <p>Đối chiếu nguồn và kiểm tra các trường chưa chắc chắn trước khi công bố.</p>
   </header>
 
-  <nav aria-label="Lọc theo nguồn thông báo">
-    <ul>
-      {% for code, label in source_options %}
-      <li>
-        <a href="/admin/moderation{% if code != 'all' %}?source={{ code }}{% endif %}"
-           {% if source_filter == code %}aria-current="page" role="button"{% else %}role="button" class="secondary outline"{% endif %}>
-          {{ label }}
-        </a>
-      </li>
-      {% endfor %}
-    </ul>
-  </nav>
+  <form class="cq-panel cq-admin-filters" action="/admin/moderation" method="get" role="search">
+    <div>
+      <label for="queue-query">Tên hoạt động</label>
+      <input id="queue-query" type="search" name="q" value="{{ title_filter }}" maxlength="160" placeholder="Tìm trong hàng đợi">
+    </div>
+    <div>
+      <label for="queue-source">Nguồn thông báo</label>
+      <select id="queue-source" name="source">
+        {% for code, label in source_options %}
+        <option value="{{ code }}"{% if source_filter == code %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit">Áp dụng bộ lọc</button>
+  </form>
+
+  <details class="cq-admin-policy">
+    <summary>Chế độ duyệt và xử lý báo sai</summary>
+    <p>Chế độ hiện tại <strong>{{ mode_label_vi }}</strong>.
+      {% if policy.mode == "hybrid" and policy.auto_approve_min_independent_sources %}
+      Tự duyệt từ {{ policy.auto_approve_min_independent_sources }} nguồn độc lập.
+      {% endif %}
+      Bài được tự đưa về hàng đợi sau {{ policy.escalate_after_reports }} báo cáo sai.
+    </p>
+  </details>
 
   {% if error_message_vi %}
-  <article role="alert">
-    <strong>{{ icon("alert") }}Không thể thực hiện thao tác</strong>
+  <div class="cq-panel cq-admin-error" role="alert">
+    <strong>Không thể thực hiện thao tác</strong>
     <p>{{ error_message_vi }}</p>
-  </article>
+    {% if error_activity_id %}<a href="#moderation-item-{{ error_activity_id }}">Về bài đang xử lý</a>{% endif %}
+  </div>
   {% endif %}
 
   {% if not items %}
-  <article>
+  <section class="cq-panel">
     <h2>Không có bài chờ duyệt</h2>
-    <p>Tất cả thông báo thuộc bộ lọc hiện tại đã được xử lý.</p>
-  </article>
+    {% if title_filter or source_filter != "all" %}
+    <p>Không có bài khớp bộ lọc hiện tại.</p>
+    <a href="/admin/moderation">Xóa bộ lọc</a>
+    {% else %}
+    <p>Bài mới sẽ xuất hiện ở đây khi cần quản trị viên duyệt.</p>
+    {% endif %}
+  </section>
   {% else %}
-  <p>Đang có <strong>{{ items | length }}</strong> hoạt động chờ duyệt.</p>
+  <p class="cq-admin-results"><strong>{{ results.total }}</strong> bài chờ duyệt{% if title_filter or source_filter != "all" %} khớp bộ lọc{% endif %}. Đang xem {{ items|length }} bài.</p>
 
   {% for item in items %}
   {% set act = item.activity %}
-  <article id="moderation-item-{{ act.id }}" data-activity-id="{{ act.id }}">
+  {% set failed = error_activity_id == act.id %}
+  <article class="cq-panel cq-admin-card" id="moderation-item-{{ act.id }}" data-activity-id="{{ act.id }}">
     <header>
-      <div>
+      <h2>{{ act.title }}</h2>
+      <div class="cq-admin-meta">
         {{ status_badge(act.status) }}
-        <span class="badge">{{ source_labels.get(item.source_kind, item.source_kind) }}</span>
+        <span>{{ source_labels.get(item.source_kind, item.source_kind) }}</span>
+        <span>{{ item.submitted_at | vn_datetime }}</span>
         {{ confidence_badge(act.confidence_level) }}
       </div>
-      <h2>{{ act.title }}</h2>
-      <p>
-        <small>
-          Gửi lúc: {{ item.submitted_at | vn_datetime }}
-          {% if item.submitter_email %} · Người gửi: {{ item.submitter_email }}{% endif %}
-          · Số nguồn ghi nhận: {{ item.source_count }} (nguồn độc lập hợp lệ: {{ item.independent_source_count }})
-        </small>
-      </p>
     </header>
 
-    <dl>
-      <div>
-        <dt>Đơn vị tổ chức</dt>
-        <dd>{{ act.organizer if act.organizer else "Chưa rõ" }}</dd>
-      </div>
-      <div>
-        <dt>Thời gian bắt đầu</dt>
-        <dd>
-          {% if act.start_at is not none %}
-            {% if act.start_has_time %}{{ act.start_at | vn_datetime }}{% else %}{{ act.start_at | vn_date }}{% endif %}
-          {% else %}
-            Chưa rõ
-          {% endif %}
-        </dd>
-      </div>
-      <div>
-        <dt>Địa điểm / Cơ sở</dt>
-        <dd>
-          {% if act.location_text %}{{ act.location_text }}{% endif %}
-          {% if act.campus_code %} ({{ act.campus_code | campus_label }}){% endif %}
-          {% if not act.location_text and not act.campus_code %}Chưa rõ{% endif %}
-        </dd>
-      </div>
-      <div>
-        <dt>Tóm tắt trích xuất</dt>
-        <dd>{{ act.summary if act.summary else "Chưa có mô tả." }}</dd>
-      </div>
-      {% if item.raw_url %}
-      <div>
-        <dt>Liên kết nguồn</dt>
-        <dd>{{ item.raw_url }}</dd>
-      </div>
-      {% endif %}
-    </dl>
+    <div class="cq-admin-comparison">
+      <section class="cq-admin-extracted">
+        <h3>Thông tin đã trích xuất</h3>
+        <dl class="cq-admin-facts">
+          <dt>Đơn vị tổ chức</dt><dd>{{ act.organizer or "Chưa rõ" }}</dd>
+          <dt>Bắt đầu</dt><dd>{{ (act.start_at | vn_datetime(has_time=act.start_has_time)) if act.start_at else "Chưa rõ" }}</dd>
+          <dt>Địa điểm</dt><dd>{{ act.location_text or (act.campus_code | campus_label if act.campus_code else "Chưa rõ") }}</dd>
+        </dl>
+        {% if act.summary %}<p>{{ act.summary }}</p>{% endif %}
+        {% if act.uncertain_fields or act.missing_fields %}
+        <div class="cq-admin-review-fields">
+          <h4>Cần kiểm tra</h4>
+          <ul>
+            {% for field in act.uncertain_fields %}
+            <li><strong>{{ field.field | field_label }}</strong> — {{ field.message_vi }}</li>
+            {% endfor %}
+            {% for field in act.missing_fields if field not in (act.uncertain_fields | map(attribute='field') | list) %}
+            <li><strong>{{ field | field_label }}</strong> — Chưa rõ</li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+      </section>
 
-    {% if item.raw_text %}
-    <details>
-      <summary>Xem nội dung thông báo gốc</summary>
-      <pre>{{ item.raw_text }}</pre>
-    </details>
-    {% endif %}
+      <section class="cq-admin-source">
+        <h3>Nội dung nguồn</h3>
+        <p>{{ item.source_count }} nguồn ghi nhận, {{ item.independent_source_count }} nguồn độc lập.</p>
+        {% if item.raw_url %}
+          {% if item.raw_url.startswith("https://") or item.raw_url.startswith("http://") %}
+          <p><a href="{{ item.raw_url }}" target="_blank" rel="noopener noreferrer nofollow">Mở liên kết nguồn</a></p>
+          {% else %}<p>{{ item.raw_url }}</p>{% endif %}
+        {% endif %}
+        {% if item.raw_text %}
+        <details{% if loop.first %} open{% endif %}>
+          <summary>Xem nội dung thông báo gốc</summary>
+          <pre tabindex="0" aria-label="Nội dung thông báo gốc">{{ item.raw_text }}</pre>
+        </details>
+        {% elif not item.raw_url %}
+        <p>Chưa có nội dung nguồn để đối chiếu.</p>
+        {% endif %}
+      </section>
+    </div>
 
-    <footer>
-      <div class="grid">
+    <footer class="cq-admin-card-actions">
+      <div class="cq-admin-action">
+        <a href="/admin/activities/{{ act.id }}">Mở chi tiết và chỉnh sửa</a>
         <form method="post" action="/admin/moderation/{{ act.id }}/approve">
-          <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
           <input type="hidden" name="source" value="{{ source_filter }}">
+          <input type="hidden" name="q" value="{{ title_filter }}">
+          <input type="hidden" name="page" value="{{ results.page }}">
+          <input type="hidden" name="version" value="{{ act.updated_at.isoformat() }}">
           <label for="approve-note-{{ act.id }}">Ghi chú duyệt (tùy chọn)</label>
-          <input id="approve-note-{{ act.id }}" type="text" name="note_vi" maxlength="300" placeholder="Ví dụ: Đã kiểm tra từ fanpage Đoàn trường">
+          <input id="approve-note-{{ act.id }}" type="text" name="note_vi" maxlength="300">
           <button type="submit">Duyệt và công bố</button>
         </form>
-
+      </div>
+      <details{% if failed %} open{% endif %}>
+        <summary>Từ chối bài</summary>
         <form method="post" action="/admin/moderation/{{ act.id }}/reject">
-          <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
           <input type="hidden" name="source" value="{{ source_filter }}">
-          <label for="reject-preset-{{ act.id }}">Lý do từ chối (bắt buộc)</label>
+          <input type="hidden" name="q" value="{{ title_filter }}">
+          <input type="hidden" name="page" value="{{ results.page }}">
+          <input type="hidden" name="version" value="{{ act.updated_at.isoformat() }}">
+          <label for="reject-preset-{{ act.id }}">Lý do từ chối</label>
           <select id="reject-preset-{{ act.id }}" name="reason_preset" required>
-            <option value="">-- Chọn lý do từ chối --</option>
+            <option value="">Chọn lý do</option>
             {% for code, label in reject_reason_presets %}
-            <option value="{{ code }}">{{ label }}</option>
+            <option value="{{ code }}"{% if failed and form_values.get("reason_preset") == code %} selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select>
-          <label for="reject-reason-{{ act.id }}">Ghi chú thêm (tùy chọn; bắt buộc tối thiểu 10 ký tự nếu chọn Lý do khác)</label>
-          <input id="reject-reason-{{ act.id }}" type="text" name="reason_vi" maxlength="500" placeholder="Ví dụ: Đã có bài đăng chính thức ngày 02/12 hoặc thiếu giờ bắt đầu">
-          <button type="submit" class="secondary outline">Từ chối bài</button>
+          <label for="reject-reason-{{ act.id }}">Ghi chú thêm</label>
+          <input id="reject-reason-{{ act.id }}" type="text" name="reason_vi" maxlength="500"
+                 aria-describedby="reject-hint-{{ act.id }}" value="{{ form_values.get('reason_vi', '') if failed else '' }}">
+          <small id="reject-hint-{{ act.id }}">Nhập ít nhất 10 ký tự nếu chọn lý do khác.</small>
+          <button type="submit" class="secondary outline">Xác nhận từ chối</button>
         </form>
-      </div>
+      </details>
     </footer>
   </article>
   {% endfor %}
+  {{ pagination(results, "/admin/moderation", {"q": title_filter, "source": source_filter}) }}
   {% endif %}
 </main>
 {% endblock %}

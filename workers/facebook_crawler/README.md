@@ -79,6 +79,16 @@ Những chỗ cần M9 xác nhận:
 Nghỉ 30–45 giây giữa hai trang, 1 giây giữa hai lần gửi. Mặc định 20 bài mỗi trang. Đừng chạy liên tục
 nhiều lần trong ngày: Facebook dễ bắt xác minh hoặc khoá tài khoản.
 
+## Đổi IP theo chu kỳ crawl (Proxy)
+
+Mỗi lần chạy `run.py` (1 chu kỳ crawl trong ngày), worker tự chọn **1 proxy** cho cả chu kỳ và xoay sang
+proxy tiếp theo ở chu kỳ kế tiếp (`output/_proxy_state.json`):
+
+- **1 rotating proxy / SOCKS5 tunnel:** đặt `CRAWLER_PROXY_URL=http://user:pass@host:port` (hoặc `socks5://127.0.0.1:1080`) trong `.env`.
+- **Danh sách nhiều proxy:** đặt `CRAWLER_PROXIES=url1,url2,...` trong `.env` hoặc chép `proxies.example.txt` thành `proxies.txt` (mỗi dòng 1 proxy).
+- **Proxy 4G có API đổi IP:** đặt thêm `CRAWLER_PROXY_ROTATE_URL=https://...` trong `.env` để worker gọi đổi IP trước khi mở trình duyệt.
+- **Lưu ý quan trọng:** ưu tiên IP Việt Nam ổn định (4G/residential/tunnel về máy nhà ở VN). Tránh nhảy IP qua nhiều quốc gia khác nhau trên cùng một `fb_profile/` vì dễ bị Facebook checkpoint. Nếu gặp `/login` hoặc `/checkpoint`, scraper sẽ dừng ngay.
+
 ## Rủi ro và cách dừng
 
 - **Điều khoản Facebook:** việc cào tự động vi phạm Điều khoản dịch vụ của Facebook. Tài khoản dùng để

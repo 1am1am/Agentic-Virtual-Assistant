@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from typing import Literal
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as _catalog_service
@@ -52,6 +52,7 @@ from app.modules.verification.tasks import (
     _safe_notify,
     create_or_reuse_open_task,
     current_utc_now,
+    dismiss_notifications_for_tasks,
     load_reportable_fields,
     load_verification_config,
     raise_app_error,
@@ -398,6 +399,66 @@ def _build_feedback_summary(
     )
 
 
+def get_admin_feedback_summary(db: Session, activity: ActivityDTO) -> FeedbackSummary:
+    return _build_feedback_summary(db, activity, viewer_user_id=None)
+
+
+def get_open_report_counts(db: Session) -> dict[UUID, int]:
+    rows = db.execute(
+        select(ActivityFeedback.activity_id, func.count())
+        .where(
+            ActivityFeedback.kind == FeedbackKind.WRONG.value,
+            ActivityFeedback.status == FeedbackStatus.OPEN.value,
+        )
+        .group_by(ActivityFeedback.activity_id)
+    ).all()
+    return {activity_id: count for activity_id, count in rows}
+
+
+def resolve_admin_reports(
+    db: Session,
+    activity_id: UUID,
+    fields: list[ActivityField],
+    decision: Literal["accept", "keep"],
+) -> None:
+    """Resolve open reports for exactly the reviewed fields, in the caller's transaction."""
+    if not fields:
+        return
+    field_codes = {field.value for field in fields}
+    report_status = FeedbackStatus.APPLIED if decision == "accept" else FeedbackStatus.KEPT
+    reports = db.scalars(
+        select(ActivityFeedback)
+        .where(
+            ActivityFeedback.activity_id == activity_id,
+            ActivityFeedback.kind == FeedbackKind.WRONG.value,
+            ActivityFeedback.status == FeedbackStatus.OPEN.value,
+            ActivityFeedback.field.in_(field_codes),
+        )
+        .with_for_update()
+    ).all()
+    for report in reports:
+        report.status = report_status.value
+
+    tasks = db.scalars(
+        select(VerificationTask)
+        .where(
+            VerificationTask.activity_id == activity_id,
+            VerificationTask.type == VerificationTaskType.REPORT_RESOLUTION.value,
+            VerificationTask.status == TaskStatus.OPEN.value,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    closed = [task for task in tasks if (task.payload or {}).get("report_field") in field_codes]
+    if closed:
+        timestamp = current_utc_now()
+        for task in closed:
+            task.status = TaskStatus.ANSWERED.value
+            task.answer = {"decision": decision}
+            task.answered_at = timestamp
+        dismiss_notifications_for_tasks(db, closed)
+
+
 def list_reported_activity_ids(
     db: Session,
     activity_ids: list[UUID],
@@ -468,6 +529,19 @@ def answer_report(
             _UnauthorizedTaskOwnerError,
             "Chỉ người đăng hoạt động mới có quyền xử lý báo cáo này.",
         )
+
+    # Match the admin lock order (activity first, task second) and recheck a task
+    # that may have closed while this request waited for the activity lock.
+    _catalog_service.admin_catalog.lock_version(db, activity.id, activity.updated_at)
+    task_row = db.scalars(
+        select(VerificationTask)
+        .where(VerificationTask.id == task_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
+    if task_row is None or task_row.status != TaskStatus.OPEN.value:
+        raise_app_error(TaskClosedError, "Báo cáo này đã được xử lý hoặc đã hết hạn.")
+    assert task_row is not None
 
     payload = (
         task_row.payload

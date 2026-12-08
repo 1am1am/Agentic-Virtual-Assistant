@@ -239,6 +239,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # before any future /activities/{id} route (M6).
     app.include_router(ingestion_web.router, dependencies=[Depends(require_user)])
     app.include_router(verification_web.router, dependencies=[Depends(require_user)])
+    app.include_router(verification_web.admin_router)  # /admin/activities* (require_admin)
     # M6 (catalog): /activities, /activities/{id}, /partials/revisions/{id}. AFTER ingestion: /activities/new first.
     app.include_router(catalog_web.router, dependencies=[Depends(require_user)])
     # ING-03 option C (M9 module, written by M3): /sources lists new HCMUS article links; its
