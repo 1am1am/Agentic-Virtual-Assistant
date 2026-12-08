@@ -1,0 +1,9 @@
+# Criteria for the two easily confused feature IDs in the Jev v3 tagger.
+academic_seminar_workshop: >-
+  Hội thảo, tọa đàm, seminar, webinar, workshop, talkshow, góc sẻ chia, buổi đào tạo
+  kỹ năng hoặc tham quan doanh nghiệp để học tập. Nội dung có thể nói về nhà tuyển
+  dụng, xây dựng CV, phỏng vấn, cơ hội nghề nghiệp hoặc lựa chọn chuyên môn.
+career_and_admission_consulting: >-
+  Chính hoạt động là ngày hội việc làm, gian hàng tuyển dụng tập trung, hoặc buổi
+  tư vấn tuyển sinh dành cho người dự tuyển. Hội thảo chia sẻ nghề nghiệp, tham
+  quan doanh nghiệp và buổi đào tạo kỹ năng thuộc phương án học thuật.

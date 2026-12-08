@@ -783,6 +783,10 @@ Behavior: `google-genai` `client.models.generate_content(model=GEMINI_MODEL, con
 
 M2 can set `EXTRACTION_PROVIDER=jev` to make TypeSafe System One the extraction provider. `evaluate_jev` accepts named Noul and Choice questions about allowlisted announcement content. It uses `TYPESAFE_API_KEY`, a pinned `TYPESAFE_MODEL`, a separate `TYPESAFE_MAX_CALLS_PER_MINUTE` bucket and an order-preserving request for the TypeSafe cache key. It validates the response model, question IDs, answer types and choice IDs. Retries for temporary failures respect `Retry-After` and the remaining budget. `JEV_EXTRACTION_TIMEOUT_SECONDS` sets the extraction budget. When `JEV_GEMINI_ASSIST` is enabled, M2 can pass a remaining `timeout_seconds` to `generate_structured` for one Gemini proposal request without retries. Neither provider receives personal data.
 
+M5 can select `DRL_TAGGER_PROVIDER=jev`. Gateway requests whose prompt belongs to
+`drl_tagger/` use the `drl_tagger` purpose for cache and usage. The tagger returns
+selected regulation features and organizer level. Python applies the regulation.
+
 SDK names were verified against `google-genai` 3.3.0 on 2026-11-21 (DEV-07): `response_schema` accepts the converted dict (the raw Pydantic schema is rejected for `additionalProperties`; `response_json_schema` also works but is not used); `HttpOptions(timeout=...)` in milliseconds; `EmbedContentConfig(task_type, output_dimensionality)`; errors are `errors.ClientError` / `errors.ServerError` with an integer `code`.
 
 ---

@@ -116,6 +116,9 @@ prod-env-check:
 			keys="$$keys TYPESAFE_API_KEY"; \
 		fi; \
 	fi; \
+	if grep -Eq "^DRL_TAGGER_PROVIDER=[[:space:]]*['\"]?jev['\"]?([[:space:]]*(#.*)?)$$" .env.production; then \
+		keys="$$keys TYPESAFE_API_KEY"; \
+	fi; \
 	for key in $$keys; do \
 		grep -q "^$$key=." .env.production || { echo "$$key is empty in .env.production."; exit 1; }; \
 	done

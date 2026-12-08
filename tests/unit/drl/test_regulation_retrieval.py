@@ -102,9 +102,18 @@ def _test_regulation_copy(tmp_path: Path) -> Path:
     return out
 
 
+@pytest.mark.parametrize("provider", ["gemini", "lexical"])
 def test_retrieve_rule_passages_top3_on_ten_handwritten_queries(
-    db: Session, tmp_path: Path
+    db: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str
 ) -> None:
+    config = Settings(_env_file=None, text_embeddings_provider=provider)
+    monkeypatch.setattr(retrieval, "get_settings", lambda: config)
+    if provider == "lexical":
+
+        def unexpected_embed(*_args: object, **_kwargs: object) -> None:
+            raise AssertionError("Lexical passage indexing and queries avoid the gateway")
+
+        monkeypatch.setattr(gateway, "embed_texts", unexpected_embed)
     version_id = api.load_regulation_file(
         db, _test_regulation_copy(tmp_path), activate=True, approved_by="M4, M5"
     )

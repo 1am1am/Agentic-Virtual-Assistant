@@ -163,6 +163,15 @@ def test_production_forces_secure_cookie_and_hides_llm_logs() -> None:
     assert s.show_llm_log_page is False
 
 
+def test_production_jev_drl_tagger_requires_a_typesafe_key() -> None:
+    with pytest.raises(ValidationError, match="TYPESAFE_API_KEY is required for Jev ĐRL"):
+        _prod(drl_tagger_provider="jev", typesafe_api_key="")
+    assert (
+        _prod(drl_tagger_provider="jev", typesafe_api_key="test-placeholder").drl_tagger_provider
+        == "jev"
+    )
+
+
 def test_production_error_lists_every_problem_and_leaks_no_value() -> None:
     with pytest.raises(ValidationError) as caught:
         _prod(secret_key="short-secret", calendar_token_key="bad-key-value", llm_mode="fake")
