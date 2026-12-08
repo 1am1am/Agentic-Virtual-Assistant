@@ -778,6 +778,23 @@ def post_activity_feedback(
             },
             status_code=422,
         )
+    # Bug #42: a report that reaches `escalate_after_reports` hides the post (back to
+    # PENDING_REVIEW, Plan 4A), so the reporter can no longer read it. Answer with a final panel and
+    # no `feedbackSent` trigger: the panel would otherwise reload itself and get a 404.
+    try:
+        verification_service.get_feedback_summary(db, id, user.id)
+    except NotFoundError:
+        return render_template(
+            "components/feedback_panel.html",
+            {
+                "request": request,
+                "current_user": user,
+                "feedback": summary,
+                "reportable_fields": load_reportable_fields(),
+                "field_labels": load_activity_field_labels(),
+                "activity_hidden": True,
+            },
+        )
     return render_template(
         "components/feedback_panel.html",
         {

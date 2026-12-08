@@ -1,6 +1,16 @@
 {# Report banner and buttons (hx-get /partials/feedback/{id}) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% from "components/icon.html" import icon %}
 {% set feedback_errors = (field_errors|default({})).values()|list %}
+{% if activity_hidden|default(false) %}
+{# Bug #42: the report just hid the post; no hx-get, the reporter can no longer read it. #}
+<section
+  id="feedback-panel-{{ feedback.activity_id }}"
+  class="feedback-panel-partial"
+  aria-label="Phản hồi và báo sai thông tin"
+>
+  <p role="status" class="cq-inline-alert">{{ icon("check") }}<span>Cảm ơn bạn đã báo sai thông tin. Hoạt động đang được tạm ẩn để quản trị viên kiểm tra lại.</span></p>
+</section>
+{% else %}
 <section
   id="feedback-panel-{{ feedback.activity_id }}"
   class="feedback-panel-partial"
@@ -93,3 +103,4 @@
     </div>
   {% endif %}
 </section>
+{% endif %}
