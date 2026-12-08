@@ -1,6 +1,6 @@
 """Moderation service: policy evaluation, admin queue, approve/reject, report escalation (Plan 4A).
 
-Owner: M9, M6 | Layer: L4 | Status: implemented (Plan 4A)
+Owner: M9, M6 | Layer: L4 | Status: implemented (Plan 4A; Plan 4B: page_id and source of pushed posts)
 Public entry file: other modules may import ONLY this file of the package.
 """
 
@@ -13,11 +13,12 @@ from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 import app.modules.catalog.service as _catalog_service
 import app.modules.notifications.service as _notifications_service
 from app.contracts.activity import ActivityDTO
+from app.contracts.common import Page
 from app.contracts.enums import (
     ActivityStatus,
     NotificationType,
@@ -105,7 +106,7 @@ def _load_source_contributions(
             db.scalars(
                 select(RawAnnouncement)
                 .where(RawAnnouncement.id.in_(raw_ids))
-                .order_by(RawAnnouncement.created_at.asc())
+                .order_by(RawAnnouncement.created_at.asc(), RawAnnouncement.id.asc())
             ).all()
         )
     user_ids: list[UUID] = [row.submitted_by for row in raw_rows if row.submitted_by is not None]
@@ -121,8 +122,8 @@ def _load_source_contributions(
                 submitted_by=row.submitted_by,
                 submitter_email=info.email if info is not None else None,
                 submitter_created_at=info.created_at if info is not None else None,
-                page_id=None,
-                source_kind=_policy_mod.detect_source_kind(row.input_type, row.url),
+                page_id=row.source_page_id,  # Plan 4B: one page counts once
+                source_kind=row.source or _policy_mod.detect_source_kind(row.input_type, row.url),
                 url=row.url,
             )
         )
@@ -202,7 +203,7 @@ def resolve_initial_status(
             db.scalars(
                 select(RawAnnouncement)
                 .where(RawAnnouncement.id.in_(raw_ids))
-                .order_by(RawAnnouncement.created_at.asc())
+                .order_by(RawAnnouncement.created_at.asc(), RawAnnouncement.id.asc())
             ).all()
         )
 
@@ -219,8 +220,8 @@ def resolve_initial_status(
                 submitted_by=row.submitted_by,
                 submitter_email=info.email if info is not None else None,
                 submitter_created_at=info.created_at if info is not None else None,
-                page_id=None,
-                source_kind=_policy_mod.detect_source_kind(row.input_type, row.url),
+                page_id=row.source_page_id,  # Plan 4B: one page counts once
+                source_kind=row.source or _policy_mod.detect_source_kind(row.input_type, row.url),
                 url=row.url,
             )
         )
@@ -395,6 +396,122 @@ def evaluate_report_escalation(
     return False
 
 
+_QUEUE_SCAN_SIZE = 100
+
+
+def _pending_activities(db: Session, title: str, page: int, page_size: int) -> Page[ActivityDTO]:
+    return _catalog_service.admin_catalog.page(
+        db,
+        statuses=(ActivityStatus.PENDING_REVIEW,),
+        title=title,
+        page=page,
+        page_size=page_size,
+        oldest_first=True,
+    )
+
+
+def _source_kinds(db: Session, activities: list[ActivityDTO]) -> dict[UUID, str]:
+    raw_by_activity = _catalog_service.list_activity_source_raw_ids(
+        db, [activity.id for activity in activities]
+    )
+    raw_ids = {raw_id for ids in raw_by_activity.values() for raw_id in ids}
+    raw_rows = (
+        db.scalars(
+            select(RawAnnouncement)
+            .where(RawAnnouncement.id.in_(raw_ids))
+            .options(
+                load_only(
+                    RawAnnouncement.id,
+                    RawAnnouncement.created_at,
+                    RawAnnouncement.input_type,
+                    RawAnnouncement.url,
+                )
+            )
+            .order_by(RawAnnouncement.created_at, RawAnnouncement.id)
+        ).all()
+        if raw_ids
+        else []
+    )
+    metadata = {
+        row.id: (position, _policy_mod.detect_source_kind(row.input_type, row.url))
+        for position, row in enumerate(raw_rows)
+    }
+    result = {}
+    for activity in activities:
+        ordered = sorted(
+            metadata[raw_id]
+            for raw_id in raw_by_activity.get(activity.id, [])
+            if raw_id in metadata
+        )
+        contributions = [SourceContribution(source_kind=kind) for _, kind in ordered]
+        if not contributions and activity.created_by is not None:
+            contributions = [
+                SourceContribution(
+                    source_kind=_policy_mod.detect_source_kind("text", activity.canonical_url)
+                )
+            ]
+        result[activity.id] = _resolve_activity_source_kind(None, contributions, activity)
+    return result
+
+
+def _filtered_pending_page(
+    db: Session, title: str, source: str, page: int, page_size: int
+) -> Page[ActivityDTO]:
+    """Classify source metadata before paginating, keeping only the requested or last page."""
+    total = 0
+    batch_number = 1
+    start = (page - 1) * page_size
+    selected: list[ActivityDTO] = []
+    last_page: list[ActivityDTO] = []
+    while True:
+        batch = _pending_activities(db, title, batch_number, _QUEUE_SCAN_SIZE)
+        if batch.page != batch_number or not batch.items:
+            break
+        kinds = _source_kinds(db, batch.items)
+        for activity in batch.items:
+            if kinds[activity.id] != source:
+                continue
+            if total % page_size == 0:
+                last_page.clear()
+            last_page.append(activity)
+            if start <= total < start + page_size:
+                selected.append(activity)
+            total += 1
+        if batch_number * _QUEUE_SCAN_SIZE >= batch.total:
+            break
+        batch_number += 1
+    return Page[ActivityDTO](
+        items=selected or last_page,
+        total=total,
+        page=min(page, max(1, (total + page_size - 1) // page_size)),
+        page_size=page_size,
+    )
+
+
+def _page_pending_queue(
+    db: Session,
+    *,
+    source_filter: str | None = None,
+    title: str = "",
+    page: int = 1,
+    page_size: int = 12,
+    policy: ModerationPolicy | None = None,
+) -> Page[ModerationQueueItem]:
+    """Page the queue and load raw text only for the activities being displayed."""
+    active_policy = policy if policy is not None else load_moderation_policy()
+    results = (
+        _filtered_pending_page(db, title, source_filter, page, page_size)
+        if source_filter and source_filter != "all"
+        else _pending_activities(db, title, page, page_size)
+    )
+    return Page[ModerationQueueItem](
+        items=_queue_items(db, results.items, active_policy, prefer_matching_source=True),
+        total=results.total,
+        page=results.page,
+        page_size=results.page_size,
+    )
+
+
 def list_pending_queue(
     db: Session,
     *,
@@ -402,47 +519,64 @@ def list_pending_queue(
     limit: int = 50,
     policy: ModerationPolicy | None = None,
 ) -> list[ModerationQueueItem]:
-    """[service] List ``PENDING_REVIEW`` activities with raw text, source info, and source counts."""
-    active_policy = policy if policy is not None else load_moderation_policy()
-    pending_activities = _catalog_service.list_pending_review_activities(db, limit=limit)
-    if not pending_activities:
+    """Read pending reviews for bounded service callers."""
+    activities = _catalog_service.list_pending_review_activities(db, limit=limit)
+    if not activities:
         return []
-
-    raw_id_map = _catalog_service.list_activity_source_raw_ids(
-        db, [act.id for act in pending_activities]
+    active_policy = policy if policy is not None else load_moderation_policy()
+    source = (source_filter or "").strip().casefold()
+    items = _queue_items(db, activities, active_policy, prefer_matching_source=False)
+    return (
+        [item for item in items if item.source_kind == source]
+        if source not in ("", "all")
+        else items
     )
-    normalized_filter = source_filter.strip().casefold() if source_filter else None
-    if normalized_filter in ("", "all"):
-        normalized_filter = None
 
+
+def _queue_items(
+    db: Session,
+    activities: list[ActivityDTO],
+    policy: ModerationPolicy,
+    *,
+    prefer_matching_source: bool,
+) -> list[ModerationQueueItem]:
+    raw_id_map = _catalog_service.list_activity_source_raw_ids(
+        db, [activity.id for activity in activities]
+    )
     now_dt = timeutil.now()
-    items: list[ModerationQueueItem] = []
-    for act in pending_activities:
-        raw_rows, contributions = _load_source_contributions(db, act, raw_id_map.get(act.id, []))
-        source_kind = _resolve_activity_source_kind(None, contributions, act)
-        if normalized_filter is not None and source_kind != normalized_filter:
-            continue
-        independent = _policy_mod.count_independent_sources(
-            contributions,
-            min_account_age_hours=active_policy.min_account_age_hours,
-            now=now_dt,
+    items = []
+    for activity in activities:
+        raw_rows, contributions = _load_source_contributions(
+            db, activity, raw_id_map.get(activity.id, [])
         )
-        first_raw = raw_rows[0] if raw_rows else None
-        submitter_email = next(
-            (c.submitter_email for c in contributions if c.submitter_email), None
+        source_kind = _resolve_activity_source_kind(None, contributions, activity)
+        source_raw = next(
+            (
+                row
+                for row in raw_rows
+                if not prefer_matching_source
+                or _policy_mod.detect_source_kind(row.input_type, row.url) == source_kind
+            ),
+            None,
         )
         items.append(
             ModerationQueueItem(
-                activity=act,
+                activity=activity,
                 source_kind=source_kind,
-                raw_text=first_raw.raw_text if first_raw is not None else None,
+                raw_text=source_raw.raw_text if source_raw is not None else None,
                 raw_url=(
-                    first_raw.url if first_raw is not None and first_raw.url else act.canonical_url
+                    source_raw.url if source_raw and source_raw.url else activity.canonical_url
                 ),
                 source_count=max(len(raw_rows), 1),
-                independent_source_count=independent,
-                submitter_email=submitter_email,
-                submitted_at=act.created_at,
+                independent_source_count=_policy_mod.count_independent_sources(
+                    contributions,
+                    min_account_age_hours=policy.min_account_age_hours,
+                    now=now_dt,
+                ),
+                submitter_email=next(
+                    (c.submitter_email for c in contributions if c.submitter_email), None
+                ),
+                submitted_at=activity.created_at,
             )
         )
     return items
@@ -489,7 +623,7 @@ def _load_linked_raw_rows(db: Session, activity_id: UUID) -> list[RawAnnouncemen
         db.scalars(
             select(RawAnnouncement)
             .where(RawAnnouncement.id.in_(raw_ids))
-            .order_by(RawAnnouncement.created_at.asc())
+            .order_by(RawAnnouncement.created_at.asc(), RawAnnouncement.id.asc())
         ).all()
     )
 
@@ -576,6 +710,8 @@ def approve_activity(
         note_vi=summary_note,
         emit_published_event=True,
     )
+    if revision is None:
+        raise InvalidStateError("Hoạt động này không còn ở trạng thái chờ duyệt.")
     linked_rows = _load_linked_raw_rows(db, activity_id)
     _sync_contributor_outcomes(linked_rows, activity_id=activity_id, approved=True)
     for recipient_id in _collect_contributor_ids(activity, linked_rows):
@@ -583,7 +719,7 @@ def approve_activity(
             db,
             submitter_id=recipient_id,
             activity_id=activity_id,
-            revision_id=revision.id if revision is not None else None,
+            revision_id=revision.id,
             title_vi=f"Hoạt động đã được duyệt: {activity.title}",
             message_vi="Thông báo bạn gửi đã được quản trị viên duyệt và công bố lên danh mục.",
             link=f"/activities/{activity_id}",
@@ -624,6 +760,8 @@ def reject_activity(
         note_vi=f"Quản trị viên từ chối: {cleaned_reason}",
         emit_published_event=False,
     )
+    if revision is None:
+        raise InvalidStateError("Hoạt động này không còn ở trạng thái chờ duyệt.")
     linked_rows = _load_linked_raw_rows(db, activity_id)
     _sync_contributor_outcomes(
         linked_rows,
@@ -636,7 +774,7 @@ def reject_activity(
             db,
             submitter_id=recipient_id,
             activity_id=activity_id,
-            revision_id=revision.id if revision is not None else None,
+            revision_id=revision.id,
             title_vi=f"Hoạt động chưa được duyệt: {activity.title}",
             message_vi=f"Lý do từ chối: {cleaned_reason}",
             link="/submissions",

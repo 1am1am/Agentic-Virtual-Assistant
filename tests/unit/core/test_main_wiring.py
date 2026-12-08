@@ -347,11 +347,21 @@ def _routes(router: object) -> set[tuple[str, str]]:
 
 def test_create_app_includes_every_m9_route(build: Callable[[], FastAPI]) -> None:
     paths = build().openapi()["paths"]
-    wanted = _routes(ingestion_web.router) | _routes(verification_web.router)
+    wanted = (
+        _routes(ingestion_web.router)
+        | _routes(verification_web.router)
+        | _routes(verification_web.admin_router)
+    )
     assert wanted, "M9 routers have no routes"
     for method, path in wanted:
         assert method.lower() in paths.get(path, {}), f"{method} {path} is not wired"
-    for path in ("/submit", "/confirm/{activity_id}", "/tasks", "/reports/{task_id}"):
+    for path in (
+        "/submit",
+        "/confirm/{activity_id}",
+        "/tasks",
+        "/reports/{task_id}",
+        "/admin/activities",
+    ):
         assert path in paths
 
 
@@ -366,6 +376,7 @@ def test_module_routers_define_no_route_twice() -> None:
         "recommendation": recommendation_web.router,
         "ingestion": ingestion_web.router,
         "verification": verification_web.router,
+        "verification_admin": verification_web.admin_router,
     }
     owner: dict[tuple[str, str], str] = {}
     clashes: list[str] = []

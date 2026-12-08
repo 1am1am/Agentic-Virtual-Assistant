@@ -87,8 +87,8 @@ def add_source(data: SourceIn):
 def update_source(source_id: str, data: SourceIn):
     try:
         return store.update_source(source_id, data)
-    except KeyError as exc:
-        raise HTTPException(404, "Không tìm thấy nguồn") from exc
+    except KeyError:
+        raise HTTPException(404, "Không tìm thấy nguồn") from None
 
 
 @app.delete("/api/sources/{source_id}", dependencies=admin)
@@ -97,8 +97,8 @@ def delete_source(source_id: str):
         raise HTTPException(409, "Nguồn đang chạy, dừng job trước khi xoá")
     try:
         store.delete_source(source_id)
-    except KeyError as exc:
-        raise HTTPException(404, "Không tìm thấy nguồn") from exc
+    except KeyError:
+        raise HTTPException(404, "Không tìm thấy nguồn") from None
     return {"ok": True}
 
 
@@ -113,10 +113,10 @@ def crawl_now(req: RunRequest):
         return jobs.run_all_now()
     try:
         return {"job_ids": [jobs.run_now(req.source_id)], "skipped_running": []}
-    except KeyError as exc:
-        raise HTTPException(404, "Không tìm thấy nguồn") from exc
-    except AlreadyRunning as exc:
-        raise HTTPException(409, "Nguồn này đang được cào") from exc
+    except KeyError:
+        raise HTTPException(404, "Không tìm thấy nguồn") from None
+    except AlreadyRunning:
+        raise HTTPException(409, "Nguồn này đang được cào") from None
 
 
 @app.post("/api/jobs/{job_id}/stop", dependencies=admin)

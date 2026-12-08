@@ -51,7 +51,7 @@ from app.contracts.enums import (
 )
 from app.contracts.events import ActivityMerged, ActivityPublished, DomainEvent
 from app.contracts.extraction import EligibilityConstraints, NormalizedActivity
-from app.core.errors import NoticeTargetNotFoundError
+from app.core.errors import InvalidStateError, NoticeTargetNotFoundError
 from app.modules.catalog.config import DedupConfig
 from app.modules.catalog.config import load_dedup_config as load_dedup_config
 from app.modules.catalog.dedup import (
@@ -133,6 +133,7 @@ __all__ = [
     "list_pending_review_activities",
     "list_activity_source_raw_ids",
     "moderate_activity_status",
+    "admin_catalog",
 ]
 
 _DECISION_PRIORITY: dict[DuplicateDecision, int] = {
@@ -1092,13 +1093,19 @@ def apply_user_changes(
     edit: ActivityEdit,
     reason: RevisionReason,
 ) -> RevisionDTO | None:
-    """Apply explicit user fields, one revision and a typed queued event; never commit.
+    """Apply explicit user fields, one revision and a typed queued event; never commit."""
+    return _apply_activity_changes(db, actor_user_id, activity_id, edit, reason)
 
-    M9 owns permission checks. None actor is allowed only for report_correction.
-    P05 explicit None start_has_time is unsupported pending consumer resolution;
-    it is rejected before SQL instead of silently choosing boolean semantics.
-    Live PG/after-commit and real M1 startup integration remain pending.
-    """
+
+def _apply_activity_changes(
+    db: Session,
+    actor_user_id: UUID | None,
+    activity_id: UUID,
+    edit: ActivityEdit,
+    reason: RevisionReason,
+    *,
+    expected_updated_at: datetime | None = None,
+) -> RevisionDTO | None:
     runtime = _require_read_runtime()
     io = _mutation_io
     if io is None:
@@ -1113,10 +1120,17 @@ def apply_user_changes(
         revision_reason = RevisionReason(reason)
     except (ValueError, TypeError, AttributeError):
         _raise_edit_error(io, "Thông tin yêu cầu chỉnh sửa chưa hợp lệ.")
-    if revision_reason not in (
-        RevisionReason.CONFLICT_RESOLUTION,
-        RevisionReason.REPORT_CORRECTION,
-        RevisionReason.SUBMITTER_EDIT,
+    is_admin_edit = (
+        revision_reason == RevisionReason.ADMIN_MODERATION and expected_updated_at is not None
+    )
+    if (
+        not is_admin_edit
+        and revision_reason
+        not in (
+            RevisionReason.CONFLICT_RESOLUTION,
+            RevisionReason.REPORT_CORRECTION,
+            RevisionReason.SUBMITTER_EDIT,
+        )
     ) or (actor_id is None and revision_reason != RevisionReason.REPORT_CORRECTION):
         _raise_edit_error(io, "Lý do hoặc người thực hiện chỉnh sửa chưa hợp lệ.")
     clean_edit = _validated_user_edit(edit, io)
@@ -1130,6 +1144,10 @@ def apply_user_changes(
     ).one_or_none()
     if parent is None or _snapshot_fields(parent, ("id",))["id"] != requested_id:
         _raise_activity_not_found(runtime)
+    if is_admin_edit:
+        _check_reviewed_version(parent.updated_at, expected_updated_at)
+        if parent.status not in (ActivityStatus.PUBLISHED, ActivityStatus.PENDING_REVIEW):
+            raise InvalidStateError("Chỉ có thể sửa hoạt động đã công bố hoặc đang chờ duyệt.")
     session_rows = db.scalars(
         _select_activity_sessions(models, requested_id).execution_options(populate_existing=True)
     ).all()
@@ -3270,6 +3288,103 @@ def get_activity_for_admin(db: Session, activity_id: UUID) -> ActivityDTO:
     )
 
 
+@dataclass(frozen=True)
+class AdminRevision:
+    """Audit row for the protected workspace. Public revision DTOs stay unchanged."""
+
+    revision: RevisionDTO
+    actor_id: UUID | None
+
+
+def _check_reviewed_version(current: datetime, expected: datetime | None) -> None:
+    if current != expected:
+        raise InvalidStateError("Hoạt động đã thay đổi. Hãy tải lại và kiểm tra trước khi lưu.")
+
+
+class _AdminCatalog:
+    """Catalog operations for the authenticated admin workspace and report coordination."""
+
+    @staticmethod
+    def page(
+        db: Session,
+        *,
+        statuses: Sequence[ActivityStatus],
+        title: str = "",
+        activity_ids: Sequence[UUID] | None = None,
+        page: int = 1,
+        page_size: int = 20,
+        oldest_first: bool = False,
+    ) -> Page[ActivityDTO]:
+        """Filter and page the catalog without exposing pending rows to public callers."""
+        runtime = _require_read_runtime()
+        models = runtime.models
+        model = models.Activity
+        predicates = [model.status.in_([status.value for status in statuses])]
+        if title:
+            predicates.append(model.title.icontains(title, autoescape=True))
+        if activity_ids is not None:
+            predicates.append(model.id.in_(activity_ids))
+        total = db.scalar(select(func.count()).select_from(model).where(*predicates)) or 0
+        page = min(max(1, page), max(1, (total + page_size - 1) // page_size))
+        ascending = (model.created_at.asc(), model.id.asc())
+        descending = (model.created_at.desc(), model.id.desc())
+        rows = db.scalars(
+            select(model)
+            .where(*predicates)
+            .options(defer(model.embedding))
+            .order_by(*(ascending if oldest_first else descending))
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        ).all()
+        return Page[ActivityDTO](
+            items=_admin_activity_dtos(db, models, rows),
+            total=total,
+            page=page,
+            page_size=page_size,
+        )
+
+    @staticmethod
+    def revisions(db: Session, activity_id: UUID, *, limit: int = 25) -> list[AdminRevision]:
+        """Latest revisions and actor IDs for a verified administrator."""
+        models = _require_read_runtime().models
+        rows = db.scalars(_select_activity_revisions(models, activity_id).limit(limit)).all()
+        return [AdminRevision(_revision_dto_from_row(row), row.changed_by) for row in rows]
+
+    @staticmethod
+    def lock_version(db: Session, activity_id: UUID, expected: datetime) -> None:
+        """Lock the catalog row before applying an action that depends on its reviewed version."""
+        runtime = _require_read_runtime()
+        model = runtime.models.Activity
+        current = db.scalar(
+            select(model.updated_at).where(model.id == activity_id).with_for_update()
+        )
+        if current is None:
+            _raise_activity_not_found(runtime)
+        _check_reviewed_version(current, expected)
+
+    @staticmethod
+    def apply_changes(
+        db: Session,
+        actor_user_id: UUID,
+        activity_id: UUID,
+        edit: ActivityEdit,
+        *,
+        expected_updated_at: datetime,
+    ) -> RevisionDTO | None:
+        """Save an admin correction against the version the administrator reviewed."""
+        return _apply_activity_changes(
+            db,
+            actor_user_id,
+            activity_id,
+            edit,
+            RevisionReason.ADMIN_MODERATION,
+            expected_updated_at=expected_updated_at,
+        )
+
+
+admin_catalog = _AdminCatalog()
+
+
 def list_pending_review_activities(db: Session, *, limit: int = 50) -> list[ActivityDTO]:
     """[service] List ``PENDING_REVIEW`` activities oldest-first for the admin moderation queue."""
     if limit <= 0:
@@ -3285,6 +3400,12 @@ def list_pending_review_activities(db: Session, *, limit: int = 50) -> list[Acti
             .limit(limit)
         ).all()
     )
+    return _admin_activity_dtos(db, models, rows)
+
+
+def _admin_activity_dtos(
+    db: Session, models: _CatalogModelsBundle, rows: Sequence[Any]
+) -> list[ActivityDTO]:
     if not rows:
         return []
     ids = [row.id for row in rows]

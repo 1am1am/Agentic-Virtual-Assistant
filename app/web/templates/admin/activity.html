@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+{% block title %}{{ activity.title }} - Quản trị - CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
+{% block content %}
+<main class="container cq-admin-workspace" aria-labelledby="manage-activity-title">
+  <header class="cq-page-head">
+    <a class="cq-admin-back" href="/admin/activities">Hoạt động và báo sai</a>
+    <h1 id="manage-activity-title">{{ activity.title }}</h1>
+    <div class="cq-admin-meta">
+      {{ status_badge(activity.status) }}
+      {% if activity.schedule_postponed %}<span>Đang tạm hoãn</span>{% endif %}
+      <span>Cập nhật {{ activity.updated_at | vn_datetime }}</span>
+    </div>
+  </header>
+
+  <div class="cq-admin-detail-grid">
+    <section class="cq-panel" aria-labelledby="activity-current">
+      <header class="cq-admin-section-head">
+        <h2 id="activity-current">Thông tin hiện tại</h2>
+        {% if editable %}
+        <a href="/admin/activities/{{ activity.id }}/edit" role="button">Sửa hoạt động</a>
+        {% endif %}
+      </header>
+      <dl class="cq-admin-facts">
+        <dt>Đơn vị tổ chức</dt><dd>{{ activity.organizer or "Chưa rõ" }}</dd>
+        <dt>Bắt đầu</dt><dd>{{ (activity.start_at | vn_datetime(has_time=activity.start_has_time)) if activity.start_at else "Chưa rõ" }}</dd>
+        <dt>Kết thúc</dt><dd>{{ (activity.end_at | vn_datetime) if activity.end_at else "Chưa rõ" }}</dd>
+        <dt>Địa điểm</dt><dd>{{ activity.location_text or "Chưa rõ" }}</dd>
+        <dt>Hạn đăng ký</dt><dd>{{ (activity.registration_deadline | vn_datetime) if activity.registration_deadline else "Chưa rõ" }}</dd>
+        <dt>Liên kết đăng ký</dt><dd>{{ activity.registration_url or "Chưa có" }}</dd>
+      </dl>
+      {% if activity.summary %}<p>{{ activity.summary }}</p>{% endif %}
+      {% if activity.source_urls %}
+      <details>
+        <summary>Liên kết nguồn</summary>
+        <ul>
+          {% for url in activity.source_urls %}
+          <li>{% if url.startswith("https://") or url.startswith("http://") %}<a href="{{ url }}" rel="noopener noreferrer nofollow" target="_blank">{{ url }}</a>{% else %}{{ url }}{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </details>
+      {% endif %}
+    </section>
+
+    <section class="cq-panel" id="activity-reports" aria-labelledby="activity-reports-title">
+      <h2 id="activity-reports-title">Báo sai</h2>
+      {% if feedback.reports %}
+      <ul class="cq-admin-reports">
+        {% for report in feedback.reports %}
+        <li class="cq-admin-report">
+          <h3>{{ report.field | field_label }}</h3>
+          <p>{{ report.users }} người báo sai{% if report.status == "kept" %} · Đã xem và giữ nguyên{% endif %}</p>
+          {% if report.suggestions %}
+          <p class="cq-admin-report-caption">Đề xuất của người dùng</p>
+          <ul>
+            {% for suggestion in report.suggestions %}
+            <li>{{ suggestion.value }} <small>({{ suggestion.users }} người đề xuất)</small></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          {% if report.status == "open" %}
+          <form method="post" action="/admin/activities/{{ activity.id }}/reports/keep">
+            <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+            <input type="hidden" name="field" value="{{ report.field }}">
+            <input type="hidden" name="version" value="{{ activity.updated_at.isoformat() }}">
+            <button class="secondary outline" type="submit" aria-label="Giữ thông tin hiện tại cho trường {{ report.field | field_label }}">Giữ thông tin hiện tại</button>
+          </form>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>Chưa có báo sai cần xử lý.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="cq-panel" aria-labelledby="activity-state-title">
+    <h2 id="activity-state-title">Trạng thái bài đăng</h2>
+    {% if activity.status == "published" %}
+    <div class="cq-admin-detail-grid">
+      <details>
+        <summary>Gỡ bài khỏi danh mục</summary>
+        <p>Bài sẽ ẩn khỏi danh mục và trở về hàng đợi. Admin có thể duyệt lại để khôi phục.</p>
+        <form method="post" action="/admin/activities/{{ activity.id }}/status">
+          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+          <input type="hidden" name="action" value="hold">
+          <input type="hidden" name="version" value="{{ activity.updated_at.isoformat() }}">
+          <label for="hold-reason">Lý do gỡ</label>
+          <input id="hold-reason" name="reason" maxlength="300" required>
+          <button type="submit" class="secondary outline">Xác nhận gỡ bài</button>
+        </form>
+      </details>
+      <details>
+        <summary>Cập nhật hủy hoặc hoãn</summary>
+        <p>Dùng khi ban tổ chức đã công bố hủy hoặc tạm hoãn. Thay đổi sẽ được gửi đến người theo dõi.</p>
+        <form method="post" action="/admin/activities/{{ activity.id }}/status">
+          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+          <input type="hidden" name="version" value="{{ activity.updated_at.isoformat() }}">
+          <label for="notice-action">Thông báo của ban tổ chức</label>
+          <select id="notice-action" name="action" required>
+            <option value="">Chọn hủy hoặc hoãn</option>
+            {% if not activity.schedule_postponed %}<option value="postpone">Tạm hoãn, chưa có lịch mới</option>{% endif %}
+            <option value="cancel">Hủy hoạt động</option>
+          </select>
+          <label class="cq-admin-checkbox">
+            <input type="checkbox" name="official_notice" value="true" required> Tôi đã đối chiếu với thông báo chính thức
+          </label>
+          <button type="submit" class="secondary outline">Cập nhật thông báo</button>
+        </form>
+      </details>
+    </div>
+    {% elif activity.status == "pending_review" %}
+    <p>Bài đang chờ duyệt. Duyệt và công bố để đưa bài vào danh mục.</p>
+    <a href="/admin/moderation?q={{ activity.title[:160] | urlencode }}">Mở hàng đợi duyệt bài</a>
+    {% else %}
+    <p>{{ status_labels[activity.status] }}.</p>
+    {% endif %}
+  </section>
+
+  <section class="cq-panel" aria-labelledby="activity-history-title">
+    <h2 id="activity-history-title">Lịch sử chỉnh sửa</h2>
+    {% if history %}
+    <ol class="cq-admin-history">
+      {% for entry in history %}
+      <li>
+        <div class="cq-admin-meta">
+          <time datetime="{{ entry.revision.created_at.isoformat() }}">{{ entry.revision.created_at | vn_datetime }}</time>
+          <span>{% if entry.actor_id %}Mã người thao tác {{ (entry.actor_id | string)[:8] }}{% else %}Hệ thống{% endif %}</span>
+        </div>
+        <p>{{ entry.revision.change_summary or 'Cập nhật hoạt động' }}</p>
+        {% if entry.revision.changes %}
+        <small>{{ entry.revision.changes | map(attribute='field') | map('field_label') | join(', ') }}</small>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p>Chưa có thay đổi được ghi lại.</p>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

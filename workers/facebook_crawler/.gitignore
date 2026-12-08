@@ -4,4 +4,5 @@ output/
 outbox/
 received/
 .env
+proxies.txt
 fanpage.png

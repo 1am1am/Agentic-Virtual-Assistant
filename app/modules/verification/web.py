@@ -40,6 +40,7 @@ from app.contracts.verification import (
 from app.core.deps import get_db, require_user
 from app.core.templating import templates
 from app.models.verification import VerificationTask
+from app.modules.verification import admin_web
 from app.modules.verification import service as verification_service
 from app.modules.verification.diff import (
     build_conflict_diffs,
@@ -63,6 +64,7 @@ from app.modules.verification.tasks import (
 from app.web.filters import register_filters
 
 router = APIRouter()
+admin_router = admin_web.router
 
 register_filters(templates.env)
 
@@ -777,6 +779,23 @@ def post_activity_feedback(
                 "suggested_value": suggested_value,
             },
             status_code=422,
+        )
+    # Bug #42: a report that reaches `escalate_after_reports` hides the post (back to
+    # PENDING_REVIEW, Plan 4A), so the reporter can no longer read it. Answer with a final panel and
+    # no `feedbackSent` trigger: the panel would otherwise reload itself and get a 404.
+    try:
+        verification_service.get_feedback_summary(db, id, user.id)
+    except NotFoundError:
+        return render_template(
+            "components/feedback_panel.html",
+            {
+                "request": request,
+                "current_user": user,
+                "feedback": summary,
+                "reportable_fields": load_reportable_fields(),
+                "field_labels": load_activity_field_labels(),
+                "activity_hidden": True,
+            },
         )
     return render_template(
         "components/feedback_panel.html",

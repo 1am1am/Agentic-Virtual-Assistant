@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "components/badge.html" import status_badge %}
+{% from "components/pagination.html" import pagination %}
+{% block title %}Hoạt động và báo sai - CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
+{% block content %}
+<main class="container cq-admin-workspace" aria-labelledby="activity-list-title">
+  <header class="cq-page-head">
+    <a class="cq-admin-back" href="/admin">Khu vực quản trị</a>
+    <h1 id="activity-list-title">Hoạt động và báo sai</h1>
+    <p>Tra cứu bài đăng, xem báo sai và mở hoạt động cần chỉnh sửa.</p>
+  </header>
+  <form class="cq-panel cq-admin-filters" action="/admin/activities" method="get" role="search">
+    <div>
+      <label for="activity-query">Tên hoạt động</label>
+      <input id="activity-query" type="search" name="q" value="{{ query }}" maxlength="160" placeholder="Tìm hoạt động">
+    </div>
+    <div>
+      <label for="activity-status">Trạng thái</label>
+      <select id="activity-status" name="status">
+        <option value="all">Tất cả trạng thái</option>
+        {% for code, label in status_labels.items() %}
+        <option value="{{ code }}"{% if status == code %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit">Áp dụng bộ lọc</button>
+    <label class="cq-admin-checkbox">
+      <input type="checkbox" name="reported" value="true"{% if reported %} checked{% endif %}>
+      Chỉ xem hoạt động có báo sai đang mở
+    </label>
+  </form>
+
+  {% if results.items %}
+  <p class="cq-admin-results"><strong>{{ results.total }}</strong> hoạt động. Đang xem {{ results.items | length }}.</p>
+  <ul class="cq-admin-activity-list">
+    {% for activity in results.items %}
+    <li class="cq-panel">
+      <div>
+        <h2><a href="/admin/activities/{{ activity.id }}">{{ activity.title }}</a></h2>
+        <div class="cq-admin-meta">
+          {{ status_badge(activity.status) }}
+          {% if activity.schedule_postponed %}<span>Đang tạm hoãn</span>{% endif %}
+          {% if activity.organizer %}<span>{{ activity.organizer }}</span>{% endif %}
+          {% if activity.start_at %}<span>{{ activity.start_at | vn_datetime(has_time=activity.start_has_time) }}</span>{% endif %}
+        </div>
+      </div>
+      {% if report_counts.get(activity.id, 0) %}
+      <a class="cq-admin-report-label" href="/admin/activities/{{ activity.id }}#activity-reports">{{ report_counts[activity.id] }} báo sai đang mở</a>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {{ pagination(results, "/admin/activities", {"q": query, "status": status, "reported": "true" if reported else none}) }}
+  {% else %}
+  <section class="cq-panel">
+    <h2>Không tìm thấy hoạt động</h2>
+    {% if query or status != "all" or reported %}
+    <p>Thử tìm bằng tên ngắn hơn hoặc bỏ bộ lọc.</p>
+    <a href="/admin/activities">Xóa bộ lọc</a>
+    {% else %}
+    <p>Hoạt động sẽ xuất hiện tại đây khi có bài chờ duyệt hoặc đã công bố.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+</main>
+{% endblock %}

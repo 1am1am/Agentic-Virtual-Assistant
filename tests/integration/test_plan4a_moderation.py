@@ -160,12 +160,12 @@ def test_admin_review_privacy_approve_reject_and_no_premature_publish_event(
     assert sv1_client.get("/admin/moderation").status_code == 403
     assert sv2_client.get("/admin/moderation").status_code == 403
 
-    # 4. Admin sees pending item in /admin/moderation with raw text and submitter email
+    # 4. The queue shows the source text without the submitter's account email.
     queue_resp = admin_client.get("/admin/moderation")
     assert queue_resp.status_code == 200
     assert "Hội thảo AI mùa đông 2026" in queue_resp.text
     assert "Thông báo hội thảo AI tại Hội trường I" in queue_resp.text
-    assert "sv1-int@hcmus.edu.vn" in queue_resp.text
+    assert "sv1-int@hcmus.edu.vn" not in queue_resp.text
 
     # 5. Admin approves -> becomes PUBLISHED, ActivityPublished fires NOW, submitter notified with MODERATION_DECISION
     approve_resp = admin_client.post(

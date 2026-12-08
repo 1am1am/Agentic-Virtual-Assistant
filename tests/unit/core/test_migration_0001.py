@@ -33,7 +33,7 @@ from app.models.verification import ActivityFeedback, VerificationTask
 ROOT = Path(__file__).resolve().parents[3]
 MIGRATION = ROOT / "alembic" / "versions" / "0001_initial.py"
 DOC_02 = ROOT / "docs" / "02_Database_Design.md"
-TABLE_COUNT = 35
+TABLE_COUNT = 36
 
 
 def _config(connection: Connection | None = None) -> Config:
@@ -144,7 +144,7 @@ def test_upgrade_records_the_revision_and_creates_extensions_and_view(
     with pg_migrated_engine.connect() as connection:
         assert connection.execute(
             text("SELECT version_num FROM alembic_version")
-        ).scalars().all() == ["0007"]
+        ).scalars().all() == ["0008"]
         extensions = set(connection.execute(text("SELECT extname FROM pg_extension")).scalars())
         assert {"vector", "pgcrypto", "pg_trgm"} <= extensions
         assert (
@@ -286,7 +286,7 @@ def test_every_enum_check_in_the_database_lists_exactly_the_current_enum_values(
             text("SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE contype = 'c'")
         ).all()
     in_database = {
-        name: tuple(re.findall(r"'([a-z0-9_]+)'::text", definition)) for name, definition in rows
+        name: tuple(re.findall(r"'([a-z0-9_/]+)'::text", definition)) for name, definition in rows
     }
     in_database = {
         name: values
@@ -294,7 +294,7 @@ def test_every_enum_check_in_the_database_lists_exactly_the_current_enum_values(
         if name.endswith("_valid") and values  # a value list, not e.g. `range_valid`
     }
     in_models = {
-        str(c.name): tuple(re.findall(r"'([a-z0-9_]+)'", c.sqltext.text))
+        str(c.name): tuple(re.findall(r"'([a-z0-9_/]+)'", c.sqltext.text))
         for t in Base.metadata.tables.values()
         for c in t.constraints
         if str(c.name).endswith("_valid") and " IN (" in c.sqltext.text
@@ -308,6 +308,8 @@ def test_every_enum_check_in_the_database_lists_exactly_the_current_enum_values(
         "ck_discord_feed_entries_state_valid": ("queued", "posted", "needs_review", "unavailable"),
         "ck_discord_dm_jobs_kind_valid": ("test", "changes", "reminders"),
         "ck_discord_dm_jobs_state_valid": ("queued", "sent", "stopped"),
+        "ck_raw_announcements_source_valid": ("facebook",),
+        "ck_raw_media_mime_valid": ("image/jpeg", "image/png", "image/webp"),
     }
     for name, values in in_database.items():
         assert (

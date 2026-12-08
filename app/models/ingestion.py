@@ -1,15 +1,15 @@
-"""ORM models: raw_announcements.
+"""ORM models: raw_announcements, raw_media.
 
-Owner: M9 | Layer: data | Status: implemented (T1.3)
+Owner: M9 | Layer: data | Status: implemented (T1.3; Plan 4B: Facebook source columns, queue claim, raw_media)
 SQLAlchemy ORM models of this owner's tables (docs/02). Only the owning module imports them.
 Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 """
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import ForeignKey, Index, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, LargeBinary, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -41,13 +41,40 @@ class RawAnnouncement(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     outcome: Mapped[list[Any]] = mapped_column(
         JSONB, nullable=False, server_default=text(EMPTY_JSONB_ARRAY)
     )  # list of PipelineOutcome
+    # Plan 4B (pushed sources, today only the Facebook crawler). Null for text/URL/poster input.
+    source: Mapped[str | None]  # "facebook"
+    source_post_id: Mapped[str | None]  # idempotency key with `source`
+    source_page_id: Mapped[str | None]  # independent-source key for moderation (Plan 4A)
+    # Queue claim of `process-ingest-queue`: set when a run takes the row, cleared when it ends.
+    claimed_at: Mapped[datetime | None]
+    attempts: Mapped[int] = mapped_column(server_default=text("0"))
 
     __table_args__ = (
         enum_check("input_type", InputType),
         enum_check("fetch_status", FetchStatus),
         enum_check("status", RawStatus),
+        CheckConstraint("source IN ('facebook')", name="source_valid"),
+        CheckConstraint(
+            "(source IS NULL) = (source_post_id IS NULL)", name="source_post_id_with_source"
+        ),
+        CheckConstraint("attempts >= 0", name="attempts_non_negative"),
         Index("ix_raw_announcements_content_hash", "content_hash"),
         Index("ix_raw_announcements_url", "url"),
+        # One raw row per pushed post: a resend answers 200 without a new row (Plan 4B §5).
+        Index(
+            "uq_raw_announcements_source_post",
+            "source",
+            "source_post_id",
+            unique=True,
+            postgresql_where=text("source IS NOT NULL"),
+        ),
+        # The queue reads only pushed rows that wait or are being processed.
+        Index(
+            "ix_raw_announcements_source_queue",
+            "status",
+            "created_at",
+            postgresql_where=text("source IS NOT NULL AND status IN ('received', 'processing')"),
+        ),
     )
 
 
@@ -57,3 +84,27 @@ Index(
     RawAnnouncement.submitted_by,
     RawAnnouncement.created_at.desc(),
 )
+
+
+class RawMedia(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    """A pushed post image kept only until its text is transcribed (Plan 4B §6).
+
+    Time-limited exception to IO-57 (CR Plan 4B): the queue deletes every row of a raw
+    announcement as soon as that announcement leaves the queue, whatever the result.
+    """
+
+    __tablename__ = "raw_media"
+
+    raw_announcement_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("raw_announcements.id", ondelete="CASCADE")
+    )
+    position: Mapped[int]  # 0..3, order of the parts in the request
+    mime: Mapped[str]
+    sha256: Mapped[str]
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+
+    __table_args__ = (
+        CheckConstraint("mime IN ('image/jpeg', 'image/png', 'image/webp')", name="mime_valid"),
+        CheckConstraint("position >= 0 AND position < 4", name="position_range"),
+        Index("uq_raw_media_raw_position", "raw_announcement_id", "position", unique=True),
+    )

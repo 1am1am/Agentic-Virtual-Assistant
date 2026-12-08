@@ -1,0 +1,6 @@
+# Chep thanh workers/facebook_crawler/proxies.txt (da nam trong .gitignore).
+# Moi dong mot proxy (http://, https://, socks5://). Dong bat dau bang # bi bo qua.
+# Vi du:
+# http://user:pass@vn-proxy-1.example.com:8000
+# http://user:pass@vn-proxy-2.example.com:8000
+# socks5://127.0.0.1:1080

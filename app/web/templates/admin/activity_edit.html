@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Sửa hoạt động - CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
+{% block content %}
+<main class="container cq-admin-workspace" aria-labelledby="edit-title">
+  <header class="cq-page-head">
+    <a class="cq-admin-back" href="/admin/activities/{{ activity.id }}">Thông tin và báo sai</a>
+    <h1 id="edit-title">Sửa hoạt động</h1>
+    <p>{{ activity.title }}</p>
+  </header>
+  <form class="cq-panel cq-admin-edit" method="post" action="/admin/activities/{{ activity.id }}/edit">
+    <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+    <input type="hidden" name="version" value="{{ version }}">
+    {% if error %}
+    <div class="cq-admin-error" role="alert">
+      <p>{{ error }}</p>
+      {% if version != activity.updated_at.isoformat() %}
+      <a href="/admin/activities/{{ activity.id }}/edit">Mở lại biểu mẫu mới nhất</a>
+      {% endif %}
+    </div>
+    {% endif %}
+    <p id="admin-time-hint">Nhập ngày theo dạng <strong>2026-12-12</strong>. Khi biết giờ, nhập dạng <strong>2026-12-12 08:00</strong> theo giờ Việt Nam.</p>
+    <div class="cq-admin-edit-fields">
+      {% for field, label in fields %}
+      <div{% if field in ("title", "summary") %} class="cq-admin-wide"{% endif %}>
+        <label for="edit-{{ field }}">{{ label }}{% if field == "title" %} <small>(bắt buộc)</small>{% endif %}</label>
+        {% if field == "summary" %}
+        <textarea id="edit-{{ field }}" name="{{ field }}" rows="3" maxlength="4000">{{ values[field] }}</textarea>
+        {% else %}
+        <input id="edit-{{ field }}" name="{{ field }}" value="{{ values[field] }}"
+               {% if field == "title" %}maxlength="300" required
+               {% elif field == "organizer" %}maxlength="300"
+               {% elif field == "location_text" %}maxlength="500"
+               {% elif field == "registration_url" %}type="url" maxlength="2048"
+               {% else %}maxlength="30" aria-describedby="admin-time-hint"{% endif %}>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% if preview is not none %}
+    <section class="cq-admin-preview" aria-labelledby="preview-title">
+      <h2 id="preview-title">Xem trước thay đổi</h2>
+      {% if preview %}
+      <p>Kiểm tra thông tin trước khi lưu. Báo sai về các trường được sửa sẽ được đánh dấu đã xử lý.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="So sánh trước và sau">
+        <table>
+          <thead><tr><th scope="col">Trường</th><th scope="col">Hiện tại</th><th scope="col">Sau khi lưu</th></tr></thead>
+          <tbody>
+            {% for label, old, new in preview %}
+            <tr><th scope="row">{{ label }}</th><td>{{ old or "Chưa có" }}</td><td>{{ new or "Bỏ giá trị" }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p>Chưa có thay đổi để lưu.</p>
+      {% endif %}
+    </section>
+    {% endif %}
+    <footer class="cq-admin-edit-actions">
+      <a href="/admin/activities/{{ activity.id }}">Quay lại chi tiết</a>
+      <button type="submit" name="intent" value="preview"{% if preview %} class="secondary outline"{% endif %}>Xem trước thay đổi</button>
+      {% if preview %}<button type="submit" name="intent" value="save">Lưu chỉnh sửa</button>{% endif %}
+    </footer>
+  </form>
+</main>
+{% endblock %}

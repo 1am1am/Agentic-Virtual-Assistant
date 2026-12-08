@@ -23,7 +23,12 @@ WRAP = "wrap_untrusted"
 MAX_DEPTH = 4
 
 # Known violations, each with its owner and why. Strict xfail: fixing one makes CI say so.
-KNOWN_UNWRAPPED = {}
+KNOWN_UNWRAPPED = {
+    # Owner M9, needs M3's approval (CR docs/notes/cr-plan-4b-facebook-ingest.md): the provider input
+    # is binary post images (`Part`), which a text delimiter cannot wrap. The system instruction marks
+    # the image text as untrusted; the answer is Pydantic-validated and `prepare_untrusted_text`-ed.
+    "app/modules/ingestion/poster_images.py": "Plan 4B: binary image parts cannot be text-wrapped",
+}
 
 
 @dataclass(frozen=True)

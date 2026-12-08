@@ -1,5 +1,6 @@
 # T1.15 production account policy; the T1.5 login lock stays unchanged.
-new_password_min_length: 15
+# Minimum length for new passwords (team decision 2026-12-08: 8, as spec AUTH-01; was 15).
+new_password_min_length: 8
 signup_minutes: 30
 verify_minutes: 30
 reset_minutes: 15
@@ -15,3 +16,23 @@ blocked_passwords:
   - "qwertyuiopasdfgh"
   - "1234567890abcdef"
   - "campusquest12345"
+  # Common short passwords, needed since the minimum is 8 (compared case-insensitively).
+  - "12345678"
+  - "123456789"
+  - "1234567890"
+  - "87654321"
+  - "11111111"
+  - "00000000"
+  - "password"
+  - "password1"
+  - "password123"
+  - "matkhau123"
+  - "qwerty123"
+  - "qwertyui"
+  - "abc12345"
+  - "abcd1234"
+  - "iloveyou"
+  - "admin123"
+  - "campusquest"
+  - "hcmus123"
+  - "hcmus2026"

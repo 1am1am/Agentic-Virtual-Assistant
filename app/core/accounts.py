@@ -33,7 +33,7 @@ Purpose = Literal["signup", "reset", "verify"]
 class AuthPolicy(BaseModel):
     """Operational limits checked when the local policy is loaded."""
 
-    new_password_min_length: int = Field(ge=15, le=MAX_PASSWORD_LENGTH)
+    new_password_min_length: int = Field(ge=8, le=MAX_PASSWORD_LENGTH)
     signup_minutes: int = Field(ge=5, le=60)
     verify_minutes: int = Field(ge=5, le=60)
     reset_minutes: int = Field(ge=5, le=30)

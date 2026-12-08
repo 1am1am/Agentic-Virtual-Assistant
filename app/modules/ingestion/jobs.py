@@ -1,7 +1,8 @@
-"""Scheduled jobs of the ingestion module: source-link monitor and auto-publish (ING-03, C and B).
+"""Scheduled jobs of the ingestion module: source-link monitor and auto-publish (ING-03, C and B), pushed-post queue (Plan 4B).
 
-Owner: M9 | Layer: L5 | Status: implemented (ING-03, written by M3 with M9's agreement)
-Registered by `app/jobs.py` (composition root): every `interval_hours` and once at start-up.
+Owner: M9 | Layer: L5 | Status: implemented (ING-03, written by M3 with M9's agreement; Plan 4B)
+Registered by `app/jobs.py` (composition root): the source links every `interval_hours` and once
+at start-up; the pushed-post queue every `facebook_queue.interval_minutes`.
 """
 
 from __future__ import annotations
@@ -10,6 +11,8 @@ from datetime import datetime
 
 from app.db import get_session_factory
 from app.llm.gateway import llm_status
+from app.modules.ingestion import service as _service
+from app.modules.ingestion.facebook import load_queue_config
 from app.modules.ingestion.sources import (
     auto_publish_new_links,
     load_sources_config,
@@ -32,3 +35,19 @@ def refresh_source_links(now: datetime) -> int:
     if llm_status() == "ok":
         auto_publish_new_links(lambda: get_session_factory()())
     return found
+
+
+def ingest_queue_interval_minutes() -> int:
+    """Minutes between two runs of `process-ingest-queue` (`facebook_queue` in ingestion.yaml)."""
+    return load_queue_config().interval_minutes
+
+
+def process_ingest_queue() -> int:
+    """[background] One run of the pushed-post queue (Plan 4B); returns the posts finished.
+
+    Like the auto-publish step, it runs only with a real, configured LLM: in fake or replay mode
+    every post would fail transcription or extraction and burn its attempts.
+    """
+    if llm_status() != "ok":
+        return 0
+    return _service.process_ingest_queue(lambda: get_session_factory()())

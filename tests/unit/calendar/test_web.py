@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC
-from urllib.parse import urlsplit
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import pytest
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from app.config import Settings, get_settings
@@ -176,6 +178,33 @@ def test_add_to_calendar_partial_and_ics_download(
     assert ics_resp.status_code == 200
     assert "text/calendar" in ics_resp.headers["content-type"]
     assert f"{s2.id}@campusquest.local" in ics_resp.text
+
+
+def test_tracker_offers_all_day_google_draft_for_the_selected_untimed_session(
+    web_setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = web_setup
+    saturday = make_session(vn(2026, 12, 12, 0, 0).astimezone(UTC), has_time=False, label="Buổi 1")
+    sunday = make_session(vn(2026, 12, 13, 8, 0).astimezone(UTC), label="Buổi 3")
+    act = make_activity(title="Khóa đào tạo Agentic AI", sessions=[saturday, sunday])
+    participation = SimpleNamespace(activity=act, selected_session_ids=[saturday.id])
+    monkeypatch.setattr(
+        calendar_web.tracker_service, "get_participation", lambda *args: participation
+    )
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activity", lambda *args, **kwargs: act)
+
+    response = client.get(f"/partials/add-to-calendar/{uuid4()}", headers={"HX-Request": "true"})
+    assert response.status_code == 200
+    soup = BeautifulSoup(response.text, "html.parser")
+    links = soup.select('a[href^="https://calendar.google.com/"]')
+    assert len(links) == 1
+    assert "cả ngày" in links[0].get_text(strip=True)
+    assert soup.select_one("button[disabled]") is None
+    params = parse_qs(urlsplit(links[0]["href"]).query)
+    assert params["dates"] == ["20261212/20261213"]
+    assert params["text"] == ["Khóa đào tạo Agentic AI — Buổi 1"]
+    assert "chưa công bố giờ" in params["details"][0]
+    assert "Chưa rõ giờ" in soup.get_text()
 
 
 def test_add_to_calendar_disabled_when_time_unknown(

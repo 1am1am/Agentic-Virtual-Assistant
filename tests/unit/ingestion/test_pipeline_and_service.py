@@ -486,6 +486,54 @@ def test_poster_validation_magic_bytes_and_size_limit() -> None:
         )
 
 
+def _fake_structured(seen: dict[str, Any], text: str | None) -> Any:
+    from app.llm.schema import LLMResult
+
+    def fake(**kwargs: Any) -> Any:
+        seen.update(kwargs)
+        return LLMResult(
+            value=kwargs["schema"](text=text),
+            model_id="fake",
+            prompt_version=kwargs["prompt_version"],
+            cache_hit=False,
+            latency_ms=1,
+        )
+
+    return fake
+
+
+def test_submit_poster_sends_the_image_itself_to_the_llm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bug fix: /submit/poster used to send only a "[image/png:N bytes]" text, never the image."""
+    from app.llm import gateway
+    from app.llm.schema import Part
+
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+    seen: dict[str, Any] = {}
+    text = "Hội thảo Trí tuệ nhân tạo tại Hội trường I, 08:00 ngày 20/12/2026"
+    monkeypatch.setattr(gateway, "generate_structured", _fake_structured(seen, text))
+    session = FakeSession()
+
+    ingestion_service.submit_poster(session, uuid4(), png, "image/png")  # type: ignore[arg-type]
+
+    assert seen["user_content"] == [Part(mime_type="image/png", data=png)]
+    assert seen["prompt_version"] == "poster/v2"
+    assert session.raws[0].raw_text is not None and session.raws[0].raw_text.startswith("Hội thảo")
+    assert session.raws[0].input_type == "poster"
+
+
+def test_submit_poster_without_readable_text_asks_for_the_text(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.llm import gateway
+
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+    monkeypatch.setattr(gateway, "generate_structured", _fake_structured({}, None))
+    session = FakeSession()
+    with pytest.raises(ValidationError, match="Không đọc được chữ"):
+        ingestion_service.submit_poster(session, uuid4(), png, "image/png")  # type: ignore[arg-type]
+    assert session.raws == []
+
+
 def test_b01_pipeline_passes_batch_activity_count_for_multi_activity_and_multi_session(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

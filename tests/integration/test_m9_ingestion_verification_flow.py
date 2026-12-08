@@ -458,6 +458,15 @@ def test_m9_full_integration_flows(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(mod, "reject_activity", catalog.reject_activity)
         monkeypatch.setattr(mod, "link_source", catalog.link_source)
 
+    def lock_report_activity(
+        _db: CombinedFakeSession, activity_id: UUID, version: datetime
+    ) -> None:
+        assert catalog.activities[activity_id].updated_at == version
+
+    monkeypatch.setattr(
+        feedback_mod._catalog_service.admin_catalog, "lock_version", lock_report_activity
+    )
+
     # ------------------------------------------------------------------
     # Flow 1: Text -> High-confidence extraction -> Published immediately
     # ------------------------------------------------------------------
