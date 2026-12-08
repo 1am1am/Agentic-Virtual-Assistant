@@ -349,3 +349,69 @@ def test_time_budget_stops_taking_new_posts(
             select(RawAnnouncement).where(RawAnnouncement.status == RawStatus.RECEIVED.value)
         ).all()
     assert len(waiting) == 2
+
+
+def test_a_low_confidence_activity_is_dropped_not_queued_for_the_admin(
+    queue_env: None, session_factory: sessionmaker[Session]
+) -> None:
+    """No start date = low confidence (M2 §7): no activity, so no admin review, no recommendation."""
+    vague_title = "Chương trình giao lưu chưa rõ thời gian"
+    vague = json.loads(json.dumps(EXTRACTION_ANSWER))
+    vague["activities"][0].update(
+        title=vague_title, overall_start=None, location_text=None, campus_hint=None
+    )
+    vague["activities"][0]["field_evidence"] = {
+        "title": vague_title,
+        "overall_start": None,
+        "location_text": None,
+    }
+    FakeLLM.register(LLMPurpose.EXTRACTION, lambda r: vague_title in r.user_content, vague)
+    raw_id = import_post(
+        session_factory, "low1", text=f"{vague_title}. Mời các bạn theo dõi trang."
+    )
+
+    assert fb.process_ingest_queue(session_factory, transcribe=lambda images: None) == 1
+
+    with session_factory() as db:
+        row = db.get(RawAnnouncement, raw_id)
+        assert row is not None and row.status == RawStatus.DONE.value
+        assert [o["kind"] for o in row.outcome] == [PipelineOutcomeKind.FAILED.value]
+        assert "chưa đủ tự tin" in row.outcome[0]["message_vi"]
+        assert db.scalars(select(Activity).where(Activity.title == vague_title)).first() is None
+    assert count(session_factory, RawMedia) == 0
+
+
+def test_admin_crawler_page_lists_only_crawled_activities(
+    queue_env: None,
+    session_factory: sessionmaker[Session],
+    make_user: Callable[..., Any],
+    login_as: Callable[[str], TestClient],
+) -> None:
+    """/admin/crawler: the activity appears; a dropped (low-confidence) post never does."""
+    vague_title = "Buổi gặp mặt chưa có lịch cụ thể"
+    vague = json.loads(json.dumps(EXTRACTION_ANSWER))
+    vague["activities"][0].update(
+        title=vague_title, overall_start=None, location_text=None, campus_hint=None
+    )
+    vague["activities"][0]["field_evidence"] = {
+        "title": vague_title,
+        "overall_start": None,
+        "location_text": None,
+    }
+    FakeLLM.register(LLMPurpose.EXTRACTION, lambda r: vague_title in r.user_content, vague)
+    import_post(session_factory, "page1", text="Mời các bạn tham gia!")
+    import_post(session_factory, "page2", text=f"{vague_title}. Theo dõi trang để biết thêm.")
+    transcriber = {"page1": POSTER_TEXT}
+
+    def transcribe(images: list[tuple[bytes, str]]) -> str | None:
+        return transcriber.pop("page1", None)
+
+    assert fb.process_ingest_queue(session_factory, transcribe=transcribe) == 2
+
+    make_user("crawler-admin@hcmus.edu.vn", role="admin")
+    make_user("crawler-sv@hcmus.edu.vn")
+    assert login_as("crawler-sv@hcmus.edu.vn").get("/admin/crawler").status_code == 403
+    page = login_as("crawler-admin@hcmus.edu.vn").get("/admin/crawler")
+    assert page.status_code == 200
+    assert TITLE in page.text and "Chờ duyệt" in page.text and "sab.ctda" in page.text
+    assert vague_title not in page.text
