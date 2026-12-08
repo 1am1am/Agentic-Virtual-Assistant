@@ -532,7 +532,8 @@ def process_raw_announcement_in_session(
                     moderated_status = _moderation_service.evaluate_submission_moderation(
                         db,
                         upsert_outcome.activity_id,
-                        source_kind=row.input_type,
+                        # Plan 4B: a pushed post is moderated as its source (per_source_mode).
+                        source_kind=row.source or row.input_type,
                         is_new_submission=upsert_outcome.created,
                     )
                     upsert_outcome = upsert_outcome.model_copy(update={"status": moderated_status})

@@ -6,7 +6,7 @@
 | Document owner | M1 (Tech Lead); each table has a module owner (§2) |
 | Database | PostgreSQL 16 with `vector`, `pgcrypto`, `pg_trgm` extensions |
 | ORM / migrations | SQLAlchemy 2.x (pinned 2.1.8; typed `Mapped[...]`), Alembic |
-| Status | **v1.3** (2026-11-14). Migration `0001` creates the original tables (including P1 tables). Later migrations `0002`–`0007` add roles, account security, moderation, postponement and Discord support. v1.3 adds `raw_announcements.extraction_prompt_version`, `score_entries.stage` and `overall_basis` in the view `activity_drl_filter`. T1.3 (2026-11-17) implemented the models and migration `0001`; the decisions taken where this document was silent are in §10 |
+| Status | **v1.3** (2026-11-14). Migration `0001` creates the original tables (including P1 tables). Later migrations `0002`–`0008` add roles, account security, moderation, postponement, Discord support and the Plan 4B Facebook ingest (`raw_media`, queue columns). v1.3 adds `raw_announcements.extraction_prompt_version`, `score_entries.stage` and `overall_basis` in the view `activity_drl_filter`. T1.3 (2026-11-17) implemented the models and migration `0001`; the decisions taken where this document was silent are in §10 |
 
 > **Summary.** Every table, column, constraint and index. ORM models live in `app/models/<module>.py`. A module writes (and normally reads) only its own tables; others use its service functions (doc 03). Timestamps are `timestamptz` in UTC. Primary keys are UUIDs generated in Python unless noted. v1.2 changes: no roles, no review queue, no chat, no monitoring sources, no audit log; new `verification_tasks`, `activity_feedback`, `calendar_connections`, `calendar_busy_intervals`; activities carry per-field value sources.
 
@@ -37,7 +37,7 @@
 | Owner | Tables |
 |---|---|
 | M1 Platform | `users`, `auth_sessions`, `auth_challenges`, `auth_rate_limits`, `llm_call_logs`, `llm_cache` |
-| M9 Ingestion & verification | `raw_announcements`, `verification_tasks`, `activity_feedback` |
+| M9 Ingestion & verification | `raw_announcements`, `raw_media`, `verification_tasks`, `activity_feedback` |
 | M2 Extraction | `extraction_runs` |
 | M6 Catalog | `activities`, `activity_sessions`, `activity_source_links`, `activity_revisions` |
 | M4 Regulation & notifications | `regulation_versions`, `drl_categories`, `drl_rules`, `regulation_passages` (P1), `notifications` |
@@ -158,7 +158,7 @@ The application periodically purges expired authentication state.
 
 ### 4.2 Ingestion & verification (M9)
 
-**raw_announcements** (append-only except `status`, `outcome`, `extraction_prompt_version`)
+**raw_announcements** (append-only except `status`, `outcome`, `extraction_prompt_version`; for pushed rows (`source` set) also `claimed_at`, `attempts`, and `raw_text`/`content_hash` written once by the queue: Plan 4B CR)
 
 | Column | Type | Notes |
 |---|---|---|
@@ -175,8 +175,25 @@ The application periodically purges expired authentication state.
 | status | text | CHECK in (`received`,`processing`,`done`,`failed`) |
 | outcome | jsonb | list of `PipelineOutcome` |
 | created_at | timestamptz | |
+| source | text | null; CHECK in (`facebook`): post pushed by the crawler (Plan 4B) |
+| source_post_id | text | null; set exactly when `source` is set (CHECK) |
+| source_page_id | text | null; independent-source key for moderation (Plan 4A) |
+| claimed_at | timestamptz | null; set while a `process-ingest-queue` run holds the row |
+| attempts | int | not null default 0, CHECK ≥ 0; queue claims so far |
 
-Indexes: `(content_hash)`, `(submitted_by, created_at desc)`, `(url)`.
+Indexes: `(content_hash)`, `(submitted_by, created_at desc)`, `(url)`; unique `uq_raw_announcements_source_post (source, source_post_id) WHERE source IS NOT NULL`; `ix_raw_announcements_source_queue (status, created_at) WHERE source IS NOT NULL AND status IN ('received','processing')`.
+
+**raw_media** (Plan 4B; time-limited exception to IO-57: rows are deleted when their raw announcement leaves the queue)
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid | PK |
+| raw_announcement_id | uuid | FK raw_announcements CASCADE |
+| position | int | 0–3 (CHECK), unique with `raw_announcement_id` |
+| mime | text | CHECK in (`image/jpeg`,`image/png`,`image/webp`) |
+| sha256 | text | SHA-256 announced by the crawler and checked on receipt |
+| data | bytea | the image, ≤ 4 MiB per post in total |
+| created_at | timestamptz | |
 
 **verification_tasks**
 

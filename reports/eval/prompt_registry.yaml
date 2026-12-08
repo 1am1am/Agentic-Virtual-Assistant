@@ -70,3 +70,9 @@ prompts:
     waiver: >-
       P1 draft (ING-04 poster transcription, FEATURE_POSTER=false by default). M9 evaluates it
       on 5 real posters end-to-end (M09 §11) before switching FEATURE_POSTER on.
+  poster/v2:
+    sha256: 24aa4f5735c6e20ed6653effaea41c1ef3652613f571fe060fcc8e0804cd1f63
+    waiver: >-
+      Plan 4B draft (multimodal transcription of pushed Facebook post images, JSON output). Used
+      only when INGEST_WEBHOOK_SECRET is set. M9 evaluates it on 5 real posts before that secret
+      is set in production (CR docs/notes/cr-plan-4b-facebook-ingest.md).

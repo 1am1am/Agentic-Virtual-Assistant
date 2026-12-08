@@ -1,6 +1,6 @@
 """Poster image validation and Gemini multimodal transcription (P1, ING-04).
 
-Owner: M9 | Layer: L5 | Status: implemented (T9.9)
+Owner: M9 | Layer: L5 | Status: implemented (T9.9; Plan 4B: `load_poster_prompt(path)`)
 Private to this module: other modules must not import it.
 Module doc: docs/modules/M09_Ingestion_and_User_Verification.md §2, §8
 """
@@ -81,9 +81,9 @@ def validate_poster_bytes(image: bytes, mime: str) -> str:
     return detected
 
 
-def load_poster_prompt() -> tuple[str, str, str]:
-    """Load `(version, system_instruction, user_prompt)` from `prompts/poster/v1.md`."""
-    text = _PROMPT_PATH.read_text(encoding="utf-8")
+def load_poster_prompt(path: Path | None = None) -> tuple[str, str, str]:
+    """Load `(version, system_instruction, user_prompt)` from `prompts/poster/v1.md` (or `path`)."""
+    text = (path or _PROMPT_PATH).read_text(encoding="utf-8")
     match = re.match(r"^---\n(.*?)\n---\n(.*)$", text, re.DOTALL)
     if not match:
         return POSTER_PROMPT_VERSION, "", ""

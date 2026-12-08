@@ -244,6 +244,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ING-03 option C (M9 module, written by M3): /sources lists new HCMUS article links; its
     # "Gửi thông báo này" form posts to /submit/url above.
     app.include_router(ingestion_web.sources_router, dependencies=[Depends(require_user)])
+    # Plan 4B: POST /internal/ingest/facebook (HMAC, no session) only when INGEST_WEBHOOK_SECRET is set.
+    ingestion_web.configure_facebook_ingest(app, cfg)
     verification_handlers.register()
     # M7 (recommendation): / (public landing when anonymous, home when signed in),
     # /recommendations, hide / not interested, /partials/for-me/{id}; handlers.

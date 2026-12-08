@@ -42,6 +42,11 @@ def test_columns() -> None:
         "fetch_error": ("TEXT", True),
         "status": ("TEXT", False),
         "outcome": ("JSONB", False),
+        "source": ("TEXT", True),
+        "source_post_id": ("TEXT", True),
+        "source_page_id": ("TEXT", True),
+        "claimed_at": ("TIMESTAMP WITH TIME ZONE", True),
+        "attempts": ("INTEGER", False),
         "created_at": ("TIMESTAMP WITH TIME ZONE", False),
     }
 
@@ -52,11 +57,16 @@ EXPECTED_CONSTRAINTS = {
     "ck_raw_announcements_input_type_valid",
     "ck_raw_announcements_fetch_status_valid",
     "ck_raw_announcements_status_valid",
+    "ck_raw_announcements_source_valid",
+    "ck_raw_announcements_source_post_id_with_source",
+    "ck_raw_announcements_attempts_non_negative",
 }
 EXPECTED_INDEXES = {
     "ix_raw_announcements_content_hash",
     "ix_raw_announcements_url",
     "ix_raw_announcements_submitted_by_created_at",
+    "uq_raw_announcements_source_post",
+    "ix_raw_announcements_source_queue",
 }
 
 

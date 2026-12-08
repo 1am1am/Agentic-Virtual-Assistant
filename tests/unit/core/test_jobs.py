@@ -36,7 +36,7 @@ class FakeScheduler:
 def test_register_jobs_adds_each_job_once_per_id() -> None:
     scheduler = FakeScheduler()
     jobs.register_jobs(scheduler)
-    assert len(scheduler.added) == 5
+    assert len(scheduler.added) == 6
     expected = [
         (jobs.run_auth_cleanup, jobs.AUTH_CLEANUP_JOB_ID, {"hours": 1}),
         (jobs.run_drl_sweep, jobs.DRL_SWEEP_JOB_ID, {"hours": 1}),
@@ -55,14 +55,14 @@ def test_register_jobs_adds_each_job_once_per_id() -> None:
             "coalesce": True,
         }
     ids = [kwargs["id"] for _, kwargs in scheduler.added]
-    assert len(set(ids)) == 5
+    assert len(set(ids)) == 6
 
 
 def test_register_jobs_adds_the_source_links_check_every_three_hours() -> None:
     """ING-03 option C: the listing pages are read every `interval_hours` of sources.yaml (3)."""
     scheduler = FakeScheduler()
     jobs.register_jobs(scheduler)
-    args, kwargs = scheduler.added[-1]
+    args, kwargs = scheduler.added[4]
     assert args == (jobs.run_source_links, "interval")
     assert kwargs == {
         "hours": 3,
@@ -71,6 +71,32 @@ def test_register_jobs_adds_the_source_links_check_every_three_hours() -> None:
         "max_instances": 1,
         "coalesce": True,
     }
+
+
+def test_register_jobs_adds_the_ingest_queue_every_two_minutes() -> None:
+    """Plan 4B: pushed posts are processed every `facebook_queue.interval_minutes` (2)."""
+    scheduler = FakeScheduler()
+    jobs.register_jobs(scheduler)
+    args, kwargs = scheduler.added[-1]
+    assert args == (jobs.run_ingest_queue, "interval")
+    assert kwargs == {
+        "minutes": 2,
+        "id": jobs.INGEST_QUEUE_JOB_ID,
+        "replace_existing": True,
+        "max_instances": 1,
+        "coalesce": True,
+    }
+
+
+def test_the_ingest_queue_job_never_raises(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken() -> int:
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(jobs.ingestion_jobs, "process_ingest_queue", broken)
+    assert jobs.run_ingest_queue() is False
+    assert "RuntimeError" in caplog.text and "secret detail" not in caplog.text
 
 
 def test_the_source_links_job_gets_the_clock_and_never_raises(
@@ -262,7 +288,7 @@ def test_lifespan_starts_and_stops_the_scheduler(monkeypatch: pytest.MonkeyPatch
         async with jobs.lifespan(_app_with("s" * 32)):
             assert scheduler.started
             assert scheduler.shutdown_args is None
-            assert len(scheduler.added) == 5
+            assert len(scheduler.added) == 6
 
     asyncio.run(run())
     assert started == [True]
