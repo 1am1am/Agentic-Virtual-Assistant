@@ -34,11 +34,7 @@
           <div class="cq-target-progress__head">
             <div>
               <strong>Tiến độ mục tiêu học kỳ ({{ summary.total_expected_min | points }} / {{ summary.target_total | points }} điểm · {{ [pct_target, 100] | min }}%)</strong>
-              <p>Còn thiếu <strong>{{ "%g"|format(summary.gap) }} điểm</strong> theo mức Dự kiến
-                {% if gap_after_potential < summary.gap %}
-                  · còn <strong>{{ "%g"|format(gap_after_potential) }} điểm</strong> nếu hoàn thành cả mức Tiềm năng.
-                {% else %}.{% endif %}
-              </p>
+              <p>Mục tiêu học kỳ: <strong>{{ summary.target_total | points }}</strong> · Còn thiếu: <strong>{{ "%g"|format(summary.gap) }} điểm</strong>{% if gap_after_potential < summary.gap %} (còn <strong>{{ "%g"|format(gap_after_potential) }} điểm</strong> nếu tính cả Tiềm năng){% endif %}</p>
             </div>
             <span class="cq-target-gap-pill">Thiếu {{ "%g"|format(summary.gap) }} đ</span>
           </div>
