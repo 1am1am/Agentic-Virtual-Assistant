@@ -33,6 +33,7 @@
     {% if error_message_vi %}<div role="alert" class="error-banner form-errors" tabindex="-1">{{ icon("alert") }}<p><strong>{{ error_message_vi }}</strong></p></div>{% endif %}
     {% set report_errors = (field_errors|default({})).values()|list %}
     {% set is_time_field = rf_key in ('start', 'end', 'registration_deadline') %}
+    {% set has_help = is_time_field or rf_key in ('explicit_drl', 'eligibility') %}
     <label for="corrected-value">
       <strong>Giá trị đính chính (nếu bạn đồng ý cập nhật)</strong>
     </label>
@@ -42,10 +43,12 @@
       name="corrected_value"
       value="{{ (corrected_value or '') if corrected_value is defined else prefill_val }}"
       placeholder="{{ 'YYYY-MM-DDTHH:MM' if is_time_field else 'Nhập giá trị đúng...' }}"
-      {%- if is_time_field or report_errors %} aria-describedby="{% if is_time_field %}corrected-value-help{% endif %}{% if is_time_field and report_errors %} {% endif %}{% if report_errors %}corrected-value-error{% endif %}"{% endif %}
+      {%- if has_help or report_errors %} aria-describedby="{% if has_help %}corrected-value-help{% endif %}{% if has_help and report_errors %} {% endif %}{% if report_errors %}corrected-value-error{% endif %}"{% endif %}
       {%- if report_errors %} aria-invalid="true"{% endif %}
     >
-    {% if is_time_field %}<small id="corrected-value-help" class="cq-hint">Giờ Việt Nam, dạng 2026-12-01T08:00. Chưa rõ giờ thì chỉ nhập ngày 2026-12-01.</small>{% endif %}
+    {% if is_time_field %}<small id="corrected-value-help" class="cq-hint">Giờ Việt Nam, dạng 2026-12-01T08:00. Chưa rõ giờ thì chỉ nhập ngày 2026-12-01.</small>
+    {%- elif rf_key == 'explicit_drl' %}<small id="corrected-value-help" class="cq-hint">Ghi đúng như thông báo, ví dụ "Cộng 5 điểm" hoặc "3 đến 5 điểm". Nhập "Không có" nếu thông báo không ghi điểm.</small>
+    {%- elif rf_key == 'eligibility' %}<small id="corrected-value-help" class="cq-hint">Ví dụ "Tất cả sinh viên" hoặc "Sinh viên năm 1 khoa CNTT".</small>{% endif %}
     {% if report_errors %}<small id="corrected-value-error" class="cq-field-error">{{ icon("x") }}<span>{% for message in report_errors %}{{ message }}{% if not loop.last %} {% endif %}{% endfor %}</span></small>{% endif %}
     <div class="report-resolution-actions">
       <button type="submit" name="decision" value="accept" class="btn-primary">Chấp nhận và cập nhật</button>
