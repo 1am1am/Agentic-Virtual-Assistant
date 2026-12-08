@@ -36,7 +36,7 @@ from app.contracts.enums import (
     ParticipantRole,
     ValueSource,
 )
-from app.core.deps import get_db, require_user
+from app.core.deps import get_db, optional_user
 from app.core.errors import LLMOutputInvalidError, LLMUnavailableError, NotFoundError
 from app.core.templating import templates
 from app.core.urls import safe_next
@@ -48,6 +48,9 @@ from app.modules.catalog.summary import CHANGE_SUMMARY_PROMPT_VERSION, generate_
 from app.modules.drl.regulation import get_active_regulation
 
 router = APIRouter()
+# Guests may browse: /activities and /activities/{id} (published only). Mounted WITHOUT require_user
+# by app/main.py; every other catalog route stays on `router` (login required).
+public_router = APIRouter()
 _VOCAB = Path(__file__).resolve().parents[3] / "data/vocab"
 _CAMPUSES = {
     code: data["name"]
@@ -370,7 +373,7 @@ def _empty_date_as_none(value: object) -> object:
 _OptionalFilterDate = Annotated[date | None, BeforeValidator(_empty_date_as_none)]
 
 
-@router.get("/activities", response_class=HTMLResponse)
+@public_router.get("/activities", response_class=HTMLResponse)
 def catalog_list(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
@@ -427,19 +430,25 @@ def catalog_list(
     )
 
 
-@router.get("/activities/{activity_id:uuid}", response_class=HTMLResponse)
+@public_router.get("/activities/{activity_id:uuid}", response_class=HTMLResponse)
 def catalog_detail(
     request: Request,
     activity_id: UUID,
     db: Annotated[Session, Depends(get_db)],
-    user: Annotated[CurrentUser, Depends(require_user)],
+    user: Annotated[CurrentUser | None, Depends(optional_user)],
     back: str | None = None,
 ) -> HTMLResponse:
-    """Render activity detail with the moderation visibility exception for admins."""
+    """Render activity detail with the moderation visibility exception for admins.
+
+    A guest (no login) sees published activities only; the personal panels (track, conflicts, ĐRL,
+    for me, feedback, history) are replaced by a login prompt.
+    """
     try:
-        activity = service.get_activity(db, activity_id, viewer_user_id=user.id)
+        activity = service.get_activity(
+            db, activity_id, viewer_user_id=user.id if user is not None else None
+        )
     except NotFoundError:
-        if getattr(request.state, "user_role", None) != "admin":
+        if user is None or getattr(request.state, "user_role", None) != "admin":
             raise
         activity = service.get_activity_for_admin(db, activity_id)
         if activity.status != ActivityStatus.PENDING_REVIEW:
@@ -451,6 +460,7 @@ def catalog_detail(
         tag_labels=_TAGS,
         back_url=back,
     )
+    context["guest"] = user is None
     return templates.TemplateResponse(request, "catalog/detail.html", context)
 
 
