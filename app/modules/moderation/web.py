@@ -6,6 +6,7 @@ Routes and partials of this module. Edge layer: may call any module's service.py
 
 from __future__ import annotations
 
+from datetime import datetime
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -17,6 +18,7 @@ from app.contracts.common import CurrentUser
 from app.core.deps import get_db, require_admin
 from app.core.errors import InvalidStateError, ValidationError
 from app.core.templating import templates
+from app.modules.catalog.service import admin_catalog
 from app.modules.moderation import service as moderation_service
 
 router = APIRouter(tags=["admin"], dependencies=[Depends(require_admin)])
@@ -100,14 +102,19 @@ def _queue_context(
     admin: CurrentUser,
     *,
     source_filter: str,
+    title: str = "",
+    page: int = 1,
     done: str | None = None,
     error_message_vi: str | None = None,
     error_activity_id: UUID | None = None,
+    form_values: dict[str, str] | None = None,
 ) -> dict[str, object]:
     policy = moderation_service.load_moderation_policy()
-    items = moderation_service.list_pending_queue(
+    results = moderation_service._page_pending_queue(
         db,
-        source_filter=None if source_filter == "all" else source_filter,
+        source_filter=source_filter,
+        title=title,
+        page=page,
         policy=policy,
     )
     flash_messages: list[dict[str, str]] = []
@@ -115,7 +122,9 @@ def _queue_context(
         flash_messages.append({"level": "success", "text": _DONE_MESSAGES_VI[done]})
     return {
         "user": admin,
-        "items": items,
+        "items": results.items,
+        "results": results,
+        "title_filter": title,
         "source_filter": source_filter,
         "source_options": _SOURCE_OPTIONS,
         "source_labels": _SOURCE_LABELS_VI,
@@ -125,13 +134,18 @@ def _queue_context(
         "flash_messages": flash_messages,
         "error_message_vi": error_message_vi,
         "error_activity_id": error_activity_id,
+        "form_values": form_values or {},
     }
 
 
-def _moderation_redirect_url(*, source_filter: str, done: str) -> str:
-    params: dict[str, str] = {"done": done}
+def _moderation_redirect_url(*, source_filter: str, done: str, title: str, page: int) -> str:
+    params: dict[str, str | int] = {"done": done}
     if source_filter and source_filter != "all":
         params["source"] = source_filter
+    if title:
+        params["q"] = title
+    if page > 1:
+        params["page"] = page
     return f"/admin/moderation?{urlencode(params)}"
 
 
@@ -139,13 +153,22 @@ def _moderation_redirect_url(*, source_filter: str, done: str) -> str:
 def moderation_queue_page(
     request: Request,
     source: str | None = Query(default=None),
+    q: str = Query(default="", max_length=160),
+    page: int = Query(default=1, ge=1),
     done: str | None = Query(default=None),
     db: Session = Depends(get_db),
     admin: CurrentUser = Depends(require_admin),
 ) -> HTMLResponse:
     """Render the admin moderation queue with optional source filter."""
     source_filter = _normalize_source_filter(source)
-    ctx = _queue_context(db, admin, source_filter=source_filter, done=done)
+    ctx = _queue_context(
+        db,
+        admin,
+        source_filter=source_filter,
+        title=q.strip(),
+        page=page,
+        done=done,
+    )
     return templates.TemplateResponse(request, "admin/moderation.html", ctx)
 
 
@@ -153,14 +176,19 @@ def moderation_queue_page(
 def approve_moderation_item(
     request: Request,
     activity_id: UUID,
-    note_vi: str = Form(default=""),
+    note_vi: str = Form(default="", max_length=300),
+    version: datetime | None = Form(default=None),
     source: str = Form(default="all"),
+    q: str = Form(default="", max_length=160),
+    page: int = Form(default=1, ge=1),
     db: Session = Depends(get_db),
     admin: CurrentUser = Depends(require_admin),
 ) -> Response:
     """Approve a pending-review activity -> PUBLISHED, write revision, and notify submitter."""
     source_filter = _normalize_source_filter(source)
     try:
+        if version is not None:
+            admin_catalog.lock_version(db, activity_id, version)
         moderation_service.approve_activity(
             db,
             admin.id,
@@ -172,12 +200,19 @@ def approve_moderation_item(
             db,
             admin,
             source_filter=source_filter,
+            title=q.strip(),
+            page=page,
             error_message_vi=exc.message_vi,
             error_activity_id=activity_id,
         )
         return templates.TemplateResponse(request, "admin/moderation.html", ctx, status_code=409)
     return RedirectResponse(
-        url=_moderation_redirect_url(source_filter=source_filter, done="approved"),
+        url=_moderation_redirect_url(
+            source_filter=source_filter,
+            done="approved",
+            title=q.strip(),
+            page=page,
+        ),
         status_code=303,
     )
 
@@ -187,8 +222,11 @@ def reject_moderation_item(
     request: Request,
     activity_id: UUID,
     reason_preset: str = Form(default=""),
-    reason_vi: str = Form(default=""),
+    reason_vi: str = Form(default="", max_length=500),
+    version: datetime | None = Form(default=None),
     source: str = Form(default="all"),
+    q: str = Form(default="", max_length=160),
+    page: int = Form(default=1, ge=1),
     db: Session = Depends(get_db),
     admin: CurrentUser = Depends(require_admin),
 ) -> Response:
@@ -196,6 +234,8 @@ def reject_moderation_item(
     source_filter = _normalize_source_filter(source)
     try:
         resolved_reason = _resolve_reject_reason(reason_preset, reason_vi)
+        if version is not None:
+            admin_catalog.lock_version(db, activity_id, version)
         moderation_service.reject_activity(
             db,
             admin.id,
@@ -207,8 +247,11 @@ def reject_moderation_item(
             db,
             admin,
             source_filter=source_filter,
+            title=q.strip(),
+            page=page,
             error_message_vi=exc.message_vi,
             error_activity_id=activity_id,
+            form_values={"reason_preset": reason_preset, "reason_vi": reason_vi},
         )
         return templates.TemplateResponse(request, "admin/moderation.html", ctx, status_code=422)
     except InvalidStateError as exc:
@@ -216,11 +259,18 @@ def reject_moderation_item(
             db,
             admin,
             source_filter=source_filter,
+            title=q.strip(),
+            page=page,
             error_message_vi=exc.message_vi,
             error_activity_id=activity_id,
         )
         return templates.TemplateResponse(request, "admin/moderation.html", ctx, status_code=409)
     return RedirectResponse(
-        url=_moderation_redirect_url(source_filter=source_filter, done="rejected"),
+        url=_moderation_redirect_url(
+            source_filter=source_filter,
+            done="rejected",
+            title=q.strip(),
+            page=page,
+        ),
         status_code=303,
     )

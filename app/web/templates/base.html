@@ -30,9 +30,6 @@
   ("ĐRL của tôi", ["/dashboard"]),
   ("Lịch", ["/calendar"]),
 ] -%}
-{%- if is_admin|default(false) -%}
-  {%- set nav_items = nav_items + [("Quản trị", ["/admin"])] -%}
-{%- endif -%}
 {%- set htmx_config = {
   "allowScriptTags": false,
   "timeout": 20000,
@@ -76,6 +73,9 @@
             <li><a href="/submissions">Bài tôi đã gửi</a></li>
             <li><a href="/notifications">Thông báo</a></li>
             <li><a href="/regulation">Quy định ĐRL</a></li>
+            {% if is_admin|default(false) %}
+            <li><a href="/admin"{% if path == "/admin" or path.startswith("/admin/") %} aria-current="location"{% endif %}>Quản trị</a></li>
+            {% endif %}
             <li>
               <form method="post" action="/logout">
                 <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
