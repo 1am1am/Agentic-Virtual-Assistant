@@ -263,6 +263,8 @@ def test_high_and_medium_are_published_without_a_submitter_and_the_rest_waits(
     assert states[HIGH_URL].kind == "auto_published"
     assert states[LOW_URL].kind == "auto_skipped"
     assert states[LOW_URL].reason_vi == "Không tự đăng: AI chưa đủ tự tin (mức thấp)."
+    assert states[LOW_URL].hidden is True  # low confidence: no send button on /sources
+    assert states[BLOCKED_URL].hidden is False  # the app could not read it: a student may send it
     assert states[BLOCKED_URL].reason_vi == (
         "Trang web này không cho phép đọc tự động theo robots.txt."
     )
@@ -289,7 +291,7 @@ def test_max_per_run_limits_the_gemini_calls(
     assert fetched == [HIGH_URL, MEDIUM_URL]
 
 
-def test_sources_page_links_published_ones_and_keeps_the_send_form_for_the_others(
+def test_sources_page_links_published_ones_hides_low_confidence_and_keeps_the_send_form_for_the_others(
     auto_env: None,
     session_factory: sessionmaker[Session],
     login_as: Callable[..., TestClient],
@@ -311,11 +313,12 @@ def test_sources_page_links_published_ones_and_keeps_the_send_form_for_the_other
     html = login_as("sv.auto@example.com").get("/sources").text
     assert "Bài mới được hệ thống tự trích xuất và tự đăng khi AI đủ tự tin" in html
     assert f'<a href="/activities/{high_id}">Đã tự đăng</a>' in html
-    assert "Không tự đăng: AI chưa đủ tự tin (mức thấp)." in html
-    # Low, blocked and not-yet-read links keep the normal send form; published ones do not.
-    assert html.count('action="/submit/url"') == 3
+    assert "Đã ẩn: AI chưa đủ tự tin (mức thấp)." in html
+    # Blocked and not-yet-read links keep the normal send form; published and low ones do not.
+    assert html.count('action="/submit/url"') == 2
     assert f'name="url" value="{HIGH_URL}"' not in html
-    assert f'name="url" value="{LOW_URL}"' in html
+    assert f'name="url" value="{LOW_URL}"' not in html
+    assert f'name="url" value="{BLOCKED_URL}"' in html
 
 
 def test_reports_on_an_activity_without_a_submitter_wait_for_the_higher_threshold(

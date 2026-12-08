@@ -46,3 +46,5 @@
 .source-done a { display: inline-flex; align-items: center; min-block-size: var(--cq-tap); }
 .source-done__state { display: inline-flex; align-items: center; gap: var(--cq-s1); color: var(--cq-ink-2); }
 .source-done__state .cq-icon { flex: none; inline-size: 1em; block-size: 1em; color: var(--cq-success); }
+/* a link the app hid (not an activity, past, low confidence): muted text and icon, the reason in words */
+.source-done__state--hidden, .source-done__state--hidden .cq-icon { color: var(--cq-muted); }

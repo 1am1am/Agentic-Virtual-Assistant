@@ -83,7 +83,7 @@ def test_sources_list_links_mark_sent_ones_and_escape_titles(
     assert page.status_code == 200
     html = page.text
     assert "Thông báo mới từ trang của Trường và Khoa" in html
-    assert "mỗi 3 giờ" in html
+    assert "lúc 7:00, 13:00 và 17:00 mỗi ngày" in html
     # Already submitted by someone: marked, no second "send" form; who sent it is never shown.
     assert "Đã có người gửi" in html
     assert "sv.sender" not in html

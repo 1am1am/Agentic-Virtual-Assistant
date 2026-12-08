@@ -1,4 +1,4 @@
-{# /sources: newest article links of public HCMUS pages (ING-03 options C and B) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md, DESIGN.md | Status: card layout (UI task, 2026-12-07): one cream tray per source, one white card per link nobody has sent yet, a compact "Đã xử lý" list for the rest. Styles: static/css/sources.css. Exactly ONE post form lives in this file: the macro below, used in a loop (tests/unit/verification/test_web_and_templates.py counts the forms in the raw text, comments included). #}
+{# /sources: newest article links of public HCMUS pages (ING-03 options C and B) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md, DESIGN.md | Status: card layout (UI task, 2026-12-07): one cream tray per source, one white card per link nobody has sent yet, a compact "Đã xử lý" list for the rest (published, sent, or hidden by the app: 2026-12-08). Styles: static/css/sources.css. Exactly ONE post form lives in this file: the macro below, used in a loop (tests/unit/verification/test_web_and_templates.py counts the forms in the raw text, comments included). #}
 {% extends "base.html" %}
 {% from "components/empty_state.html" import empty_state %}
 {% from "components/icon.html" import icon %}
@@ -29,9 +29,10 @@
   <header>
     <h1>Thông báo mới từ trang của Trường và Khoa</h1>
     <p>
-      Hệ thống đọc các trang tin công khai mỗi {{ interval_hours }} giờ và liệt kê bài mới nhất.
+      Hệ thống đọc các trang tin công khai lúc {{ run_hours_vi }} mỗi ngày và liệt kê bài mới nhất.
       {% if auto_publish %}
-        Bài mới được hệ thống tự trích xuất và tự đăng khi AI đủ tự tin. Với bài chưa được đăng, bấm
+        Bài mới được hệ thống tự trích xuất và tự đăng khi AI đủ tự tin. Bài không phải hoạt động, đã diễn ra
+        hoặc AI chưa đủ tin cậy sẽ không được đăng và được ẩn vào mục "Đã xử lý". Với các bài còn lại, bấm
         "Gửi thông báo này" để gửi; bạn sẽ là người kiểm tra các thông tin AI chưa chắc chắn.
       {% else %}
         Bấm "Gửi thông báo này" để hệ thống trích xuất hoạt động; bạn sẽ là người kiểm tra các thông
@@ -45,11 +46,12 @@
   {% endif %}
 
   {% for snap in snapshots %}
-    {#- Count first: a link is "done" when the app published it or a student sent it; every other link is still open. -#}
+    {#- Count first: a link is "done" when the app published it, a student sent it, or the app hid it (not an activity,
+        past event, low confidence: state.hidden); every other link is still open. -#}
     {% set ns = namespace(todo=0, done=0) %}
     {% for link in snap.links %}
       {% set state = states.get(link.url) %}
-      {% if state and state.kind in ("auto_published", "sent") %}
+      {% if state and (state.kind in ("auto_published", "sent") or state.hidden) %}
         {% set ns.done = ns.done + 1 %}
       {% else %}
         {% set ns.todo = ns.todo + 1 %}
@@ -70,7 +72,7 @@
         <ul class="source-cards">
           {% for link in snap.links %}
             {% set state = states.get(link.url) %}
-            {% if not (state and state.kind in ("auto_published", "sent")) %}
+            {% if not (state and (state.kind in ("auto_published", "sent") or state.hidden)) %}
               {{ source_card(link, state, "source-" ~ snap.code ~ "-link-" ~ loop.index, csrf_field_name, csrf_token) }}
             {% endif %}
           {% endfor %}
@@ -84,13 +86,19 @@
         <ul class="source-done">
           {% for link in snap.links %}
             {% set state = states.get(link.url) %}
-            {% if state and state.kind in ("auto_published", "sent") %}
+            {% if state and (state.kind in ("auto_published", "sent") or state.hidden) %}
               <li>
                 <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
+                {% if state.hidden %}
+                <span class="source-done__state source-done__state--hidden">
+                  {{ icon("info") }}Đã ẩn: {{ (state.reason_vi or "không đăng")|replace("Không tự đăng: ", "") }}
+                </span>
+                {% else %}
                 <span class="source-done__state">
                   {{ icon("check") }}
                   {% if state.kind == "auto_published" %}<a href="/activities/{{ state.activity_id }}">Đã tự đăng</a>{% else %}Đã có người gửi{% endif %}
                 </span>
+                {% endif %}
               </li>
             {% endif %}
           {% endfor %}

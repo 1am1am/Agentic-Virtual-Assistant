@@ -342,6 +342,9 @@ _CONFIDENCE_VI = {
     ConfidenceLevel.HIGH: "cao",
 }
 AUTO_SKIP_PREFIX_VI = "Không tự đăng: "
+AUTO_SKIP_CANCEL_VI = "Thông báo hủy hoặc dời lịch cần người xác nhận."
+AUTO_SKIP_PAST_VI = "Hoạt động đã diễn ra."
+AUTO_SKIP_LOW_CONFIDENCE_VI = "AI chưa đủ tự tin"
 
 
 @dataclass(frozen=True)
@@ -378,12 +381,12 @@ def auto_publish_refusal_vi(
     'AI chưa đủ tự tin (mức thấp).'
     """
     if norm.notice.kind != NoticeKind.NONE or norm.is_cancellation_notice:
-        return "Thông báo hủy hoặc dời lịch cần người xác nhận."
+        return AUTO_SKIP_CANCEL_VI
     last_moment = norm.end_at or norm.start_at
     if norm.is_past_event or (last_moment is not None and last_moment < now):
-        return "Hoạt động đã diễn ra."
+        return AUTO_SKIP_PAST_VI
     if _CONFIDENCE_RANK[norm.confidence_level] < _CONFIDENCE_RANK[policy.min_confidence]:
-        return f"AI chưa đủ tự tin (mức {_CONFIDENCE_VI[norm.confidence_level]})."
+        return f"{AUTO_SKIP_LOW_CONFIDENCE_VI} (mức {_CONFIDENCE_VI[norm.confidence_level]})."
     return None
 
 

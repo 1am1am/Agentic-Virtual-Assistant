@@ -57,7 +57,7 @@ app.modules.extraction.service.uncertainty(a: app.contracts.extraction.Normalize
 app.modules.ingestion.jobs.ingest_queue_interval_minutes() -> 'int'
 app.modules.ingestion.jobs.process_ingest_queue() -> 'int'
 app.modules.ingestion.jobs.refresh_source_links(now: 'datetime') -> 'int'
-app.modules.ingestion.jobs.source_links_interval_hours() -> 'int'
+app.modules.ingestion.jobs.source_links_run_hours() -> 'list[int]'
 app.modules.ingestion.service.fetch_url(url: 'str') -> 'FetchResult'
 app.modules.ingestion.service.get_raw_text(db: 'Session', raw_announcement_id: 'UUID') -> 'str | None'
 app.modules.ingestion.service.get_submission(db: 'Session', user_id: 'UUID', raw_announcement_id: 'UUID') -> 'SubmissionDTO'
