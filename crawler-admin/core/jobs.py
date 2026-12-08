@@ -1,11 +1,12 @@
 """Chạy job cào (bằng tay hoặc theo lịch), lưu lịch sử vào SQLite."""
+
 from __future__ import annotations
 
 import json
 import sqlite3
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .config_store import ConfigStore
@@ -13,7 +14,7 @@ from .crawlers import CRAWLERS, Fetch, default_fetch
 
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class AlreadyRunning(Exception):
@@ -26,7 +27,7 @@ class JobManager:
         self.fetch = fetch
         self.db_path = str(db_path)
         self._lock = threading.Lock()
-        self._running: dict[str, int] = {}          # source_id -> job_id
+        self._running: dict[str, int] = {}  # source_id -> job_id
         self._stop_flags: dict[int, threading.Event] = {}
         self._pool = ThreadPoolExecutor(max_workers=store.load().settings.max_concurrent_jobs)
         with self._db() as db:
@@ -36,8 +37,10 @@ class JobManager:
                 status TEXT, items INTEGER DEFAULT 0,
                 started_at TEXT, finished_at TEXT, error TEXT, output_file TEXT)""")
             # job đang chạy dở khi server tắt => đánh dấu lỗi
-            db.execute("UPDATE jobs SET status='failed', error='Server khởi động lại' "
-                       "WHERE status IN ('queued','running')")
+            db.execute(
+                "UPDATE jobs SET status='failed', error='Server khởi động lại' "
+                "WHERE status IN ('queued','running')"
+            )
 
     def _db(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=10)
@@ -59,7 +62,9 @@ class JobManager:
             with self._db() as db:
                 cur = db.execute(
                     "INSERT INTO jobs (source_id, source_name, trigger, status, started_at) "
-                    "VALUES (?,?,?,?,?)", (src.id, src.name, trigger, "queued", now_iso()))
+                    "VALUES (?,?,?,?,?)",
+                    (src.id, src.name, trigger, "queued", now_iso()),
+                )
                 job_id = cur.lastrowid
             self._running[source_id] = job_id
             self._stop_flags[job_id] = threading.Event()
@@ -94,8 +99,11 @@ class JobManager:
 
     def last_finished(self, source_id: str) -> str | None:
         with self._db() as db:
-            row = db.execute("SELECT started_at FROM jobs WHERE source_id=? AND trigger='schedule' "
-                             "ORDER BY id DESC LIMIT 1", (source_id,)).fetchone()
+            row = db.execute(
+                "SELECT started_at FROM jobs WHERE source_id=? AND trigger='schedule' "
+                "ORDER BY id DESC LIMIT 1",
+                (source_id,),
+            ).fetchone()
         return row["started_at"] if row else None
 
     # ---------- chạy thật ----------
@@ -119,7 +127,9 @@ class JobManager:
             status = "stopped" if stop.is_set() else "success"
             self._update(job_id, status=status, items=items, finished_at=now_iso())
         except Exception as e:
-            self._update(job_id, status="failed", items=items, finished_at=now_iso(), error=str(e)[:500])
+            self._update(
+                job_id, status="failed", items=items, finished_at=now_iso(), error=str(e)[:500]
+            )
         finally:
             with self._lock:
                 self._running.pop(source_id, None)
