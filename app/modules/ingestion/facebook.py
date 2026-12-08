@@ -30,7 +30,7 @@ import hmac
 import json
 import logging
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from email import policy as email_policy
@@ -471,18 +471,23 @@ def reclaim_stuck(db: Session, now: datetime, config: QueueConfig) -> int:
     return len(rows)
 
 
-def claim_next(db: Session, now: datetime) -> UUID | None:
+def claim_next(db: Session, now: datetime, *, exclude: Collection[UUID] = ()) -> UUID | None:
     """[db, no commit] Take the oldest waiting pushed row: `processing`, `claimed_at`, attempts+1.
 
     `FOR UPDATE SKIP LOCKED`: a row locked by another run is skipped, so two overlapping runs never
-    take the same post. The caller commits before any LLM call.
+    take the same post. `exclude` lists the rows this run already took: a post released after a
+    transient failure waits for the next run instead of burning its attempts in one run. The caller
+    commits before any LLM call.
     """
+    conditions = [
+        RawAnnouncement.source.is_not(None),
+        RawAnnouncement.status == RawStatus.RECEIVED.value,
+    ]
+    if exclude:
+        conditions.append(RawAnnouncement.id.not_in(list(exclude)))
     row = db.scalars(
         select(RawAnnouncement)
-        .where(
-            RawAnnouncement.source.is_not(None),
-            RawAnnouncement.status == RawStatus.RECEIVED.value,
-        )
+        .where(*conditions)
         .order_by(RawAnnouncement.created_at, RawAnnouncement.id)
         .limit(1)
         .with_for_update(skip_locked=True)
@@ -567,7 +572,8 @@ def process_ingest_queue(
 
     1. Reclaim stuck rows (own transaction).
     2. Up to `max_items` times, while the run is inside `time_budget_s`: claim one row and commit,
-       then process it in a new transaction; a transient failure rolls back and releases the row.
+       then process it in a new transaction; a transient failure rolls back and releases the row,
+       which the same run never takes again (retries are at least one run apart).
     Never raises for one bad post (IO-19).
     """
     cfg = config or load_queue_config()
@@ -577,14 +583,16 @@ def process_ingest_queue(
         reclaim_stuck(db, now(), cfg)
         db.commit()
     finished = 0
+    taken: set[UUID] = set()
     for _ in range(cfg.max_items):
         if clock() - started >= cfg.time_budget_s:
             break
         with session_factory() as db:
-            raw_id = claim_next(db, now())
+            raw_id = claim_next(db, now(), exclude=taken)
             db.commit()
         if raw_id is None:
             break
+        taken.add(raw_id)
         with session_factory() as db:
             try:
                 done = process_claimed(db, raw_id, transcribe=read_images, config=cfg)
