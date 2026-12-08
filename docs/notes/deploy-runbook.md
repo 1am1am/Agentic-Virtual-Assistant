@@ -42,6 +42,8 @@ Source: `.env.production.example`. One `KEY=value` per line, no spaces, no inlin
 | `GEMINI_API_KEY` | yes | Type it yourself in `nano` |
 | `GEMINI_MODEL`, `GEMINI_EMBED_MODEL` | yes | Model IDs the team confirmed (D-01). While empty, `/health` shows `llm: misconfigured` and calls fail. The guard does not check them |
 | `EXTRACTION_PROVIDER` | yes | Default provider. Set `gemini` during canary and `jev` after approval for the general rollout. |
+| `DRL_TAGGER_PROVIDER` | optional | `gemini` by default. Set `jev` for M5 with the TypeSafe key present. |
+| `TEXT_EMBEDDINGS_PROVIDER` | optional | `gemini` by default. Set `lexical` for deterministic catalog dedup and regulation search. |
 | `JEV_CANARY_USER_IDS` | optional | JSON array of account UUIDs for the Jev v23 canary while Gemini is the default. Use `[]` to clear the cohort. |
 | `TYPESAFE_API_KEY` | for Jev | Set on the server through the existing secret workflow |
 | `TYPESAFE_MODEL`, `TYPESAFE_MAX_CALLS_PER_MINUTE`, `JEV_EXTRACTION_TIMEOUT_SECONDS` | for Jev | Pilot values are `jev-1.14.0`, 30 calls/minute and 18 seconds per extraction |
@@ -234,6 +236,21 @@ canary acceptance. Keep `JEV_GEMINI_ASSIST=false`. To roll back the provider, se
 `EXTRACTION_PROVIDER=gemini` and `JEV_CANARY_USER_IDS=[]`. Recreate `app`, then
 check health and processing with a new submission. Use section 4 for an image rollback.
 
+#### ĐRL and text embeddings
+
+After the release is reviewed, set `DRL_TAGGER_PROVIDER=jev` for new evaluations
+and re-evaluations. Check that a newly published activity gets an evaluation with
+`rules-1.0.0+drl_tagger/v3` and that `drl_tagger` usage records a Jev model.
+The regular hourly sweep still handles activities that lack an evaluation.
+
+Set `TEXT_EMBEDDINGS_PROVIDER=lexical` to use the tested Python policy in M6 and
+M4. Check that potential duplicates go to user confirmation and run a lookup
+with the regulation passages feature enabled in the evaluation environment.
+Stored vectors remain available for rollback. Set the relevant provider
+back to `gemini` and recreate `app` to roll back either change.
+
+[ĐRL benchmark](../../prompts/drl_tagger/2026-12-08_drl_jev.md)
+
 ### 3.2 Jev usage budget
 
 Set the monthly allowance from the available TypeSafe credit balance. Use 15,000 input tokens
@@ -255,7 +272,7 @@ SELECT (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS day_vn,
              * 0.042 / 1000000, 6) AS estimated_usd
 FROM llm_call_logs
 WHERE model_id LIKE 'jev-%'
-  AND purpose = 'extraction'
+  AND purpose IN ('extraction', 'drl_tagger')
   AND created_at >= current_timestamp - interval '7 days'
 GROUP BY 1
 ORDER BY 1;

@@ -52,15 +52,21 @@ from app.llm.logging import CallLogEntry, capture_call_logs  # noqa: E402
 
 # docs/handoff/Module_IO_Rules.md §10.3: evaluation scripts may call the catalog's pure dedup
 # functions (similarity, decide), which live in catalog/dedup.py (§10.6).
-from app.modules.catalog.dedup import decide, similarity  # noqa: E402
+from app.modules.catalog.dedup import (  # noqa: E402
+    _CONFIG,
+    _decide_scored_pair,
+    _similarity_with_config,
+    decide,
+    similarity,
+)
+from app.modules.catalog.upsert import _baseline_dates_disjoint  # noqa: E402
 from app.modules.drl.regulation import get_active_regulation  # noqa: E402
 from app.modules.drl.service import evaluate_with_rules  # noqa: E402
 
 # M5 approved on 24/11/2026 that this script calls the tagger directly (docs/modules/M05 §9:
 # tagger accuracy on golden items with M3). drl/tagger.py is not in drl.service; scripts are edge
 # code and are not scanned by tests/contract/test_layering.py.
-from app.modules.drl.tagger import PROMPT_VERSION as DRL_TAGGER_PROMPT  # noqa: E402
-from app.modules.drl.tagger import tag_activity  # noqa: E402
+from app.modules.drl.tagger import current_tagger_prompt_version, tag_activity  # noqa: E402
 from app.modules.extraction.service import current_prompt_version, extract  # noqa: E402
 from app.modules.quality.dedup_eval import (  # noqa: E402
     DedupMetrics,
@@ -102,6 +108,8 @@ BLOCKED: dict[str, str] = {}  # suite -> why it cannot run yet
 def run_dedup(
     summaries: dict[str, str | None] | None = None,
     embeddings: dict[str, list[float]] | None = None,
+    *,
+    production_policy: bool = False,
 ) -> list[PairResult]:
     """Score every golden pair with M6's similarity and decide.
 
@@ -111,15 +119,26 @@ def run_dedup(
     results = []
     for pair in load_dup_pairs():
         a, b = pair_features(pair, items, summaries=summaries, embeddings=embeddings)
-        sim = similarity(a, b)
         same_url = a.canonical_url is not None and a.canonical_url == b.canonical_url
-        disjoint = dates_disjoint(a, b)
+        if production_policy:
+            disjoint = _baseline_dates_disjoint(a, b)
+            result = _decide_scored_pair(
+                _similarity_with_config(a, b, _CONFIG),
+                same_url=same_url and not disjoint,
+                dates_disjoint=disjoint,
+                config=_CONFIG,
+            )
+            sim, decision = result.similarity, result.decision
+        else:
+            sim = similarity(a, b)
+            disjoint = dates_disjoint(a, b)
+            decision = decide(sim, same_url, disjoint)
         results.append(
             PairResult(
                 a=pair.a,
                 b=pair.b,
                 same=pair.same,
-                decision=decide(sim, same_url, disjoint),
+                decision=decision,
                 total=round(sim.total, 4),
                 same_url=same_url,
                 dates_disjoint=disjoint,
@@ -571,16 +590,22 @@ def dedup_suite(args: argparse.Namespace, run_date: date) -> int:
         source = f"`{model}` ({args.llm_mode}), text {text}" + (
             f" from `{args.from_json.name}`" if args.from_json else ""
         )
-        results = run_dedup(summaries, embeddings)
+        results = run_dedup(summaries, embeddings, production_policy=args.production_dedup_policy)
     else:
-        results = run_dedup()
+        results = run_dedup(production_policy=args.production_dedup_policy)
     metrics = score_dedup(results)
     checks = check_dedup_thresholds(metrics)
     report = render_dedup_report(run_date, metrics, checks, results, source)
+    if args.production_dedup_policy:
+        report += (
+            "\nUses the production scoring policy. Each pair represents a single incoming "
+            "activity and one visible candidate for the source URL.\n"
+        )
     payload = {
         "suite": "dedup",
         "date": run_date.isoformat(),
         "embedding": source,
+        "policy": "production" if args.production_dedup_policy else "baseline",
         "metrics": metrics.model_dump(mode="json"),
         "thresholds": [c.model_dump(mode="json") for c in checks],
         "pairs": [r.model_dump(mode="json") for r in results],
@@ -634,24 +659,39 @@ def drl_suite(args: argparse.Namespace, run_date: date) -> int:
             )
             return 2
         scores: list[DrlScore] = []
-        for case in cases:
-            result = results.get(case.item_id)
-            predicted = (
-                predicted_activity(items[case.item_id], result, case.activity) if result else None
-            )
-            if predicted is None:
-                scores.append(not_extracted(case))
-                continue
-            activity = activity_dto(case.item_id, case.activity, predicted)
-            features, organizer_level, used_fallback = tag_activity(activity, regulation)
-            options = evaluate_with_rules(activity, features, organizer_level, regulation)
-            scores.append(score_drl(case, options, features=features, used_fallback=used_fallback))
+        timings: list[int] = []
+        with capture_call_logs() as logs:
+            for case in cases:
+                result = results.get(case.item_id)
+                predicted = (
+                    predicted_activity(items[case.item_id], result, case.activity)
+                    if result
+                    else None
+                )
+                if predicted is None:
+                    scores.append(not_extracted(case))
+                    continue
+                activity = activity_dto(case.item_id, case.activity, predicted)
+                started = perf_counter()
+                features, organizer_level, used_fallback = tag_activity(activity, regulation)
+                options = evaluate_with_rules(activity, features, organizer_level, regulation)
+                timings.append(round((perf_counter() - started) * 1000))
+                scores.append(
+                    score_drl(case, options, features=features, used_fallback=used_fallback)
+                )
         settings = get_settings()
-        model = "fake" if settings.llm_mode == "fake" else settings.gemini_model
+        model = (
+            settings.typesafe_model
+            if settings.drl_tagger_provider == "jev"
+            else settings.gemini_model
+        )
+        if settings.llm_mode == "fake":
+            model = "fake"
+        tagger_prompt = current_tagger_prompt_version()
 
     regulation_name = regulation.code + (" (TEST fixture)" if regulation.is_test_fixture else "")
     source = (
-        f"{DRL_TAGGER_PROMPT} · LLM mode {args.llm_mode} · model {model} · "
+        f"{tagger_prompt} · LLM mode {args.llm_mode} · model {model} · "
         f"extraction {args.from_json.name}"
     )
     metrics = aggregate_drl(scores)
@@ -663,14 +703,21 @@ def drl_suite(args: argparse.Namespace, run_date: date) -> int:
         cases=cases,
         scores=scores,
     )
+    timings.sort()
+    p90_ms = timings[math.ceil(0.9 * len(timings)) - 1] if timings else None
+    if p90_ms is not None:
+        report += f"\nĐRL evaluation p90: {p90_ms} ms across {len(timings)} activities.\n"
     payload = {
         "suite": "drl",
         "date": run_date.isoformat(),
-        "tagger_prompt": DRL_TAGGER_PROMPT,
+        "tagger_prompt": tagger_prompt,
+        "tagger_provider": settings.drl_tagger_provider,
         "llm_mode": args.llm_mode,
         "model": model,
         "regulation": regulation.code,
         "extraction": args.from_json.name,
+        "p90_ms": p90_ms,
+        "gateway_usage": _gateway_usage(logs),
         "metrics": metrics.model_dump(mode="json"),
         "thresholds": [c.model_dump(mode="json") for c in checks],
         "scores": [s.model_dump(mode="json") for s in scores],
@@ -706,6 +753,11 @@ def main(argv: list[str] | None = None) -> int:
         help="dedup: embed the paired items through the LLM gateway (semantic signal)",
     )
     parser.add_argument(
+        "--production-dedup-policy",
+        action="store_true",
+        help="dedup: use the live missing-embedding fallback and date guards",
+    )
+    parser.add_argument(
         "--limit", type=int, default=None, help="extraction: first N items; drl: first N cases"
     )
     parser.add_argument(
@@ -729,6 +781,8 @@ def main(argv: list[str] | None = None) -> int:
         help="extraction only: isolate the gateway cache and logs in memory, without a regulation",
     )
     args = parser.parse_args(argv)
+    if args.production_dedup_policy and args.suite != "dedup":
+        parser.error("--production-dedup-policy requires --suite dedup")
     extraction_options = (
         args.extraction_engine or args.item or args.public_inputs or args.no_database
     )

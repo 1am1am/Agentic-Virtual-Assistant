@@ -49,6 +49,9 @@ prompts:
   drl_tagger/v2:
     sha256: c44874150e709128823f8634dc687de1b2183aff6748e063728ae2dec9da172f
     evaluation: prompts/drl_tagger/2026-11-28_drl.md
+  drl_tagger/v3:
+    sha256: 51d7147903ffcf69ed445ec280560fdf616a21e6f4487a3797e24a1a9d0b4b08
+    evaluation: prompts/drl_tagger/2026-12-08_drl_jev.md
   regulation_draft/v1:
     sha256: 7c4e1f7d6957b1144e1535995301ae74747d24b97fa51108f4b5e3551088b814
     evaluation: prompts/regulation_draft/RESULTS.md

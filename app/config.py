@@ -73,6 +73,8 @@ class Settings(BaseSettings):
     # Token bucket of the gateway (M01 §8): at most this many Gemini requests per minute.
     llm_max_calls_per_minute: int = Field(default=10, ge=1)
     extraction_provider: Literal["gemini", "jev"] = "gemini"
+    drl_tagger_provider: Literal["gemini", "jev"] = "gemini"
+    text_embeddings_provider: Literal["gemini", "lexical"] = "gemini"
     # Internal account allowlist for the reviewed Jev v23 canary.
     jev_canary_user_ids: frozenset[UUID] = Field(default_factory=frozenset, repr=False)
     jev_gemini_assist: bool = False
@@ -211,6 +213,12 @@ class Settings(BaseSettings):
         use_jev = self.extraction_provider == "jev" or bool(self.jev_canary_user_ids)
         if use_jev and not self.typesafe_api_key.get_secret_value().strip():
             problems.append("TYPESAFE_API_KEY is required for Jev extraction")
+        if (
+            not use_jev
+            and self.drl_tagger_provider == "jev"
+            and not self.typesafe_api_key.get_secret_value().strip()
+        ):
+            problems.append("TYPESAFE_API_KEY is required for Jev ĐRL tagging")
         if (
             self.extraction_provider == "jev"
             and self.jev_gemini_assist

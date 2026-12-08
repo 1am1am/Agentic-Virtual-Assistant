@@ -23,6 +23,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import InstanceState, Session, defer
 
+from app.config import get_settings
 from app.contracts.activity import (
     FIELD_COLUMNS,
     ActivityDTO,
@@ -2628,11 +2629,15 @@ def upsert_from_extraction(
             timestamp,
             batch_activity_count=batch_activity_count,
         )
-    embedding = embed_activity(
-        clean.title,
-        clean.summary,
-        embed_texts=upsert_io.embed_texts,
-        unavailable_errors=upsert_io.unavailable_errors,
+    embedding = (
+        embed_activity(
+            clean.title,
+            clean.summary,
+            embed_texts=upsert_io.embed_texts,
+            unavailable_errors=upsert_io.unavailable_errors,
+        )
+        if get_settings().text_embeddings_provider == "gemini"
+        else None
     )
     incoming, features, rows, scored, unique_url = _rank_upsert_candidates(
         db,
@@ -2800,11 +2805,16 @@ def create_manual_activity(
     if not isinstance(timestamp, datetime):
         raise TypeError("now_fn must return timezone-aware UTC datetime")
     _validate_finite_recursive(timestamp)
-    embedding = embed_activity(
-        clean.title,
-        clean.summary,
-        embed_texts=upsert_io.embed_texts,
-        unavailable_errors=upsert_io.unavailable_errors,
+    use_embeddings = get_settings().text_embeddings_provider == "gemini"
+    embedding = (
+        embed_activity(
+            clean.title,
+            clean.summary,
+            embed_texts=upsert_io.embed_texts,
+            unavailable_errors=upsert_io.unavailable_errors,
+        )
+        if use_embeddings
+        else None
     )
     _, _, rows, scored, _ = _rank_upsert_candidates(
         db,
@@ -2815,7 +2825,7 @@ def create_manual_activity(
         None,
         embedding,
         timestamp,
-        fallback_on_missing_embedding=False,
+        fallback_on_missing_embedding=not use_embeddings,
     )
     # Privacy guard (Plan 4A): never leak another user's PENDING_REVIEW activity in manual duplicate hints.
     visible_scored = [

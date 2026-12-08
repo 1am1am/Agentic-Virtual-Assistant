@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
+from app.config import Settings
 from app.contracts.activity import ActivityDTO, EligibilityConstraints
 from app.contracts.drl import (
     CategoryDTO,
@@ -42,7 +43,7 @@ from app.models.platform import User
 from app.models.profile import Term
 from app.models.regulation import DrlCategory, DrlRule, RegulationVersion
 from app.models.tracker import Participation
-from app.modules.drl import evaluation, scores
+from app.modules.drl import evaluation, scores, tagger
 
 
 def test_evaluation_versioning_and_queries(
@@ -236,6 +237,21 @@ def test_evaluation_versioning_and_queries(
         assert cur.id == v2.id
         assert act_id in evaluation.get_current_evaluations(db, [act_id])
         assert evaluation.get_evaluation(db, v1.id).id == v1.id
+
+        jev_settings = Settings(_env_file=None, drl_tagger_provider="jev", llm_mode="fake")
+        monkeypatch.setattr(tagger, "get_settings", lambda: jev_settings)
+        # Routing is covered by the typed gateway test. Here verify persisted versioning.
+        monkeypatch.setattr(
+            evaluation,
+            "tag_activity",
+            lambda _activity, _regulation: (["volunteer"], OrganizerLevel.UNKNOWN, False),
+        )
+        jev = evaluation.evaluate_activity(db, act_id)
+        db.commit()
+        assert jev is not None and jev.id != v2.id
+        assert jev.evaluator_version == "rules-1.0.0+drl_tagger/v3"
+        assert evaluation.get_evaluation(db, v2.id).evaluator_version == v2.evaluator_version
+        assert evaluation.evaluate_activity(db, act_id).id == jev.id
 
         with pytest.raises(NotFoundError):
             evaluation.get_evaluation(db, uuid4())

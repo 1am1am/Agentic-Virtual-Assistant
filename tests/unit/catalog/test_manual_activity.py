@@ -20,6 +20,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session, make_transient_to_detached
 
+from app.config import Settings
 from app.contracts.activity import ActivityEdit, SessionEdit, UpsertOutcome
 from app.contracts.enums import (
     ActivityField,
@@ -130,6 +131,20 @@ def test_exact_frozen_signature_and_export():
         "return": UpsertOutcome,
     }
     assert "create_manual_activity" in service.__all__
+
+
+def test_lexical_manual_submission_asks_before_merging(env, monkeypatch: pytest.MonkeyPatch):
+    config = Settings(_env_file=None, text_embeddings_provider="lexical")
+    monkeypatch.setattr(service, "get_settings", lambda: config)
+    target = candidates.candidate(env)
+    db = base.RecordingSession(env, [target])
+    result = manual(db, form(env))
+    assert result.decision == DuplicateDecision.POSSIBLE
+    assert result.candidate_activity_id == target.id
+    assert result.needs_user_confirmation
+    assert db.added[0].embedding is None
+    env.gateway.assert_not_called()
+    env.publisher.assert_not_called()
 
 
 @pytest.mark.parametrize("raw", [None, RAW])

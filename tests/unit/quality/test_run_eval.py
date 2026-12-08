@@ -70,6 +70,26 @@ def test_dedup_suite_with_fake_embeddings_reports_the_semantic_signal(
     assert "Embeddings: `fake`" in report and "| Semantic |" in report
 
 
+def test_production_dedup_policy_measures_missing_embedding_fallback(tmp_path: Path) -> None:
+    run_eval = load_script()
+    code = run_eval.main(
+        [
+            "--suite",
+            "dedup",
+            "--production-dedup-policy",
+            "--out",
+            str(tmp_path),
+            "--date",
+            "2026-12-08",
+        ]
+    )
+    data = json.loads((tmp_path / "2026-12-08_dedup.json").read_text(encoding="utf-8"))
+    assert code == 0
+    assert data["policy"] == "production"
+    assert data["metrics"]["true_pair_recall"]["value"] >= 0.8
+    assert data["metrics"]["false_same"] == 0
+
+
 def test_dedup_embeddings_without_database_exit_2(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

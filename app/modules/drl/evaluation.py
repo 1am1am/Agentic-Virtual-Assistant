@@ -28,9 +28,15 @@ from app.core.errors import NotFoundError
 from app.models.drl_eval import DrlAwardOption, DrlEvaluation
 from app.modules.drl.explicit import normalize_explicit_claims
 from app.modules.drl.rules_engine import evaluate_with_rules
-from app.modules.drl.tagger import fallback_tags, tag_activity
+from app.modules.drl.tagger import (
+    PROMPT_VERSION,
+    current_tagger_prompt_version,
+    fallback_tags,
+    tag_activity,
+)
 
-EVALUATOR_VERSION = "rules-1.0.0+drl_tagger/v2"
+_RULES_VERSION = "rules-1.0.0"
+EVALUATOR_VERSION = f"{_RULES_VERSION}+{PROMPT_VERSION}"
 
 
 def _to_float(value: object) -> float | None:
@@ -184,6 +190,7 @@ def evaluate_activity(
     if regulation is None:
         return None
 
+    evaluator_version = f"{_RULES_VERSION}+{current_tagger_prompt_version()}"
     current = db.scalar(
         select(DrlEvaluation).where(
             DrlEvaluation.activity_id == activity_id,
@@ -194,7 +201,7 @@ def evaluate_activity(
         current is not None
         and not force
         and current.regulation_version_id == regulation.id
-        and current.evaluator_version == EVALUATOR_VERSION
+        and current.evaluator_version == evaluator_version
         and activity.updated_at <= current.created_at
     ):
         return _row_to_evaluation_dto(db, current, regulation)
@@ -226,7 +233,7 @@ def evaluate_activity(
         id=eval_id,
         activity_id=activity_id,
         regulation_version_id=regulation.id,
-        evaluator_version=EVALUATOR_VERSION,
+        evaluator_version=evaluator_version,
         drl_features=features,
         organizer_level=organizer_level.value,
         overall_basis=overall_basis.value,
@@ -269,7 +276,7 @@ def evaluate_activity(
         regulation_version_id=regulation.id,
         regulation_code=regulation.code,
         is_test_regulation=regulation.is_test_fixture,
-        evaluator_version=EVALUATOR_VERSION,
+        evaluator_version=evaluator_version,
         overall_basis=overall_basis,
         drl_features=features,
         organizer_level=organizer_level,

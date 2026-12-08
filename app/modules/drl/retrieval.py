@@ -15,6 +15,7 @@ from uuid import UUID
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.contracts.drl import RegulationDTO, RulePassage
 from app.core.errors import LLMUnavailableError
 from app.llm import gateway
@@ -74,7 +75,7 @@ def build_passages_for_regulation(
 
 
 def index_regulation_passages(db: Session, regulation_version_id: UUID) -> int:
-    """Chunk, embed and store ``regulation_passages`` for one regulation version.
+    """Chunk and store ``regulation_passages`` with optional Gemini embeddings.
 
     Replaces any existing passages for ``regulation_version_id`` so repeated calls are
     idempotent. Sends only public regulation text to ``app.llm.gateway.embed_texts``.
@@ -92,10 +93,13 @@ def index_regulation_passages(db: Session, regulation_version_id: UUID) -> int:
         db.flush()
         return 0
 
-    texts = [text for _, _, text in passages]
-    vectors: list[list[float]] = []
-    for batch in batched(texts, MAX_EMBED_BATCH):
-        vectors.extend(gateway.embed_texts(list(batch), task="retrieval_document"))
+    vectors: list[list[float] | None] = []
+    if get_settings().text_embeddings_provider == "gemini":
+        texts = [text for _, _, text in passages]
+        for batch in batched(texts, MAX_EMBED_BATCH):
+            vectors.extend(gateway.embed_texts(list(batch), task="retrieval_document"))
+    else:
+        vectors = [None] * len(passages)
 
     for (rule_id, heading, text), vector in zip(passages, vectors, strict=True):
         db.add(
@@ -104,7 +108,7 @@ def index_regulation_passages(db: Session, regulation_version_id: UUID) -> int:
                 rule_id=rule_id,
                 heading=heading,
                 text=text,
-                embedding=l2_normalize(vector),
+                embedding=l2_normalize(vector) if vector is not None else None,
             )
         )
     db.flush()
@@ -152,7 +156,9 @@ def retrieve_rule_passages(db: Session, query: str, k: int = 3) -> list[RulePass
     rule_codes = {rule.id: rule.code for rule in regulation.rules}
 
     query_vector: list[float] | None = None
-    if any(row.embedding is not None for row in rows):
+    if get_settings().text_embeddings_provider == "gemini" and any(
+        row.embedding is not None for row in rows
+    ):
         try:
             vectors = gateway.embed_texts([query.strip()], task="retrieval_query")
             query_vector = vectors[0] if vectors else None
