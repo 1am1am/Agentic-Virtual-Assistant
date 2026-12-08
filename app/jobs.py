@@ -1,6 +1,6 @@
 """APScheduler registry: every module's jobs are registered here and run once at start-up when required.
 
-Owner: M1 | Layer: edge | Status: partial (T1.4 part 2: scheduler lifespan, hourly ``drl.jobs.sweep_unevaluated`` and its start-up run; bug bash #12: start-up check of SECRET_KEY; bug bash #2: hourly ``verification.jobs.expire_tasks`` and its start-up run; T1.4 part 3: ``notifications.service.deliver_due_notifications`` every 15 minutes and at start-up (``startup=True``); ING-03: ``ingestion.jobs.refresh_source_links`` every 3 hours and at start-up; the jobs of calendar and recommendation are added when their owners implement them)
+Owner: M1 | Layer: edge | Status: partial (T1.4 part 2: scheduler lifespan, hourly ``drl.jobs.sweep_unevaluated`` and its start-up run; bug bash #12: start-up check of SECRET_KEY; bug bash #2: hourly ``verification.jobs.expire_tasks`` and its start-up run; T1.4 part 3: ``notifications.service.deliver_due_notifications`` every 15 minutes and at start-up (``startup=True``); ING-03: ``ingestion.jobs.refresh_source_links`` every 3 hours and at start-up; Plan 4B: ``ingestion.jobs.process_ingest_queue`` every ``facebook_queue.interval_minutes``; the jobs of calendar and recommendation are added when their owners implement them)
 Composition root / edge code.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 
@@ -50,6 +50,7 @@ SOURCE_LINKS_JOB_ID = "ingestion-source-links"
 CALENDAR_SYNC_JOB_ID = "calendar-sync-stale"
 VERIFICATION_EXPIRE_JOB_ID = "verification-expire-tasks"
 NOTIFICATIONS_DELIVER_JOB_ID = "notifications-deliver-due"
+INGEST_QUEUE_JOB_ID = "process-ingest-queue"
 
 
 def check_startup_config(settings: Settings) -> None:
@@ -112,6 +113,11 @@ def run_source_links() -> bool:
     )
 
 
+def run_ingest_queue() -> bool:
+    """[background] Process pushed Facebook posts waiting in the queue (M9, Plan 4B)."""
+    return _run_safely(INGEST_QUEUE_JOB_ID, ingestion_jobs.process_ingest_queue)
+
+
 def run_calendar_sync() -> bool:
     """[background] Sync stale active Google Calendar connections at start-up (M7)."""
     return _run_safely(
@@ -171,6 +177,15 @@ def register_jobs(scheduler: Any) -> None:
         "interval",
         hours=ingestion_jobs.source_links_interval_hours(),
         id=SOURCE_LINKS_JOB_ID,
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        run_ingest_queue,
+        "interval",
+        minutes=ingestion_jobs.ingest_queue_interval_minutes(),
+        id=INGEST_QUEUE_JOB_ID,
         replace_existing=True,
         max_instances=1,
         coalesce=True,

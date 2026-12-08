@@ -11,3 +11,11 @@ limits:
   max_bytes: 2097152
   max_redirects: 3
 user_agent: "CampusQuestBot/1.0 (university course project)"
+# Plan 4B: queue of posts pushed by the Facebook crawler (POST /internal/ingest/facebook).
+# Every run reclaims stuck rows, then takes at most `max_items` posts while inside `time_budget_s`.
+facebook_queue:
+  interval_minutes: 2
+  max_items: 3
+  time_budget_s: 90
+  stuck_after_minutes: 10
+  max_attempts: 3

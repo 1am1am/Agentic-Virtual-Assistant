@@ -1,6 +1,6 @@
-"""/submit, /submissions/{raw_id}, status partial, retry, manual form (T9.1, T9.2, T9.3, T9.5).
+"""/submit, /submissions/{raw_id}, status partial, retry, manual form (T9.1, T9.2, T9.3, T9.5); POST /internal/ingest/facebook (Plan 4B).
 
-Owner: M9 | Layer: L5 (edge) | Status: implemented (T9.1, T9.2, T9.3, T9.5)
+Owner: M9 | Layer: L5 (edge) | Status: implemented (T9.1, T9.2, T9.3, T9.5; Plan 4B)
 Routes and partials of this module. Edge layer: may call any module's service.py.
 Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 """
@@ -10,15 +10,27 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Query,
+    Request,
+    UploadFile,
+)
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request as StarletteRequest
 
 import app.modules.catalog.service as _catalog_service
 import app.modules.moderation.service as _moderation_service
 import app.modules.verification.service as _verification_service
+from app.config import Settings
 from app.contracts.common import CurrentUser
 from app.contracts.enums import (
     ActivityStatus,
@@ -30,7 +42,8 @@ from app.contracts.enums import (
     VerificationTaskType,
 )
 from app.contracts.verification import VerificationPayload
-from app.core.deps import get_db, require_user
+from app.core import deps as _deps
+from app.core.deps import get_app_settings, get_db, require_user
 from app.core.templating import templates
 from app.models.ingestion import RawAnnouncement
 from app.modules.ingestion import service as ingestion_service
@@ -41,6 +54,9 @@ from app.modules.ingestion.content import (
     ValidationError,
     parse_activity_edit_from_form,
 )
+from app.modules.ingestion.facebook import MAX_BODY_BYTES as _MAX_PUSH_BYTES
+from app.modules.ingestion.facebook import SIGNATURE_HEADER as _SIGNATURE_HEADER
+from app.modules.ingestion.facebook import verify_signature as _verify_push_signature
 from app.modules.ingestion.sources import (
     latest_snapshots,
     link_states,
@@ -53,6 +69,10 @@ router = APIRouter()
 # /sources (ING-03 option C) is a router of its own: app/main.py includes it while the M9 routes
 # above wait for the catalog upsert binding (docs/notes/decisions.md, T1.4 part 2).
 sources_router = APIRouter(tags=["sources"])
+# Plan 4B: machine-to-machine ingress of the Facebook crawler. Mounted by `configure_facebook_ingest`
+# only when INGEST_WEBHOOK_SECRET is set; never reachable from the Internet (Caddy: /internal/*).
+internal_router = APIRouter(tags=["internal"])
+FACEBOOK_INGEST_PATH = "/internal/ingest/facebook"
 
 register_filters(templates.env)
 
@@ -579,4 +599,62 @@ def get_sources_page(
             "interval_hours": config.interval_hours,
             "auto_publish": config.auto_publish.enabled,
         },
+    )
+
+
+# --- Plan 4B: POST /internal/ingest/facebook -------------------------------------------------------
+
+
+def configure_facebook_ingest(app: FastAPI, settings: Settings) -> None:
+    """Mount the crawler webhook when `INGEST_WEBHOOK_SECRET` is set (composition root calls this).
+
+    The route authenticates by HMAC instead of a browser session, so it is registered in
+    `app.state.csrf_exempt_endpoints` (read by `csrf_protect`) and included without `require_user`.
+    """
+    if not settings.ingest_webhook_secret.get_secret_value():
+        return
+    exempt = set(getattr(app.state, "csrf_exempt_endpoints", ()))
+    exempt.add(ingest_facebook)
+    app.state.csrf_exempt_endpoints = frozenset(exempt)
+    app.include_router(internal_router)
+
+
+def _json(status_code: int, **content: object) -> JSONResponse:
+    return JSONResponse(status_code=status_code, content=content)
+
+
+def _store_facebook_push(content_type: str, body: bytes) -> tuple[UUID, bool]:
+    with _deps.get_session_factory()() as db:
+        return ingestion_service.ingest_facebook_push(db, content_type, body)
+
+
+@internal_router.post(FACEBOOK_INGEST_PATH)
+async def ingest_facebook(request: Request) -> Response:
+    """Store one post pushed by the crawler (Plan 4B §3a); no LLM call in the request.
+
+    413 above 4 MiB (read in chunks, never more), 401 on a missing or wrong signature, 400 on a body
+    that breaks the contract, 202 for a new post, 200 for a post already stored (idempotent).
+    Answers carry no user data, only ids and short English reasons for the worker's log.
+    """
+    secret = get_app_settings(request).ingest_webhook_secret.get_secret_value()
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > _MAX_PUSH_BYTES:
+        return _json(413, error="body larger than 4 MiB")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > _MAX_PUSH_BYTES:
+            return _json(413, error="body larger than 4 MiB")
+        body.extend(chunk)
+    if not _verify_push_signature(bytes(body), request.headers.get(_SIGNATURE_HEADER), secret):
+        return _json(401, error="invalid signature")
+    try:
+        raw_id, created = await run_in_threadpool(
+            _store_facebook_push, request.headers.get("content-type", ""), bytes(body)
+        )
+    except ingestion_service.IngestRejectedError as exc:
+        return _json(exc.status_code, error=exc.reason)
+    return _json(
+        202 if created else 200,
+        status="queued" if created else "duplicate",
+        raw_announcement_id=str(raw_id),
     )

@@ -150,6 +150,9 @@ async def csrf_protect(request: Request) -> None:
     discord_endpoint = getattr(request.app.state, "discord_interactions_endpoint", None)
     if discord_endpoint is not None and request.scope.get("endpoint") is discord_endpoint:
         return
+    # Plan 4B: machine endpoints that authenticate by HMAC (registered by their module's configure).
+    if request.scope.get("endpoint") in getattr(request.app.state, "csrf_exempt_endpoints", ()):
+        return
     session = read_session(request, get_app_settings(request))
     if session is None:
         raise UnauthenticatedError()

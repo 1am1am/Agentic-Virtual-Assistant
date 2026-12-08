@@ -99,6 +99,8 @@ class Settings(BaseSettings):
     discord_client_secret: SecretStr = SecretStr("")
     discord_oauth_redirect_uri: str = ""
     discord_feed_activated_at: datetime | None = None
+    # Plan 4B: HMAC key of POST /internal/ingest/facebook. Empty = the endpoint is not mounted.
+    ingest_webhook_secret: SecretStr = SecretStr("")
     auth_smtp_host: str = ""
     auth_smtp_port: int = Field(default=587, ge=1, le=65535)
     auth_smtp_mode: Literal["starttls", "tls", "plain"] = "starttls"

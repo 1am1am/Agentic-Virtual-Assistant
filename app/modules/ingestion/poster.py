@@ -1,6 +1,6 @@
-"""Poster image validation and Gemini multimodal transcription (P1, ING-04).
+"""Poster image validation and prompt loading (P1, ING-04); the Gemini call is in `poster_images.py`.
 
-Owner: M9 | Layer: L5 | Status: implemented (T9.9)
+Owner: M9 | Layer: L5 | Status: implemented (T9.9; Plan 4B: `load_poster_prompt(path)`; the text-only call that never sent the image was removed)
 Private to this module: other modules must not import it.
 Module doc: docs/modules/M09_Ingestion_and_User_Verification.md §2, §8
 """
@@ -12,13 +12,10 @@ from pathlib import Path
 
 import yaml
 
-import app.llm.gateway as _llm_gateway
-from app.contracts.enums import LLMPurpose
 from app.modules.ingestion.content import (
     ValidationError,
     raise_app_error,
 )
-from app.modules.quality.guardrails import prepare_untrusted_text, wrap_untrusted
 
 POSTER_MAX_BYTES = 5 * 1024 * 1024  # 5 MiB (M09 §2)
 POSTER_PROMPT_VERSION = "poster/v1"
@@ -81,9 +78,9 @@ def validate_poster_bytes(image: bytes, mime: str) -> str:
     return detected
 
 
-def load_poster_prompt() -> tuple[str, str, str]:
-    """Load `(version, system_instruction, user_prompt)` from `prompts/poster/v1.md`."""
-    text = _PROMPT_PATH.read_text(encoding="utf-8")
+def load_poster_prompt(path: Path | None = None) -> tuple[str, str, str]:
+    """Load `(version, system_instruction, user_prompt)` from `prompts/poster/v1.md` (or `path`)."""
+    text = (path or _PROMPT_PATH).read_text(encoding="utf-8")
     match = re.match(r"^---\n(.*?)\n---\n(.*)$", text, re.DOTALL)
     if not match:
         return POSTER_PROMPT_VERSION, "", ""
@@ -96,30 +93,3 @@ def load_poster_prompt() -> tuple[str, str, str]:
         sections.get("system", "").strip(),
         sections.get("user", "").strip(),
     )
-
-
-def transcribe_poster_image(image: bytes, mime: str) -> str:
-    """Validate poster bytes and call the LLM gateway (`purpose=LLMPurpose.POSTER`) to transcribe text.
-
-    Image bytes are never persisted to disk or database (M09 §2, IO-57).
-    """
-    verified_mime = validate_poster_bytes(image, mime)
-    version, system_instruction, user_prompt = load_poster_prompt()
-    gen_fn = getattr(_llm_gateway, "generate_text", None)
-    if callable(gen_fn):
-        wrapped_prompt = wrap_untrusted(f"[{verified_mime}:{len(image)} bytes]\n{user_prompt}")
-        result = gen_fn(
-            purpose=LLMPurpose.POSTER,
-            prompt_version=version,
-            system_instruction=system_instruction,
-            user_content=wrapped_prompt,
-            temperature=0.1,
-            cacheable=True,
-        )
-        raw_text = getattr(result, "value", str(result))
-        return prepare_untrusted_text(str(raw_text))
-    raise_app_error(
-        ValidationError,
-        "Tính năng đọc ảnh poster hiện chưa khả dụng. Vui lòng dán nội dung văn bản thông báo.",
-    )
-    return ""

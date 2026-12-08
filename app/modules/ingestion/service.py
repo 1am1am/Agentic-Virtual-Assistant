@@ -1,6 +1,6 @@
-"""submit_text, submit_url, submit_poster, refetch_activity_source, get_submission, get_raw_text, fetch_url, process_raw_announcement.
+"""submit_text, submit_url, submit_poster, refetch_activity_source, get_submission, get_raw_text, fetch_url, process_raw_announcement, ingest_facebook_push, import_facebook_post, process_ingest_queue.
 
-Owner: M9 | Layer: L5 | Status: implemented (T9.1, T9.2, T9.3, T9.6, T9.9)
+Owner: M9 | Layer: L5 | Status: implemented (T9.1, T9.2, T9.3, T9.6, T9.9; Plan 4B)
 Public entry file: other modules may import ONLY this file of the package.
 Contract: docs/03 §4.2; docs/handoff/Module_IO_Rules.md §10.9
 Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
@@ -13,6 +13,7 @@ from collections.abc import Callable
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as _catalog_service
@@ -34,9 +35,10 @@ from app.contracts.ingestion import (
 from app.core.errors import InvalidStateError
 from app.models.ingestion import RawAnnouncement
 from app.models.verification import VerificationTask
+from app.modules.ingestion import facebook as _facebook_mod
 from app.modules.ingestion import fetcher as _fetcher_mod
 from app.modules.ingestion import pipeline as _pipeline_mod
-from app.modules.ingestion import poster as _poster_mod
+from app.modules.ingestion import poster_images as _poster_images_mod
 from app.modules.ingestion.content import (
     NotFoundError,
     ValidationError,
@@ -60,7 +62,13 @@ __all__ = [
     "fetch_url",
     "parse_form_datetime",
     "process_raw_announcement",
+    "ingest_facebook_push",
+    "import_facebook_post",
+    "process_ingest_queue",
+    "IngestRejectedError",
 ]
+
+IngestRejectedError = _facebook_mod.IngestRejectedError
 
 _pipeline_scheduler: Callable[[UUID], None] | None = None
 
@@ -403,8 +411,18 @@ def submit_poster(
     image: bytes,
     mime: str,
 ) -> SubmissionDTO:
-    """[service, commits] Validate and transcribe a poster image via Gemini (P1), store transcription and schedule pipeline."""
-    transcribed_text = _poster_mod.transcribe_poster_image(image, mime)
+    """[service, commits] Validate and transcribe a poster image via Gemini (P1), store transcription and schedule pipeline.
+
+    The image itself goes to Gemini as a binary part (`poster_images.transcribe_images`,
+    `poster/v2`); before this fix only a `[mime:N bytes]` text stood for it.
+    """
+    transcribed_text = _poster_images_mod.transcribe_images([(image, mime)])
+    if transcribed_text is None:
+        raise_app_error(
+            ValidationError,
+            "Không đọc được chữ trên ảnh poster. Vui lòng dán nội dung văn bản thông báo.",
+        )
+    assert transcribed_text is not None
     normalized_text, content_hash = normalize_and_validate_text(transcribed_text)
     ref_date = local_today_date()
 
@@ -641,3 +659,43 @@ def fetch_url(url: str) -> FetchResult:
 def process_raw_announcement(raw_announcement_id: UUID) -> None:
     """[background] Run extraction -> catalog upsert -> verification task pipeline in its own session."""
     _pipeline_mod.process_raw_announcement(raw_announcement_id)
+
+
+def _store_pushed(db: Session, post: _facebook_mod.PushedPost) -> tuple[UUID, bool]:
+    """Store a checked post and commit; a concurrent duplicate insert answers like a resend."""
+    try:
+        raw_id, created = _facebook_mod.store_post(db, post, today=local_today_date())
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = _facebook_mod.find_existing(db, _facebook_mod.SOURCE_FACEBOOK, post.meta.post_id)
+        if existing is None:
+            raise
+        return existing, False
+    return raw_id, created
+
+
+def ingest_facebook_push(db: Session, content_type: str, body: bytes) -> tuple[UUID, bool]:
+    """[service, commits] Store one signed crawler request (Plan 4B); `(raw_id, created)`.
+
+    The caller has already checked the size and the HMAC signature. Raises `IngestRejectedError`
+    (400/413) for a body that breaks the contract. No LLM call: the queue does that later.
+    """
+    return _store_pushed(db, _facebook_mod.parse_push(content_type, body))
+
+
+def import_facebook_post(
+    db: Session, meta: dict[str, object], images: list[bytes]
+) -> tuple[UUID, bool]:
+    """[service, commits] CLI 3b: store one post read from `posts.jsonl` and its image files.
+
+    `images` are the files named by `meta.images`, in that order; they are checked exactly like
+    the parts of a webhook request (SHA-256, magic bytes, limits).
+    """
+    post = _facebook_mod.parse_local_post(meta, images)
+    return _store_pushed(db, post)
+
+
+def process_ingest_queue(session_factory: Callable[[], Session]) -> int:
+    """[background, LLM, commits] One run of the `process-ingest-queue` job (Plan 4B)."""
+    return _facebook_mod.process_ingest_queue(session_factory)
