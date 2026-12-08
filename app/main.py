@@ -241,6 +241,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(verification_web.router, dependencies=[Depends(require_user)])
     app.include_router(verification_web.admin_router)  # /admin/activities* (require_admin)
     # M6 (catalog): /activities, /activities/{id}, /partials/revisions/{id}. AFTER ingestion: /activities/new first.
+    # Guests may browse the catalogue (team decision 2026-12-08): list + detail, published only.
+    app.include_router(catalog_web.public_router)
     app.include_router(catalog_web.router, dependencies=[Depends(require_user)])
     # ING-03 option C (M9 module, written by M3): /sources lists new HCMUS article links; its
     # "Gửi thông báo này" form posts to /submit/url above.

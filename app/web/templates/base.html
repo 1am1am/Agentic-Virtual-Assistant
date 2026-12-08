@@ -85,6 +85,11 @@
           </ul>
         </details>
       </div>
+      {% elif path == "/activities" or path.startswith("/activities/") %}
+      {# Guests may browse the catalogue (2026-12-08): offer the way in. #}
+      <div class="site-tools">
+        <a href="/login?next={{ path|urlencode }}" role="button" class="outline">Đăng nhập</a>
+      </div>
       {% endif %}
     </div>
     {% if authed %}

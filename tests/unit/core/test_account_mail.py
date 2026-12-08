@@ -106,6 +106,9 @@ def test_delivery_error_does_not_leak_credentials_or_recipient(monkeypatch, capl
 
 def test_new_password_keeps_passphrases_and_rejects_short_common_or_mismatched_values() -> None:
     assert new_password_error("sinh viên học cùng nhau", "sinh viên học cùng nhau") is None
-    assert new_password_error("z" * 14, "z" * 14)
+    assert new_password_error("Mk-8kyTu", "Mk-8kyTu") is None  # 8 characters is enough
+    assert new_password_error("z" * 7, "z" * 7)
+    assert new_password_error("12345678", "12345678")  # common short password
+    assert new_password_error("Password123", "Password123")
     assert new_password_error("PASSWORDPASSWORD", "PASSWORDPASSWORD")
     assert new_password_error("passphrase one and two", "passphrase one and three")

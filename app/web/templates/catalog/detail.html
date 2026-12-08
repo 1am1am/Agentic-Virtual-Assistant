@@ -80,6 +80,16 @@
   </section>
 
   <div class="cq-detail-layout">
+  {% if guest|default(false) %}
+  <section class="cq-panel cq-guest-prompt" aria-labelledby="guest-prompt-title">
+    <h2 id="guest-prompt-title">Đăng nhập để dùng thêm tính năng</h2>
+    <p>Đăng nhập để theo dõi hoạt động, kiểm tra trùng lịch, xem điểm rèn luyện dự kiến và mức phù hợp với bạn, hoặc báo thông tin sai.</p>
+    <p>
+      <a href="/login?next={{ ('/activities/' ~ activity.id)|urlencode }}" role="button">Đăng nhập</a>
+      <a href="/register" role="button" class="secondary outline">Tạo tài khoản</a>
+    </p>
+  </section>
+  {% else %}
   <section class="activity-partial-slots cq-detail-actions" aria-label="Theo dõi, trùng lịch và ĐRL">
     {% if st == "published" %}
     <section id="partial-slot-track-button" class="partial-slot" aria-label="Theo dõi hoạt động" aria-live="polite">
@@ -148,6 +158,7 @@
       </div>
     </section>
   </section>
+  {% endif %}
   <div class="cq-detail-facts">
   <!-- Summary section -->
   <section class="activity-section activity-summary-section" aria-label="Mô tả hoạt động">
@@ -526,6 +537,7 @@
 
   </div>
   <!-- Independent HTMX Partial Slots -->
+  {% if not guest|default(false) %}
   <section class="activity-partial-slots cq-detail-secondary" aria-label="Phản hồi và lịch sử chỉnh sửa">
     <section id="partial-slot-feedback" class="partial-slot" aria-label="Báo cáo thông tin sai" aria-live="polite">
       <div class="slot-loading"
@@ -571,6 +583,7 @@
       {% endif %}
     </section>
   </section>
+  {% endif %}
   </div>
 </main>
 {% endblock %}

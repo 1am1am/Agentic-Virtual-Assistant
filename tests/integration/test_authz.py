@@ -95,6 +95,9 @@ PUBLIC_ROUTES = frozenset(
         ("GET", "/privacy"),
         ("GET", "/terms"),
         ("GET", "/health"),
+        # Guests may browse the catalogue (2026-12-08): published activities only.
+        ("GET", "/activities"),
+        ("GET", "/activities/{activity_id}"),
     }
 )
 
