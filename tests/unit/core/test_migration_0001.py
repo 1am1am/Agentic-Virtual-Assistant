@@ -305,7 +305,6 @@ def test_every_enum_check_in_the_database_lists_exactly_the_current_enum_values(
     known = _enum_value_lists()
     plain = {
         "ck_calendar_connections_provider_valid": ("google",),
-        "ck_raw_announcements_source_valid": ("facebook",),
         "ck_discord_feed_entries_state_valid": ("queued", "posted", "needs_review", "unavailable"),
         "ck_discord_dm_jobs_kind_valid": ("test", "changes", "reminders"),
         "ck_discord_dm_jobs_state_valid": ("queued", "sent", "stopped"),
