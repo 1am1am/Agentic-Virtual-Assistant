@@ -104,7 +104,7 @@ class RawMedia(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     data: Mapped[bytes] = mapped_column(LargeBinary)
 
     __table_args__ = (
-        CheckConstraint("mime IN ('image/jpeg', 'image/png', 'image/webp')", name="mime_valid"),
+        CheckConstraint("mime IN ('image/jpeg', 'image/png', 'image/webp')", name="mime_allowed"),
         CheckConstraint("position >= 0 AND position < 4", name="position_range"),
         Index("uq_raw_media_raw_position", "raw_announcement_id", "position", unique=True),
     )

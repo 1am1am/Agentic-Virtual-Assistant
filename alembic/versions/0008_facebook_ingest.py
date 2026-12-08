@@ -78,7 +78,7 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "mime IN ('image/jpeg', 'image/png', 'image/webp')",
-            name=op.f("ck_raw_media_mime_valid"),
+            name=op.f("ck_raw_media_mime_allowed"),
         ),
         sa.CheckConstraint(
             "position >= 0 AND position < 4", name=op.f("ck_raw_media_position_range")
