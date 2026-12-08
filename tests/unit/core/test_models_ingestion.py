@@ -109,7 +109,8 @@ def test_constraints_and_indexes_in_the_database(pg_models_engine: Engine) -> No
             connection.execute(
                 text(
                     "SELECT indexname, indexdef FROM pg_indexes "
-                    "WHERE tablename = 'raw_announcements' AND indexname LIKE 'ix\\_%'"
+                    "WHERE tablename = 'raw_announcements' "
+                    "AND (indexname LIKE 'ix\\_%' OR indexname LIKE 'uq\\_%')"
                 )
             ).all()
         )
