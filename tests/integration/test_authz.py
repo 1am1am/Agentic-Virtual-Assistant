@@ -710,6 +710,7 @@ def routes_without_admin_guard(app: FastAPI) -> list[str]:
     [
         ("/admin", True),
         ("/admin/moderation", True),
+        ("/admin/crawler", True),
         ("/admin/moderation/{activity_id}/approve", True),
         ("/administration", False),
         ("/profile/admin", False),

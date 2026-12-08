@@ -19,3 +19,5 @@ facebook_queue:
   time_budget_s: 90
   stuck_after_minutes: 10
   max_attempts: 3
+  # Activities the AI is less sure of are dropped (not sent to admin, never recommended): low | medium | high
+  min_confidence: medium

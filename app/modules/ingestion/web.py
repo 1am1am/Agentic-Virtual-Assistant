@@ -43,7 +43,7 @@ from app.contracts.enums import (
 )
 from app.contracts.verification import VerificationPayload
 from app.core import deps as _deps
-from app.core.deps import get_app_settings, get_db, require_user
+from app.core.deps import get_app_settings, get_db, require_admin, require_user
 from app.core.templating import templates
 from app.models.ingestion import RawAnnouncement
 from app.modules.ingestion import service as ingestion_service
@@ -72,6 +72,8 @@ sources_router = APIRouter(tags=["sources"])
 # Plan 4B: machine-to-machine ingress of the Facebook crawler. Mounted by `configure_facebook_ingest`
 # only when INGEST_WEBHOOK_SECRET is set; never reachable from the Internet (Caddy: /internal/*).
 internal_router = APIRouter(tags=["internal"])
+# /admin/crawler: activities that came from the Facebook crawler (admins only).
+admin_router = APIRouter(tags=["admin"], dependencies=[Depends(require_admin)])
 FACEBOOK_INGEST_PATH = "/internal/ingest/facebook"
 
 register_filters(templates.env)
@@ -657,4 +659,18 @@ async def ingest_facebook(request: Request) -> Response:
         202 if created else 200,
         status="queued" if created else "duplicate",
         raw_announcement_id=str(raw_id),
+    )
+
+
+@admin_router.get("/admin/crawler", response_class=HTMLResponse)
+def admin_crawled_activities(
+    request: Request,
+    user: CurrentUser = Depends(require_admin),
+    db: Session = Depends(get_db_dep),
+) -> Response:
+    """Activities made from crawled Facebook posts, newest first; non-activities never appear."""
+    items = ingestion_service.list_crawled_activities(db, limit=100)
+    return render_template(
+        "admin/crawler.html",
+        {"request": request, "current_user": user, "items": items},
     )

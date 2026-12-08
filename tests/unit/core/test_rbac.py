@@ -63,6 +63,7 @@ def test_admin_home_groups_the_review_action_and_reference_links() -> None:
     assert [link["href"] for link in main.select("a[href]")] == [
         "/admin/moderation",
         "/sources",
+        "/admin/crawler",
     ]
     primary = main.select_one('[aria-labelledby="admin-review-title"] a[role="button"]')
     assert primary is not None and primary["href"] == "/admin/moderation"

@@ -156,6 +156,8 @@ def test_combine_text_keeps_the_post_text_first() -> None:
 def test_queue_config_comes_from_ingestion_yaml(tmp_path: Path) -> None:
     cfg = fb.load_queue_config()
     assert (cfg.max_items, cfg.stuck_after_minutes, cfg.max_attempts) == (3, 10, 3)
+    assert cfg.min_confidence == "medium"
+    assert cfg.review_policy().min_confidence == "medium"
     other = tmp_path / "ingestion.yaml"
     other.write_text("facebook_queue:\n  max_items: 1\n", encoding="utf-8")
     assert fb.load_queue_config(other).max_items == 1
