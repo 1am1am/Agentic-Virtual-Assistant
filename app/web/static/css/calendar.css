@@ -194,6 +194,10 @@
   background: var(--cq-cal-outside-bg);
   color: var(--cq-muted);
 }
+.cq-cal-cell.is-past {
+  background: color-mix(in srgb, var(--cq-neutral-bg) 75%, var(--cq-surface));
+  color: var(--cq-muted);
+}
 .cq-cal-cell.is-today {
   background: var(--cq-cal-today-bg);
   box-shadow: inset 0 3px 0 var(--cq-action);
@@ -215,7 +219,7 @@
   font-variant-numeric: tabular-nums;
   color: var(--cq-ink);
 }
-.cq-cal-cell.is-outside-month .cq-cal-day-num { color: var(--cq-muted); }
+.cq-cal-cell:is(.is-outside-month, .is-past) .cq-cal-day-num { color: var(--cq-muted); }
 .cq-cal-today-tag {
   padding: 0 var(--cq-s1);
   border-radius: var(--cq-radius-pill);
@@ -226,6 +230,11 @@
 }
 
 /* --- pills & truncation ------------------------------------------------------------------------ */
+.cq-cal-cell.is-past .cq-cal-pill,
+.cq-cal-span-bar.is-past {
+  --cq-cal-event-bg: color-mix(in srgb, var(--cq-pill-bg, var(--cq-surface)) 35%, var(--cq-neutral-bg));
+}
+
 .cq-cal-cell__pills {
   margin: 0;
   padding: 0;
@@ -256,7 +265,7 @@
   min-block-size: 1.6rem;
   margin: 0;
   padding: .15rem .35rem;
-  background: var(--cq-pill-bg, var(--cq-surface));
+  background: var(--cq-cal-event-bg, var(--cq-pill-bg, var(--cq-surface)));
   color: var(--cq-pill-ink, var(--cq-ink));
   border: 1px solid var(--cq-pill-edge, var(--cq-rule-strong));
   border-inline-start-width: 3px;
@@ -373,7 +382,7 @@ a.cq-cal-span-bar:hover {
   margin-block-start: calc(var(--cq-s2) + 1.35rem + var(--cq-span-lane, 0) * 1.85rem);
   margin-inline: 5px;
   padding: .15rem .45rem;
-  background: var(--cq-pill-bg, var(--cq-surface));
+  background: var(--cq-cal-event-bg, var(--cq-pill-bg, var(--cq-surface)));
   color: var(--cq-pill-ink, var(--cq-ink));
   border: 1px solid var(--cq-pill-edge, var(--cq-rule-strong));
   border-inline-start-width: 3px;

@@ -525,6 +525,24 @@ def month_client(
     yield client, user, calls
 
 
+def test_calendar_marks_past_dates_at_vietnam_midnight(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = month_client
+    monkeypatch.setattr(calendar_web.timeutil, "now", lambda: datetime(2026, 12, 7, 17, tzinfo=UTC))
+
+    response = client.get("/calendar?month=2026-12", headers={"HX-Request": "true"})
+    assert response.status_code == 200
+    soup = BeautifulSoup(response.text, "html.parser")
+    days = {cell["data-date"]: set(cell["class"]) for cell in soup.select(".cq-cal-cell")}
+
+    assert {"is-past", "is-outside-month"} <= days["2026-11-30"]
+    assert "is-past" in days["2026-12-07"]
+    assert days["2026-12-08"] & {"is-past", "is-today"} == {"is-today"}
+    assert not days["2026-12-09"] & {"is-past", "is-today"}
+    assert days["2027-01-01"] & {"is-past", "is-outside-month"} == {"is-outside-month"}
+
+
 def test_calendar_month_route_defaults_layers_and_htmx(
     month_client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1179,10 +1197,12 @@ def test_build_month_grid_groups_multi_day_activities_per_week(
     )
     monkeypatch.setattr(calendar_web.drl_service, "get_current_evaluations", lambda db, ids: evals)
 
+    monkeypatch.setattr(calendar_web.timeutil, "now", lambda: vn(2026, 12, 8, 0, 0))
     html = client.get("/calendar?month=2026-12&layers=tracked").text
     soup = BeautifulSoup(html, "html.parser")
     span_bars = soup.select(".cq-cal-span-bar")
     assert len(span_bars) == 3
+    assert ["is-past" in bar["class"] for bar in span_bars] == [True, False, False]
     assert any(
         "cq-cal-span-col-6" in b["class"] and "cq-cal-span-len-2" in b["class"] for b in span_bars
     )

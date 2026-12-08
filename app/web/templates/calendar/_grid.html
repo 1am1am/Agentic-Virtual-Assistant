@@ -57,7 +57,7 @@
       {% set week_idx = loop.index0 %}
       <div class="cq-cal-week">
         {% for cell in week %}
-          <div class="cq-cal-cell{% if not cell.in_month %} is-outside-month{% endif %}{% if cell.is_today %} is-today{% endif %}{% if cell.pills.total_count == 0 %} is-empty-day{% endif %}{% if cell.span_lanes > 0 %} cq-cal-cell--lanes-{{ cell.span_lanes }}{% endif %}"
+          <div class="cq-cal-cell{% if not cell.in_month %} is-outside-month{% endif %}{% if cell.is_today %} is-today{% elif cell.date < grid.today %} is-past{% endif %}{% if cell.pills.total_count == 0 %} is-empty-day{% endif %}{% if cell.span_lanes > 0 %} cq-cal-cell--lanes-{{ cell.span_lanes }}{% endif %}"
                data-date="{{ cell.day_iso }}">
             <div class="cq-cal-cell__head">
               <span class="cq-cal-day-weekday">{{ cell.weekday_full_vi }}, </span>
@@ -120,8 +120,9 @@
         {% endfor %}
 
         {% for bar in grid.week_spans[week_idx] %}
+          {% set last_day = week[bar.start_col + bar.span - 2].date %}
           <a href="/activities/{{ bar.pill.activity_id }}"
-             class="cq-cal-span-bar {{ bar.pill.color_class }} cq-cal-pill--layer-{{ bar.pill.layer }}{% if bar.pill.cancelled %} cq-cal-pill--cancelled{% endif %}{% if bar.continues_prev %} is-cont-prev{% endif %}{% if bar.continues_next %} is-cont-next{% endif %} cq-cal-span-col-{{ bar.start_col }} cq-cal-span-len-{{ bar.span }} cq-cal-span-lane-{{ bar.lane }}"
+             class="cq-cal-span-bar {{ bar.pill.color_class }} cq-cal-pill--layer-{{ bar.pill.layer }}{% if bar.pill.cancelled %} cq-cal-pill--cancelled{% endif %}{% if bar.continues_prev %} is-cont-prev{% endif %}{% if bar.continues_next %} is-cont-next{% endif %}{% if last_day < grid.today %} is-past{% endif %} cq-cal-span-col-{{ bar.start_col }} cq-cal-span-len-{{ bar.span }} cq-cal-span-lane-{{ bar.lane }}"
              {% if bar.pill.cancelled %}aria-label="{{ bar.pill.tooltip }}"{% endif %}
              hx-get="{{ bar.pill.modal_url }}"
              hx-target="#calendar-modal-body"
