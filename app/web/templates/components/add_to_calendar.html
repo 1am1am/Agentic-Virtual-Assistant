@@ -6,12 +6,16 @@
   {% else %}
     <div class="cq-add-to-calendar-actions">
       {% for entry in entries %}
-        {% if entry.link %}
+        {% if entry.link or entry.day_link %}
           <p>
-            <a role="button" class="outline" href="{{ entry.link }}" target="_blank" rel="noopener noreferrer nofollow">
-              Thêm vào Google Calendar{% if entries|length > 1 %} ({{ entry.label }}){% endif %}
+            <a role="button" class="outline" href="{{ entry.link or entry.day_link }}" target="_blank" rel="noopener noreferrer nofollow">
+              {% if entry.day_link %}Lưu ngày vào Google Calendar (cả ngày){% else %}Thêm vào Google Calendar{% endif %}{% if entries|length > 1 %} ({{ entry.label }}){% endif %}
             </a>
-            <a href="{{ entry.ics_url }}">Tải .ics</a>
+            {% if entry.link %}
+              <a href="{{ entry.ics_url }}">Tải .ics</a>
+            {% else %}
+              <small class="cq-muted">Chưa rõ giờ. Bạn có thể cập nhật giờ sau khi có lịch chính thức.</small>
+            {% endif %}
           </p>
         {% else %}
           <p class="cq-muted"><small>{{ entry.label }}: Chưa rõ thời gian nên chưa thể thêm vào lịch.</small></p>
