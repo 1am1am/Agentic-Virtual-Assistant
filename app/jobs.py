@@ -172,10 +172,13 @@ def register_jobs(scheduler: Any) -> None:
         max_instances=1,
         coalesce=True,
     )
+    # The listing pages are read at fixed hours of the Vietnam day (sources.yaml `run_at_hours`).
     scheduler.add_job(
         run_source_links,
-        "interval",
-        hours=ingestion_jobs.source_links_interval_hours(),
+        "cron",
+        hour=",".join(str(h) for h in ingestion_jobs.source_links_run_hours()),
+        minute=0,
+        timezone=timeutil.LOCAL_TZ,
         id=SOURCE_LINKS_JOB_ID,
         replace_existing=True,
         max_instances=1,

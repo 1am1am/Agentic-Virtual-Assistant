@@ -255,7 +255,7 @@ class Gateway:
         questions: dict[str, dict[str, Any]],
         timeout_seconds: float | None = None,
     ) -> LLMResult[SystemOneResponse]:
-        """Evaluate typed questions about allowlisted announcement data with Jev."""
+        """Evaluate typed questions about allowlisted public activity data with Jev."""
         started = self._monotonic()
         settings = self._settings_provider()
         mode = settings.llm_mode
@@ -266,7 +266,11 @@ class Gateway:
         except ValueError:
             raise LLMOutputInvalidError() from None
         normalized = "typesafe/systemone:" + body
-        purpose = LLMPurpose.EXTRACTION
+        purpose = (
+            LLMPurpose.DRL_TAGGER
+            if prompt_version.startswith("drl_tagger/")
+            else LLMPurpose.EXTRACTION
+        )
         cache_key = compute_cache_key(
             purpose=purpose,
             model_id=model_id,
@@ -960,7 +964,7 @@ def evaluate_jev(
     questions: dict[str, dict[str, Any]],
     timeout_seconds: float | None = None,
 ) -> LLMResult[SystemOneResponse]:
-    """Evaluate M2 questions through the process-wide TypeSafe gateway."""
+    """Evaluate public activity questions through the process-wide TypeSafe gateway."""
     return get_gateway().evaluate_jev(
         prompt_version=prompt_version,
         state=state,

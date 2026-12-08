@@ -8,9 +8,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.config import Settings
 from app.contracts.activity import ActivityDTO, EligibilityConstraints
 from app.contracts.common import CurrentUser
 from app.contracts.drl import (
@@ -28,6 +30,7 @@ from app.contracts.enums import (
     AttendanceRequirement,
     ConfidenceLevel,
     DRLBasis,
+    LLMPurpose,
     OrganizerLevel,
     OverallBasis,
     ParticipantRole,
@@ -38,8 +41,10 @@ from app.core.deps import get_db, require_user
 from app.core.errors import LLMUnavailableError
 from app.llm.fake import FakeLLM
 from app.llm.gateway import install_memory_stores, reset_gateway
+from app.llm.logging import capture_payloads
 from app.modules.drl import web
 from app.modules.drl.tagger import (
+    JEV_PROMPT_VERSION,
     build_tagger_payload,
     fallback_tags,
     filter_tagger_output,
@@ -173,6 +178,79 @@ def test_tag_activity_falls_back_when_gateway_unavailable(monkeypatch) -> None:
     assert feats == ["blood_donation"]
     assert org_lvl == OrganizerLevel.UNKNOWN
     assert used_fallback is True
+
+
+def test_jev_tagger_uses_bounded_choices_and_separate_telemetry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = Settings(_env_file=None, drl_tagger_provider="jev", llm_mode="fake")
+    monkeypatch.setattr("app.modules.drl.tagger.get_settings", lambda: settings)
+    FakeLLM.clear()
+    stores = install_memory_stores()
+    FakeLLM.register(
+        LLMPurpose.DRL_TAGGER,
+        lambda request: request.schema_name == "SystemOneResponse",
+        {
+            "model": "jev-1.14.0",
+            "answers": {
+                "main_feature": {
+                    "type": "choice",
+                    "choice": "blood_donation",
+                    "confidence": 1.0,
+                    "probabilities": {"blood_donation": 1.0, "volunteer": 0.0, "no_match": 0.0},
+                },
+                "organizer": {
+                    "type": "choice",
+                    "choice": "university",
+                    "confidence": 1.0,
+                    "probabilities": {
+                        "university": 1.0,
+                        "faculty": 0.0,
+                        "class": 0.0,
+                        "external": 0.0,
+                        "unknown": 0.0,
+                    },
+                },
+            },
+            "usage": {"input_tokens": 1, "output_tokens": 1},
+        },
+    )
+    activity = _make_activity()
+    try:
+        with capture_payloads() as payloads:
+            assert tag_activity(activity, _make_regulation()) == (
+                ["blood_donation"],
+                OrganizerLevel.UNIVERSITY,
+                False,
+            )
+        assert len(payloads) == len(stores.logs.entries) == 1
+        assert stores.logs.entries[0].purpose == LLMPurpose.DRL_TAGGER
+        assert stores.logs.entries[0].prompt_version == JEV_PROMPT_VERSION
+        assert "<announcement>" in payloads[0].user_content
+        assert str(activity.created_by) not in payloads[0].user_content
+        assert str(activity.confirmed_by) not in payloads[0].user_content
+    finally:
+        FakeLLM.clear()
+        reset_gateway()
+
+
+def test_jev_tagger_failure_uses_python_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = Settings(_env_file=None, drl_tagger_provider="jev", llm_mode="fake")
+    monkeypatch.setattr("app.modules.drl.tagger.get_settings", lambda: settings)
+
+    def unavailable(**_kwargs: object) -> object:
+        raise LLMUnavailableError()
+
+    def gemini_called(**_kwargs: object) -> object:
+        raise AssertionError("Jev failure must not silently call Gemini")
+
+    monkeypatch.setattr("app.modules.drl.tagger.gateway.evaluate_jev", unavailable)
+    monkeypatch.setattr("app.modules.drl.tagger.generate_structured", gemini_called)
+    assert tag_activity(_make_activity(), _make_regulation()) == (
+        ["blood_donation"],
+        OrganizerLevel.UNKNOWN,
+        True,
+    )
 
 
 def test_drl_panel_partial_renders_options_and_user_confirmation_note(monkeypatch) -> None:

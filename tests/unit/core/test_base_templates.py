@@ -140,6 +140,14 @@ def test_anonymous_visitors_see_only_the_brand() -> None:
     assert page.find("form") is None
 
 
+def test_guests_browsing_the_catalogue_get_a_login_button() -> None:
+    page = soup(render(current_path="/activities/123"))
+    login = page.select_one('.site-tools a[href^="/login"]')
+    assert login is not None and login["href"] == "/login?next=/activities/123"
+    assert page.find("nav") is None and page.find("form") is None
+    assert soup(render(current_path="/privacy")).find(class_="site-tools") is None
+
+
 def test_logged_in_users_get_the_six_links_in_order() -> None:
     nav = soup(render(**AUTHED)).find("nav", attrs={"aria-label": "Điều hướng chính"})
     links = [(a.get_text(strip=True), a["href"]) for a in nav.find_all("a")]

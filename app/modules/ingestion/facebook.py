@@ -84,9 +84,10 @@ IMAGE_PARTS = tuple(f"image{i}" for i in range(MAX_IMAGES))
 _FACEBOOK_HOSTS = ("facebook.com",)
 _CONFIG_PATH = Path(__file__).resolve().parents[3] / "data" / "config" / "ingestion.yaml"
 
-# Pushed posts need a person: the admin (moderation queue), never the missing submitter. The lowest
-# confidence passes; past events and cancel/postpone notices are refused (no one to confirm them).
-FACEBOOK_REVIEW_POLICY = _pipeline.AutoPublishPolicy(min_confidence=ConfidenceLevel.LOW)
+# Pushed posts need a person: the admin (moderation queue), never the missing submitter. An
+# activity under `facebook_queue.min_confidence` (default medium) is dropped: no activity, so it
+# never reaches the admin queue nor a recommendation; past events and cancel/postpone notices are
+# refused too (no one to confirm them). The raw row keeps the reason in its outcome.
 
 FAILED_TOO_SHORT_VI = "Bài đăng không có đủ nội dung chữ để trích xuất hoạt động."
 FAILED_ATTEMPTS_VI = "Đã thử xử lý bài đăng này nhiều lần nhưng không thành công."
@@ -393,6 +394,11 @@ class QueueConfig(BaseModel):
     time_budget_s: float = Field(default=90.0, gt=0, le=600)
     stuck_after_minutes: int = Field(default=10, ge=1, le=120)
     max_attempts: int = Field(default=3, ge=1, le=10)
+    min_confidence: ConfidenceLevel = ConfidenceLevel.MEDIUM
+
+    def review_policy(self) -> _pipeline.AutoPublishPolicy:
+        """The pipeline rule for pushed posts: drop activities under `min_confidence`."""
+        return _pipeline.AutoPublishPolicy(min_confidence=self.min_confidence)
 
 
 def load_queue_config(path: Path | None = None) -> QueueConfig:
@@ -551,7 +557,7 @@ def process_claimed(
     row.raw_text = text
     row.content_hash = digest
     db.flush()
-    _pipeline.process_raw_announcement_in_session(db, raw_id, auto_publish=FACEBOOK_REVIEW_POLICY)
+    _pipeline.process_raw_announcement_in_session(db, raw_id, auto_publish=config.review_policy())
     if row.status != RawStatus.DONE.value:
         return False
     row.claimed_at = None
@@ -607,3 +613,50 @@ def process_ingest_queue(
             _release_for_retry(db, raw_id, cfg)
             db.commit()
     return finished
+
+
+# --- admin page: crawled activities (/admin/crawler) ---------------------------------------------
+
+
+@dataclass(frozen=True)
+class CrawledActivityRef:
+    """One activity that came from a pushed post: the newest post that produced or merged into it."""
+
+    activity_id: UUID
+    page_id: str | None
+    post_url: str | None
+    received_at: datetime
+
+
+def crawled_activity_refs(db: Session, *, limit: int = 100) -> list[CrawledActivityRef]:
+    """[db] Activities made from pushed posts, newest post first, one entry per activity.
+
+    Only outcomes that carry an activity count: posts that were not an activity, were dropped
+    (`min_confidence`, past event, notice) or failed are left out (they have no `activity_id`).
+    """
+    rows = db.scalars(
+        select(RawAnnouncement)
+        .where(
+            RawAnnouncement.source.is_not(None),
+            RawAnnouncement.status == RawStatus.DONE.value,
+        )
+        .order_by(RawAnnouncement.created_at.desc(), RawAnnouncement.id)
+        .limit(limit * 4)
+    ).all()
+    refs: list[CrawledActivityRef] = []
+    seen: set[UUID] = set()
+    for row in rows:
+        for outcome in row.outcome or []:
+            raw_activity_id = outcome.get("activity_id") if isinstance(outcome, dict) else None
+            if not raw_activity_id:
+                continue
+            activity_id = UUID(str(raw_activity_id))
+            if activity_id in seen:
+                continue
+            seen.add(activity_id)
+            refs.append(
+                CrawledActivityRef(activity_id, row.source_page_id, row.url, row.created_at)
+            )
+            if len(refs) >= limit:
+                return refs
+    return refs

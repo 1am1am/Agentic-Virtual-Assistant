@@ -53,7 +53,18 @@ def test_catalogue_wiring_saves_an_activity_and_protects_pending(
         db.flush()
         pending_id = pending.id
 
-    assert make_client().get("/activities").status_code == 303
+    # Guests may browse (2026-12-08): published only, personal panels replaced by a login prompt.
+    guest = make_client()
+    guest_list = guest.get("/activities", params={"text": "hoi thao"})
+    assert guest_list.status_code == 200 and "Hội thảo catalogue" in guest_list.text
+    assert "Hoạt động cần xác nhận" not in guest_list.text
+    guest_detail = guest.get(f"/activities/{published.activity_id}")
+    assert guest_detail.status_code == 200 and "Phòng A" in guest_detail.text
+    assert "Đăng nhập để dùng thêm tính năng" in guest_detail.text
+    assert "/partials/feedback/" not in guest_detail.text
+    assert "/partials/track-button/" not in guest_detail.text
+    assert guest.get(f"/activities/{pending_id}").status_code == 404
+    assert guest.get(f"/partials/revisions/{published.activity_id}").status_code == 303
     page = owner.get("/activities", params={"date_from": "", "date_to": "", "text": "hoi thao"})
     assert page.status_code == 200 and "Hội thảo catalogue" in page.text
     assert "Hoạt động cần xác nhận" not in page.text

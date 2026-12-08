@@ -35,6 +35,7 @@ from sqlalchemy.sql.elements import (
 )
 from sqlalchemy.sql.operators import between_op, in_op, is_
 
+from app.config import Settings
 from app.contracts.activity import UpsertOutcome
 from app.contracts.enums import ActivityField, ActivityStatus, DuplicateDecision, ValueSource
 from app.contracts.events import ActivityPublished
@@ -354,6 +355,16 @@ def test_documented_unavailability_stores_none_and_fallback_order(env):
     assert db.added[0].embedding is None
     sql = str(db.statements[1].compile(dialect=postgresql.dialect()))
     assert "<=>" not in sql and "ORDER BY activities.created_at DESC, activities.id ASC" in sql
+
+
+def test_lexical_upsert_avoids_gateway_and_vector_order(env, monkeypatch: pytest.MonkeyPatch):
+    settings = Settings(_env_file=None, text_embeddings_provider="lexical")
+    monkeypatch.setattr(service, "get_settings", lambda: settings)
+    db = RecordingSession(env)
+    upsert(db, normalized(env))
+    env.gateway.assert_not_called()
+    assert db.added[0].embedding is None
+    assert "<=>" not in str(db.statements[1].compile(dialect=postgresql.dialect()))
 
 
 @pytest.mark.parametrize(

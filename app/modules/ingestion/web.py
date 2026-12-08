@@ -43,7 +43,7 @@ from app.contracts.enums import (
 )
 from app.contracts.verification import VerificationPayload
 from app.core import deps as _deps
-from app.core.deps import get_app_settings, get_db, require_user
+from app.core.deps import get_app_settings, get_db, require_admin, require_user
 from app.core.templating import templates
 from app.models.ingestion import RawAnnouncement
 from app.modules.ingestion import service as ingestion_service
@@ -61,6 +61,7 @@ from app.modules.ingestion.sources import (
     latest_snapshots,
     link_states,
     load_sources_config,
+    run_hours_vi,
 )
 from app.modules.ingestion.ssrf import BlockedUrlError, UnsupportedSourceError
 from app.web.filters import register_filters
@@ -72,6 +73,8 @@ sources_router = APIRouter(tags=["sources"])
 # Plan 4B: machine-to-machine ingress of the Facebook crawler. Mounted by `configure_facebook_ingest`
 # only when INGEST_WEBHOOK_SECRET is set; never reachable from the Internet (Caddy: /internal/*).
 internal_router = APIRouter(tags=["internal"])
+# /admin/crawler: activities that came from the Facebook crawler (admins only).
+admin_router = APIRouter(tags=["admin"], dependencies=[Depends(require_admin)])
 FACEBOOK_INGEST_PATH = "/internal/ingest/facebook"
 
 register_filters(templates.env)
@@ -584,8 +587,9 @@ def get_sources_page(
     """Newest article links of the public HCMUS listing pages (ING-03, options C and B).
 
     A link the app published itself links to the activity; a link a student sent is marked (who
-    sent it is never shown); any other link has the normal URL submission form (`POST /submit/url`),
-    with the reason when the app read it but did not publish it.
+    sent it is never shown); a link the app judged not an activity, past or not reliable enough is
+    listed as hidden, without a form; any other link has the normal URL submission form
+    (`POST /submit/url`), with the reason when the app read it but did not publish it.
     """
     snapshots = latest_snapshots()
     urls = [link.url for snap in snapshots for link in snap.links]
@@ -596,7 +600,7 @@ def get_sources_page(
         {
             "snapshots": snapshots,
             "states": link_states(db, urls),
-            "interval_hours": config.interval_hours,
+            "run_hours_vi": run_hours_vi(config.run_at_hours),
             "auto_publish": config.auto_publish.enabled,
         },
     )
@@ -657,4 +661,18 @@ async def ingest_facebook(request: Request) -> Response:
         202 if created else 200,
         status="queued" if created else "duplicate",
         raw_announcement_id=str(raw_id),
+    )
+
+
+@admin_router.get("/admin/crawler", response_class=HTMLResponse)
+def admin_crawled_activities(
+    request: Request,
+    user: CurrentUser = Depends(require_admin),
+    db: Session = Depends(get_db_dep),
+) -> Response:
+    """Activities made from crawled Facebook posts, newest first; non-activities never appear."""
+    items = ingestion_service.list_crawled_activities(db, limit=100)
+    return render_template(
+        "admin/crawler.html",
+        {"request": request, "current_user": user, "items": items},
     )

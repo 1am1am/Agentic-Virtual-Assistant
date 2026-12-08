@@ -95,6 +95,9 @@ PUBLIC_ROUTES = frozenset(
         ("GET", "/privacy"),
         ("GET", "/terms"),
         ("GET", "/health"),
+        # Guests may browse the catalogue (2026-12-08): published activities only.
+        ("GET", "/activities"),
+        ("GET", "/activities/{activity_id}"),
     }
 )
 
@@ -710,6 +713,7 @@ def routes_without_admin_guard(app: FastAPI) -> list[str]:
     [
         ("/admin", True),
         ("/admin/moderation", True),
+        ("/admin/crawler", True),
         ("/admin/moderation/{activity_id}/approve", True),
         ("/administration", False),
         ("/profile/admin", False),

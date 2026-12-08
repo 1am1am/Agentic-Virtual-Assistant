@@ -241,12 +241,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(verification_web.router, dependencies=[Depends(require_user)])
     app.include_router(verification_web.admin_router)  # /admin/activities* (require_admin)
     # M6 (catalog): /activities, /activities/{id}, /partials/revisions/{id}. AFTER ingestion: /activities/new first.
+    # Guests may browse the catalogue (team decision 2026-12-08): list + detail, published only.
+    app.include_router(catalog_web.public_router)
     app.include_router(catalog_web.router, dependencies=[Depends(require_user)])
     # ING-03 option C (M9 module, written by M3): /sources lists new HCMUS article links; its
     # "Gửi thông báo này" form posts to /submit/url above.
     app.include_router(ingestion_web.sources_router, dependencies=[Depends(require_user)])
     # Plan 4B: POST /internal/ingest/facebook (HMAC, no session) only when INGEST_WEBHOOK_SECRET is set.
     ingestion_web.configure_facebook_ingest(app, cfg)
+    app.include_router(ingestion_web.admin_router)  # /admin/crawler (require_admin)
     verification_handlers.register()
     # M7 (recommendation): / (public landing when anonymous, home when signed in),
     # /recommendations, hide / not interested, /partials/for-me/{id}; handlers.

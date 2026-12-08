@@ -1,4 +1,4 @@
-"""submit_text, submit_url, submit_poster, refetch_activity_source, get_submission, get_raw_text, fetch_url, process_raw_announcement, ingest_facebook_push, import_facebook_post, process_ingest_queue.
+"""submit_text, submit_url, submit_poster, refetch_activity_source, get_submission, get_raw_text, fetch_url, process_raw_announcement, ingest_facebook_push, import_facebook_post, process_ingest_queue, list_crawled_activities.
 
 Owner: M9 | Layer: L5 | Status: implemented (T9.1, T9.2, T9.3, T9.6, T9.9; Plan 4B)
 Public entry file: other modules may import ONLY this file of the package.
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -19,6 +20,7 @@ from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as _catalog_service
 import app.modules.moderation.service as _moderation_service
+from app.contracts.activity import ActivityDTO
 from app.contracts.enums import (
     ActivityStatus,
     FetchStatus,
@@ -67,6 +69,8 @@ __all__ = [
     "ingest_facebook_push",
     "import_facebook_post",
     "process_ingest_queue",
+    "list_crawled_activities",
+    "CrawledActivity",
     "IngestRejectedError",
 ]
 
@@ -725,3 +729,29 @@ def get_ingestion_analytics(db: Session, *, days: int = 14) -> dict[str, object]
         "daily_posts": daily_posts,
         "start_day": start_day,
     }
+
+
+@dataclass(frozen=True)
+class CrawledActivity:
+    """A row of /admin/crawler: the activity as it is now and the post it came from."""
+
+    activity: ActivityDTO
+    page_id: str | None
+    post_url: str | None
+    received_at: datetime
+
+
+def list_crawled_activities(db: Session, *, limit: int = 100) -> list[CrawledActivity]:
+    """[service, admin] Activities made from crawled Facebook posts, newest first (Plan 4B).
+
+    Only real activities: posts that were not an activity or were dropped never appear. The caller
+    must be an admin (any status is shown, pending_review included).
+    """
+    items: list[CrawledActivity] = []
+    for ref in _facebook_mod.crawled_activity_refs(db, limit=limit):
+        try:
+            activity = _catalog_service.get_activity_for_admin(db, ref.activity_id)
+        except NotFoundError:
+            continue  # deleted since
+        items.append(CrawledActivity(activity, ref.page_id, ref.post_url, ref.received_at))
+    return items
