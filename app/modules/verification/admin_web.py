@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.contracts.activity import ActivityDTO, ActivityEdit
+from app.contracts.activity import ActivityDTO, ActivityEdit, SessionDTO, SessionEdit
 from app.contracts.common import CurrentUser
 from app.contracts.enums import ActivityField, ActivityStatus
 from app.core.deps import get_db, require_admin
@@ -18,6 +18,7 @@ from app.core.errors import InvalidStateError, ValidationError
 from app.core.templating import templates
 from app.core.urls import canonicalize_url
 from app.modules.catalog import service as catalog
+from app.modules.ingestion import service as ingestion
 from app.modules.verification import feedback
 from app.modules.verification.forms import parse_activity_edit_from_form
 from app.web.filters import vn_input_datetime
@@ -48,6 +49,8 @@ _NOTICES = {
     "hold": "Đã gỡ hoạt động và đưa về hàng đợi duyệt.",
     "postpone": "Đã ghi nhận hoạt động tạm hoãn. Người theo dõi sẽ nhận thông báo.",
     "cancel": "Đã ghi nhận hoạt động bị hủy. Người theo dõi sẽ nhận thông báo.",
+    "resume": "Đã gỡ hoãn và dùng lại lịch đang lưu.",
+    "reschedule": "Đã công bố lịch mới và gỡ hoãn.",
     "kept": "Đã xử lý báo sai và giữ thông tin hiện tại.",
 }
 Db = Annotated[Session, Depends(get_db)]
@@ -65,6 +68,17 @@ class _EditForm(BaseModel):
     end_at: str = ""
     registration_deadline: str = ""
     registration_url: str = ""
+
+
+class _StatusForm(BaseModel):
+    version: datetime
+    action: Literal["hold", "cancel", "postpone", "resume", "reschedule"]
+    reason: str = ""
+    official_notice: bool = False
+    start_at: str = ""
+    end_at: str = ""
+    session_start: list[str] = []
+    session_end: list[str] = []
 
 
 def _flash(done: str | None) -> list[dict[str, str]]:
@@ -136,7 +150,18 @@ def activity_page(
     db: Db,
     done: str | None = None,
 ) -> HTMLResponse:
-    activity = catalog.get_activity_for_admin(db, activity_id)
+    return _activity_page(request, db, catalog.get_activity_for_admin(db, activity_id), done=done)
+
+
+def _activity_page(
+    request: Request,
+    db: Session,
+    activity: ActivityDTO,
+    *,
+    done: str | None = None,
+    form: _StatusForm | None = None,
+    error: InvalidStateError | ValidationError | None = None,
+) -> HTMLResponse:
     return templates.TemplateResponse(
         request,
         "admin/activity.html",
@@ -144,10 +169,17 @@ def activity_page(
             "activity": activity,
             "editable": activity.status in _EDITABLE,
             "feedback": feedback.get_admin_feedback_summary(db, activity),
-            "history": catalog.admin_catalog.revisions(db, activity_id),
+            "history": catalog.admin_catalog.revisions(db, activity.id),
+            "has_stored_schedule": any(
+                item.start_at is not None for item in (activity, *activity.sessions)
+            ),
+            "state_form": form if isinstance(error, ValidationError) else None,
+            "state_error": error.message_vi if error else None,
+            "state_errors": (error.details or {}) if error else {},
             "status_labels": _STATUSES,
             "flash_messages": _flash(done),
         },
+        status_code=error.status if error else 200,
     )
 
 
@@ -284,39 +316,125 @@ def edit_activity(
     return _activity_url(activity_id, done="saved" if revision else "unchanged")
 
 
+def _parse_schedule(
+    item: ActivityDTO | SessionDTO,
+    start_text: str,
+    end_text: str,
+    *,
+    field_prefix: str = "",
+) -> tuple[datetime | None, bool, datetime | None]:
+    """Parse Vietnam-local schedule inputs and retain precision on untouched timestamps."""
+    parsed = []
+    for field, value, current, timed in (
+        (ActivityField.START, start_text, item.start_at, item.start_has_time),
+        (ActivityField.END, end_text, item.end_at, True),
+    ):
+        value = value.strip()
+        try:
+            date_time, has_time = ingestion.parse_form_datetime(value, field)
+        except ValidationError as exc:
+            raise ValidationError(
+                exc.message_vi, details={f"{field_prefix}{field.value}": exc.message_vi}
+            ) from exc
+        if value == vn_input_datetime(current, timed).replace("T", " "):
+            date_time, has_time = current, timed and current is not None
+        parsed.append((date_time, has_time))
+    (start, has_time), (end, _) = parsed
+    if end is not None and (start is None or end < start):
+        message = "Nhập thời gian bắt đầu và chọn thời gian kết thúc từ mốc đó trở đi."
+        raise ValidationError(message, details={f"{field_prefix}end": message})
+    return start, has_time, end
+
+
+def _reschedule_edit(activity: ActivityDTO, form: _StatusForm) -> ActivityEdit:
+    if len(form.session_start) != len(activity.sessions) or len(form.session_end) != len(
+        activity.sessions
+    ):
+        raise InvalidStateError("Danh sách buổi đã thay đổi. Hãy tải lại hoạt động.")
+    start, has_time, end = _parse_schedule(activity, form.start_at, form.end_at)
+    edit = ActivityEdit(start_at=start, start_has_time=has_time, end_at=end)
+    sessions = []
+    for index, (session, start_text, end_text) in enumerate(
+        zip(activity.sessions, form.session_start, form.session_end, strict=True)
+    ):
+        prefix = f"session_{index}_"
+        session_start, session_has_time, session_end = _parse_schedule(
+            session, start_text, end_text, field_prefix=prefix
+        )
+        if session_start is not None and (
+            (start is not None and session_start < start)
+            or (end is not None and (session_end or session_start) > end)
+        ):
+            message = "Lịch buổi phải nằm trong khoảng thời gian của hoạt động."
+            raise ValidationError(message, details={f"{prefix}start": message})
+        sessions.append(
+            SessionEdit(
+                id=session.id,
+                label=session.label,
+                location_text=session.location_text,
+                start_at=session_start,
+                start_has_time=session_has_time,
+                end_at=session_end,
+            )
+        )
+    if sessions:
+        edit.sessions = sessions
+    if not any(item.start_at is not None for item in (edit, *sessions)):
+        message = "Nhập thời gian bắt đầu của hoạt động hoặc ít nhất một buổi."
+        raise ValidationError(message, details={"start": message})
+    return edit
+
+
 @router.post("/admin/activities/{activity_id}/status", response_model=None)
 def update_status(
+    request: Request,
     activity_id: UUID,
-    action: Annotated[Literal["hold", "cancel", "postpone"], Form()],
-    version: Annotated[datetime, Form()],
+    form: Annotated[_StatusForm, Form()],
     db: Db,
     admin: Admin,
-    reason: Annotated[str, Form(max_length=300)] = "",
-    official_notice: Annotated[bool, Form()] = False,
-) -> RedirectResponse:
-    catalog.admin_catalog.lock_version(db, activity_id, version)
-    activity = catalog.get_activity_for_admin(db, activity_id)
-    if activity.status != ActivityStatus.PUBLISHED:
-        raise InvalidStateError("Thao tác này chỉ áp dụng cho hoạt động đang công bố.")
-    if action == "hold":
-        if not reason.strip():
-            raise ValidationError("Vui lòng nhập lý do gỡ hoạt động.")
-        catalog.moderate_activity_status(
-            db,
-            admin.id,
-            activity_id,
-            ActivityStatus.PENDING_REVIEW,
-            note_vi=reason.strip(),
-        )
-    else:
-        if not official_notice:
-            raise ValidationError("Hãy xác nhận đã đối chiếu với thông báo chính thức.")
-        if action == "cancel":
-            catalog.set_cancelled(db, admin.id, activity_id, None)
-        else:
-            if activity.schedule_postponed:
-                raise InvalidStateError("Hoạt động đã được ghi nhận tạm hoãn.")
-            catalog.set_postponed(db, admin.id, activity_id, None)
+) -> Response:
+    action = form.action
+    try:
+        with db.begin_nested():
+            catalog.admin_catalog.lock_version(db, activity_id, form.version)
+            activity = catalog.get_activity_for_admin(db, activity_id)
+            if activity.status != ActivityStatus.PUBLISHED:
+                raise InvalidStateError("Thao tác này chỉ áp dụng cho hoạt động đang công bố.")
+            if action == "hold":
+                reason = form.reason.strip()
+                if not reason or len(reason) > 300:
+                    message = "Nhập lý do gỡ hoạt động, tối đa 300 ký tự."
+                    raise ValidationError(message, details={"reason": message})
+                catalog.moderate_activity_status(
+                    db, admin.id, activity_id, ActivityStatus.PENDING_REVIEW, note_vi=reason
+                )
+            elif action == "resume":
+                catalog.admin_catalog.resume_schedule(
+                    db, admin.id, activity_id, ActivityEdit(), expected_updated_at=form.version
+                )
+            else:
+                if not form.official_notice:
+                    message = "Hãy xác nhận đã đối chiếu với thông báo chính thức."
+                    raise ValidationError(message, details={"official_notice": message})
+                if action == "cancel":
+                    catalog.set_cancelled(db, admin.id, activity_id, None)
+                elif action == "postpone":
+                    if activity.schedule_postponed:
+                        raise InvalidStateError("Hoạt động đã được ghi nhận tạm hoãn.")
+                    catalog.set_postponed(db, admin.id, activity_id, None)
+                else:
+                    if not activity.schedule_postponed:
+                        raise InvalidStateError("Hoạt động này hiện không bị hoãn.")
+                    catalog.admin_catalog.resume_schedule(
+                        db,
+                        admin.id,
+                        activity_id,
+                        _reschedule_edit(activity, form),
+                        expected_updated_at=form.version,
+                    )
+    except (InvalidStateError, ValidationError) as exc:
+        current = catalog.get_activity_for_admin(db, activity_id)
+        return _activity_page(request, db, current, form=form, error=exc)
     return _activity_url(activity_id, done=action)
 
 

@@ -71,7 +71,7 @@ _REJECT_REASON_PRESETS: tuple[tuple[str, str], ...] = (
     ("expired", "Hoạt động đã hết hạn đăng ký hoặc đã diễn ra."),
     ("duplicate", "Trùng với hoạt động đã có trên hệ thống."),
     ("unverified_source", "Nguồn thông tin chưa đủ căn cứ để xác thực."),
-    ("other", "Lý do khác (nhập chi tiết bên dưới)"),
+    ("other", "Lý do khác"),
 )
 
 _REJECT_PRESET_TEXT: dict[str, str] = {
@@ -155,6 +155,7 @@ def _queue_context(
     error_message_vi: str | None = None,
     error_activity_id: UUID | None = None,
     form_values: dict[str, str] | None = None,
+    reject_errors: dict[str, str] | None = None,
 ) -> dict[str, object]:
     policy = moderation_service.load_moderation_policy()
     normalized_size = _normalize_page_size(page_size)
@@ -203,6 +204,7 @@ def _queue_context(
         "error_message_vi": error_message_vi,
         "error_activity_id": error_activity_id,
         "form_values": form_values or {},
+        "reject_errors": reject_errors or {},
     }
 
 
@@ -590,9 +592,9 @@ def reject_moderation_item(
     readiness_filter = _normalize_readiness_filter(readiness)
     view_mode = _normalize_view_mode(view)
     try:
-        resolved_reason = _resolve_reject_reason(reason_preset, reason_vi)
         if version is not None:
             admin_catalog.lock_version(db, activity_id, version)
+        resolved_reason = _resolve_reject_reason(reason_preset, reason_vi)
         moderation_service.reject_activity(
             db,
             admin.id,
@@ -613,6 +615,7 @@ def reject_moderation_item(
             error_message_vi=exc.message_vi,
             error_activity_id=activity_id,
             form_values={"reason_preset": reason_preset, "reason_vi": reason_vi},
+            reject_errors=exc.details,
         )
         return templates.TemplateResponse(request, "admin/moderation.html", ctx, status_code=422)
     except InvalidStateError as exc:

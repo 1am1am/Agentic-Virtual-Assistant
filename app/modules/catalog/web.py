@@ -283,6 +283,11 @@ def build_catalog_list_context(
         "previous_url": previous_url,
         "next_url": next_url,
         "recovery_url": recovery_url,
+        "past_toggle_url": build_pagination_url(
+            query.model_copy(update={"include_past": not query.include_past}),
+            1,
+            status_filter=status_filter,
+        ),
         "is_stale_page": is_stale_page,
         "reset_url": "/activities",
         "m5_available": bool(m5_available),
@@ -413,7 +418,11 @@ def catalog_list(
         result = Page[ActivitySummaryDTO](items=[], total=0, page=page, page_size=page_size)
     else:
         result = service._search_activities(
-            db, query, cancelled_only=status == "cancelled", group_by_status=True
+            db,
+            query,
+            cancelled_only=status == "cancelled",
+            group_by_status=True,
+            overlap_dates=True,
         )
     active = get_active_regulation(db)
     context = build_catalog_list_context(

@@ -15,7 +15,12 @@
 }
 .filter-actions button { margin: 0; }
 .catalog-results-section, .cq-detail-facts { min-inline-size: 0; }
-.results-count { margin-block-end: .6rem; color: var(--cq-muted); }
+.catalog-results-meta {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--cq-s1) var(--cq-s4);
+  margin-block-end: var(--cq-s3);
+}
+.catalog-results-meta > p { margin: 0; color: var(--cq-muted); }
+.catalog-results-meta > p:last-child { font-size: var(--cq-text-sm); }
 .activity-cards-list {
   display: grid; gap: var(--cq-s2); padding: var(--cq-s2);
   background: var(--cq-tray-cream); border: 1px solid var(--cq-tray-cream-edge); border-radius: var(--cq-radius-card);

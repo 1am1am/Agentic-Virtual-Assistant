@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.contracts.enums import ActivityField, ActivityStatus, FeedbackKind, FeedbackStatus
 from app.contracts.events import ActivityCancelled, ActivityChanged
 from app.core import events
-from app.models.catalog import Activity, ActivityRevision, ActivitySourceLink
+from app.models.catalog import Activity, ActivityRevision, ActivitySession, ActivitySourceLink
 from app.models.ingestion import RawAnnouncement
 from app.models.verification import ActivityFeedback, VerificationTask
 from app.modules.verification import service as verification
@@ -357,3 +357,158 @@ def test_admin_records_official_postponement_and_cancellation(
     assert any(event.activity_id == row.id and event.actor_user_id == admin for event in cancelled)
     with session_factory() as db:
         assert db.get(Activity, row.id).status == ActivityStatus.CANCELLED.value
+
+
+@pytest.mark.parametrize("action", ["resume", "reschedule"])
+def test_admin_can_publish_postponed_schedule(
+    session_factory,
+    make_user,
+    login_as,
+    csrf_for,
+    action,
+) -> None:
+    email = "resume-admin@hcmus.edu.vn"
+    admin_id = make_user(email, role="admin")
+    owner_id = make_user("resume-owner@hcmus.edu.vn")
+    with session_factory.begin() as db:
+        activity = _create_activity(owner_id, "Tham quan trung tâm dữ liệu")
+        activity.schedule_postponed = True
+        activity.end_at = activity.start_at + timedelta(hours=2)
+        activity.field_sources = {"start": "ai", "end": "user"}
+        db.add(activity)
+        db.flush()
+        session = ActivitySession(
+            activity_id=activity.id,
+            position=0,
+            label="Tham quan",
+            start_at=activity.start_at + timedelta(minutes=30),
+            start_has_time=True,
+            end_at=activity.end_at,
+            location_text="Phòng B",
+        )
+        db.add(session)
+    path = f"/admin/activities/{activity.id}"
+    client = login_as(email)
+    page = _html(client.get(path))
+    assert (
+        page.select_one('#notice-action option[value="resume"]').text
+        == "Gỡ hoãn và dùng lịch đang lưu"
+    )
+    assert "21/12/2026" in page.select_one('[data-for-action="resume"]').text
+    assert "Tham quan" in page.select_one('[data-for-action="resume"]').text
+    data = {
+        "csrf_token": csrf_for(client),
+        "version": activity.updated_at.isoformat(),
+        "action": action,
+    }
+    subscription: list[ActivityChanged] = []
+    events.subscribe(ActivityChanged, subscription.append)
+
+    if action == "reschedule":
+        data |= {
+            "official_notice": "true",
+            "start_at": "2026-12-24 13:30",
+            "end_at": "2026-12-24 10:00",
+            "session_start": ["2026-12-24 14:00"],
+            "session_end": ["2026-12-24 15:00"],
+        }
+        invalid = client.post(f"{path}/status", data=data)
+        assert invalid.status_code == 422
+        html = BeautifulSoup(invalid.text, "html.parser")
+        assert html.select_one("dialog[data-reopen]")
+        assert html.select_one('#notice-end[aria-invalid="true"]')["value"] == data["end_at"]
+        assert html.select_one('[name="session_start"]')["value"] == data["session_start"][0]
+        assert not subscription
+        data["end_at"] = "2026-12-24 16:00"
+
+    student = login_as("resume-owner@hcmus.edu.vn")
+    denied = student.post(f"{path}/status", data=data | {"csrf_token": csrf_for(student)})
+    assert denied.status_code == 403
+
+    concurrent_version = activity.updated_at + timedelta(seconds=1)
+    with session_factory.begin() as db:
+        db.get(Activity, activity.id).updated_at = concurrent_version
+    assert client.post(f"{path}/status", data=data).status_code == 409
+    with session_factory() as db:
+        assert db.get(Activity, activity.id).schedule_postponed
+    assert not subscription
+
+    data["version"] = concurrent_version.isoformat()
+    saved = client.post(f"{path}/status", data=data)
+    assert saved.status_code == 303, saved.text[:500]
+    assert client.post(f"{path}/status", data=data).status_code == 409
+    assert len(subscription) == 1
+    event = subscription[0]
+    assert (
+        event.actor_user_id == admin_id and event.significant and event.activity_id == activity.id
+    )
+    assert ActivityField.START in event.changed_fields
+
+    with session_factory() as db:
+        current = db.get(Activity, activity.id)
+        current_session = db.get(ActivitySession, session.id)
+        revision = db.get(ActivityRevision, event.revision_id)
+        assert not current.schedule_postponed and current.status == ActivityStatus.PUBLISHED.value
+        assert revision.changed_by == admin_id and "Đã gỡ hoãn" in revision.change_summary
+        assert current_session.label == "Tham quan" and current_session.location_text == "Phòng B"
+        if action == "reschedule":
+            assert current.start_at == datetime(2026, 12, 24, 6, 30, tzinfo=UTC)
+            assert current.end_at == datetime(2026, 12, 24, 9, tzinfo=UTC)
+            assert current_session.start_at == datetime(2026, 12, 24, 7, tzinfo=UTC)
+            assert current_session.end_at == datetime(2026, 12, 24, 8, tzinfo=UTC)
+        else:
+            assert (current.start_at, current.end_at) == (activity.start_at, activity.end_at)
+            assert current.field_sources == activity.field_sources
+            assert (current_session.start_at, current_session.end_at) == (
+                session.start_at,
+                session.end_at,
+            )
+
+
+@pytest.mark.parametrize("view", ["detail", "compact"])
+def test_reject_dialog_keeps_reason_on_validation_error(
+    session_factory,
+    make_user,
+    login_as,
+    csrf_for,
+    view,
+) -> None:
+    email = "reject-admin@hcmus.edu.vn"
+    make_user(email, role="admin")
+    owner = make_user("reject-owner@hcmus.edu.vn")
+    with session_factory.begin() as db:
+        activity = _create_activity(owner, "Workshop cần đối chiếu nguồn", pending=True)
+        db.add(activity)
+    client = login_as(email)
+    page = _html(client.get("/admin/moderation", params={"view": view}))
+    dialog_id = f"reject-{activity.id}"
+    assert page.select_one(f'button[data-admin-dialog="{dialog_id}"]')
+    assert page.select_one(f"dialog#{dialog_id} [name=view]")["value"] == view
+    url = f"/admin/moderation/{activity.id}/reject"
+    data = {
+        "version": activity.updated_at.isoformat(),
+        "csrf_token": csrf_for(client),
+        "reason_preset": "other",
+        "reason_vi": "Thiếu",
+        "view": view,
+    }
+    invalid = client.post(url, data=data)
+    assert invalid.status_code == 422
+    html = BeautifulSoup(invalid.text, "html.parser")
+    dialog = html.select_one(f"dialog#{dialog_id}[data-reopen]")
+    assert dialog.select_one('option[value="other"][selected]')
+    assert dialog.select_one('input[name="reason_vi"][aria-invalid="true"]')["value"] == "Thiếu"
+
+    concurrent_version = activity.updated_at + timedelta(seconds=1)
+    with session_factory.begin() as db:
+        db.get(Activity, activity.id).updated_at = concurrent_version
+    conflict = client.post(url, data=data)
+    assert conflict.status_code == 409
+    assert not BeautifulSoup(conflict.text, "html.parser").select_one("dialog[data-reopen]")
+    data["version"] = concurrent_version.isoformat()
+    assert (
+        client.post(url, data=data | {"reason_vi": "Thiếu xác nhận từ đơn vị tổ chức."}).status_code
+        == 303
+    )
+    with session_factory() as db:
+        assert db.get(Activity, activity.id).status == ActivityStatus.REJECTED.value
