@@ -140,6 +140,20 @@ def _apply_reminders(db: Session, row: Participation, activity: ActivityDTO) -> 
     integrations.reconcile_reminders(db, row.user_id, row.activity_id, desired)
 
 
+CALENDAR_ACTIVE = frozenset({PS.PLANNED, PS.REGISTERED})
+CALENDAR_REMOVE = frozenset({PS.INTERESTED, PS.WITHDRAWN})
+# MISSED / ATTENDED / CONFIRMED / NOT_AWARDED: keep the event as it is (Plan 6 Q6).
+
+
+def _apply_calendar(db: Session, row: Participation, activity: ActivityDTO) -> None:
+    """Write the desired Google Calendar state of this participation (queue only, no API call)."""
+    status = PS(row.status)
+    if activity.status == ActivityStatus.CANCELLED or status in CALENDAR_REMOVE:
+        integrations.remove_calendar_events(db, row.user_id, row.activity_id)
+    elif status in CALENDAR_ACTIVE:
+        integrations.reconcile_calendar_events(db, row.user_id, activity, _selected(row) or None)
+
+
 def _after_change(
     db: Session,
     row: Participation,
@@ -149,6 +163,7 @@ def _after_change(
     """Score sync (same transaction, ADR-15) + reminders + UserContextChanged."""
     integrations.sync_participation_scores(db, _snapshot(row, official_points))
     _apply_reminders(db, row, activity)
+    _apply_calendar(db, row, activity)
     events.publish(db, UserContextChanged(user_id=row.user_id, reason="participation"))
 
 
@@ -452,3 +467,59 @@ def schedule_reminders_for(db: Session, participation_id: UUID) -> None:
         raise NotFoundError("Không tìm thấy hoạt động đang theo dõi.")
     activity = integrations.get_activity(db, row.activity_id, viewer_user_id=row.user_id)
     _apply_reminders(db, row, activity)
+    _apply_calendar(db, row, activity)
+
+
+def resync_calendar_for_activity(db: Session, activity: ActivityDTO) -> int:
+    """[service][write] Đưa sự kiện lịch của mọi người planned/registered về đúng hoạt động này.
+
+    Đầu vào: db, activity (đã lấy một lần).
+    Đầu ra: số người đã đối soát.
+    Cam kết: một query participation; không gọi Google; thay đổi tiêu đề/mô tả cũng đi qua.
+    Lỗi: không có.
+    Tác dụng: ghi hàng đợi đồng bộ của M7 (flush, không commit).
+    """
+    rows = db.scalars(
+        select(Participation)
+        .where(
+            Participation.activity_id == activity.id,
+            Participation.status.in_([s.value for s in CALENDAR_ACTIVE]),
+        )
+        .order_by(Participation.id)
+    ).all()
+    for row in rows:
+        _apply_calendar(db, row, activity)
+    return len(rows)
+
+
+def resync_calendar_events(db: Session, user_id: UUID) -> int:
+    """[service][write] Backfill: đưa mọi hoạt động planned/registered chưa kết thúc vào hàng đợi.
+
+    Đầu vào: db, user_id.
+    Đầu ra: số hoạt động đã đưa vào hàng đợi.
+    Cam kết: bỏ hoạt động đã kết thúc; chưa rõ giờ kết thúc vẫn được đưa vào; một query
+             participation + một lần lấy hoạt động theo lô.
+    Lỗi: không có.
+    Tác dụng: ghi hàng đợi đồng bộ của M7 (không commit).
+    """
+    rows = db.scalars(
+        select(Participation).where(
+            Participation.user_id == user_id,
+            Participation.status.in_([s.value for s in CALENDAR_ACTIVE]),
+        )
+    ).all()
+    if not rows:
+        return 0
+    by_id = {a.id: a for a in integrations.get_activities(db, [r.activity_id for r in rows])}
+    now = timeutil.now()
+    queued = 0
+    for row in rows:
+        activity = by_id.get(row.activity_id)
+        if activity is None:
+            continue
+        end = timing.activity_end(activity)
+        if end is not None and timing.as_utc(end) < now:
+            continue
+        _apply_calendar(db, row, activity)
+        queued += 1
+    return queued

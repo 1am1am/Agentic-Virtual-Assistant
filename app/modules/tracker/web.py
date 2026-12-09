@@ -11,7 +11,7 @@ M7's add-to-calendar and "Dành cho bạn" partials reload themselves.
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,7 @@ from app.contracts.common import CurrentUser
 from app.contracts.drl import OfficialPoints
 from app.contracts.enums import EvidenceKind, ParticipantRole, ParticipationStatus
 from app.contracts.tracker import ParticipationDTO, TransitionRequest
+from app.core import timeutil
 from app.core.deps import get_db, require_user
 from app.core.errors import AppError, ValidationError
 from app.core.templating import templates
@@ -127,6 +128,7 @@ def tracker_page(
 @router.post("/tracker/track/{activity_id}", response_model=None)
 def track(
     request: Request,
+    background_tasks: BackgroundTasks,
     activity_id: UUID,
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
@@ -138,10 +140,16 @@ def track(
         db.rollback()
         context = {"activity_id": activity_id, "participation": None, "error": exc.message_vi}
         return _render(request, "components/track_button.html", context, status=422)
+    _push_calendar_soon(background_tasks, user.id)
     if not _is_htmx(request):
         return RedirectResponse("/tracker", status_code=303)
     context = {"activity_id": activity_id, "participation": participation, "error": None}
     return _render(request, "components/track_button.html", context, trigger=TRIGGER)
+
+
+def _push_calendar_soon(background_tasks: BackgroundTasks, user_id: UUID) -> None:
+    """Push this user's queued calendar events after the response (and the commit) went out."""
+    background_tasks.add_task(calendar_service.push_pending_events, timeutil.now(), user_id=user_id)
 
 
 def _official_points(categories: list[str], points: list[str]) -> list[OfficialPoints] | None:
@@ -163,6 +171,7 @@ def _official_points(categories: list[str], points: list[str]) -> list[OfficialP
 @router.post("/tracker/{participation_id}/transition", response_model=None)
 def transition(
     request: Request,
+    background_tasks: BackgroundTasks,
     participation_id: UUID,
     to_status: str = Form(...),
     session_ids: list[UUID] = Form([]),
@@ -199,6 +208,7 @@ def transition(
         if not _is_htmx(request):
             return RedirectResponse("/tracker", status_code=303)
         return _item(request, db, user, current, error=exc.message_vi, status=exc.status)
+    _push_calendar_soon(background_tasks, user.id)
     if not _is_htmx(request):
         return RedirectResponse(f"/tracker#p-{participation_id}", status_code=303)
     return _item(request, db, user, participation, trigger=TRIGGER)
