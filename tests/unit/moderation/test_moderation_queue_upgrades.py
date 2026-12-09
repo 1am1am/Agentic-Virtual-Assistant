@@ -180,8 +180,14 @@ def test_moderation_filters_and_compact_view(monkeypatch):
 
     detail_resp = client.get("/admin/moderation", params={"view": "detail"})
     assert detail_resp.status_code == 200
-    assert f"/admin/moderation/media/{media_id}" in detail_resp.text
-    assert "Không lưu ảnh gốc" in detail_resp.text
+    detail = BeautifulSoup(detail_resp.text, "html.parser")
+    with_media = detail.select_one(f"#moderation-item-{act_high.id}")
+    preview = with_media.select_one(".cq-admin-media-thumb-link")
+    assert preview["href"] == f"/admin/moderation/media/{media_id}"
+    assert len(preview.select("img")) == 1
+    without_media = detail.select_one(f"#moderation-item-{act_low.id}")
+    assert without_media.select_one(".cq-admin-no-media").get_text() == "Không có ảnh để xem trước."
+    assert not without_media.select_one("img")
 
 
 def test_moderation_media_preview_rbac_and_payload(monkeypatch):
