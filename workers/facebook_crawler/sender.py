@@ -23,7 +23,7 @@ from payload import MAX_BODY_BYTES, ImagePart, Payload
 
 SIGNATURE_HEADER = "X-Signature"
 USER_AGENT = "CampusQuestFacebookCrawler/1.0 (university course project)"
-LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "app", "host.docker.internal")
 
 
 class SendError(Exception):
