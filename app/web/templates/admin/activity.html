@@ -1,5 +1,10 @@
 {% extends "base.html" %}
 {% from "components/badge.html" import status_badge %}
+{% macro schedule_field(id, name, label, value, error) %}
+<label for="{{ id }}">{{ label }}</label>
+<input id="{{ id }}" name="{{ name }}" value="{{ value }}" aria-describedby="notice-time-hint{% if error %} {{ id }}-error{% endif %}"{% if error %} aria-invalid="true"{% endif %}>
+{% if error %}<p id="{{ id }}-error" class="cq-field-error" role="alert">{{ error }}</p>{% endif %}
+{% endmacro %}
 {% block title %}{{ activity.title }} - Quản trị - CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
 {% block content %}
@@ -77,45 +82,92 @@
   </div>
 
   <section class="cq-panel" aria-labelledby="activity-state-title">
-    <h2 id="activity-state-title">Trạng thái bài đăng</h2>
+    <header class="cq-admin-section-head">
+      <h2 id="activity-state-title">Trạng thái hoạt động</h2>
+      <span>{% if activity.schedule_postponed and activity.status == "published" %}Đang tạm hoãn{% else %}{{ status_labels[activity.status] }}{% endif %}</span>
+    </header>
+    {% if state_error and not state_form %}
+    <p class="cq-admin-error" role="alert">{{ state_error }}</p>
+    {% endif %}
     {% if activity.status == "published" %}
-    <div class="cq-admin-detail-grid">
-      <details>
-        <summary>Gỡ bài khỏi danh mục</summary>
-        <p>Bài sẽ ẩn khỏi danh mục và trở về hàng đợi. Admin có thể duyệt lại để khôi phục.</p>
-        <form method="post" action="/admin/activities/{{ activity.id }}/status">
-          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-          <input type="hidden" name="action" value="hold">
-          <input type="hidden" name="version" value="{{ activity.updated_at.isoformat() }}">
-          <label for="hold-reason">Lý do gỡ</label>
-          <input id="hold-reason" name="reason" maxlength="300" required>
-          <button type="submit" class="secondary outline">Xác nhận gỡ bài</button>
-        </form>
-      </details>
-      <details>
-        <summary>Cập nhật hủy hoặc hoãn</summary>
-        <p>Dùng khi ban tổ chức đã công bố hủy hoặc tạm hoãn. Thay đổi sẽ được gửi đến người theo dõi.</p>
-        <form method="post" action="/admin/activities/{{ activity.id }}/status">
-          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-          <input type="hidden" name="version" value="{{ activity.updated_at.isoformat() }}">
-          <label for="notice-action">Thông báo của ban tổ chức</label>
-          <select id="notice-action" name="action" required>
-            <option value="">Chọn hủy hoặc hoãn</option>
-            {% if not activity.schedule_postponed %}<option value="postpone">Tạm hoãn, chưa có lịch mới</option>{% endif %}
-            <option value="cancel">Hủy hoạt động</option>
-          </select>
-          <label class="cq-admin-checkbox">
-            <input type="checkbox" name="official_notice" value="true" required> Tôi đã đối chiếu với thông báo chính thức
-          </label>
-          <button type="submit" class="secondary outline">Cập nhật thông báo</button>
-        </form>
-      </details>
+    <div class="cq-admin-status-actions">
+      <button type="button" class="secondary outline" aria-haspopup="dialog" data-admin-dialog="activity-status">Đổi trạng thái</button>
     </div>
+    <dialog class="cq-admin-dialog" id="activity-status" aria-labelledby="activity-status-heading"{% if state_form %} data-reopen{% endif %}>
+      <article>
+        <h2 id="activity-status-heading">Đổi trạng thái hoạt động</h2>
+        <p>{{ activity.title }}</p>
+        {% if state_form and (not state_errors or (state_form.action == "resume" and not has_stored_schedule)) %}<p class="cq-field-error" role="alert">{{ state_error }}</p>{% endif %}
+        <form method="post" action="/admin/activities/{{ activity.id }}/status">
+          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+          <input type="hidden" name="version" value="{{ (state_form.version if state_form else activity.updated_at).isoformat() }}">
+          {% set action = state_form.action if state_form else "" %}
+          <label for="notice-action">Thao tác</label>
+          <select id="notice-action" name="action" data-status-action required autofocus>
+            <option value="">Chọn thao tác</option>
+            {% if activity.schedule_postponed %}
+              {% if has_stored_schedule %}<option value="resume"{% if action == "resume" %} selected{% endif %}>Gỡ hoãn và dùng lịch đang lưu</option>{% endif %}
+              <option value="reschedule"{% if action == "reschedule" %} selected{% endif %}>Công bố lịch mới</option>
+            {% else %}
+              <option value="postpone"{% if action == "postpone" %} selected{% endif %}>Tạm hoãn, chưa có lịch mới</option>
+            {% endif %}
+            <option value="cancel"{% if action == "cancel" %} selected{% endif %}>Hủy hoạt động</option>
+            <option value="hold"{% if action == "hold" %} selected{% endif %}>Gỡ bài khỏi danh mục</option>
+          </select>
+          <div class="cq-admin-dialog-tray" data-for-action="resume" hidden>
+            <p><strong>Lịch sẽ dùng sau khi gỡ hoãn</strong></p>
+            {% if activity.start_at %}
+            <p>
+              {{ activity.start_at | vn_datetime(has_time=activity.start_has_time) }}
+              {% if activity.end_at %} – {{ activity.end_at | vn_datetime }}{% endif %}
+            </p>
+            {% endif %}
+            {% if activity.sessions %}
+            <ul>
+              {% for session in activity.sessions %}
+              <li>{{ session.label or ("Buổi " ~ loop.index) }} · {{ (session.start_at | vn_datetime(has_time=session.start_has_time)) if session.start_at else "Chưa rõ lịch" }}{% if session.end_at %} – {{ session.end_at | vn_datetime }}{% endif %}</li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+            {% if state_errors.start %}<p class="cq-field-error" role="alert">{{ state_errors.start }}</p>{% endif %}
+          </div>
+          <fieldset data-for-action="reschedule" hidden disabled>
+            <legend>Lịch công bố theo giờ Việt Nam</legend>
+            <p id="notice-time-hint">Nhập YYYY-MM-DD HH:MM. Nếu chưa rõ giờ, chỉ nhập ngày YYYY-MM-DD.</p>
+            {{ schedule_field("notice-start", "start_at", "Bắt đầu", state_form.start_at if state_form else (activity.start_at | vn_input_datetime(activity.start_has_time) | replace("T", " ")), state_errors.start) }}
+            {{ schedule_field("notice-end", "end_at", "Kết thúc (nếu có)", state_form.end_at if state_form else (activity.end_at | vn_input_datetime | replace("T", " ")), state_errors.end) }}
+            {% for session in activity.sessions %}
+            {% set key = "session_" ~ loop.index0 ~ "_" %}
+            <div class="cq-admin-dialog-tray">
+              <p><strong>{{ session.label or ("Buổi " ~ loop.index) }}</strong></p>
+              {{ schedule_field(key ~ "start", "session_start", "Bắt đầu", state_form.session_start[loop.index0] if state_form and action == "reschedule" else (session.start_at | vn_input_datetime(session.start_has_time) | replace("T", " ")), state_errors.get(key ~ "start")) }}
+              {{ schedule_field(key ~ "end", "session_end", "Kết thúc (nếu có)", state_form.session_end[loop.index0] if state_form and action == "reschedule" else (session.end_at | vn_input_datetime | replace("T", " ")), state_errors.get(key ~ "end")) }}
+            </div>
+            {% endfor %}
+          </fieldset>
+          <fieldset data-for-action="postpone cancel reschedule" hidden disabled>
+            <label class="cq-admin-checkbox" for="official-notice">
+              <input id="official-notice" type="checkbox" name="official_notice" value="true" required{% if state_form and state_form.official_notice %} checked{% endif %}{% if state_errors.official_notice %} aria-invalid="true" aria-describedby="notice-confirm-error"{% endif %}>
+              Tôi đã đối chiếu với thông báo chính thức
+            </label>
+            {% if state_errors.official_notice %}<p id="notice-confirm-error" class="cq-field-error" role="alert">{{ state_errors.official_notice }}</p>{% endif %}
+          </fieldset>
+          <fieldset data-for-action="hold" hidden disabled>
+            <p>Bài sẽ ẩn khỏi danh mục và trở về hàng đợi duyệt.</p>
+            <label for="hold-reason">Lý do gỡ</label>
+            <input id="hold-reason" name="reason" maxlength="300" value="{{ state_form.reason if state_form else '' }}" required{% if state_errors.reason %} aria-invalid="true" aria-describedby="hold-error"{% endif %}>
+            {% if state_errors.reason %}<p id="hold-error" class="cq-field-error" role="alert">{{ state_errors.reason }}</p>{% endif %}
+          </fieldset>
+          <footer class="cq-admin-dialog-actions">
+            <button type="button" class="secondary outline" data-close-dialog>Quay lại</button>
+            <button type="submit">Lưu trạng thái</button>
+          </footer>
+        </form>
+      </article>
+    </dialog>
     {% elif activity.status == "pending_review" %}
-    <p>Bài đang chờ duyệt. Duyệt và công bố để đưa bài vào danh mục.</p>
+    <p>Duyệt và công bố để đưa bài vào danh mục.</p>
     <a href="/admin/moderation?q={{ activity.title[:160] | urlencode }}">Mở hàng đợi duyệt bài</a>
-    {% else %}
-    <p>{{ status_labels[activity.status] }}.</p>
     {% endif %}
   </section>
 
@@ -142,3 +194,4 @@
   </section>
 </main>
 {% endblock %}
+{% block scripts %}<script src="/static/js/admin-dialog.js" defer></script>{% endblock %}

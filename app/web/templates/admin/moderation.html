@@ -5,6 +5,46 @@
 {% block title %}Hàng đợi duyệt bài - CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
 
+{% macro reject_dialog(act, compact=false) %}
+  {% set failed = error_activity_id == act.id and "reason_preset" in form_values %}
+  <button type="button" class="secondary outline{% if compact %} cq-btn-compact{% endif %}" aria-haspopup="dialog" data-admin-dialog="reject-{{ act.id }}">Từ chối bài</button>
+  <dialog id="reject-{{ act.id }}" class="cq-admin-dialog" aria-labelledby="reject-title-{{ act.id }}"{% if failed %} data-reopen{% endif %}>
+    <article>
+      <h2 id="reject-title-{{ act.id }}">Từ chối bài</h2>
+      <p>{{ act.title }}</p>
+      {% if failed and not reject_errors %}<p class="cq-field-error" role="alert">{{ error_message_vi }}</p>{% endif %}
+        <form method="post" action="/admin/moderation/{{ act.id }}/reject">
+          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+          <input type="hidden" name="source" value="{{ source_filter }}">
+          <input type="hidden" name="confidence" value="{{ confidence_filter }}">
+          <input type="hidden" name="readiness" value="{{ readiness_filter }}">
+          <input type="hidden" name="view" value="{{ view_mode }}">
+          <input type="hidden" name="q" value="{{ title_filter }}">
+          <input type="hidden" name="page" value="{{ results.page }}">
+          <input type="hidden" name="page_size" value="{{ page_size }}">
+          <input type="hidden" name="version" value="{{ act.updated_at.isoformat() }}">
+          <label for="reject-preset-{{ act.id }}">Lý do từ chối</label>
+          <select id="reject-preset-{{ act.id }}" name="reason_preset" required autofocus{% if failed and reject_errors.get("reason_preset") %} aria-invalid="true" aria-describedby="reject-preset-error-{{ act.id }}"{% endif %}>
+            <option value="">Chọn lý do</option>
+            {% for code, label in reject_reason_presets %}
+            <option value="{{ code }}"{% if failed and form_values.get("reason_preset") == code %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          {% if failed and reject_errors.get("reason_preset") %}<p id="reject-preset-error-{{ act.id }}" class="cq-field-error" role="alert">{{ reject_errors.reason_preset }}</p>{% endif %}
+          <label for="reject-reason-{{ act.id }}">Ghi chú thêm</label>
+          <input id="reject-reason-{{ act.id }}" type="text" name="reason_vi" maxlength="500"
+                 aria-describedby="reject-hint-{{ act.id }}{% if failed and reject_errors.get("reason_vi") %} reject-reason-error-{{ act.id }}{% endif %}"{% if failed and reject_errors.get("reason_vi") %} aria-invalid="true"{% endif %} value="{{ form_values.get('reason_vi', '') if failed else '' }}">
+          <small id="reject-hint-{{ act.id }}">Nhập ít nhất 10 ký tự nếu chọn lý do khác.</small>
+          {% if failed and reject_errors.get("reason_vi") %}<p id="reject-reason-error-{{ act.id }}" class="cq-field-error" role="alert">{{ reject_errors.reason_vi }}</p>{% endif %}
+          <footer class="cq-admin-dialog-actions">
+            <button type="button" class="secondary outline" data-close-dialog>Quay lại</button>
+            <button type="submit" class="secondary">Xác nhận từ chối</button>
+          </footer>
+        </form>
+    </article>
+  </dialog>
+{% endmacro %}
+
 {% block content %}
 <main class="container cq-admin-workspace" aria-labelledby="queue-title">
   <header class="cq-page-head">
@@ -70,7 +110,7 @@
     </p>
   </details>
 
-  {% if error_message_vi %}
+  {% if error_message_vi and not ("reason_preset" in form_values and error_activity_id in (items | map(attribute="activity.id") | list)) %}
   <div class="cq-panel cq-admin-error" role="alert">
     <strong>Không thể thực hiện thao tác</strong>
     <p>{{ error_message_vi }}</p>
@@ -219,6 +259,7 @@
                 <button type="submit" class="cq-btn-compact">Duyệt</button>
               </form>
               <a href="/admin/activities/{{ act.id }}" class="cq-btn-compact-link">Sửa</a>
+              {{ reject_dialog(act, compact=true) }}
             </div>
           </td>
         </tr>
@@ -230,7 +271,6 @@
   {% for item in items %}
   {% set act = item.activity %}
   {% set act_media = media_by_activity.get(act.id, []) %}
-  {% set failed = error_activity_id == act.id %}
   <article class="cq-panel cq-admin-card" id="moderation-item-{{ act.id }}" data-activity-id="{{ act.id }}">
     <header>
       <div class="cq-admin-card-head-row">
@@ -323,32 +363,7 @@
           </div>
         </form>
       </div>
-      <details class="cq-admin-reject-details"{% if failed %} open{% endif %}>
-        <summary>Từ chối bài</summary>
-        <form method="post" action="/admin/moderation/{{ act.id }}/reject">
-          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-          <input type="hidden" name="source" value="{{ source_filter }}">
-          <input type="hidden" name="confidence" value="{{ confidence_filter }}">
-          <input type="hidden" name="readiness" value="{{ readiness_filter }}">
-          <input type="hidden" name="view" value="{{ view_mode }}">
-          <input type="hidden" name="q" value="{{ title_filter }}">
-          <input type="hidden" name="page" value="{{ results.page }}">
-          <input type="hidden" name="page_size" value="{{ page_size }}">
-          <input type="hidden" name="version" value="{{ act.updated_at.isoformat() }}">
-          <label for="reject-preset-{{ act.id }}">Lý do từ chối</label>
-          <select id="reject-preset-{{ act.id }}" name="reason_preset" required>
-            <option value="">Chọn lý do</option>
-            {% for code, label in reject_reason_presets %}
-            <option value="{{ code }}"{% if failed and form_values.get("reason_preset") == code %} selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-          </select>
-          <label for="reject-reason-{{ act.id }}">Ghi chú thêm</label>
-          <input id="reject-reason-{{ act.id }}" type="text" name="reason_vi" maxlength="500"
-                 aria-describedby="reject-hint-{{ act.id }}" value="{{ form_values.get('reason_vi', '') if failed else '' }}">
-          <small id="reject-hint-{{ act.id }}">Nhập ít nhất 10 ký tự nếu chọn lý do khác.</small>
-          <button type="submit" class="secondary outline">Xác nhận từ chối</button>
-        </form>
-      </details>
+      {{ reject_dialog(act) }}
     </footer>
   </article>
   {% endfor %}
@@ -459,3 +474,4 @@
 })();
 </script>
 {% endblock %}
+{% block scripts %}<script src="/static/js/admin-dialog.js" defer></script>{% endblock %}

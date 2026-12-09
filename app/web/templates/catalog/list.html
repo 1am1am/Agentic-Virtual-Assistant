@@ -169,6 +169,13 @@
           {% endif %}
         {% endif %}
       </p>
+      <p>
+        {% if query.include_past %}
+          Gồm hoạt động đã diễn ra · <a href="{{ past_toggle_url }}">Ẩn hoạt động đã diễn ra</a>
+        {% else %}
+          Đang ẩn hoạt động đã diễn ra · <a href="{{ past_toggle_url }}">Xem cả hoạt động đã diễn ra</a>
+        {% endif %}
+      </p>
     </div>
 
     {% if items %}

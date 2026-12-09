@@ -204,31 +204,40 @@
   line-height: 1;
   white-space: nowrap;
 }
-.cq-admin-reject-details {
-  align-self: end;
-  box-sizing: border-box;
+.cq-admin-card-actions > button,
+.cq-admin-status-actions > button {
+  justify-self: start;
   margin: 0;
-  padding: 0 var(--cq-s3);
+}
+.cq-admin-dialog > article {
+  inline-size: min(32rem, calc(100% - 2 * var(--cq-s4)));
+  max-block-size: calc(100dvh - 2 * var(--cq-s4));
+  margin: 0;
+  padding: clamp(var(--cq-s4), 4vw, var(--cq-s6));
   border: 1px solid var(--cq-rule);
+  border-radius: var(--cq-radius-card);
+  background: var(--cq-surface);
+  box-shadow: var(--cq-shadow-menu);
+  overflow: auto;
+}
+.cq-admin-dialog h2 { margin-block-end: var(--cq-s2); }
+.cq-admin-dialog [hidden] { display: none; }
+.cq-admin-dialog fieldset { min-inline-size: 0; }
+.cq-admin-dialog-tray {
+  margin-block-end: var(--cq-s4);
+  padding: var(--cq-s3);
+  background: var(--cq-tray-cream);
   border-radius: var(--cq-radius);
-  background: var(--cq-paper-2);
 }
-.cq-admin-reject-details[open] {
-  padding-block-end: var(--cq-s3);
-}
-.cq-admin-reject-details summary {
+.cq-admin-dialog-tray :last-child { margin-block-end: 0; }
+.cq-admin-dialog-actions {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  block-size: calc(var(--cq-tap) - 2px);
-  min-block-size: calc(var(--cq-tap) - 2px);
-  box-sizing: border-box;
-  margin: 0;
-  padding-block: 0;
-  line-height: 1;
-  font-size: var(--cq-text-sm);
-  font-weight: 500;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--cq-s2);
+  margin-block-start: var(--cq-s4);
 }
+.cq-admin-dialog-actions button { inline-size: auto; min-block-size: var(--cq-tap); margin: 0; }
 
 .cq-admin-card-actions form, .cq-admin-detail-grid details form { margin-block-start: var(--cq-s2); }
 .cq-admin-approve-form { margin-block-start: 0; }
@@ -578,7 +587,7 @@
 .cq-compact-warn { color: var(--cq-warn-ink, var(--cq-ink)); font-weight: 500; white-space: nowrap; }
 .cq-compact-ok { color: var(--cq-muted); white-space: nowrap; }
 .cq-compact-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--cq-s2); white-space: nowrap; }
-.cq-compact-actions form { display: inline-flex; flex: 0 0 auto; margin: 0; }
+.cq-compact-actions > form { display: inline-flex; flex: 0 0 auto; margin: 0; }
 .cq-btn-compact,
 .cq-btn-compact-link {
   display: inline-flex;

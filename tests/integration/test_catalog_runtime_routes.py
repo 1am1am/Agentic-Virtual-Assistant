@@ -1,10 +1,13 @@
 """Test the M6 router against the production app factory and PostgreSQL."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from unittest.mock import Mock
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
-from app.contracts.activity import ActivityEdit
+from bs4 import BeautifulSoup
+
+from app.contracts.activity import ActivityEdit, ActivitySearchQuery
 from app.contracts.enums import ActivityStatus, RevisionReason
 from app.contracts.events import RegulationActivated
 from app.core import timeutil
@@ -106,6 +109,91 @@ def test_reversed_catalogue_dates_mark_only_the_start_field(login_as):
     assert corrected.status_code == 200
     assert 'name="date_from" value="2026-12-10" aria-invalid="true"' not in corrected.text
     assert 'aria-label="Danh sách kết quả"' in corrected.text
+
+
+def test_catalogue_date_overlap_and_past_toggle(make_client, session_factory, freeze_now):
+    now = freeze_now("2026-12-10T02:00:00+00:00")
+    # December 10 in Vietnam begins at 17:00 UTC on December 9.
+    lower = now - timedelta(hours=9)
+    upper = lower + timedelta(days=1)
+    with session_factory.begin() as db:
+        records = {
+            "Ongoing": (lower - timedelta(days=10), upper + timedelta(days=20), "published"),
+            "Only start": (lower, None, "published"),
+            "Ended at opening": (lower - timedelta(hours=1), lower, "published"),
+            "Ended during date": (
+                lower + timedelta(hours=1),
+                lower + timedelta(hours=2),
+                "published",
+            ),
+            "Starts next day": (upper, None, "published"),
+            "Before date without an end": (lower - timedelta(days=1), None, "published"),
+            "No start": (None, upper, "published"),
+            "Pending": (lower, upper, "pending_review"),
+            "Private": (lower, upper, "pending_confirmation"),
+            "Rejected": (lower, upper, "rejected"),
+        }
+        ids = {}
+        for title, (start, end, status) in records.items():
+            activity = Activity(
+                title=f"Overlap {title}",
+                status=status,
+                confidence_level="high",
+                start_at=start,
+                end_at=end,
+                start_has_time=start is not None,
+            )
+            db.add(activity)
+            db.flush()
+            ids[title] = str(activity.id)
+
+    client = make_client()
+    filters = {
+        "date_from": "2026-12-10",
+        "date_to": "2026-12-10",
+        "text": "Overlap",
+        "status": "all",
+        "page_size": "1",
+    }
+
+    def results(url, *, params=None):
+        response = client.get(url, params=params)
+        assert response.status_code == 200, response.text[:500]
+        return BeautifulSoup(response.text, "html.parser")
+
+    def row_ids(page):
+        return [item["data-activity-id"] for item in page.select(".activity-card")]
+
+    upcoming = results("/activities", params=filters)
+    assert row_ids(upcoming) == [ids["Ongoing"]]
+    assert upcoming.select_one(".results-count strong").text == "2"
+    assert row_ids(results("/activities", params=filters | {"page": 2})) == [ids["Only start"]]
+    page_two = results("/activities", params=filters | {"page": 2})
+    toggle = page_two.find("a", string="Xem cả hoạt động đã diễn ra")["href"]
+    assert parse_qs(urlsplit(toggle).query) == {
+        key: [value] for key, value in (filters | {"page": "1", "include_past": "true"}).items()
+    }
+    history = results(toggle)
+    assert history.select_one(".results-count strong").text == "3"
+    found = row_ids(history)
+    for page in (2, 3):
+        found += row_ids(
+            results("/activities", params=filters | {"page": page, "include_past": True})
+        )
+    assert found == [ids["Ongoing"], ids["Only start"], ids["Ended during date"]]
+    assert (
+        results(history.find("a", string="Ẩn hoạt động đã diễn ra")["href"])
+        .select_one(".results-count strong")
+        .text
+        == "2"
+    )
+
+    # Calendar and other consumers of the public service still filter by start date.
+    with session_factory() as db:
+        start_only = service.search_activities(
+            db, ActivitySearchQuery(date_from=date(2026, 12, 10), date_to=date(2026, 12, 10))
+        )
+    assert [str(item.id) for item in start_only.items] == [ids["Only start"]]
 
 
 def test_regulation_recheck_reaches_published_activity_without_end(

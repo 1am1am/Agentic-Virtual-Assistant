@@ -525,6 +525,7 @@ def _search_activities(
     *,
     cancelled_only: bool = False,
     group_by_status: bool = False,
+    overlap_dates: bool = False,
 ) -> Page[ActivitySummaryDTO]:
     """Run catalog search with optional page-specific status filtering and ordering."""
     runtime = _require_read_runtime()
@@ -636,6 +637,7 @@ def _search_activities(
         use_drl_filter_view=runtime.use_drl_filter_view,
         drl_filter_mode=runtime.drl_filter_mode,
         cancelled_only=cancelled_only,
+        overlap_dates=overlap_dates,
     )
     count_result = db.scalars(count_stmt).one_or_none()
     if isinstance(count_result, bool) or not isinstance(count_result, int) or count_result < 0:
@@ -657,6 +659,7 @@ def _search_activities(
         use_drl_filter_view=runtime.use_drl_filter_view,
         drl_filter_mode=runtime.drl_filter_mode,
         cancelled_only=cancelled_only,
+        overlap_dates=overlap_dates,
         group_by_status=group_by_status,
     ).options(defer(runtime.models.Activity.embedding))
 
@@ -1107,6 +1110,7 @@ def _apply_activity_changes(
     reason: RevisionReason,
     *,
     expected_updated_at: datetime | None = None,
+    resume_postponed: bool = False,
 ) -> RevisionDTO | None:
     runtime = _require_read_runtime()
     io = _mutation_io
@@ -1161,53 +1165,41 @@ def _apply_activity_changes(
         parent, sessions=session_rows, source_urls=[], overall_basis=None
     )
     projected, changes = _project_user_edit(existing, clean_edit, io)
-    clears_postponed = existing.schedule_postponed and _edit_supplies_schedule(clean_edit)
+    if resume_postponed:
+        if existing.status != ActivityStatus.PUBLISHED or not existing.schedule_postponed:
+            raise InvalidStateError("Chỉ có thể gỡ hoãn cho hoạt động đang tạm hoãn.")
+        if not any(item.start_at is not None for item in (projected, *projected.sessions)):
+            _raise_edit_error(io, "Hãy công bố lịch mới trước khi gỡ hoãn.", ActivityField.START)
+        if any(
+            item.start_at is not None and item.end_at is not None and item.end_at < item.start_at
+            for item in (projected, *projected.sessions)
+        ):
+            _raise_edit_error(
+                io, "Lịch đang lưu chưa hợp lệ. Hãy công bố lịch mới.", ActivityField.START
+            )
+    clears_postponed = existing.schedule_postponed and (
+        resume_postponed or _edit_supplies_schedule(clean_edit)
+    )
     if not changes and not clears_postponed:
         return None
     timestamp = io.now_fn()
     if not isinstance(timestamp, datetime):
         raise TypeError("now_fn must return a timezone-aware UTC datetime")
     _validate_finite_recursive(timestamp)
-    if changes:
-        revision, result = _prepare_edit_revision(
-            models,
-            io,
-            requested_id,
-            existing,
-            projected,
-            changes,
-            timestamp,
-            actor_id,
-            revision_reason,
-        )
-    else:
-        new_start_json = _to_json_value(
-            {"start_at": projected.start_at, "start_has_time": projected.start_has_time}
-        )
-        postponed_cleared_change = FieldChange(
-            field=ActivityField.START,
-            old={"schedule_postponed": True},
-            new=new_start_json,
-        )
-        display_changes = [
-            FieldChange(
-                field=ActivityField.START,
-                old="Tạm hoãn · Chưa công bố thời gian mới",
-                new=_format_conflict_display(ActivityField.START, new_start_json, io.field_labels),
-            )
-        ]
-        revision, result = _build_revision(
-            models,
-            io,
-            requested_id,
-            [postponed_cleared_change],
-            display_changes,
-            timestamp,
-            actor_id,
-            revision_reason,
-            value_source=ValueSource.USER,
-            source_raw_announcement_id=None,
-        )
+    if resume_postponed:
+        timestamp = max(timestamp, existing.updated_at + timedelta(microseconds=1))
+    revision, result = _prepare_edit_revision(
+        models,
+        io,
+        requested_id,
+        existing,
+        projected,
+        changes,
+        timestamp,
+        actor_id,
+        revision_reason,
+        resumed=clears_postponed and (resume_postponed or not changes),
+    )
     event = _build_activity_changed(requested_id, result, actor_id)
     # All input/content/history/event validation is complete before ORM mutations.
     if changes:
@@ -1222,9 +1214,10 @@ def _apply_activity_changes(
             timestamp,
         )
     else:
-        sources = dict(existing.field_sources)
-        sources[ActivityField.START] = ValueSource.USER
-        parent.field_sources = {field.value: source.value for field, source in sources.items()}
+        if not resume_postponed:
+            sources = dict(existing.field_sources)
+            sources[ActivityField.START] = ValueSource.USER
+            parent.field_sources = {field.value: source.value for field, source in sources.items()}
         parent.updated_at = timestamp
     if clears_postponed and hasattr(parent, "schedule_postponed"):
         parent.schedule_postponed = False
@@ -2149,6 +2142,8 @@ def _prepare_edit_revision(
     timestamp: datetime,
     actor_id: UUID | None,
     revision_reason: RevisionReason,
+    *,
+    resumed: bool = False,
 ) -> tuple[Any, RevisionDTO]:
     """Build validated history/summary before staging any ORM mutations."""
     display_changes = [
@@ -2163,6 +2158,30 @@ def _prepare_edit_revision(
         )
         for change in changes
     ]
+    if resumed:
+        # Keep this transition separate from content so unchanged sources are retained.
+        start_payload = _field_payload(projected, ActivityField.START)
+        changes = [
+            FieldChange(
+                field=ActivityField.START,
+                old={"schedule_postponed": True, **_field_payload(existing, ActivityField.START)},
+                new=start_payload,
+            ),
+            *(change for change in changes if change.field != ActivityField.START),
+        ]
+        resume_display = (
+            _format_conflict_display(ActivityField.START, start_payload, io.field_labels)
+            if projected.start_at is not None
+            else "Xem lịch từng buổi"
+        )
+        display_changes = [
+            FieldChange(
+                field=ActivityField.START,
+                old="Tạm hoãn · Chưa công bố thời gian mới",
+                new=f"Đã gỡ hoãn · {resume_display}",
+            ),
+            *(change for change in display_changes if change.field != ActivityField.START),
+        ]
     return _build_revision(
         models,
         io,
@@ -3390,6 +3409,26 @@ class _AdminCatalog:
             edit,
             RevisionReason.ADMIN_MODERATION,
             expected_updated_at=expected_updated_at,
+        )
+
+    @staticmethod
+    def resume_schedule(
+        db: Session,
+        actor_user_id: UUID,
+        activity_id: UUID,
+        edit: ActivityEdit,
+        *,
+        expected_updated_at: datetime,
+    ) -> RevisionDTO | None:
+        """Publish a postponed activity's stored or corrected schedule in one revision."""
+        return _apply_activity_changes(
+            db,
+            actor_user_id,
+            activity_id,
+            edit,
+            RevisionReason.ADMIN_MODERATION,
+            expected_updated_at=expected_updated_at,
+            resume_postponed=True,
         )
 
 

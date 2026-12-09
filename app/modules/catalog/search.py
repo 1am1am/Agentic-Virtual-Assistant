@@ -190,6 +190,7 @@ def _build_activity_search_predicates(
     use_drl_filter_view: bool,
     drl_filter_mode: Literal["same_option", "independent_options"] | None = None,
     cancelled_only: bool = False,
+    overlap_dates: bool = False,
 ) -> list[ColumnElement[bool] | BinaryExpression]:
     """Build SQLAlchemy predicates for catalog search (docs/03 §4.4, M06 §7).
 
@@ -254,7 +255,19 @@ def _build_activity_search_predicates(
     # 4. Local VN calendar dates -> UTC bounds
     lower_bound, upper_bound = _search_start_date_bounds(query)
     if lower_bound is not None:
-        predicates.append(models.Activity.start_at >= lower_bound)
+        start_in_range = models.Activity.start_at >= lower_bound
+        if overlap_dates:
+            # Older starts match only if a known interval continues past the boundary.
+            predicates.append(
+                or_(
+                    start_in_range,
+                    and_(
+                        models.Activity.start_at.is_not(None), models.Activity.end_at > lower_bound
+                    ),
+                )
+            )
+        else:
+            predicates.append(start_in_range)
 
     if upper_bound is not None:
         predicates.append(models.Activity.start_at < upper_bound)
@@ -366,6 +379,7 @@ def _select_search_activities_count(
     use_drl_filter_view: bool,
     drl_filter_mode: Literal["same_option", "independent_options"] | None = None,
     cancelled_only: bool = False,
+    overlap_dates: bool = False,
 ) -> Select[Any]:
     """Build SELECT COUNT statement using identical search predicates as items query."""
     predicates = _build_activity_search_predicates(
@@ -375,6 +389,7 @@ def _select_search_activities_count(
         use_drl_filter_view=use_drl_filter_view,
         drl_filter_mode=drl_filter_mode,
         cancelled_only=cancelled_only,
+        overlap_dates=overlap_dates,
     )
     return select(func.count()).select_from(models.Activity).where(*predicates)
 
@@ -387,6 +402,7 @@ def _select_search_activities(
     use_drl_filter_view: bool,
     drl_filter_mode: Literal["same_option", "independent_options"] | None = None,
     cancelled_only: bool = False,
+    overlap_dates: bool = False,
     group_by_status: bool = False,
 ) -> Select[Any]:
     """Build paginated SELECT statement for search activities.
@@ -401,6 +417,7 @@ def _select_search_activities(
         use_drl_filter_view=use_drl_filter_view,
         drl_filter_mode=drl_filter_mode,
         cancelled_only=cancelled_only,
+        overlap_dates=overlap_dates,
     )
     offset = (query.page - 1) * query.page_size
     stmt = select(models.Activity).where(*predicates)
