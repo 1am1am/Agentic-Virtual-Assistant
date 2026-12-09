@@ -31,7 +31,7 @@ from app.core.errors import (
     ValidationError,
 )
 from app.db import get_session_factory
-from app.models.calendar import CalendarBusyInterval, CalendarConnection
+from app.models.calendar import CalendarBusyInterval, CalendarConnection, CalendarEventLink
 from app.modules.calendar import google_client, ics, links, oauth
 
 logger = logging.getLogger(__name__)
@@ -156,9 +156,20 @@ def _sync_with_client(
     window_start = now
     window_end = now + SYNC_WINDOW
     existing_count = _count_intervals(db, row.user_id)
-    selected_ids = list(row.calendar_ids or []) or ["primary"]
+    # Plan 6: the app's own CampusQuest calendar never counts as busy time.
+    selected_ids = [cid for cid in (row.calendar_ids or ["primary"]) if cid != row.app_calendar_id]
 
     try:
+        if not selected_ids:
+            _replace_busy_intervals(db, row, [], synced_at=now, scopes=scopes)
+            events.publish(db, UserContextChanged(user_id=row.user_id, reason="calendar"))
+            return CalendarSyncResult(
+                ok=True,
+                interval_count=0,
+                window_start=window_start,
+                window_end=window_end,
+                error_code=None,
+            )
         token_to_use = access_token
         effective_scopes = scopes
         if token_to_use is None:
@@ -308,7 +319,8 @@ def list_calendars(db: Session, user_id: UUID) -> list[CalendarInfo]:
         tokens = client.refresh(raw_refresh)
         if _maybe_rotate_refresh_token(row, raw_refresh, tokens.refresh_token):
             db.flush()
-        return client.list_calendars(tokens.access_token)
+        items = client.list_calendars(tokens.access_token)
+        return [item for item in items if item.id != row.app_calendar_id]
     except CalendarAuthExpiredError:
         _mark_expired(db, row)
         raise
@@ -326,6 +338,11 @@ def select_calendars(db: Session, user_id: UUID, calendar_ids: list[str]) -> Cal
     row = _require_connection(db, user_id)
     if row.status == CalendarStatus.EXPIRED.value:
         raise CalendarAuthExpiredError()
+    if row.app_calendar_id and row.app_calendar_id in deduped:
+        raise ValidationError(
+            "Lịch CampusQuest do ứng dụng tạo, không dùng để tính giờ bận.",
+            details={"calendar_ids": "Không chọn lịch CampusQuest."},
+        )
 
     scopes = list(row.scopes or [])
     if _can_select_calendars(scopes):
@@ -412,6 +429,8 @@ def disconnect(db: Session, user_id: UUID) -> None:
     except Exception as exc:
         logger.warning("google calendar revoke skipped: %s", type(exc).__name__)
     db.execute(delete(CalendarBusyInterval).where(CalendarBusyInterval.user_id == user_id))
+    # No reliance on ON DELETE CASCADE (SQLite tests do not enable foreign keys).
+    db.execute(delete(CalendarEventLink).where(CalendarEventLink.user_id == user_id))
     db.delete(row)
     db.flush()
     events.publish(db, UserContextChanged(user_id=user_id, reason="calendar"))

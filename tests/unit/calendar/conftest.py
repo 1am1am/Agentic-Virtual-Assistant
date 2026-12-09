@@ -18,7 +18,7 @@ from app.config import get_settings
 from app.contracts.activity import ActivityDTO, SessionDTO
 from app.contracts.extraction import EligibilityConstraints
 from app.core import timeutil
-from app.models.calendar import CalendarBusyInterval, CalendarConnection
+from app.models.calendar import CalendarBusyInterval, CalendarConnection, CalendarEventLink
 from app.models.profile import BusySlot, StudentProfile, Term
 from app.models.tracker import Evidence, Participation
 from app.modules.calendar import google_client
@@ -27,6 +27,7 @@ VN = ZoneInfo("Asia/Ho_Chi_Minh")
 _TABLES = (
     CalendarConnection,
     CalendarBusyInterval,
+    CalendarEventLink,
     Term,
     StudentProfile,
     BusySlot,

@@ -33,7 +33,7 @@ from app.models.verification import ActivityFeedback, VerificationTask
 ROOT = Path(__file__).resolve().parents[3]
 MIGRATION = ROOT / "alembic" / "versions" / "0001_initial.py"
 DOC_02 = ROOT / "docs" / "02_Database_Design.md"
-TABLE_COUNT = 36
+TABLE_COUNT = 37
 
 
 def _config(connection: Connection | None = None) -> Config:
@@ -144,7 +144,7 @@ def test_upgrade_records_the_revision_and_creates_extensions_and_view(
     with pg_migrated_engine.connect() as connection:
         assert connection.execute(
             text("SELECT version_num FROM alembic_version")
-        ).scalars().all() == ["0008"]
+        ).scalars().all() == ["0009"]
         extensions = set(connection.execute(text("SELECT extname FROM pg_extension")).scalars())
         assert {"vector", "pgcrypto", "pg_trgm"} <= extensions
         assert (
@@ -525,6 +525,11 @@ def test_inv13_the_calendar_tables_have_no_event_detail_columns(pg_migrated_engi
         "last_error",
         "connected_at",
         "updated_at",
+        # migration 0009 (Plan 6): event auto-sync state only, no event detail
+        "app_calendar_id",
+        "event_sync_enabled",
+        "event_sync_error",
+        "event_sync_pushed_at",
     }
 
 

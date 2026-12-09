@@ -41,7 +41,7 @@ from app.contracts.enums import (
 from app.contracts.extraction import EligibilityConstraints
 from app.contracts.profile import ProfileDTO
 from app.core import timeutil
-from app.models.calendar import CalendarBusyInterval, CalendarConnection
+from app.models.calendar import CalendarBusyInterval, CalendarConnection, CalendarEventLink
 from app.models.profile import BusySlot, StudentProfile, Term
 from app.models.recommendation import HiddenActivity
 from app.models.tracker import Evidence, Participation
@@ -53,6 +53,7 @@ _TABLES = (
     HiddenActivity,
     CalendarConnection,
     CalendarBusyInterval,
+    CalendarEventLink,
     Term,
     StudentProfile,
     BusySlot,

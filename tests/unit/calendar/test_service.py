@@ -15,7 +15,7 @@ from app.contracts.events import UserContextChanged
 from app.core import events
 from app.core.crypto import decrypt_secret
 from app.core.errors import CalendarAuthExpiredError, CalendarUnavailableError, ValidationError
-from app.models.calendar import CalendarBusyInterval, CalendarConnection
+from app.models.calendar import CalendarBusyInterval, CalendarConnection, CalendarEventLink
 from app.modules.calendar import google_client, oauth, service
 from app.modules.profile import integrations as profile_integrations
 from app.modules.profile import service as profile_service
@@ -293,3 +293,88 @@ def test_select_calendars_normalizes_primary_email_and_list_persists_rotation(ca
     assert len(intervals) == 1
     assert intervals[0].calendar_id == "primary"
     assert timedelta(minutes=60) == intervals[0].end_at - intervals[0].start_at
+
+
+APP_CAL = "cq-fake-1@group.calendar.google.com"
+
+
+class _RecordingClient(google_client.FakeGoogleClient):
+    def __init__(self) -> None:
+        super().__init__()
+        self.free_busy_ids: list[list[str]] = []
+
+    def list_calendars(self, access_token: str) -> list[CalendarInfo]:
+        del access_token
+        return [
+            CalendarInfo(id="primary", name="Chính", primary=True),
+            CalendarInfo(id=APP_CAL, name="CampusQuest", primary=False),
+        ]
+
+    def free_busy(self, access_token, calendar_ids, start, end):
+        self.free_busy_ids.append(list(calendar_ids))
+        return super().free_busy(access_token, calendar_ids, start, end)
+
+
+def _connect_with_app_calendar(cal_env, db):
+    uid = cal_env.user()
+    _, state, verifier = service.start_oauth(uid)
+    service.finish_oauth(db, uid, "fake-code", state, state, verifier)
+    row = db.get(CalendarConnection, uid)
+    row.app_calendar_id = APP_CAL
+    row.calendar_ids = ["primary", APP_CAL]
+    db.flush()
+    return uid, row
+
+
+def test_sync_excludes_app_calendar_from_free_busy(cal_env, db) -> None:
+    uid, _ = _connect_with_app_calendar(cal_env, db)
+    client = _RecordingClient()
+    google_client.set_client(client)
+    assert service.sync_busy_intervals(db, uid).ok is True
+    assert client.free_busy_ids == [["primary"]]
+
+
+def test_sync_with_only_app_calendar_is_ok_with_no_intervals(cal_env, db) -> None:
+    uid, row = _connect_with_app_calendar(cal_env, db)
+    row.calendar_ids = [APP_CAL]
+    db.flush()
+    client = _RecordingClient()
+    google_client.set_client(client)
+    result = service.sync_busy_intervals(db, uid)
+    assert result.ok is True and result.interval_count == 0
+    assert client.free_busy_ids == []
+    assert db.query(CalendarBusyInterval).filter_by(user_id=uid).count() == 0
+
+
+def test_list_calendars_hides_app_calendar_and_select_rejects_it(cal_env, db) -> None:
+    uid, _ = _connect_with_app_calendar(cal_env, db)
+    google_client.set_client(_RecordingClient())
+    assert [c.id for c in service.list_calendars(db, uid)] == ["primary"]
+    with pytest.raises(ValidationError):
+        service.select_calendars(db, uid, [APP_CAL])
+    with pytest.raises(ValidationError):
+        service.select_calendars(db, uid, ["primary", APP_CAL])
+
+
+def test_reconnect_keeps_event_sync_settings_and_disconnect_deletes_links(cal_env, db) -> None:
+    uid, row = _connect_with_app_calendar(cal_env, db)
+    row.event_sync_enabled = True
+    db.add(
+        CalendarEventLink(
+            user_id=uid,
+            activity_id=uid,
+            session_key="-",
+            google_event_id="a" * 52,
+            state="synced",
+        )
+    )
+    db.flush()
+    _, state, verifier = service.start_oauth(uid)
+    service.finish_oauth(db, uid, "fake-code", state, state, verifier)
+    db.refresh(row)
+    assert row.event_sync_enabled is True and row.app_calendar_id == APP_CAL
+    assert row.calendar_ids == ["primary"]
+
+    service.disconnect(db, uid)
+    assert db.query(CalendarEventLink).filter_by(user_id=uid).count() == 0
+    assert db.get(CalendarConnection, uid) is None

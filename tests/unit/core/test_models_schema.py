@@ -45,6 +45,7 @@ EXPECTED_TABLES = {
     "hidden_activities",
     "calendar_connections",
     "calendar_busy_intervals",
+    "calendar_event_links",  # Plan 6 (migration 0009)
     # M8
     "terms",
     "student_profiles",
@@ -63,7 +64,7 @@ POSTGRES_NAME_LIMIT = 63
 
 def test_the_table_set_is_exactly_the_one_of_docs_02() -> None:
     assert set(Base.metadata.tables) == EXPECTED_TABLES
-    assert len(EXPECTED_TABLES) == 36
+    assert len(EXPECTED_TABLES) == 37
 
 
 def test_every_foreign_key_points_to_a_defined_table_and_column() -> None:
