@@ -111,6 +111,7 @@ def test_search_privacy_pagination_and_expired_response(
                     start_at=now + timedelta(days=i),
                     end_at=now + timedelta(days=i, hours=1),
                     start_has_time=True,
+                    schedule_postponed=i == 0,
                     status=ActivityStatus.PUBLISHED.value,
                     confidence_level="high",
                 )
@@ -145,7 +146,11 @@ def test_search_privacy_pagination_and_expired_response(
     assert post(COMMAND).json()["type"] == 5
     first = calls[-1]
     assert first["allowed_mentions"] == {"parse": []}
-    assert [row["title"] for row in first["embeds"]] == [f"Hoạt động {i}" for i in range(5)]
+    assert [row["title"] for row in first["embeds"]] == [
+        "Tạm hoãn · Hoạt động 0",
+        *(f"Hoạt động {i}" for i in range(1, 5)),
+    ]
+    assert first["embeds"][0]["fields"][0]["value"] == "Chưa công bố thời gian mới"
     assert first["embeds"][0]["url"].startswith("https://stage.example.org/activities/")
     button = first["components"][0]["components"][0]["custom_id"]
     component = {**COMMAND, "type": 3, "data": {"custom_id": button}}

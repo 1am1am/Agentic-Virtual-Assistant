@@ -26,6 +26,8 @@ def activity_embed(
     notice: str = "",
 ) -> dict:
     """Show public schedule and registration facts, with a canonical web link."""
+    if activity.schedule_postponed and notice != "Đã hủy":
+        notice = "Tạm hoãn"
     fields = [
         {"name": "Thời gian", "value": _start(activity.start_at, activity.start_has_time, notice)},
     ]

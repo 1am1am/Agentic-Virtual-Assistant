@@ -128,6 +128,23 @@ def test_schedule_cancellation_and_consent_are_independent_of_web_unread(
         )
     freeze_now((now + timedelta(minutes=2)).isoformat())
     with session_factory.begin() as db:
+        revision = catalog.set_postponed(db, author, activity_id, None)
+        m4.notify(
+            db,
+            eligible,
+            NotificationType.ACTIVITY_CHANGED,
+            activity_id,
+            "Tạm hoãn",
+            "Mở web",
+            payload=NotificationPayload(revision_id=revision.id),
+        )
+    assert personal.dispatch(session_factory, cfg, client) == 1
+    postponed = calls[-1][1]["embeds"][0]
+    assert postponed["title"].startswith("Tạm hoãn")
+    assert postponed["fields"][0]["value"] == "Chưa công bố thời gian mới"
+
+    freeze_now((now + timedelta(minutes=4)).isoformat())
+    with session_factory.begin() as db:
         revision = catalog.set_cancelled(db, author, activity_id, None)
         for user in (eligible, blocked, late):
             m4.notify(
