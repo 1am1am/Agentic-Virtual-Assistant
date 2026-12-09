@@ -1,47 +1,240 @@
-/* /sources: one cream tray per source (.cq-tray, app.css), white cards inside, a compact list of processed links.
-   Owner: M9 page, styles written by M1 (UI task 2026-12-07) | Page: app/web/templates/ingestion/sources.html | Rules: DESIGN.md.
-   Tokens only (tests/unit/core/test_ui_guards.py): no colour literal outside app.css's :root blocks. No animation is added,
-   so there is nothing for prefers-reduced-motion to switch off. Focus rings come from the shared :focus-visible rule. */
+/* /sources: compact feed list with optional thumbnail, semantic icon tile & quick filter.
+   Tokens only (tests/unit/core/test_ui_guards.py): no colour literal outside app.css's :root blocks. */
 
-/* tray head: the source name and "Mở trang nguồn"; the link keeps a touch target of --cq-tap */
 .source-tray .cq-tray__head a { display: inline-flex; align-items: center; min-block-size: var(--cq-tap); }
 
-/* the cards: one column on a phone, as many 17rem columns as fit on a wide screen */
+.source-filter-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cq-s3);
+  align-items: center;
+  margin-block-end: var(--cq-s4);
+  padding: var(--cq-s3) var(--cq-s4);
+}
+.source-filter-bar input[type="search"] {
+  margin: 0;
+  border-radius: var(--cq-radius);
+}
+.source-filter-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cq-s2);
+  margin: 0;
+  font-size: var(--cq-text-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.source-filter-check input {
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: 0;
+  flex: none;
+}
+@media (min-width: 44rem) {
+  .source-filter-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--cq-s3) var(--cq-s4);
+  }
+}
+
+/* Compact vertical feed list: full readable titles, optional thumbnail or semantic tile, outline action */
 .source-cards {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
-  gap: var(--cq-s2); margin: 0; padding: 0; list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cq-s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .source-card {
-  display: flex; flex-direction: column; gap: var(--cq-s2); min-inline-size: 0; margin: 0; padding: var(--cq-s4);
-  list-style: none; background: var(--cq-surface); border: 1px solid var(--cq-rule); border-radius: var(--cq-radius);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cq-s3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--cq-s3) var(--cq-s4);
+  list-style: none;
+  background: var(--cq-surface);
+  border: 1px solid var(--cq-rule);
+  border-radius: var(--cq-radius);
   box-shadow: var(--cq-shadow-label);
 }
-.source-card__title { margin: 0; font-size: var(--cq-text-md); line-height: 1.35; }
-/* a long Vietnamese title stops after three lines (Frontend §8); the whole title is one touch target.
-   overflow: hidden would clip an outside focus ring, so the ring is drawn inside the link. */
+.source-card[hidden] { display: none; }
+
+.source-card__media {
+  position: relative;
+  flex: 0 0 auto;
+  display: block;
+  inline-size: 5rem;
+  block-size: 3.5rem;
+  border-radius: var(--cq-radius);
+  overflow: hidden;
+  border: 1px solid var(--cq-rule);
+  background: var(--cq-paper-2);
+}
+.source-card__backdrop {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  filter: blur(10px) saturate(1.1);
+  transform: scale(1.12);
+  opacity: .32;
+  pointer-events: none;
+}
+.source-card__thumb {
+  position: relative;
+  z-index: 1;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.source-card__tile {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 3rem;
+  block-size: 3rem;
+  border-radius: var(--cq-radius);
+  border: 1px solid var(--cq-rule);
+  background: var(--cq-paper-2);
+  color: var(--cq-ink-2);
+}
+.source-card__tile .cq-icon { inline-size: 1.35rem; block-size: 1.35rem; }
+.source-card__tile--event,
+.source-card__tile--career {
+  background: var(--cq-tray-mint);
+  border-color: var(--cq-tray-mint-edge);
+  color: var(--cq-action);
+}
+.source-card__tile--scholarship {
+  background: var(--cq-tray-cream);
+  border-color: var(--cq-tray-cream-edge);
+  color: var(--cq-ink);
+}
+
+.source-card__body {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+  display: grid;
+  gap: .25rem;
+}
+.source-card__kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cq-s2);
+}
+.source-card__tag {
+  display: inline-flex;
+  align-items: center;
+  padding: .1rem .5rem;
+  border-radius: var(--cq-radius-pill);
+  border: 1px solid var(--cq-rule);
+  background: var(--cq-paper-2);
+  color: var(--cq-ink-2);
+  font-size: .72rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.source-card__tag--event,
+.source-card__tag--career {
+  background: var(--cq-tray-mint);
+  border-color: var(--cq-tray-mint-edge);
+  color: var(--cq-action);
+}
+.source-card__tag--scholarship {
+  background: var(--cq-tray-cream);
+  border-color: var(--cq-tray-cream-edge);
+  color: var(--cq-ink);
+}
+
+.source-card__title {
+  margin: 0;
+  font-size: var(--cq-text-md);
+  line-height: 1.4;
+}
 .source-card__title a {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
-  overflow-wrap: anywhere; min-block-size: var(--cq-tap); color: var(--cq-ink); text-decoration: none;
+  display: inline-block;
+  overflow-wrap: anywhere;
+  color: var(--cq-ink);
+  text-decoration: none;
 }
 .source-card__title a:hover { text-decoration: underline; }
 .source-card__title a:focus-visible { outline-offset: -2px; }
-/* why the app did not publish this link itself: text with an icon, never colour alone */
-.source-card__reason { display: flex; align-items: flex-start; gap: var(--cq-s2); margin: 0; color: var(--cq-muted); font-size: var(--cq-text-sm); }
-.source-card__reason .cq-icon { flex: none; inline-size: 1.1em; block-size: 1.1em; margin-block-start: .15em; }
-/* the button sits at the bottom of every card, so a row of cards lines up whatever the title length.
-   It is compact: small text, tight padding, only as wide as its label (also on a phone). It sets NO height:
-   app.css gives every button min-block-size: var(--cq-tap), the touch-target floor of DESIGN.md and Frontend §8. */
-.source-card__form { margin: auto 0 0; padding-block-start: var(--cq-s2); }
-.source-card .source-card__form button {
-  inline-size: auto; margin: 0; padding-block: var(--cq-s1); padding-inline: var(--cq-s3); font-size: var(--cq-text-sm);
+
+.source-card__reason {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cq-s2);
+  margin: 0;
+  color: var(--cq-muted);
+  font-size: var(--cq-text-sm);
+}
+.source-card__reason .cq-icon {
+  flex: none;
+  inline-size: 1.1em;
+  block-size: 1.1em;
+  margin-block-start: .15em;
 }
 
-/* links that are already published or sent: a quiet list under the cards */
-.source-done__title { margin: var(--cq-s3) 0 var(--cq-s1); padding-inline: var(--cq-s3); color: var(--cq-ink-2); font-size: var(--cq-text-sm); font-weight: 600; }
-.source-done { margin: 0; padding: 0 var(--cq-s3) var(--cq-s2); list-style: none; font-size: var(--cq-text-sm); }
+.source-card__form {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.source-card .source-card__form button {
+  inline-size: auto;
+  margin: 0;
+  padding-block: .35rem;
+  padding-inline: var(--cq-s3);
+  font-size: var(--cq-text-sm);
+  white-space: nowrap;
+}
+
+.source-tray__more {
+  display: flex;
+  justify-content: center;
+  margin-block-start: var(--cq-s3);
+}
+.source-more-btn {
+  inline-size: auto;
+  margin: 0;
+  min-block-size: 2.25rem;
+  padding: .35rem var(--cq-s4);
+  font-size: var(--cq-text-sm);
+}
+
+.source-done-details {
+  margin-block-start: var(--cq-s3);
+}
+.source-done__title {
+  margin: 0;
+  padding: var(--cq-s2) var(--cq-s3);
+  color: var(--cq-ink-2);
+  font-size: var(--cq-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.source-done {
+  margin: 0;
+  padding: 0 var(--cq-s3) var(--cq-s2);
+  list-style: none;
+  font-size: var(--cq-text-sm);
+}
 .source-done > li {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cq-s1) var(--cq-s3);
-  margin: 0; padding-block: var(--cq-s1); border-block-start: 1px solid var(--cq-tray-cream-edge);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cq-s1) var(--cq-s3);
+  margin: 0;
+  padding-block: var(--cq-s1);
+  border-block-start: 1px solid var(--cq-tray-cream-edge);
 }
 .source-done a { display: inline-flex; align-items: center; min-block-size: var(--cq-tap); }
 .source-done__state { display: inline-flex; align-items: center; gap: var(--cq-s1); color: var(--cq-ink-2); }

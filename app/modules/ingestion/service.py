@@ -11,7 +11,7 @@ from __future__ import annotations
 import contextlib
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -35,6 +35,7 @@ from app.contracts.ingestion import (
     PipelineOutcome,
     SubmissionDTO,
 )
+from app.core import timeutil
 from app.core.errors import InvalidStateError
 from app.models.ingestion import RawAnnouncement
 from app.models.verification import VerificationTask
@@ -704,6 +705,30 @@ def import_facebook_post(
 def process_ingest_queue(session_factory: Callable[[], Session]) -> int:
     """[background, LLM, commits] One run of the `process-ingest-queue` job (Plan 4B)."""
     return _facebook_mod.process_ingest_queue(session_factory)
+
+
+def get_ingestion_analytics(db: Session, *, days: int = 14) -> dict[str, object]:
+    """Return total fetched post counts and a daily VN-local count map."""
+    today_vn = timeutil.to_local(timeutil.now()).date()
+    start_day = today_vn - timedelta(days=days - 1)
+    start_utc = datetime(
+        start_day.year, start_day.month, start_day.day, tzinfo=timeutil.LOCAL_TZ
+    ).astimezone(UTC)
+
+    rows = list(db.execute(select(RawAnnouncement.status, RawAnnouncement.created_at)).all())
+    daily_posts: dict = {}
+    for _, created_at in rows:
+        if created_at >= start_utc:
+            d = timeutil.to_local(created_at).date()
+            daily_posts[d] = daily_posts.get(d, 0) + 1
+
+    return {
+        "total_posts": len(rows),
+        "done_posts": sum(1 for status, _ in rows if status == RawStatus.DONE.value),
+        "failed_posts": sum(1 for status, _ in rows if status == RawStatus.FAILED.value),
+        "daily_posts": daily_posts,
+        "start_day": start_day,
+    }
 
 
 @dataclass(frozen=True)

@@ -28,7 +28,7 @@ from app.contracts.enums import (
 from app.contracts.notifications import NotificationPayload
 from app.core import accounts, timeutil
 from app.core.errors import InvalidStateError, ValidationError
-from app.models.ingestion import RawAnnouncement
+from app.models.ingestion import RawAnnouncement, RawMedia
 from app.modules.moderation import policy as _policy_mod
 from app.modules.moderation.policy import (
     ModerationActivityContext,
@@ -48,6 +48,8 @@ __all__ = [
     "resolve_initial_status",
     "evaluate_submission_moderation",
     "evaluate_report_escalation",
+    "get_moderation_media",
+    "list_activity_media_ids",
     "list_pending_queue",
     "approve_activity",
     "reject_activity",
@@ -454,22 +456,54 @@ def _source_kinds(db: Session, activities: list[ActivityDTO]) -> dict[UUID, str]
     return result
 
 
+def _matches_queue_filters(
+    activity: ActivityDTO,
+    *,
+    source: str | None,
+    actual_source: str | None,
+    confidence: str | None,
+    readiness: str | None,
+) -> bool:
+    if source and source != "all" and actual_source != source:
+        return False
+    if confidence and confidence != "all" and activity.confidence_level.value != confidence:
+        return False
+    if readiness == "ready":
+        return not activity.uncertain_fields and not activity.missing_fields
+    if readiness == "needs_review":
+        return bool(activity.uncertain_fields or activity.missing_fields)
+    return True
+
+
 def _filtered_pending_page(
-    db: Session, title: str, source: str, page: int, page_size: int
+    db: Session,
+    title: str,
+    source: str | None,
+    confidence: str | None,
+    readiness: str | None,
+    page: int,
+    page_size: int,
 ) -> Page[ActivityDTO]:
-    """Classify source metadata before paginating, keeping only the requested or last page."""
+    """Classify queue metadata before paginating, keeping only the requested or last page."""
     total = 0
     batch_number = 1
     start = (page - 1) * page_size
     selected: list[ActivityDTO] = []
     last_page: list[ActivityDTO] = []
+    needs_source = bool(source and source != "all")
     while True:
         batch = _pending_activities(db, title, batch_number, _QUEUE_SCAN_SIZE)
         if batch.page != batch_number or not batch.items:
             break
-        kinds = _source_kinds(db, batch.items)
+        kinds = _source_kinds(db, batch.items) if needs_source else {}
         for activity in batch.items:
-            if kinds[activity.id] != source:
+            if not _matches_queue_filters(
+                activity,
+                source=source,
+                actual_source=kinds.get(activity.id),
+                confidence=confidence,
+                readiness=readiness,
+            ):
                 continue
             if total % page_size == 0:
                 last_page.clear()
@@ -492,6 +526,8 @@ def _page_pending_queue(
     db: Session,
     *,
     source_filter: str | None = None,
+    confidence_filter: str | None = None,
+    readiness_filter: str | None = None,
     title: str = "",
     page: int = 1,
     page_size: int = 12,
@@ -499,9 +535,22 @@ def _page_pending_queue(
 ) -> Page[ModerationQueueItem]:
     """Page the queue and load raw text only for the activities being displayed."""
     active_policy = policy if policy is not None else load_moderation_policy()
+    has_filter = (
+        (source_filter and source_filter != "all")
+        or (confidence_filter and confidence_filter != "all")
+        or (readiness_filter and readiness_filter != "all")
+    )
     results = (
-        _filtered_pending_page(db, title, source_filter, page, page_size)
-        if source_filter and source_filter != "all"
+        _filtered_pending_page(
+            db,
+            title,
+            source_filter,
+            confidence_filter,
+            readiness_filter,
+            page,
+            page_size,
+        )
+        if has_filter
         else _pending_activities(db, title, page, page_size)
     )
     return Page[ModerationQueueItem](
@@ -510,6 +559,38 @@ def _page_pending_queue(
         page=results.page,
         page_size=results.page_size,
     )
+
+
+def list_activity_media_ids(db: Session, activity_ids: list[UUID]) -> dict[UUID, list[UUID]]:
+    """[service] Return ordered ``RawMedia`` IDs attached to each activity's raw announcements."""
+    if not activity_ids:
+        return {}
+    raw_by_activity = _catalog_service.list_activity_source_raw_ids(db, activity_ids)
+    raw_ids = {raw_id for ids in raw_by_activity.values() for raw_id in ids}
+    if not raw_ids:
+        return {}
+    media_rows = db.scalars(
+        select(RawMedia)
+        .where(RawMedia.raw_announcement_id.in_(raw_ids))
+        .options(load_only(RawMedia.id, RawMedia.raw_announcement_id))
+        .order_by(RawMedia.position.asc(), RawMedia.created_at.asc())
+    ).all()
+    by_raw: dict[UUID, list[UUID]] = {}
+    for media in media_rows:
+        by_raw.setdefault(media.raw_announcement_id, []).append(media.id)
+    return {
+        aid: [mid for raw_id in raw_by_activity.get(aid, []) for mid in by_raw.get(raw_id, ())]
+        for aid in activity_ids
+        if any(by_raw.get(raw_id) for raw_id in raw_by_activity.get(aid, []))
+    }
+
+
+def get_moderation_media(db: Session, media_id: UUID) -> tuple[bytes, str] | None:
+    """[service] Fetch ``(data, mime)`` of a ``RawMedia`` row for admin moderation preview."""
+    row = db.scalar(select(RawMedia).where(RawMedia.id == media_id))
+    if row is None:
+        return None
+    return (row.data, row.mime)
 
 
 def list_pending_queue(

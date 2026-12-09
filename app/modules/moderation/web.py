@@ -44,9 +44,24 @@ _MODE_LABELS_VI: dict[str, str] = {
     "hybrid": "Kết hợp (hybrid)",
 }
 
+_CONFIDENCE_OPTIONS: tuple[tuple[str, str], ...] = (
+    ("all", "Tất cả độ tin cậy"),
+    ("high", "Cao (Sẵn sàng)"),
+    ("medium", "Trung bình"),
+    ("low", "Thấp (Cần rà kỹ)"),
+)
+
+_READINESS_OPTIONS: tuple[tuple[str, str], ...] = (
+    ("all", "Tất cả tình trạng"),
+    ("ready", "Đủ thông tin"),
+    ("needs_review", "Còn trường cần kiểm tra"),
+)
+
 _DONE_MESSAGES_VI: dict[str, str] = {
     "approved": "Đã duyệt và công bố hoạt động lên danh mục. Người gửi đã được thông báo.",
     "rejected": "Đã từ chối hoạt động và gửi lý do cho người đăng.",
+    "bulk_approved": "Đã duyệt và công bố đồng loạt {count} hoạt động.",
+    "bulk_rejected": "Đã từ chối đồng loạt {count} hoạt động.",
 }
 
 _REJECT_REASON_PRESETS: tuple[tuple[str, str], ...] = (
@@ -91,10 +106,34 @@ def _resolve_reject_reason(reason_preset: str, reason_vi: str) -> str:
     return preset_text
 
 
+_PAGE_SIZE_OPTIONS: tuple[int, ...] = (12, 24, 50)
+
+
+def _normalize_page_size(raw: int | None) -> int:
+    return raw if raw in _PAGE_SIZE_OPTIONS else 12
+
+
 def _normalize_source_filter(raw: str | None) -> str:
     cleaned = (raw or "all").strip().casefold()
     valid = {code for code, _ in _SOURCE_OPTIONS}
     return cleaned if cleaned in valid else "all"
+
+
+def _normalize_confidence_filter(raw: str | None) -> str:
+    cleaned = (raw or "all").strip().casefold()
+    valid = {code for code, _ in _CONFIDENCE_OPTIONS}
+    return cleaned if cleaned in valid else "all"
+
+
+def _normalize_readiness_filter(raw: str | None) -> str:
+    cleaned = (raw or "all").strip().casefold()
+    valid = {code for code, _ in _READINESS_OPTIONS}
+    return cleaned if cleaned in valid else "all"
+
+
+def _normalize_view_mode(raw: str | None) -> str:
+    cleaned = (raw or "detail").strip().casefold()
+    return cleaned if cleaned in {"detail", "compact"} else "detail"
 
 
 def _queue_context(
@@ -102,31 +141,54 @@ def _queue_context(
     admin: CurrentUser,
     *,
     source_filter: str,
+    confidence_filter: str = "all",
+    readiness_filter: str = "all",
+    view_mode: str = "detail",
     title: str = "",
     page: int = 1,
+    page_size: int = 12,
     done: str | None = None,
+    count: int | None = None,
     error_message_vi: str | None = None,
     error_activity_id: UUID | None = None,
     form_values: dict[str, str] | None = None,
 ) -> dict[str, object]:
     policy = moderation_service.load_moderation_policy()
+    normalized_size = _normalize_page_size(page_size)
     results = moderation_service._page_pending_queue(
         db,
         source_filter=source_filter,
+        confidence_filter=confidence_filter,
+        readiness_filter=readiness_filter,
         title=title,
         page=page,
+        page_size=normalized_size,
         policy=policy,
+    )
+    media_by_activity = moderation_service.list_activity_media_ids(
+        db, [item.activity.id for item in results.items]
     )
     flash_messages: list[dict[str, str]] = []
     if done and done in _DONE_MESSAGES_VI:
-        flash_messages.append({"level": "success", "text": _DONE_MESSAGES_VI[done]})
+        msg = _DONE_MESSAGES_VI[done]
+        if "{count}" in msg:
+            msg = msg.format(count=max(0, count or 0))
+        flash_messages.append({"level": "success", "text": msg})
     return {
         "user": admin,
         "items": results.items,
         "results": results,
+        "media_by_activity": media_by_activity,
         "title_filter": title,
         "source_filter": source_filter,
+        "confidence_filter": confidence_filter,
+        "readiness_filter": readiness_filter,
+        "view_mode": view_mode,
+        "page_size": normalized_size,
+        "page_size_options": _PAGE_SIZE_OPTIONS,
         "source_options": _SOURCE_OPTIONS,
+        "confidence_options": _CONFIDENCE_OPTIONS,
+        "readiness_options": _READINESS_OPTIONS,
         "source_labels": _SOURCE_LABELS_VI,
         "reject_reason_presets": _REJECT_REASON_PRESETS,
         "policy": policy,
@@ -138,14 +200,35 @@ def _queue_context(
     }
 
 
-def _moderation_redirect_url(*, source_filter: str, done: str, title: str, page: int) -> str:
+def _moderation_redirect_url(
+    *,
+    source_filter: str,
+    confidence_filter: str = "all",
+    readiness_filter: str = "all",
+    view_mode: str = "detail",
+    done: str,
+    title: str,
+    page: int,
+    page_size: int = 12,
+    count: int | None = None,
+) -> str:
     params: dict[str, str | int] = {"done": done}
+    if count is not None:
+        params["count"] = count
     if source_filter and source_filter != "all":
         params["source"] = source_filter
+    if confidence_filter and confidence_filter != "all":
+        params["confidence"] = confidence_filter
+    if readiness_filter and readiness_filter != "all":
+        params["readiness"] = readiness_filter
+    if view_mode == "compact":
+        params["view"] = "compact"
     if title:
         params["q"] = title
     if page > 1:
         params["page"] = page
+    if page_size != 12:
+        params["page_size"] = page_size
     return f"/admin/moderation?{urlencode(params)}"
 
 
@@ -153,23 +236,206 @@ def _moderation_redirect_url(*, source_filter: str, done: str, title: str, page:
 def moderation_queue_page(
     request: Request,
     source: str | None = Query(default=None),
+    confidence: str | None = Query(default=None),
+    readiness: str | None = Query(default=None),
+    view: str | None = Query(default=None),
     q: str = Query(default="", max_length=160),
     page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=12),
     done: str | None = Query(default=None),
+    count: int | None = Query(default=None, ge=0),
     db: Session = Depends(get_db),
     admin: CurrentUser = Depends(require_admin),
 ) -> HTMLResponse:
-    """Render the admin moderation queue with optional source filter."""
-    source_filter = _normalize_source_filter(source)
+    """Render the admin moderation queue with filters and detail/compact view mode."""
     ctx = _queue_context(
         db,
         admin,
-        source_filter=source_filter,
+        source_filter=_normalize_source_filter(source),
+        confidence_filter=_normalize_confidence_filter(confidence),
+        readiness_filter=_normalize_readiness_filter(readiness),
+        view_mode=_normalize_view_mode(view),
         title=q.strip(),
         page=page,
+        page_size=page_size,
         done=done,
+        count=count,
     )
     return templates.TemplateResponse(request, "admin/moderation.html", ctx)
+
+
+@router.get("/admin/moderation/media/{media_id}", response_model=None)
+def moderation_media_preview(
+    media_id: UUID,
+    db: Session = Depends(get_db),
+    _admin: CurrentUser = Depends(require_admin),
+) -> Response:
+    """Serve temporary RawMedia image bytes for admin moderation preview."""
+    found = moderation_service.get_moderation_media(db, media_id)
+    if found is None:
+        return Response(status_code=404)
+    data, mime = found
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={"Cache-Control": "private, max-age=300"},
+    )
+
+
+@router.post("/admin/moderation/bulk-approve", response_model=None)
+def bulk_approve_moderation_items(
+    request: Request,
+    activity_ids: list[UUID] = Form(default=[]),
+    note_vi: str = Form(default="", max_length=300),
+    source: str = Form(default="all"),
+    confidence: str = Form(default="all"),
+    readiness: str = Form(default="all"),
+    view: str = Form(default="detail"),
+    q: str = Form(default="", max_length=160),
+    page: int = Form(default=1, ge=1),
+    db: Session = Depends(get_db),
+    admin: CurrentUser = Depends(require_admin),
+) -> Response:
+    """Bulk-approve selected pending-review activities -> PUBLISHED."""
+    source_filter = _normalize_source_filter(source)
+    confidence_filter = _normalize_confidence_filter(confidence)
+    readiness_filter = _normalize_readiness_filter(readiness)
+    view_mode = _normalize_view_mode(view)
+    if not activity_ids:
+        ctx = _queue_context(
+            db,
+            admin,
+            source_filter=source_filter,
+            confidence_filter=confidence_filter,
+            readiness_filter=readiness_filter,
+            view_mode=view_mode,
+            title=q.strip(),
+            page=page,
+            error_message_vi="Vui lòng chọn ít nhất 1 hoạt động trước khi duyệt đồng loạt.",
+        )
+        return templates.TemplateResponse(request, "admin/moderation.html", ctx, status_code=422)
+
+    approved_count = 0
+    note = note_vi.strip() or None
+    for aid in dict.fromkeys(activity_ids):
+        try:
+            moderation_service.approve_activity(db, admin.id, aid, note_vi=note)
+            approved_count += 1
+        except InvalidStateError:
+            continue
+    if approved_count == 0:
+        ctx = _queue_context(
+            db,
+            admin,
+            source_filter=source_filter,
+            confidence_filter=confidence_filter,
+            readiness_filter=readiness_filter,
+            view_mode=view_mode,
+            title=q.strip(),
+            page=page,
+            error_message_vi="Không thể duyệt các hoạt động đã chọn vì trạng thái đã thay đổi.",
+        )
+        return templates.TemplateResponse(request, "admin/moderation.html", ctx, status_code=409)
+    return RedirectResponse(
+        url=_moderation_redirect_url(
+            source_filter=source_filter,
+            confidence_filter=confidence_filter,
+            readiness_filter=readiness_filter,
+            view_mode=view_mode,
+            done="bulk_approved",
+            count=approved_count,
+            title=q.strip(),
+            page=page,
+        ),
+        status_code=303,
+    )
+
+
+@router.post("/admin/moderation/bulk-reject", response_model=None)
+def bulk_reject_moderation_items(
+    request: Request,
+    activity_ids: list[UUID] = Form(default=[]),
+    reason_preset: str = Form(default=""),
+    reason_vi: str = Form(default="", max_length=500),
+    source: str = Form(default="all"),
+    confidence: str = Form(default="all"),
+    readiness: str = Form(default="all"),
+    view: str = Form(default="detail"),
+    q: str = Form(default="", max_length=160),
+    page: int = Form(default=1, ge=1),
+    db: Session = Depends(get_db),
+    admin: CurrentUser = Depends(require_admin),
+) -> Response:
+    """Bulk-reject selected pending-review activities with a shared reason."""
+    source_filter = _normalize_source_filter(source)
+    confidence_filter = _normalize_confidence_filter(confidence)
+    readiness_filter = _normalize_readiness_filter(readiness)
+    view_mode = _normalize_view_mode(view)
+    if not activity_ids:
+        ctx = _queue_context(
+            db,
+            admin,
+            source_filter=source_filter,
+            confidence_filter=confidence_filter,
+            readiness_filter=readiness_filter,
+            view_mode=view_mode,
+            title=q.strip(),
+            page=page,
+            error_message_vi="Vui lòng chọn ít nhất 1 hoạt động trước khi từ chối đồng loạt.",
+        )
+        return templates.TemplateResponse(request, "admin/moderation.html", ctx, status_code=422)
+    try:
+        resolved_reason = _resolve_reject_reason(reason_preset, reason_vi)
+        if not resolved_reason:
+            raise ValidationError("Vui lòng chọn hoặc nhập lý do từ chối.")
+    except ValidationError as exc:
+        ctx = _queue_context(
+            db,
+            admin,
+            source_filter=source_filter,
+            confidence_filter=confidence_filter,
+            readiness_filter=readiness_filter,
+            view_mode=view_mode,
+            title=q.strip(),
+            page=page,
+            error_message_vi=exc.message_vi,
+            form_values={"bulk_reason_preset": reason_preset, "bulk_reason_vi": reason_vi},
+        )
+        return templates.TemplateResponse(request, "admin/moderation.html", ctx, status_code=422)
+
+    rejected_count = 0
+    for aid in dict.fromkeys(activity_ids):
+        try:
+            moderation_service.reject_activity(db, admin.id, aid, reason_vi=resolved_reason)
+            rejected_count += 1
+        except InvalidStateError:
+            continue
+    if rejected_count == 0:
+        ctx = _queue_context(
+            db,
+            admin,
+            source_filter=source_filter,
+            confidence_filter=confidence_filter,
+            readiness_filter=readiness_filter,
+            view_mode=view_mode,
+            title=q.strip(),
+            page=page,
+            error_message_vi="Không thể từ chối các hoạt động đã chọn vì trạng thái đã thay đổi.",
+        )
+        return templates.TemplateResponse(request, "admin/moderation.html", ctx, status_code=409)
+    return RedirectResponse(
+        url=_moderation_redirect_url(
+            source_filter=source_filter,
+            confidence_filter=confidence_filter,
+            readiness_filter=readiness_filter,
+            view_mode=view_mode,
+            done="bulk_rejected",
+            count=rejected_count,
+            title=q.strip(),
+            page=page,
+        ),
+        status_code=303,
+    )
 
 
 @router.post("/admin/moderation/{activity_id}/approve", response_model=None)
@@ -179,6 +445,9 @@ def approve_moderation_item(
     note_vi: str = Form(default="", max_length=300),
     version: datetime | None = Form(default=None),
     source: str = Form(default="all"),
+    confidence: str = Form(default="all"),
+    readiness: str = Form(default="all"),
+    view: str = Form(default="detail"),
     q: str = Form(default="", max_length=160),
     page: int = Form(default=1, ge=1),
     db: Session = Depends(get_db),
@@ -186,6 +455,9 @@ def approve_moderation_item(
 ) -> Response:
     """Approve a pending-review activity -> PUBLISHED, write revision, and notify submitter."""
     source_filter = _normalize_source_filter(source)
+    confidence_filter = _normalize_confidence_filter(confidence)
+    readiness_filter = _normalize_readiness_filter(readiness)
+    view_mode = _normalize_view_mode(view)
     try:
         if version is not None:
             admin_catalog.lock_version(db, activity_id, version)
@@ -200,6 +472,9 @@ def approve_moderation_item(
             db,
             admin,
             source_filter=source_filter,
+            confidence_filter=confidence_filter,
+            readiness_filter=readiness_filter,
+            view_mode=view_mode,
             title=q.strip(),
             page=page,
             error_message_vi=exc.message_vi,
@@ -209,6 +484,9 @@ def approve_moderation_item(
     return RedirectResponse(
         url=_moderation_redirect_url(
             source_filter=source_filter,
+            confidence_filter=confidence_filter,
+            readiness_filter=readiness_filter,
+            view_mode=view_mode,
             done="approved",
             title=q.strip(),
             page=page,
@@ -225,6 +503,9 @@ def reject_moderation_item(
     reason_vi: str = Form(default="", max_length=500),
     version: datetime | None = Form(default=None),
     source: str = Form(default="all"),
+    confidence: str = Form(default="all"),
+    readiness: str = Form(default="all"),
+    view: str = Form(default="detail"),
     q: str = Form(default="", max_length=160),
     page: int = Form(default=1, ge=1),
     db: Session = Depends(get_db),
@@ -232,6 +513,9 @@ def reject_moderation_item(
 ) -> Response:
     """Reject a pending-review activity -> REJECTED (ADMIN_REJECTED), write revision, notify submitter."""
     source_filter = _normalize_source_filter(source)
+    confidence_filter = _normalize_confidence_filter(confidence)
+    readiness_filter = _normalize_readiness_filter(readiness)
+    view_mode = _normalize_view_mode(view)
     try:
         resolved_reason = _resolve_reject_reason(reason_preset, reason_vi)
         if version is not None:
@@ -247,6 +531,9 @@ def reject_moderation_item(
             db,
             admin,
             source_filter=source_filter,
+            confidence_filter=confidence_filter,
+            readiness_filter=readiness_filter,
+            view_mode=view_mode,
             title=q.strip(),
             page=page,
             error_message_vi=exc.message_vi,
@@ -259,6 +546,9 @@ def reject_moderation_item(
             db,
             admin,
             source_filter=source_filter,
+            confidence_filter=confidence_filter,
+            readiness_filter=readiness_filter,
+            view_mode=view_mode,
             title=q.strip(),
             page=page,
             error_message_vi=exc.message_vi,
@@ -268,6 +558,9 @@ def reject_moderation_item(
     return RedirectResponse(
         url=_moderation_redirect_url(
             source_filter=source_filter,
+            confidence_filter=confidence_filter,
+            readiness_filter=readiness_filter,
+            view_mode=view_mode,
             done="rejected",
             title=q.strip(),
             page=page,

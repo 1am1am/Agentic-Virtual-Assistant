@@ -18,7 +18,7 @@ from typing import Any, Literal, NoReturn
 from uuid import UUID, uuid4
 
 from pydantic import ValidationError as DTOValidationError
-from sqlalchemy import BigInteger, and_, bindparam, func, or_, select
+from sqlalchemy import BigInteger, and_, bindparam, func, or_, select, text
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import InstanceState, Session, defer
@@ -52,6 +52,7 @@ from app.contracts.enums import (
 )
 from app.contracts.events import ActivityMerged, ActivityPublished, DomainEvent
 from app.contracts.extraction import EligibilityConstraints, NormalizedActivity
+from app.core import timeutil
 from app.core.errors import InvalidStateError, NoticeTargetNotFoundError
 from app.modules.catalog.config import DedupConfig
 from app.modules.catalog.config import load_dedup_config as load_dedup_config
@@ -3700,3 +3701,45 @@ def _upsert_pending_review_same(
         cancellation_conflict=False,
         needs_user_confirmation=False,
     )
+
+
+def get_catalog_analytics(db: Session, *, days: int = 14) -> dict[str, object]:
+    """Return activity counts (published vs filtered out), daily trend, and C1-C5 breakdown."""
+    models = _require_read_runtime().models
+    Activity = models.Activity
+    today_vn = timeutil.to_local(timeutil.now()).date()
+    start_day = today_vn - timedelta(days=days - 1)
+    start_utc = datetime(
+        start_day.year, start_day.month, start_day.day, tzinfo=timeutil.LOCAL_TZ
+    ).astimezone(UTC)
+
+    rows = list(db.execute(select(Activity.status, Activity.created_at)).all())
+    valid_statuses = {ActivityStatus.PUBLISHED.value, ActivityStatus.PENDING_REVIEW.value}
+    daily_valid: dict = {}
+    for status, created_at in rows:
+        if status in valid_statuses and created_at >= start_utc:
+            d = timeutil.to_local(created_at).date()
+            daily_valid[d] = daily_valid.get(d, 0) + 1
+
+    filter_rows = db.execute(
+        text(
+            "SELECT category_code, COUNT(DISTINCT activity_id) "
+            "FROM activity_drl_filter "
+            "WHERE category_code IS NOT NULL "
+            "GROUP BY category_code"
+        )
+    ).all()
+    category_counts = {str(code): int(cnt) for code, cnt in filter_rows}
+
+    return {
+        "total_activities": len(rows),
+        "published_total": sum(1 for status, _ in rows if status == ActivityStatus.PUBLISHED.value),
+        "pending_review_total": sum(
+            1 for status, _ in rows if status == ActivityStatus.PENDING_REVIEW.value
+        ),
+        "rejected_total": sum(1 for status, _ in rows if status == ActivityStatus.REJECTED.value),
+        "valid_total": sum(1 for status, _ in rows if status in valid_statuses),
+        "daily_valid": daily_valid,
+        "category_counts": category_counts,
+        "start_day": start_day,
+    }

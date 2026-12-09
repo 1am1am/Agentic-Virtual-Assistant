@@ -9,43 +9,77 @@
       <article role="alert">{{ error_vi }}</article>
     {% elif summary %}
       <section aria-label="Tổng quan điểm ĐRL">
-        <div class="cq-stat-grid">
-          <article>
-            <header>Đã xác nhận</header>
+        <p class="cq-dashboard-hint">Chọn một trong 4 mức điểm bên dưới để đối chiếu các hoạt động đóng góp tương ứng trong bảng chi tiết.</p>
+        <div class="cq-stat-grid" role="region" aria-label="Lọc theo mức điểm ĐRL">
+          <button type="button" class="cq-stat-card" data-drl-tier="confirmed" aria-pressed="false">
+            <span class="cq-stat-label">Đã xác nhận</span>
             <strong>{{ summary.total_confirmed | points }} / 100</strong>
-          </article>
-          <article>
-            <header>Hiện tại (gồm điểm tự nhập)</header>
+          </button>
+          <button type="button" class="cq-stat-card" data-drl-tier="current" aria-pressed="false">
+            <span class="cq-stat-label">Hiện tại (gồm điểm tự nhập)</span>
             <strong>{{ "%g"|format(summary.total_current) }} / 100</strong>
-          </article>
-          <article>
-            <header>Dự kiến (gồm hoạt động đã tham gia)</header>
+          </button>
+          <button type="button" class="cq-stat-card" data-drl-tier="expected" aria-pressed="false">
+            <span class="cq-stat-label">Dự kiến (gồm hoạt động đã tham gia)</span>
             <strong>{{ summary.total_expected_min | points }}–{{ summary.total_expected_max | points }}</strong>
-          </article>
-          <article>
-            <header>Tiềm năng (gồm hoạt động đã lên lịch)</header>
+          </button>
+          <button type="button" class="cq-stat-card is-active" data-drl-tier="potential" aria-pressed="true">
+            <span class="cq-stat-label">Tiềm năng (gồm hoạt động đã lên lịch)</span>
             <strong>{{ summary.total_potential_min | points }}–{{ summary.total_potential_max | points }}</strong>
-          </article>
+          </button>
         </div>
-        <p>Mục tiêu học kỳ: <strong>{{ summary.target_total | points }}</strong> · Còn thiếu: <strong>{{ "%g"|format(summary.gap) }} điểm</strong></p>
+        {% set pct_target = ((summary.total_expected_min / summary.target_total * 100) | round(0) | int) if summary.target_total > 0 else 0 %}
+        {% set gap_after_potential = [summary.target_total - summary.total_potential_max, 0] | max %}
+        <div class="cq-panel cq-target-progress" aria-label="Tiến độ mục tiêu học kỳ">
+          <div class="cq-target-progress__head">
+            <div>
+              <strong>Tiến độ mục tiêu học kỳ ({{ summary.total_expected_min | points }} / {{ summary.target_total | points }} điểm · {{ [pct_target, 100] | min }}%)</strong>
+              <p>Mục tiêu học kỳ: <strong>{{ summary.target_total | points }}</strong> · Còn thiếu: <strong>{{ "%g"|format(summary.gap) }} điểm</strong>{% if gap_after_potential < summary.gap %} (còn <strong>{{ "%g"|format(gap_after_potential) }} điểm</strong> nếu tính cả Tiềm năng){% endif %}</p>
+            </div>
+            <span class="cq-target-gap-pill">Thiếu {{ "%g"|format(summary.gap) }} đ</span>
+          </div>
+          {% if summary.target_total > 0 %}
+            <div class="cq-progress-layers" aria-hidden="true">
+              <meter class="cq-progress-potential" min="0" max="{{ summary.target_total }}" value="{{ [summary.total_potential_max, summary.target_total] | min }}"></meter>
+              <meter class="cq-progress-expected" min="0" max="{{ summary.target_total }}" value="{{ [summary.total_expected_min, summary.target_total] | min }}"></meter>
+              <meter class="cq-progress-confirmed" min="0" max="{{ summary.target_total }}" value="{{ [summary.total_confirmed, summary.target_total] | min }}"></meter>
+            </div>
+          {% endif %}
+        </div>
       </section>
 
       <section aria-labelledby="drl-category-title">
-        <h2 id="drl-category-title">Chi tiết theo tiêu chí</h2>
+        <div class="cq-category-head">
+          <h2 id="drl-category-title">Chi tiết theo tiêu chí</h2>
+          <div class="cq-progress-legend" aria-label="Chú thích thanh tiến độ">
+            <span><i class="cq-legend-key is-confirmed" aria-hidden="true"></i>Đã xác nhận</span>
+            <span><i class="cq-legend-key is-expected" aria-hidden="true"></i>Dự kiến</span>
+            <span><i class="cq-legend-key is-potential" aria-hidden="true"></i>Tiềm năng</span>
+            <span><i class="cq-legend-key is-remaining" aria-hidden="true"></i>Còn trống tới trần</span>
+          </div>
+        </div>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Bảng chi tiết theo tiêu chí ĐRL">
-        <table>
+        <table class="cq-drl-category-table" data-active-tier="potential">
           <thead>
             <tr>
               <th>Tiêu chí</th>
-              <th>Đã xác nhận</th>
-              <th>Hiện tại</th>
-              <th>Dự kiến</th>
-              <th>Tiềm năng</th>
+              <th data-tier-col="confirmed">Đã xác nhận</th>
+              <th data-tier-col="current">Hiện tại</th>
+              <th data-tier-col="expected">Dự kiến</th>
+              <th data-tier-col="potential" class="is-tier-col-active">Tiềm năng</th>
+              <th>Còn trống</th>
               <th>Tối đa</th>
             </tr>
           </thead>
           <tbody>
             {% for cat in summary.categories %}
+              {% set contributors = category_contributors.get(cat.code, []) if category_contributors is defined else [] %}
+              {% set ns = namespace(has_official=false) %}
+              {% for row in contributors %}
+                {% if row.entry.source_type.value == "official" %}
+                  {% set ns.has_official = true %}
+                {% endif %}
+              {% endfor %}
               <tr>
                 <th scope="row">
                   {{ cat.name }}
@@ -56,11 +90,44 @@
                       <meter class="cq-progress-confirmed" min="0" max="{{ cat.max_points }}" value="{{ [cat.confirmed, cat.max_points] | min }}"></meter>
                     </div>
                   {% endif %}
+                  {% if contributors %}
+                    <details class="cq-cat-contrib" data-cat-contrib>
+                      <summary data-cat-summary>{{ contributors | length }} hoạt động / nguồn đóng góp</summary>
+                      <ul class="cq-cat-contrib-list">
+                        {% for row in contributors %}
+                          {% set entry = row.entry %}
+                          {% set src = entry.source_type.value %}
+                          {% set stg = entry.stage.value if entry.stage else "" %}
+                          {% set in_confirmed = (src == "official") %}
+                          {% set in_current = (src == "official") or ((not ns.has_official) and src == "self_reported") %}
+                          {% set in_expected = in_current or (src == "system_estimated" and stg == "attended") %}
+                          <li data-in-confirmed="{{ 'true' if in_confirmed else 'false' }}"
+                              data-in-current="{{ 'true' if in_current else 'false' }}"
+                              data-in-expected="{{ 'true' if in_expected else 'false' }}"
+                              data-in-potential="true">
+                            <div class="cq-cat-contrib-main">
+                              {% if row.activity_id %}
+                                <a href="/activities/{{ row.activity_id }}">{{ row.activity_title }}</a>
+                              {% else %}
+                                <span>{{ entry.note or "Nhập thủ công" }}</span>
+                              {% endif %}
+                              <span class="cq-score-status cq-score-status--{{ src }}">{{ row.status_label }}</span>
+                            </div>
+                            <span class="cq-score-pts">{{ row.points_label }}</span>
+                          </li>
+                        {% endfor %}
+                      </ul>
+                      <p class="cq-cat-contrib-empty" data-cat-tier-empty hidden>Không có hoạt động nào ở mức này.</p>
+                    </details>
+                  {% else %}
+                    <p class="cq-cat-contrib-empty">Chưa có hoạt động đóng góp.</p>
+                  {% endif %}
                 </th>
-                <td>{{ cat.confirmed | points }}</td>
-                <td>{{ cat.current | points }}</td>
-                <td>{{ cat.expected_min | points }}–{{ cat.expected_max | points }}</td>
-                <td>{{ cat.potential_min | points }}–{{ cat.potential_max | points }}</td>
+                <td data-tier-col="confirmed">{{ cat.confirmed | points }}</td>
+                <td data-tier-col="current">{{ cat.current | points }}</td>
+                <td data-tier-col="expected">{{ cat.expected_min | points }}{% if cat.expected_max != cat.expected_min %}–{{ cat.expected_max | points }}{% endif %}</td>
+                <td data-tier-col="potential" class="is-tier-col-active">{{ cat.potential_min | points }}{% if cat.potential_max != cat.potential_min %}–{{ cat.potential_max | points }}{% endif %}</td>
+                <td>{{ [cat.max_points - cat.potential_max, 0] | max | points }}</td>
                 <td>{{ cat.max_points | points }}</td>
               </tr>
             {% endfor %}
@@ -78,4 +145,66 @@
       <p>Chọn học kỳ để xem và cập nhật sổ điểm ĐRL.</p>
     {% endif %}
   </main>
+
+  <script>
+  (function () {
+    var TIER_LABELS = {
+      confirmed: 'Đã xác nhận',
+      current: 'Hiện tại',
+      expected: 'Dự kiến',
+      potential: 'Tiềm năng'
+    };
+    var cards = Array.prototype.slice.call(document.querySelectorAll('[data-drl-tier]'));
+    var table = document.querySelector('.cq-drl-category-table');
+    var contribs = Array.prototype.slice.call(document.querySelectorAll('[data-cat-contrib]'));
+    if (!cards.length || !table) return;
+
+    function selectTier(tier, autoOpen) {
+      cards.forEach(function (card) {
+        var active = card.getAttribute('data-drl-tier') === tier;
+        card.classList.toggle('is-active', active);
+        card.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+
+      table.setAttribute('data-active-tier', tier);
+      Array.prototype.slice.call(table.querySelectorAll('[data-tier-col]')).forEach(function (cell) {
+        cell.classList.toggle('is-tier-col-active', cell.getAttribute('data-tier-col') === tier);
+      });
+
+      var attr = 'data-in-' + tier;
+      var tierLabel = TIER_LABELS[tier] || tier;
+      contribs.forEach(function (box) {
+        var list = box.querySelector('.cq-cat-contrib-list');
+        var summary = box.querySelector('[data-cat-summary]');
+        var emptyNote = box.querySelector('[data-cat-tier-empty]');
+        var items = list ? Array.prototype.slice.call(list.querySelectorAll('li')) : [];
+        var visibleCount = 0;
+
+        items.forEach(function (li) {
+          var match = li.getAttribute(attr) === 'true';
+          li.hidden = !match;
+          if (match) visibleCount += 1;
+        });
+
+        if (list) list.hidden = visibleCount === 0;
+        if (emptyNote) emptyNote.hidden = visibleCount > 0;
+        if (summary) {
+          summary.textContent = visibleCount + ' hoạt động / nguồn đóng góp (' + tierLabel + ')';
+        }
+        if (autoOpen) {
+          box.open = visibleCount > 0 && tier !== 'potential';
+        }
+      });
+    }
+
+    cards.forEach(function (card) {
+      card.addEventListener('click', function () {
+        var tier = card.getAttribute('data-drl-tier') || 'potential';
+        selectTier(tier, true);
+      });
+    });
+
+    selectTier('potential', false);
+  })();
+  </script>
 {% endblock %}

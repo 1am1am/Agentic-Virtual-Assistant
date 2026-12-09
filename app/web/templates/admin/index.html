@@ -10,6 +10,20 @@
   </header>
 
   <div id="admin-work-summary" hx-get="/admin/summary" hx-trigger="load" aria-live="polite"></div>
+
+  {% if user_stats is defined %}
+    <dl class="cq-admin-summary cq-admin-summary--users" aria-label="Thống kê người dùng">
+      <div>
+        <dt>Người dùng hoạt động</dt>
+        <dd>{{ user_stats.total_users }} <span class="cq-admin-metric-sub">(+{{ user_stats.new_7d }} trong 7 ngày)</span></dd>
+      </div>
+      <div>
+        <dt>Phiên đang hoạt động</dt>
+        <dd>{{ user_stats.active_sessions }}</dd>
+      </div>
+    </dl>
+  {% endif %}
+
   <div class="cq-admin-grid">
     <section class="cq-panel cq-admin-review" aria-labelledby="admin-review-title">
       <div>
@@ -43,5 +57,32 @@
       </ul>
     </section>
   </div>
+
+  {% if user_stats is defined and user_stats.trend %}
+    <section class="cq-panel cq-admin-chart-panel" aria-labelledby="admin-trend-users-title">
+      <div class="cq-admin-chart-head">
+        <div>
+          <h2 id="admin-trend-users-title">Xu hướng người dùng mới (14 ngày)</h2>
+          <p class="cq-admin-chart-hint">Số tài khoản mới đăng ký mỗi ngày trong 14 ngày gần nhất.</p>
+        </div>
+        <div class="cq-admin-legend" aria-hidden="true">
+          <span><i class="cq-admin-swatch cq-admin-swatch--valid"></i>Người dùng mới</span>
+        </div>
+      </div>
+      <div class="cq-bar-chart" role="img" aria-label="Biểu đồ 14 ngày người dùng mới">
+        {% for item in user_stats.trend %}
+          <div class="cq-bar-group" title="{{ item.label }}: {{ item.new_users }} người dùng mới">
+            <div class="cq-bar-pair">
+              <span class="cq-bar cq-bar--valid" style="height: {{ item.users_pct }}%"></span>
+            </div>
+            <span class="cq-bar-val">{{ item.new_users }}</span>
+            <span class="cq-bar-label">{{ item.label }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+
+  <div id="admin-analytics-region" hx-get="/admin/analytics" hx-trigger="load" aria-live="polite"></div>
 </main>
 {% endblock %}
