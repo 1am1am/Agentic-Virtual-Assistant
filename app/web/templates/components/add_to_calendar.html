@@ -1,6 +1,8 @@
 {# 'Thêm vào Google Calendar' buttons | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (T7.7) #}
 <div class="cq-add-to-calendar">
-  {% if not has_any_link %}
+  {% if auto_synced %}
+    <p class="cq-muted"><small>Đã tự đồng bộ vào lịch CampusQuest</small>{% for entry in entries %}{% if entry.link %} · <a href="{{ entry.ics_url }}">Tải .ics{% if entries|length > 1 %} ({{ entry.label }}){% endif %}</a>{% endif %}{% endfor %}</p>
+  {% elif not has_any_link %}
     <button type="button" class="secondary outline" disabled>Thêm vào Google Calendar</button>
     <p class="cq-muted"><small>Chưa rõ thời gian nên chưa thể thêm vào lịch.</small></p>
   {% else %}

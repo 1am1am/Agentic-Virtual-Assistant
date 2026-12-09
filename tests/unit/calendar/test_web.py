@@ -308,3 +308,197 @@ def test_htmx_sync_expiry_triggers_hx_redirect(web_setup) -> None:
     assert resp.headers.get("HX-Redirect") == "/calendar/settings?notice=expired"
     expired_page = client.get("/calendar/settings?notice=expired")
     assert "Đã hết hạn" in expired_page.text
+
+
+# ----------------------------------------------------------------- automatic event sync (P6.5)
+
+
+@pytest.fixture
+def sync_web(web_setup, monkeypatch: pytest.MonkeyPatch):
+    """web_setup + a recorded backfill and a push that never leaves the process."""
+    client, users, env = web_setup
+    google_client.set_client(
+        google_client.FakeGoogleClient()
+    )  # one shared fake; conftest resets it
+    backfills: list = []
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "resync_calendar_events",
+        lambda db, uid: backfills.append(uid) or 0,
+    )
+    pushes: list = []
+    monkeypatch.setattr(
+        calendar_web.service,
+        "push_pending_events",
+        lambda now, *, user_id=None, limit=200: pushes.append(user_id) or 0,
+    )
+    return client, users, env, backfills, pushes
+
+
+def _follow(client: TestClient, response) -> object:
+    url = urlsplit(response.headers["location"])
+    return client.get(f"{url.path}?{url.query}")
+
+
+def _connect(client: TestClient) -> None:
+    start = client.post("/calendar/connect", data={"next": "/calendar/settings"})
+    assert _follow(client, start).status_code == 303
+
+
+def test_enable_without_a_connection_asks_to_connect_first(sync_web) -> None:
+    client, *_ = sync_web
+    resp = client.post("/calendar/event-sync/enable")
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/calendar/settings?notice=connect_first"
+
+
+def test_enable_runs_the_extra_consent_then_creates_the_calendar_and_backfills(sync_web) -> None:
+    client, users, _, backfills, pushes = sync_web
+    _connect(client)
+    client.post("/calendar/calendars", data={"calendar_ids": ["hoc-tap@group.calendar.google.com"]})
+
+    start = client.post("/calendar/event-sync/enable")
+    assert start.status_code == 303
+    assert start.headers["location"].startswith("/calendar/oauth/callback?")
+    assert "code=fake-code-events" in start.headers["location"]
+    assert backfills == []  # nothing happens before the consent comes back
+
+    done = _follow(client, start)
+    assert done.status_code == 303
+    assert done.headers["location"] == "/calendar/settings?notice=event_sync_on"
+    assert backfills == [users.alice.id] and pushes == [users.alice.id]
+
+    fake = google_client.get_client()
+    assert len(fake.calendars) >= 1
+    page = client.get("/calendar/settings?notice=event_sync_on")
+    assert "Đang bật" in page.text
+    # the busy-time calendar choice survives the second consent
+    assert "hoc-tap@group.calendar.google.com" in page.text
+
+
+def test_enable_with_the_scope_already_granted_skips_oauth(sync_web) -> None:
+    client, users, _, backfills, _ = sync_web
+    _connect(client)
+    first = client.post("/calendar/event-sync/enable")
+    _follow(client, first)
+    client.post("/calendar/event-sync/disable", data={"delete_calendar": "0"})
+    again = client.post("/calendar/event-sync/enable")
+    assert again.status_code == 303
+    assert again.headers["location"] == "/calendar/settings?notice=event_sync_on"
+    assert backfills[-1] == users.alice.id
+
+
+def test_disable_with_and_without_deleting_the_google_calendar(sync_web) -> None:
+    client, *_ = sync_web
+    _connect(client)
+    _follow(client, client.post("/calendar/event-sync/enable"))
+    fake = google_client.get_client()
+    created = set(fake.calendars)
+    assert created
+
+    keep = client.post("/calendar/event-sync/disable", data={"delete_calendar": "0"})
+    assert keep.headers["location"] == "/calendar/settings?notice=event_sync_off"
+    assert created <= set(fake.calendars)  # the calendar is kept
+
+    client.post("/calendar/event-sync/enable")
+    drop = client.post("/calendar/event-sync/disable", data={"delete_calendar": "1"})
+    assert drop.headers["location"] == "/calendar/settings?notice=event_sync_off"
+    assert not any(cid in fake.calendars for cid in created if cid.startswith("cq"))
+
+
+def test_disconnect_can_delete_the_app_calendar_too(sync_web) -> None:
+    client, *_ = sync_web
+    _connect(client)
+    _follow(client, client.post("/calendar/event-sync/enable"))
+    fake = google_client.get_client()
+    before = len(fake.calendars)
+    resp = client.post("/calendar/disconnect", data={"delete_calendar": "1"})
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/calendar/settings?notice=disconnected"
+    assert len(fake.calendars) < before
+    assert "Chưa kết nối" in client.get("/calendar/settings").text
+
+
+def test_settings_card_shows_state_retry_and_never_leaks_ids_or_tokens(sync_web) -> None:
+    from sqlalchemy import select
+
+    from app.models.calendar import CalendarConnection
+
+    client, users, env, *_ = sync_web
+    _connect(client)
+    _follow(client, client.post("/calendar/event-sync/enable"))
+    session = env.session()
+    row = session.scalar(
+        select(CalendarConnection).where(CalendarConnection.user_id == users.alice.id)
+    )
+    app_calendar_id, token = (
+        row.app_calendar_id,
+        bytes(row.encrypted_refresh_token).decode("latin-1"),
+    )
+    row.event_sync_error = "push_failed"
+    session.commit()
+    session.close()
+
+    page = client.get("/calendar/settings")
+    assert page.status_code == 200
+    assert "Thử lại" in page.text
+    assert app_calendar_id not in page.text
+    assert token not in page.text
+    assert "fake-refresh" not in page.text
+
+    retry = client.post("/calendar/event-sync/retry")
+    assert retry.headers["location"] == "/calendar/settings?notice=event_sync_retry"
+
+
+def test_partial_hides_the_google_link_when_auto_sync_is_on(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, *_ = sync_web
+    act = make_activity(
+        title="Workshop",
+        start_at=vn(2026, 11, 28, 8),
+        end_at=vn(2026, 11, 28, 10),
+        start_has_time=True,
+    )
+    pid = uuid4()
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "get_participation",
+        lambda db, uid, p: type(
+            "P",
+            (),
+            {
+                "id": pid,
+                "activity": act,
+                "status": ParticipationStatus.PLANNED,
+                "selected_session_ids": [],
+            },
+        )(),
+    )
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activity", lambda db, aid, **kw: act)
+    manual = client.get(f"/partials/add-to-calendar/{pid}")
+    assert "calendar.google.com/calendar/render" in manual.text
+
+    _connect(client)
+    _follow(client, client.post("/calendar/event-sync/enable"))
+    auto = client.get(f"/partials/add-to-calendar/{pid}")
+    assert "calendar.google.com/calendar/render" not in auto.text
+    assert "Đã tự đồng bộ" in auto.text
+
+
+def test_event_sync_routes_need_csrf_and_are_per_user(web_setup) -> None:
+    client, users, env = web_setup
+    from fastapi.testclient import TestClient as _TC
+
+    app = client.app
+    del app.dependency_overrides[csrf_protect]
+    for path in ("enable", "disable", "retry"):
+        # no session / no token: the CSRF guard refuses before the handler runs
+        assert client.post(f"/calendar/event-sync/{path}").status_code in (303, 401, 403, 422)
+    app.dependency_overrides[csrf_protect] = lambda: None
+
+    _connect(client)
+    users.current = users.bob
+    page = client.get("/calendar/settings")
+    assert "Chưa kết nối" in page.text  # Bob sees nothing of Alice's sync
+    assert isinstance(client, _TC)

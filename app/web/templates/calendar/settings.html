@@ -61,16 +61,34 @@
           </form>
         {% endif %}
 
+        {% if event_sync is not none and event_sync.enabled %}
+        <details class="cq-confirm">
+          <summary role="button" class="secondary outline">Ngắt kết nối</summary>
+          <form method="post" action="/calendar/disconnect">
+            <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+            <p>Bạn muốn xóa lịch CampusQuest (và mọi sự kiện app đã tạo) khỏi Google Calendar không?</p>
+            <div class="form-actions">
+              <button type="submit" name="delete_calendar" value="1" class="contrast">Xóa lịch CampusQuest</button>
+              <button type="submit" name="delete_calendar" value="0" class="secondary">Giữ lại</button>
+            </div>
+          </form>
+        </details>
+        {% else %}
         <form method="post" action="/calendar/disconnect">
           <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
           <button type="submit" class="secondary outline">Ngắt kết nối</button>
         </form>
+        {% endif %}
       </div>
     {% endif %}
     {% if configured and (connection is none or is_expired) %}
       <p class="cq-muted"><small>Lưu ý cho tài khoản trường (<code>@student.hcmus.edu.vn</code>): nếu Google Workspace của trường chặn ứng dụng bên thứ ba, bạn có thể dùng Gmail cá nhân để kết nối hoặc nhập lịch bận thủ công tại <a href="/profile">Hồ sơ</a>.</small></p>
     {% endif %}
   </section>
+
+  {% if connection is not none %}
+    {% include "calendar/_event_sync_card.html" %}
+  {% endif %}
 
   {% if connection is not none and not is_expired %}
   <section>
