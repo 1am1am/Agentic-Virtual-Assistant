@@ -11,11 +11,12 @@ import json
 import logging
 import re
 import time
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from datetime import time as dt_time
 from pathlib import Path
 from typing import Any, Protocol
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 
@@ -29,7 +30,12 @@ from app.core.errors import (
     CalendarNotConfiguredError,
     CalendarUnavailableError,
 )
-from app.modules.calendar.oauth import CALENDAR_LIST_SCOPE, SCOPES
+from app.modules.calendar.oauth import (
+    CALENDAR_LIST_SCOPE,
+    EVENT_SYNC_SCOPES,
+    EVENTS_SCOPE,
+    SCOPES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +53,18 @@ _MAX_CALENDARS_PER_QUERY = 50
 _SAFE_REASON_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
 
+class CalendarEventConflictError(Exception):
+    """Google answered 409 when inserting an event whose id already exists."""
+
+
+class CalendarEventGoneError(Exception):
+    """Google answered 404/410 when patching an event that no longer exists."""
+
+
+class CalendarNotFoundError(Exception):
+    """The calendar itself no longer exists (the student deleted the CampusQuest calendar)."""
+
+
 class GoogleTokens(FrozenModel):
     """OAuth tokens returned by Google authorization code exchange or refresh."""
 
@@ -59,7 +77,9 @@ class GoogleTokens(FrozenModel):
 class GoogleCalendarClient(Protocol):
     """Client interface for Google OAuth2 + Calendar Free/Busy (docs/03 §7)."""
 
-    def authorization_url(self, state: str, code_challenge: str) -> str: ...
+    def authorization_url(
+        self, state: str, code_challenge: str, scopes: Sequence[str] | None = None
+    ) -> str: ...
 
     def exchange_code(self, code: str, code_verifier: str) -> GoogleTokens: ...
 
@@ -72,6 +92,20 @@ class GoogleCalendarClient(Protocol):
     ) -> list[Interval]: ...
 
     def revoke(self, token: str) -> None: ...
+
+    def create_calendar(self, access_token: str, summary: str, time_zone: str) -> str: ...
+
+    def delete_calendar(self, access_token: str, calendar_id: str) -> None: ...
+
+    def insert_event(
+        self, access_token: str, calendar_id: str, event_id: str, body: dict[str, Any]
+    ) -> None: ...
+
+    def patch_event(
+        self, access_token: str, calendar_id: str, event_id: str, body: dict[str, Any]
+    ) -> str: ...
+
+    def delete_event(self, access_token: str, calendar_id: str, event_id: str) -> None: ...
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -134,13 +168,20 @@ class FakeGoogleClient:
         self._fixture_path = fixture_path
         self._public_base_url = public_base_url
         self.revoked_tokens: list[str] = []
+        self.calendars: dict[str, str] = {}
+        self.events: dict[tuple[str, str], dict[str, Any]] = {}
+        self.calls: list[tuple[str, str]] = []
+        self._calendar_counter = 0
 
     def _load_fixture(self) -> dict[str, Any]:
         return json.loads(self._fixture_path.read_text(encoding="utf-8"))
 
-    def authorization_url(self, state: str, code_challenge: str) -> str:
+    def authorization_url(
+        self, state: str, code_challenge: str, scopes: Sequence[str] | None = None
+    ) -> str:
         del code_challenge
-        query = urlencode({"code": "fake-code", "state": state})
+        code = "fake-code-events" if scopes and EVENTS_SCOPE in scopes else "fake-code"
+        query = urlencode({"code": code, "state": state})
         if self._public_base_url:
             base = self._public_base_url.rstrip("/")
             return f"{base}/calendar/oauth/callback?{query}"
@@ -163,10 +204,11 @@ class FakeGoogleClient:
                 scopes=[CALENDAR_LIST_SCOPE],
                 expires_at=timeutil.now() + timedelta(hours=1),
             )
+        scopes = EVENT_SYNC_SCOPES if code == "fake-code-events" else SCOPES
         return GoogleTokens(
             refresh_token="fake-refresh-token",
             access_token="fake-access-token",
-            scopes=list(SCOPES),
+            scopes=list(scopes),
             expires_at=timeutil.now() + timedelta(hours=1),
         )
 
@@ -243,6 +285,62 @@ class FakeGoogleClient:
     def revoke(self, token: str) -> None:
         self.revoked_tokens.append(token)
 
+    @staticmethod
+    def _check_token(access_token: str) -> None:
+        if access_token == "expired":
+            raise CalendarAuthExpiredError()
+
+    def create_calendar(self, access_token: str, summary: str, time_zone: str) -> str:
+        del time_zone
+        self._check_token(access_token)
+        self._calendar_counter += 1
+        calendar_id = f"cq-fake-{self._calendar_counter}@group.calendar.google.com"
+        self.calendars[calendar_id] = summary
+        self.calls.append(("create_calendar", calendar_id))
+        return calendar_id
+
+    def delete_calendar(self, access_token: str, calendar_id: str) -> None:
+        self._check_token(access_token)
+        self.calls.append(("delete_calendar", calendar_id))
+        self.calendars.pop(calendar_id, None)
+        for key in [k for k in self.events if k[0] == calendar_id]:
+            del self.events[key]
+
+    def insert_event(
+        self, access_token: str, calendar_id: str, event_id: str, body: dict[str, Any]
+    ) -> None:
+        self._check_token(access_token)
+        self.calls.append(("insert_event", event_id))
+        if calendar_id not in self.calendars:
+            raise CalendarNotFoundError()
+        if (calendar_id, event_id) in self.events:
+            raise CalendarEventConflictError()
+        self.events[(calendar_id, event_id)] = {**body, "status": "confirmed"}
+
+    def patch_event(
+        self, access_token: str, calendar_id: str, event_id: str, body: dict[str, Any]
+    ) -> str:
+        self._check_token(access_token)
+        self.calls.append(("patch_event", event_id))
+        existing = self.events.get((calendar_id, event_id))
+        if existing is None:
+            raise CalendarEventGoneError()
+        existing.update(body)
+        return str(existing["status"])
+
+    def delete_event(self, access_token: str, calendar_id: str, event_id: str) -> None:
+        self._check_token(access_token)
+        self.calls.append(("delete_event", event_id))
+        existing = self.events.get((calendar_id, event_id))
+        if existing is not None:
+            existing["status"] = "cancelled"
+
+    def user_delete_event(self, calendar_id: str, event_id: str) -> None:
+        """Test helper: the student deletes the event on their phone (status becomes cancelled)."""
+        existing = self.events.get((calendar_id, event_id))
+        if existing is not None:
+            existing["status"] = "cancelled"
+
 
 class RealGoogleClient:
     """HTTP client calling Google OAuth2 and Calendar v3 REST APIs."""
@@ -297,18 +395,22 @@ class RealGoogleClient:
             return response
         raise CalendarUnavailableError()
 
-    def authorization_url(self, state: str, code_challenge: str) -> str:
+    def authorization_url(
+        self, state: str, code_challenge: str, scopes: Sequence[str] | None = None
+    ) -> str:
         params = {
             "client_id": self._client_id,
             "redirect_uri": self._redirect_uri,
             "response_type": "code",
-            "scope": " ".join(SCOPES),
+            "scope": " ".join(scopes or SCOPES),
             "access_type": "offline",
             "prompt": "consent",
             "state": state,
             "code_challenge": code_challenge,
             "code_challenge_method": "S256",
         }
+        if scopes is not None:
+            params["include_granted_scopes"] = "true"
         return f"{_AUTH_ENDPOINT}?{urlencode(params)}"
 
     def _parse_token_response(
@@ -521,6 +623,86 @@ class RealGoogleClient:
                 _safe_error_reason(response),
             )
             raise CalendarUnavailableError()
+
+    def _check_event_response(
+        self, response: httpx.Response, *, ok_statuses: frozenset[int] = frozenset()
+    ) -> None:
+        """Map an events/calendars response to our errors; return when the call succeeded."""
+        status = response.status_code
+        if status < 400 or status in ok_statuses:
+            return
+        if status == 401:
+            raise CalendarAuthExpiredError()
+        logger.warning(
+            "google calendar write failed status=%s reason=%s",
+            status,
+            _safe_error_reason(response),
+        )
+        raise CalendarUnavailableError()
+
+    def create_calendar(self, access_token: str, summary: str, time_zone: str) -> str:
+        response = self._request(
+            "POST",
+            f"{_CALENDAR_API_BASE}/calendars",
+            headers={"Authorization": f"Bearer {access_token}"},
+            json_body={"summary": summary, "timeZone": time_zone},
+        )
+        self._check_event_response(response)
+        try:
+            calendar_id = response.json()["id"]
+        except (ValueError, KeyError, TypeError):
+            raise CalendarUnavailableError() from None
+        if not isinstance(calendar_id, str) or not calendar_id:
+            raise CalendarUnavailableError()
+        return calendar_id
+
+    def delete_calendar(self, access_token: str, calendar_id: str) -> None:
+        response = self._request(
+            "DELETE",
+            f"{_CALENDAR_API_BASE}/calendars/{quote(calendar_id, safe='')}",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        self._check_event_response(response, ok_statuses=frozenset({404, 410}))
+
+    def insert_event(
+        self, access_token: str, calendar_id: str, event_id: str, body: dict[str, Any]
+    ) -> None:
+        response = self._request(
+            "POST",
+            f"{_CALENDAR_API_BASE}/calendars/{quote(calendar_id, safe='')}/events",
+            headers={"Authorization": f"Bearer {access_token}"},
+            json_body={**body, "id": event_id},
+        )
+        if response.status_code == 409:
+            raise CalendarEventConflictError()
+        if response.status_code == 404:
+            raise CalendarNotFoundError()
+        self._check_event_response(response)
+
+    def patch_event(
+        self, access_token: str, calendar_id: str, event_id: str, body: dict[str, Any]
+    ) -> str:
+        response = self._request(
+            "PATCH",
+            f"{_CALENDAR_API_BASE}/calendars/{quote(calendar_id, safe='')}/events/{event_id}",
+            headers={"Authorization": f"Bearer {access_token}"},
+            json_body=body,
+        )
+        if response.status_code in (404, 410):
+            raise CalendarEventGoneError()
+        self._check_event_response(response)
+        try:
+            return str(response.json().get("status", "confirmed"))
+        except (ValueError, AttributeError):
+            return "confirmed"
+
+    def delete_event(self, access_token: str, calendar_id: str, event_id: str) -> None:
+        response = self._request(
+            "DELETE",
+            f"{_CALENDAR_API_BASE}/calendars/{quote(calendar_id, safe='')}/events/{event_id}",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        self._check_event_response(response, ok_statuses=frozenset({404, 410}))
 
 
 _client_override: GoogleCalendarClient | None = None
