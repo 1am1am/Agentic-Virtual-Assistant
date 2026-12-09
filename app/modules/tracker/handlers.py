@@ -20,7 +20,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.contracts.enums import NotificationType, ParticipationStatus
+from app.contracts.enums import ActivityField, NotificationType, ParticipationStatus
 from app.contracts.events import (
     ActivityCancelled,
     ActivityChanged,
@@ -37,6 +37,19 @@ from app.modules.tracker import integrations, reminders, service, state_machine,
 logger = logging.getLogger(__name__)
 PS = ParticipationStatus
 RECIPIENT_STATUSES = [PS.PLANNED, PS.REGISTERED]  # TRK-04: only planned / registered users
+# Fields that appear in the Google event (title/summary are not "significant" but are shown).
+CALENDAR_FIELDS = frozenset(
+    {
+        ActivityField.TITLE,
+        ActivityField.SUMMARY,
+        ActivityField.START,
+        ActivityField.END,
+        ActivityField.SESSIONS,
+        ActivityField.LOCATION,
+        ActivityField.FORMAT,
+        ActivityField.STATUS,
+    }
+)
 
 # Tests replace this with a factory bound to their own engine.
 session_factory: Callable[[], Session] = lambda: get_session_factory()()  # noqa: E731
@@ -54,6 +67,12 @@ def handle_activity_changed(db: Session, event: ActivityChanged) -> int:
     Tác dụng: notify và đối soát nhắc nhở (M4) trong transaction của db.
     """
     if not event.significant:
+        if CALENDAR_FIELDS & set(event.changed_fields):
+            try:
+                changed = integrations.get_activity(db, event.activity_id, viewer_user_id=None)
+            except NotFoundError:
+                return 0
+            service.resync_calendar_for_activity(db, changed)
         return 0
     try:
         activity = integrations.get_activity(db, event.activity_id, viewer_user_id=None)
@@ -64,7 +83,9 @@ def handle_activity_changed(db: Session, event: ActivityChanged) -> int:
         for u in service.list_tracker_user_ids(db, event.activity_id, RECIPIENT_STATUSES)
         if u != event.actor_user_id
     ]
-    title, message = reminders.change_notice(activity, event)
+    synced = integrations.calendar_sync_user_ids(db, recipients)
+    auto = reminders.change_notice(activity, event, auto_sync=True)
+    manual = reminders.change_notice(activity, event)
     payload = NotificationPayload(
         link=f"/activities/{activity.id}",
         revision_id=event.revision_id,
@@ -72,6 +93,7 @@ def handle_activity_changed(db: Session, event: ActivityChanged) -> int:
         activity_end_at=timing.activity_end(activity),
     )
     for user_id in recipients:
+        title, message = auto if user_id in synced else manual
         integrations.notify(
             db,
             user_id,
@@ -110,13 +132,16 @@ def handle_activity_cancelled(db: Session, event: ActivityCancelled) -> int:
         activity = None
     recipients = service.list_tracker_user_ids(db, event.activity_id, RECIPIENT_STATUSES)
     if activity is not None:
-        title, message = reminders.cancel_notice(activity)
+        synced = integrations.calendar_sync_user_ids(db, recipients)
+        auto = reminders.cancel_notice(activity, auto_sync=True)
+        manual = reminders.cancel_notice(activity)
         payload = NotificationPayload(
             link=f"/activities/{activity.id}",
             revision_id=event.revision_id,
             activity_end_at=timing.activity_end(activity),
         )
         for user_id in recipients:
+            title, message = auto if user_id in synced else manual
             integrations.notify(
                 db,
                 user_id,
@@ -134,6 +159,7 @@ def handle_activity_cancelled(db: Session, event: ActivityCancelled) -> int:
     )
     for user_id in trackers:
         integrations.reconcile_reminders(db, user_id, event.activity_id, [])
+        integrations.remove_calendar_events(db, user_id, event.activity_id)
     return len(recipients)
 
 
@@ -154,6 +180,7 @@ def handle_activity_merged(db: Session, event: ActivityMerged) -> int:
     affected: list[UUID] = []
     for old in moved:
         integrations.cancel_pending(db, old.user_id, old.activity_id, reminders.REMINDER_TYPES)
+        integrations.remove_calendar_events(db, old.user_id, event.from_activity_id)
         target = db.scalars(
             select(Participation).where(
                 Participation.user_id == old.user_id,

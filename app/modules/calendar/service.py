@@ -9,6 +9,7 @@ Module doc: docs/modules/M07_Recommendation_and_Google_Calendar.md
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -32,7 +33,8 @@ from app.core.errors import (
 )
 from app.db import get_session_factory
 from app.models.calendar import CalendarBusyInterval, CalendarConnection, CalendarEventLink
-from app.modules.calendar import google_client, ics, links, oauth
+from app.modules.calendar import _tokens, event_sync, google_client, ics, links, oauth
+from app.modules.calendar.event_sync import EventSyncStatus
 
 logger = logging.getLogger(__name__)
 
@@ -62,13 +64,9 @@ def _has_valid_token_key() -> bool:
     return True
 
 
-def _maybe_rotate_refresh_token(
-    row: CalendarConnection, current_refresh: str, new_refresh: str | None
-) -> bool:
-    if new_refresh and new_refresh != current_refresh:
-        row.encrypted_refresh_token = encrypt_secret(new_refresh.encode("utf-8"))
-        return True
-    return False
+# Moved to _tokens.py (event_sync.py needs them too); the old names stay for existing callers/tests.
+_maybe_rotate_refresh_token = _tokens.maybe_rotate_refresh_token
+_mark_expired = _tokens.mark_expired
 
 
 def _connection_dto(db: Session, row: CalendarConnection) -> CalendarConnectionDTO:
@@ -105,12 +103,6 @@ def _count_intervals(db: Session, user_id: UUID) -> int:
         .where(CalendarBusyInterval.user_id == user_id)
     )
     return int(count or 0)
-
-
-def _mark_expired(db: Session, row: CalendarConnection) -> None:
-    row.status = CalendarStatus.EXPIRED.value
-    row.last_error = CalendarAuthExpiredError.CODE
-    db.flush()
 
 
 def _replace_busy_intervals(
@@ -244,6 +236,18 @@ def start_oauth(user_id: UUID) -> tuple[str, str, str]:
     return auth_url, state, code_verifier
 
 
+def start_event_sync_oauth(user_id: UUID) -> tuple[str, str, str]:
+    """[service][read] Start the extra consent for writing events; return ``(auth_url, state, code_verifier)``."""
+    del user_id
+    state = oauth.generate_state()
+    code_verifier = oauth.generate_code_verifier()
+    code_challenge = oauth.make_code_challenge(code_verifier)
+    auth_url = google_client.get_client().authorization_url(
+        state, code_challenge, scopes=oauth.EVENT_SYNC_SCOPES
+    )
+    return auth_url, state, code_verifier
+
+
 def finish_oauth(
     db: Session,
     user_id: UUID,
@@ -251,12 +255,21 @@ def finish_oauth(
     state: str,
     expected_state: str,
     code_verifier: str,
+    purpose: str = "connect",
 ) -> CalendarConnectionDTO:
-    """Complete OAuth callback, encrypt and store refresh token, sync primary calendar once."""
+    """[service][write] Complete the OAuth callback.
+
+    ``purpose="connect"``: store the refresh token and sync busy time once.
+    ``purpose="event_sync"``: add the event scope to an existing connection and turn sync on.
+    """
     if not oauth.verify_state(state, expected_state):
         raise ValidationError("Phiên xác thực Google Calendar không hợp lệ hoặc đã hết hạn.")
     if not code or not code.strip():
         raise ValidationError("Thiếu mã xác thực từ Google Calendar.")
+    if purpose not in oauth.PURPOSES:
+        raise ValidationError("Phiên xác thực Google Calendar không hợp lệ hoặc đã hết hạn.")
+    if purpose == "event_sync":
+        return _finish_event_sync_oauth(db, user_id, code.strip(), code_verifier)
 
     client = google_client.get_client()
     tokens = client.exchange_code(code.strip(), code_verifier)
@@ -302,6 +315,161 @@ def finish_oauth(
     if not result.ok:
         events.publish(db, UserContextChanged(user_id=user_id, reason="calendar"))
     return _connection_dto(db, row)
+
+
+def _finish_event_sync_oauth(
+    db: Session, user_id: UUID, code: str, code_verifier: str
+) -> CalendarConnectionDTO:
+    row = db.get(CalendarConnection, user_id)
+    if row is None or row.status == CalendarStatus.REVOKED.value:
+        raise ValidationError("Hãy kết nối Google Calendar trước.")
+    client = google_client.get_client()
+    tokens = client.exchange_code(code, code_verifier)
+    if oauth.EVENTS_SCOPE not in tokens.scopes:
+        # No revoke here: it would also cancel the free/busy permission the student already gave.
+        raise ValidationError(
+            "Bạn chưa cấp quyền để CampusQuest tạo lịch riêng trong Google Calendar.",
+            details={"scope": "missing_events"},
+        )
+    row.encrypted_refresh_token = encrypt_secret(tokens.refresh_token.encode("utf-8"))
+    row.scopes = list(tokens.scopes)
+    row.status = CalendarStatus.ACTIVE.value
+    row.last_error = None
+    db.flush()
+    enable_event_sync(db, user_id, _access_token=tokens.access_token)
+    return _connection_dto(db, row)
+
+
+def has_event_sync_scope(db: Session, user_id: UUID) -> bool:
+    """[service][read] True when the student has granted the scope to write the CampusQuest calendar."""
+    row = db.get(CalendarConnection, user_id)
+    if row is None or row.status == CalendarStatus.REVOKED.value:
+        return False
+    return oauth.EVENTS_SCOPE in list(row.scopes or [])
+
+
+def enable_event_sync(db: Session, user_id: UUID, *, _access_token: str | None = None) -> None:
+    """[service][write] Turn automatic sync on; create the CampusQuest calendar once if needed.
+
+    The only Google call made inside a request; it is a deliberate action by the student.
+    """
+    row = _require_connection(db, user_id)
+    if row.status == CalendarStatus.EXPIRED.value:
+        raise CalendarAuthExpiredError()
+    if oauth.EVENTS_SCOPE not in list(row.scopes or []):
+        raise ValidationError(
+            "Bạn chưa cấp quyền để CampusQuest tạo lịch riêng trong Google Calendar.",
+            details={"scope": "missing_events"},
+        )
+    if row.app_calendar_id is None:
+        client = google_client.get_client()
+        try:
+            token = _access_token
+            if token is None:
+                raw_refresh = _tokens.decrypt_refresh_token(row)
+                refreshed = client.refresh(raw_refresh)
+                _tokens.maybe_rotate_refresh_token(row, raw_refresh, refreshed.refresh_token)
+                token = refreshed.access_token
+            row.app_calendar_id = client.create_calendar(
+                token, event_sync.APP_CALENDAR_NAME, event_sync.TIME_ZONE
+            )
+        except CalendarAuthExpiredError:
+            _mark_expired(db, row)
+            raise
+        except (CalendarUnavailableError, CalendarNotConfiguredError) as exc:
+            logger.warning("create app calendar failed: %s", type(exc).__name__)
+            raise ValidationError(
+                "Chưa tạo được lịch CampusQuest trên Google Calendar. Hãy thử lại sau."
+            ) from exc
+    row.event_sync_enabled = True
+    row.event_sync_error = None
+    db.flush()
+
+
+def _delete_app_calendar(row: CalendarConnection) -> bool:
+    """Best effort: delete the CampusQuest calendar at Google. Returns False on any failure."""
+    calendar_id = row.app_calendar_id
+    if not calendar_id:
+        return True
+    client = google_client.get_client()
+    try:
+        raw_refresh = _tokens.decrypt_refresh_token(row)
+        refreshed = client.refresh(raw_refresh)
+        _tokens.maybe_rotate_refresh_token(row, raw_refresh, refreshed.refresh_token)
+        client.delete_calendar(refreshed.access_token, calendar_id)
+    except Exception as exc:
+        logger.warning("delete app calendar skipped: %s", type(exc).__name__)
+        return False
+    return True
+
+
+def disable_event_sync(db: Session, user_id: UUID, *, delete_calendar: bool) -> bool:
+    """[service][write] Turn sync off and drop the queue. False = the calendar could not be deleted."""
+    row = db.get(CalendarConnection, user_id)
+    if row is None:
+        return True
+    row.event_sync_enabled = False
+    row.event_sync_error = None
+    db.execute(delete(CalendarEventLink).where(CalendarEventLink.user_id == user_id))
+    ok = True
+    if delete_calendar and row.app_calendar_id:
+        ok = _delete_app_calendar(row)
+        if ok:
+            row.app_calendar_id = None
+    db.flush()
+    return ok
+
+
+def get_event_sync_status(db: Session, user_id: UUID) -> EventSyncStatus | None:
+    """[service][read] Sync state and counters for the student, or None when not connected."""
+    row = db.get(CalendarConnection, user_id)
+    if row is None or row.status == CalendarStatus.REVOKED.value:
+        return None
+    return event_sync.build_status(db, row)
+
+
+def event_sync_user_ids(db: Session, user_ids: Sequence[UUID]) -> set[UUID]:
+    """[service][read] Which of ``user_ids`` have automatic sync on (one query)."""
+    if not user_ids:
+        return set()
+    return set(
+        db.scalars(
+            select(CalendarConnection.user_id).where(
+                CalendarConnection.user_id.in_(list(user_ids)),
+                CalendarConnection.event_sync_enabled.is_(True),
+                CalendarConnection.status == CalendarStatus.ACTIVE.value,
+            )
+        ).all()
+    )
+
+
+def is_event_sync_active(db: Session, user_id: UUID) -> bool:
+    """[service][read] True when this student's automatic sync is on and working."""
+    return user_id in event_sync_user_ids(db, [user_id])
+
+
+def reconcile_activity_events(
+    db: Session, user_id: UUID, activity: ActivityDTO, session_ids: Sequence[UUID] | None
+) -> None:
+    """[service][write] Record the events the student should have for this activity (no Google call)."""
+    event_sync.reconcile(db, user_id, activity, session_ids)
+
+
+def remove_activity_events(db: Session, user_id: UUID, activity_id: UUID) -> None:
+    """[service][write] Queue deletion of the student's events for this activity (no Google call)."""
+    event_sync.remove(db, user_id, activity_id)
+
+
+def push_pending_events(now: datetime, *, user_id: UUID | None = None, limit: int = 200) -> int:
+    """[service][write] Send queued events to Google (own sessions, never raises); returns rows handled."""
+    if not is_configured():
+        return 0
+    return event_sync.push_pending(now, user_id=user_id, limit=limit)
+
+
+def retry_event_sync(db: Session, user_id: UUID) -> None:
+    """[service][write] Make queued events due now and clear the failure flag."""
+    event_sync.retry(db, user_id)
 
 
 def list_calendars(db: Session, user_id: UUID) -> list[CalendarInfo]:
@@ -418,11 +586,16 @@ def list_busy_intervals(
     ]
 
 
-def disconnect(db: Session, user_id: UUID) -> None:
-    """Revoke token at Google (best effort), delete connection + busy intervals, publish event."""
+def disconnect(db: Session, user_id: UUID, *, delete_calendar: bool = False) -> None:
+    """[service][write] Revoke token at Google (best effort), delete connection, links and busy intervals.
+
+    ``delete_calendar=True`` first tries to delete the CampusQuest calendar at Google as well.
+    """
     row = db.get(CalendarConnection, user_id)
     if row is None:
         return
+    if delete_calendar and row.app_calendar_id:
+        _delete_app_calendar(row)
     try:
         raw_refresh = decrypt_secret(bytes(row.encrypted_refresh_token)).decode("utf-8")
         google_client.get_client().revoke(raw_refresh)

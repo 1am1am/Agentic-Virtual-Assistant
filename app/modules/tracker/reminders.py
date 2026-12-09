@@ -38,6 +38,10 @@ REMINDER_TYPES: list[NotificationType] = [
     NotificationType.TIME_UNKNOWN,
 ]
 CALENDAR_HINT_VI = "Hãy cập nhật sự kiện trong Google Calendar của bạn nếu đã thêm."
+CALENDAR_AUTO_HINT_VI = (
+    "Sự kiện trong lịch CampusQuest trên Google Calendar của bạn sẽ tự cập nhật."
+)
+CANCEL_AUTO_HINT_VI = "Sự kiện đã được tự xóa khỏi lịch CampusQuest trên Google Calendar."
 PS = ParticipationStatus
 
 
@@ -155,7 +159,9 @@ def plan_reminders(
     )
 
 
-def change_notice(activity: ActivityDTO, event: ActivityChanged) -> tuple[str, str]:
+def change_notice(
+    activity: ActivityDTO, event: ActivityChanged, *, auto_sync: bool = False
+) -> tuple[str, str]:
     """[pure] Tiêu đề + nội dung thông báo "hoạt động đã thay đổi" (TRK-04).
 
     Đầu vào: activity (giá trị mới), event (summary_vi, changes old → new do M6 cung cấp).
@@ -167,10 +173,11 @@ def change_notice(activity: ActivityDTO, event: ActivityChanged) -> tuple[str, s
     summary = event.summary_vi or "Đã thay đổi: " + ", ".join(
         str(FIELD_LABELS.get(f.value, f.value)) for f in event.changed_fields
     )
-    return f"Hoạt động đã thay đổi: {activity.title}", f"{summary}. {CALENDAR_HINT_VI}"
+    hint = CALENDAR_AUTO_HINT_VI if auto_sync else CALENDAR_HINT_VI
+    return f"Hoạt động đã thay đổi: {activity.title}", f"{summary}. {hint}"
 
 
-def cancel_notice(activity: ActivityDTO) -> tuple[str, str]:
+def cancel_notice(activity: ActivityDTO, *, auto_sync: bool = False) -> tuple[str, str]:
     """[pure] Tiêu đề + nội dung thông báo hoạt động bị hủy.
 
     Đầu vào: activity.
@@ -179,8 +186,12 @@ def cancel_notice(activity: ActivityDTO) -> tuple[str, str]:
     Lỗi: không có.
     Tác dụng: không có.
     """
+    tail = (
+        f"trang Theo dõi. {CANCEL_AUTO_HINT_VI}"
+        if auto_sync
+        else "trang Theo dõi và xóa sự kiện trong Google Calendar nếu đã thêm."
+    )
     return (
         f"Hoạt động đã bị hủy: {activity.title}",
-        "Ban tổ chức đã hủy hoạt động này. Hãy chuyển trạng thái sang “Rút lui” trong "
-        "trang Theo dõi và xóa sự kiện trong Google Calendar nếu đã thêm.",
+        f"Ban tổ chức đã hủy hoạt động này. Hãy chuyển trạng thái sang “Rút lui” trong {tail}",
     )

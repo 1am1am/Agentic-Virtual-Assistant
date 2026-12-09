@@ -1,0 +1,54 @@
+{# Tự đồng bộ vào lịch CampusQuest | Owner: M7 | Plan 6 F5 | Chỉ hiện khi đã kết nối. Không <script>. #}
+{% set csrf %}<input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">{% endset %}
+<section class="cq-panel" id="event-sync">
+  <h2>Tự đồng bộ vào Google Calendar</h2>
+  {% if event_sync is none or not event_sync.enabled %}
+    {% if event_sync is not none and event_sync.error_code == "app_calendar_deleted" %}
+      <p class="flash flash-warning" role="alert"><span class="flash-text">Lịch CampusQuest đã bị xóa trên Google.</span></p>
+    {% endif %}
+    <p>Các hoạt động bạn dự định hoặc đã đăng ký sẽ tự xuất hiện, và tự cập nhật khi ban tổ chức đổi giờ, địa điểm hoặc hủy.</p>
+    <form method="post" action="/calendar/event-sync/enable">
+      {{ csrf|safe }}
+      <button type="submit">{% if event_sync is not none and event_sync.error_code == "app_calendar_deleted" %}Bật lại{% else %}Bật tự đồng bộ{% endif %}</button>
+    </form>
+    <p class="cq-muted"><small>App sẽ tạo một lịch riêng tên CampusQuest và chỉ ghi vào lịch đó. App không đọc nội dung sự kiện khác của bạn.</small></p>
+  {% else %}
+    <p>
+      <span class="badge badge-status-published">Đang bật</span>
+      · Đã đồng bộ {{ event_sync.synced_count }} sự kiện
+      {% if event_sync.pending_count %} · Đang chờ đồng bộ {{ event_sync.pending_count }}{% endif %}
+    </p>
+    {% if event_sync.last_pushed_at %}
+      <p class="cq-muted"><small>Lần đồng bộ gần nhất: {{ event_sync.last_pushed_at|vn_datetime }}</small></p>
+    {% endif %}
+    {% if event_sync.user_deleted_count %}
+      <p class="cq-muted"><small>{{ event_sync.user_deleted_count }} sự kiện bạn đã tự xóa trên Google sẽ không được tạo lại.</small></p>
+    {% endif %}
+    {% if event_sync.error_code == "push_failed" %}
+      <p class="flash flash-warning" role="alert"><span class="flash-text">Một số sự kiện chưa đồng bộ được.</span></p>
+      <form method="post" action="/calendar/event-sync/retry">
+        {{ csrf|safe }}
+        <button type="submit">Thử lại</button>
+      </form>
+    {% elif event_sync.error_code == "auth_expired" or is_expired %}
+      <p class="flash flash-warning" role="alert"><span class="flash-text">Kết nối Google Calendar đã hết hạn nên chưa đồng bộ được.</span></p>
+      <form method="post" action="/calendar/connect">
+        {{ csrf|safe }}
+        <input type="hidden" name="next" value="/calendar/settings">
+        <button type="submit">Kết nối lại</button>
+      </form>
+    {% endif %}
+    <p class="cq-muted"><small>Nếu bạn sửa sự kiện trong lịch CampusQuest, thay đổi có thể bị ghi đè khi hoạt động cập nhật.</small></p>
+    <details class="cq-confirm">
+      <summary role="button" class="secondary outline">Tắt tự đồng bộ</summary>
+      <form method="post" action="/calendar/event-sync/disable">
+        {{ csrf|safe }}
+        <p>Bạn muốn xóa lịch CampusQuest (và mọi sự kiện app đã tạo) khỏi Google Calendar không?</p>
+        <div class="form-actions">
+          <button type="submit" name="delete_calendar" value="1" class="contrast">Xóa lịch CampusQuest</button>
+          <button type="submit" name="delete_calendar" value="0" class="secondary">Giữ lại</button>
+        </div>
+      </form>
+    </details>
+  {% endif %}
+</section>

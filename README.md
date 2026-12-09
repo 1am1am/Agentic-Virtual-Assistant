@@ -118,7 +118,7 @@ Nếu dùng cổng web khác, đổi `--port` và `PUBLIC_BASE_URL` cùng nhau. 
 ### Dùng Gemini và Google Calendar thật
 
 - **Gemini** dùng `LLM_MODE=real` và `GEMINI_API_KEY` trong `.env`. Tuỳ cấu hình nhóm, điền thêm tên model nếu cần.
-- **Google Calendar** dùng `GOOGLE_CALENDAR_MODE=real`, `FEATURE_GOOGLE_CALENDAR=true`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` và `CALENDAR_TOKEN_KEY` (khóa Fernet). Điền `GOOGLE_OAUTH_REDIRECT_URI=http://localhost:8000/calendar/oauth/callback` và đăng ký đúng URL đó trên OAuth client. Nếu chạy trên cổng khác, sửa cả hai nơi. Các trường cấu hình và lệnh tạo khóa Fernet có trong [`.env.example`](.env.example).
+- **Google Calendar** dùng `GOOGLE_CALENDAR_MODE=real`, `FEATURE_GOOGLE_CALENDAR=true`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` và `CALENDAR_TOKEN_KEY` (khóa Fernet). Điền `GOOGLE_OAUTH_REDIRECT_URI=http://localhost:8000/calendar/oauth/callback` và đăng ký đúng URL đó trên OAuth client. Nếu chạy trên cổng khác, sửa cả hai nơi. Các trường cấu hình và lệnh tạo khóa Fernet có trong [`.env.example`](.env.example). Tính năng tự đồng bộ lịch (Plan 6) cần thêm scope `https://www.googleapis.com/auth/calendar.app.created` trên màn hình đồng ý OAuth; đây là scope nhạy cảm nên khi chạy production cần Google xác minh ứng dụng, còn ở chế độ testing chỉ cần thêm tài khoản test.
 - Khởi động lại ứng dụng sau khi đổi `.env`. Kiểm tra `llm_mode` và `calendar_mode` ở [health](http://localhost:8000/health).
 
 ### Khi gặp lỗi

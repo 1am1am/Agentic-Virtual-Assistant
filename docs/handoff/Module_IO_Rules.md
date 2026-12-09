@@ -563,7 +563,7 @@ Rules: `ActivitySummaryDTO.overall_basis` comes from `activity_drl_filter.overal
 
 ### 10.7 M7 — Google Calendar (L2) & recommendation (L6)
 
-**Owns:** `hidden_activities`, `calendar_connections`, `calendar_busy_intervals`. **Calendar consumes:** `core`. **Recommendation consumes:** `catalog`, `drl.service`, `drl.regulation`, `profile`, `tracker`, `calendar`, `verification` (`list_reported_activity_ids`). **Publishes:** `UserContextChanged(reason="calendar")`. **Subscribes:** `UserContextChanged`, `ActivityMerged`.
+**Owns:** `hidden_activities`, `calendar_connections`, `calendar_busy_intervals`, `calendar_event_links`. **Plan 6 service functions (calendar):** `enable_event_sync`, `disable_event_sync`, `retry_event_sync`, `get_event_sync_status`, `has_event_sync_scope`, `is_event_sync_active`, `event_sync_user_ids`, `reconcile_activity_events`, `remove_activity_events`, `push_pending_events`; tracker calls them only through `tracker/integrations.py` (`resync_calendar_events`, `resync_calendar_for_activity` are the tracker side, §M8). **Calendar consumes:** `core`. **Recommendation consumes:** `catalog`, `drl.service`, `drl.regulation`, `profile`, `tracker`, `calendar`, `verification` (`list_reported_activity_ids`). **Publishes:** `UserContextChanged(reason="calendar")`. **Subscribes:** `UserContextChanged`, `ActivityMerged`.
 
 ```python
 # app/modules/calendar/service.py

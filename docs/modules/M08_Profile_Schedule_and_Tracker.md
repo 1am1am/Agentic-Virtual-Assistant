@@ -58,6 +58,7 @@ Doc 03 §4.8 and §4.11. `resolve_term(user)` decides the term for every module.
 | `sync_participation_scores`; score form partial | M5 | Day 6 | No-op stub; placeholder |
 | `notify`, `cancel_pending` | M4 | Day 6 | Stubs that log |
 | Add-to-calendar partial | M7 | Day 8 | Hidden |
+| Calendar auto-sync (Plan 6) | M7 `calendar_service.reconcile/remove_activity_events` via `tracker/integrations.py` only | P6.4 | When automatic sync is on the manual Google link is hidden ("Đã tự đồng bộ"); `service.resync_calendar_events` backfills on enable, `resync_calendar_for_activity` follows organizer changes; handlers write desired state only, the push job calls Google |
 
 ## 7. Main processing flows
 **Busy intervals:** expand weekly slots for each date in [start, end] ∩ term dates (local → UTC); add one-off slots (label "Lịch học: …" / "Lịch bận: …"); add Google intervals (label "Lịch Google"); add sessions (or overall range when no sessions and both times known) of the user's `planned`/`registered` participations except `exclude_activity` (kind `activity`, shown "Hoạt động khác: …"); drop Google intervals whose start and end are within ±5 min of a session of `exclude_activity`.

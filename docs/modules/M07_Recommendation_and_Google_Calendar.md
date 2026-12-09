@@ -102,6 +102,6 @@ REC-01, REC-03, REC-04, CAL-01, CAL-02 rows (spec §6.8.3); S3, S5, S9; scenario
 **Your task:** implement recommendation ranking/pages and the Google Calendar module above.
 **You may modify:** files in §10 and their tests; `ranking.yaml` values (document changes in the PR).
 **You must not modify:** conflict detection and busy-interval merging (M8), useful gain/score math (M5), catalog queries (M6), contracts, `app/core/crypto.py`.
-**Hard rules:** no LLM calls with personal or calendar data; store busy intervals only (never titles/details); never log tokens; ranking deterministic and explainable; never hide mandatory warnings; no API writes to the user's Google Calendar (P0 uses links only).
+**Hard rules:** no LLM calls with personal or calendar data; store busy intervals only (never titles/details); never log tokens; ranking deterministic and explainable; never hide mandatory warnings; no API writes to the user's own Google events (Plan 6: only into the "CampusQuest" calendar the app created, and only after the student switches automatic sync on) (P0 uses links only).
 **Verify first:** Google OAuth scopes, `freeBusy.query` and revoke endpoint against official docs with `scripts/smoke_google_calendar.py` (DEV-07). Local http redirects may need `OAUTHLIB_INSECURE_TRANSPORT=1` in development — confirm and document.
 **Definition of done:** §11 passes; scenario table and a screenshot of the calendar preview in the PR.

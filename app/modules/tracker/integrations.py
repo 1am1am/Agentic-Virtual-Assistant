@@ -33,6 +33,7 @@ from app.contracts.notifications import NotificationPayload
 from app.core import timeutil
 from app.core.errors import NotFoundError, ValidationError
 from app.core.stubs import load_fixture
+from app.modules.calendar import service as calendar_service
 from app.modules.catalog import service as catalog_service
 from app.modules.drl import service as drl_service
 from app.modules.notifications import service as notifications_service
@@ -286,3 +287,54 @@ def cancel_pending(
             keep.append(n)
     FAKE_OUTBOX[:] = keep
     return removed
+
+
+# --- M7 calendar (auto-sync of the student's own plan, Plan 6) -------------------------------------
+
+
+def reconcile_calendar_events(
+    db: Session, user_id: UUID, activity: ActivityDTO, session_ids: list[UUID] | None
+) -> None:
+    """[service][write] calendar.reconcile_activity_events; lỗi chỉ được log, không ném.
+
+    Đầu vào: db, user_id, activity, session_ids (None = mọi buổi).
+    Đầu ra: None.
+    Cam kết: lỗi đồng bộ lịch không làm hỏng việc đổi trạng thái của sinh viên.
+    Lỗi: không có.
+    Tác dụng: chỉ ghi trạng thái mong muốn vào hàng đợi của M7 (không gọi Google).
+    """
+    try:
+        calendar_service.reconcile_activity_events(db, user_id, activity, session_ids)
+    except Exception as exc:  # never break a participation change
+        logger.warning("calendar reconcile failed: %s", type(exc).__name__)
+
+
+def remove_calendar_events(db: Session, user_id: UUID, activity_id: UUID) -> None:
+    """[service][write] calendar.remove_activity_events; lỗi chỉ được log, không ném.
+
+    Đầu vào: db, user_id, activity_id.
+    Đầu ra: None.
+    Cam kết: như reconcile_calendar_events.
+    Lỗi: không có.
+    Tác dụng: đánh dấu xóa trong hàng đợi của M7.
+    """
+    try:
+        calendar_service.remove_activity_events(db, user_id, activity_id)
+    except Exception as exc:
+        logger.warning("calendar remove failed: %s", type(exc).__name__)
+
+
+def calendar_sync_user_ids(db: Session, user_ids: Sequence[UUID]) -> set[UUID]:
+    """[service][read] calendar.event_sync_user_ids; lỗi → tập rỗng.
+
+    Đầu vào: db, user_ids.
+    Đầu ra: tập user đang bật tự đồng bộ.
+    Cam kết: một query; lỗi → set().
+    Lỗi: không có.
+    Tác dụng: chỉ đọc.
+    """
+    try:
+        return set(calendar_service.event_sync_user_ids(db, user_ids))
+    except Exception as exc:
+        logger.warning("calendar sync lookup failed: %s", type(exc).__name__)
+        return set()
