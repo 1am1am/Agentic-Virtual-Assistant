@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Form, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
@@ -98,6 +98,28 @@ _FLASH_BY_NOTICE: dict[str, dict[str, str]] = {
     "unavailable": {
         "level": "warning",
         "text": "Không cập nhật được lịch Google lúc này. Dữ liệu cũ vẫn được giữ lại.",
+    },
+    "connect_first": {
+        "level": "warning",
+        "text": "Hãy kết nối Google Calendar trước khi bật tự đồng bộ.",
+    },
+    "event_sync_on": {
+        "level": "success",
+        "text": 'Đã bật tự đồng bộ. Các hoạt động bạn dự định/đã đăng ký sẽ xuất hiện trong lịch "CampusQuest" sau ít phút.',
+    },
+    "event_sync_denied": {
+        "level": "warning",
+        "text": "Bạn chưa cấp quyền tạo lịch CampusQuest nên chưa bật được tự đồng bộ.",
+    },
+    "event_sync_off": {"level": "info", "text": "Đã tắt tự đồng bộ."},
+    "event_sync_off_delete_failed": {
+        "level": "warning",
+        "text": "Đã tắt tự đồng bộ nhưng chưa xóa được lịch CampusQuest. Bạn có thể xóa thủ công trong Google Calendar.",
+    },
+    "event_sync_retry": {"level": "info", "text": "Đang thử đồng bộ lại."},
+    "event_sync_failed": {
+        "level": "warning",
+        "text": "Chưa bật được tự đồng bộ lúc này. Hãy thử lại sau.",
     },
     "invalid_calendars": {
         "level": "error",
@@ -553,25 +575,28 @@ def calendar_settings(
         "error_message": None,
         "flash_messages": flash_messages,
         "calendar_mode": get_app_settings(request).google_calendar_mode,
+        "event_sync": service.get_event_sync_status(db, user.id) if connection else None,
     }
     return templates.TemplateResponse(request, "calendar/settings.html", context)
 
 
-@router.post("/calendar/connect", response_model=None)
-def calendar_connect(
+def _oauth_redirect(
     request: Request,
-    next: str = Form(_SETTINGS_PATH),
-    user: CurrentUser = Depends(require_user),
+    user_id: UUID,
+    auth_url: str,
+    state: str,
+    verifier: str,
+    next_path: str = _SETTINGS_PATH,
+    purpose: str = "connect",
 ) -> Response:
-    """POST /calendar/connect — khởi tạo OAuth + PKCE (form POST thường, không dùng HTMX)."""
-    if not service.is_configured():
-        raise CalendarNotConfiguredError()
     settings = get_app_settings(request)
-    auth_url, state, code_verifier = service.start_oauth(user.id)
-    next_path = safe_next(next, _SETTINGS_PATH)
     cookie_value = oauth.encode_oauth_cookie(
         oauth.OAuthStatePayload(
-            state=state, code_verifier=code_verifier, user_id=user.id, next_path=next_path
+            state=state,
+            code_verifier=verifier,
+            user_id=user_id,
+            next_path=next_path,
+            purpose=purpose,
         ),
         settings.secret_key,
     )
@@ -588,9 +613,32 @@ def calendar_connect(
     return response
 
 
+def _backfill_and_push(db: Session, background_tasks: BackgroundTasks, user_id: UUID) -> None:
+    """Queue the student's current plan, then push it right after the response is sent."""
+    tracker_service.resync_calendar_events(db, user_id)
+    db.commit()
+    background_tasks.add_task(service.push_pending_events, timeutil.now(), user_id=user_id)
+
+
+@router.post("/calendar/connect", response_model=None)
+def calendar_connect(
+    request: Request,
+    next: str = Form(_SETTINGS_PATH),
+    user: CurrentUser = Depends(require_user),
+) -> Response:
+    """POST /calendar/connect — khởi tạo OAuth + PKCE (form POST thường, không dùng HTMX)."""
+    if not service.is_configured():
+        raise CalendarNotConfiguredError()
+    auth_url, state, code_verifier = service.start_oauth(user.id)
+    return _oauth_redirect(
+        request, user.id, auth_url, state, code_verifier, next_path=safe_next(next, _SETTINGS_PATH)
+    )
+
+
 @router.get("/calendar/oauth/callback", response_model=None)
 def calendar_oauth_callback(
     request: Request,
+    background_tasks: BackgroundTasks,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -622,9 +670,11 @@ def calendar_oauth_callback(
         )
         return _clear_oauth_cookie(response)
 
+    event_sync_flow = payload.purpose == "event_sync"
     if error:
+        notice = "event_sync_denied" if event_sync_flow else "denied"
         return _clear_oauth_cookie(
-            RedirectResponse(f"{_SETTINGS_PATH}?notice=denied", status_code=303)
+            RedirectResponse(f"{_SETTINGS_PATH}?notice={notice}", status_code=303)
         )
 
     if not code or not code.strip():
@@ -635,16 +685,24 @@ def calendar_oauth_callback(
     started_at = timeutil.now()
     try:
         conn = service.finish_oauth(
-            db, user.id, code, state or "", payload.state, payload.code_verifier
+            db,
+            user.id,
+            code,
+            state or "",
+            payload.state,
+            payload.code_verifier,
+            purpose=payload.purpose,
         )
         db.commit()
     except ValidationError as exc:
         db.rollback()
-        notice = (
-            "denied"
-            if exc.details and exc.details.get("scope") == "missing_freebusy"
-            else "oauth_error"
-        )
+        scope = exc.details.get("scope") if exc.details else None
+        if scope == "missing_events":
+            notice = "event_sync_denied"
+        elif scope == "missing_freebusy":
+            notice = "denied"
+        else:
+            notice = "event_sync_failed" if event_sync_flow else "oauth_error"
         return _clear_oauth_cookie(
             RedirectResponse(f"{_SETTINGS_PATH}?notice={notice}", status_code=303)
         )
@@ -657,6 +715,12 @@ def calendar_oauth_callback(
         db.rollback()
         return _clear_oauth_cookie(
             RedirectResponse(f"{_SETTINGS_PATH}?notice=oauth_error", status_code=303)
+        )
+
+    if event_sync_flow:
+        _backfill_and_push(db, background_tasks, user.id)
+        return _clear_oauth_cookie(
+            RedirectResponse(f"{_SETTINGS_PATH}?notice=event_sync_on", status_code=303)
         )
 
     target = payload.next_path
@@ -722,13 +786,68 @@ def calendar_select(
 
 @router.post("/calendar/disconnect", response_model=None)
 def calendar_disconnect(
+    delete_calendar: str = Form("0"),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> Response:
     """POST /calendar/disconnect — thu hồi token (nếu được) và xóa toàn bộ dữ liệu lịch."""
-    service.disconnect(db, user.id)
+    service.disconnect(db, user.id, delete_calendar=delete_calendar == "1")
     db.commit()
     return RedirectResponse(f"{_SETTINGS_PATH}?notice=disconnected", status_code=303)
+
+
+@router.post("/calendar/event-sync/enable", response_model=None)
+def calendar_event_sync_enable(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """POST /calendar/event-sync/enable — bật tự đồng bộ (xin thêm quyền nếu còn thiếu)."""
+    if service.get_connection(db, user.id) is None:
+        return RedirectResponse(f"{_SETTINGS_PATH}?notice=connect_first", status_code=303)
+    if not service.has_event_sync_scope(db, user.id):
+        if not service.is_configured():
+            raise CalendarNotConfiguredError()
+        auth_url, state, verifier = service.start_event_sync_oauth(user.id)
+        return _oauth_redirect(request, user.id, auth_url, state, verifier, purpose="event_sync")
+    try:
+        service.enable_event_sync(db, user.id)
+        db.commit()
+    except CalendarAuthExpiredError:
+        db.commit()
+        return RedirectResponse(f"{_SETTINGS_PATH}?notice=expired", status_code=303)
+    except ValidationError:
+        db.rollback()
+        return RedirectResponse(f"{_SETTINGS_PATH}?notice=event_sync_failed", status_code=303)
+    _backfill_and_push(db, background_tasks, user.id)
+    return RedirectResponse(f"{_SETTINGS_PATH}?notice=event_sync_on", status_code=303)
+
+
+@router.post("/calendar/event-sync/disable", response_model=None)
+def calendar_event_sync_disable(
+    delete_calendar: str = Form("0"),
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """POST /calendar/event-sync/disable — tắt tự đồng bộ, có thể xóa luôn lịch CampusQuest."""
+    ok = service.disable_event_sync(db, user.id, delete_calendar=delete_calendar == "1")
+    db.commit()
+    notice = "event_sync_off" if ok else "event_sync_off_delete_failed"
+    return RedirectResponse(f"{_SETTINGS_PATH}?notice={notice}", status_code=303)
+
+
+@router.post("/calendar/event-sync/retry", response_model=None)
+def calendar_event_sync_retry(
+    background_tasks: BackgroundTasks,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """POST /calendar/event-sync/retry — làm các sự kiện đang chờ đến hạn ngay và thử đẩy lại."""
+    service.retry_event_sync(db, user.id)
+    db.commit()
+    background_tasks.add_task(service.push_pending_events, timeutil.now(), user_id=user.id)
+    return RedirectResponse(f"{_SETTINGS_PATH}?notice=event_sync_retry", status_code=303)
 
 
 @router.get("/partials/add-to-calendar/{participation_id}", response_class=HTMLResponse)
@@ -771,6 +890,7 @@ def add_to_calendar_partial(
             "activity": activity,
             "entries": entries,
             "has_any_link": has_any_link,
+            "auto_synced": service.is_event_sync_active(db, user.id),
         },
     )
 

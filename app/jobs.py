@@ -48,6 +48,7 @@ AUTH_CLEANUP_JOB_ID = "auth-cleanup-expired"
 DRL_SWEEP_JOB_ID = "drl-sweep-unevaluated"
 SOURCE_LINKS_JOB_ID = "ingestion-source-links"
 CALENDAR_SYNC_JOB_ID = "calendar-sync-stale"
+CALENDAR_PUSH_JOB_ID = "calendar-push-events"
 VERIFICATION_EXPIRE_JOB_ID = "verification-expire-tasks"
 NOTIFICATIONS_DELIVER_JOB_ID = "notifications-deliver-due"
 INGEST_QUEUE_JOB_ID = "process-ingest-queue"
@@ -125,6 +126,13 @@ def run_calendar_sync() -> bool:
     )
 
 
+def run_calendar_push() -> bool:
+    """[background] Send queued activity events to students' CampusQuest calendars (M7, Plan 6)."""
+    return _run_safely(
+        CALENDAR_PUSH_JOB_ID, lambda: calendar_jobs.push_pending_events(timeutil.now())
+    )
+
+
 def build_scheduler() -> BackgroundScheduler:
     """A scheduler in UTC (times are stored in UTC, IO-31). Not started and without jobs."""
     return BackgroundScheduler(timezone=UTC)
@@ -193,6 +201,15 @@ def register_jobs(scheduler: Any) -> None:
         max_instances=1,
         coalesce=True,
     )
+    scheduler.add_job(
+        run_calendar_push,
+        "interval",
+        minutes=5,
+        id=CALENDAR_PUSH_JOB_ID,
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
 
 
 def run_startup_jobs() -> None:
@@ -202,6 +219,7 @@ def run_startup_jobs() -> None:
     # The links live in memory only: read the listing pages again after every start.
     run_source_links()
     run_calendar_sync()
+    run_calendar_push()
     run_deliver_notifications(startup=True)
 
 

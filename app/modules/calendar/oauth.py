@@ -26,6 +26,7 @@ EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.app.created"
 EVENT_SYNC_SCOPES: tuple[str, ...] = (*SCOPES, EVENTS_SCOPE)
 
 OAUTH_COOKIE_NAME = "cq_cal_oauth"
+PURPOSES = frozenset({"connect", "event_sync"})
 OAUTH_COOKIE_MAX_AGE = 600  # 10 minutes to finish the Google consent flow
 _OAUTH_COOKIE_SALT = "campusquest.calendar.oauth.v1"
 _MIN_SECRET_KEY_LENGTH = 16
@@ -39,6 +40,7 @@ class OAuthStatePayload:
     code_verifier: str
     user_id: UUID
     next_path: str
+    purpose: str = "connect"  # "connect" (free/busy) or "event_sync" (Plan 6)
 
 
 class _ClockSigner(TimestampSigner):
@@ -91,6 +93,7 @@ def encode_oauth_cookie(payload: OAuthStatePayload, secret_key: str) -> str:
         "v": payload.code_verifier,
         "u": str(payload.user_id),
         "n": payload.next_path,
+        "p": payload.purpose,
     }
     return _serializer(secret_key).dumps(raw)
 
@@ -112,6 +115,9 @@ def decode_oauth_cookie(
     verifier = raw.get("v")
     raw_user = raw.get("u")
     next_path = raw.get("n")
+    purpose = raw.get("p", "connect")  # cookies issued before Plan 6 have no "p"
+    if not isinstance(purpose, str) or purpose not in PURPOSES:
+        return None
     if (
         not isinstance(state, str)
         or not state
@@ -126,5 +132,9 @@ def decode_oauth_cookie(
     except ValueError:
         return None
     return OAuthStatePayload(
-        state=state, code_verifier=verifier, user_id=user_id, next_path=next_path
+        state=state,
+        code_verifier=verifier,
+        user_id=user_id,
+        next_path=next_path,
+        purpose=purpose,
     )

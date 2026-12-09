@@ -37,7 +37,7 @@ class FakeScheduler:
 def test_register_jobs_adds_each_job_once_per_id() -> None:
     scheduler = FakeScheduler()
     jobs.register_jobs(scheduler)
-    assert len(scheduler.added) == 6
+    assert len(scheduler.added) == 7
     expected = [
         (jobs.run_auth_cleanup, jobs.AUTH_CLEANUP_JOB_ID, {"hours": 1}),
         (jobs.run_drl_sweep, jobs.DRL_SWEEP_JOB_ID, {"hours": 1}),
@@ -56,7 +56,7 @@ def test_register_jobs_adds_each_job_once_per_id() -> None:
             "coalesce": True,
         }
     ids = [kwargs["id"] for _, kwargs in scheduler.added]
-    assert len(set(ids)) == 6
+    assert len(set(ids)) == 7
 
 
 def test_register_jobs_reads_the_sources_at_7_13_and_17_vietnam_time() -> None:
@@ -80,11 +80,26 @@ def test_register_jobs_adds_the_ingest_queue_every_two_minutes() -> None:
     """Plan 4B: pushed posts are processed every `facebook_queue.interval_minutes` (2)."""
     scheduler = FakeScheduler()
     jobs.register_jobs(scheduler)
-    args, kwargs = scheduler.added[-1]
+    args, kwargs = scheduler.added[-2]
     assert args == (jobs.run_ingest_queue, "interval")
     assert kwargs == {
         "minutes": 2,
         "id": jobs.INGEST_QUEUE_JOB_ID,
+        "replace_existing": True,
+        "max_instances": 1,
+        "coalesce": True,
+    }
+
+
+def test_register_jobs_adds_the_calendar_push_every_five_minutes() -> None:
+    """Plan 6: queued activity events are sent to Google every 5 minutes."""
+    scheduler = FakeScheduler()
+    jobs.register_jobs(scheduler)
+    args, kwargs = scheduler.added[-1]
+    assert args == (jobs.run_calendar_push, "interval")
+    assert kwargs == {
+        "minutes": 5,
+        "id": "calendar-push-events",
         "replace_existing": True,
         "max_instances": 1,
         "coalesce": True,
@@ -223,13 +238,14 @@ def test_startup_jobs_run_each_job_once_notifications_last_with_startup(
     monkeypatch.setattr(jobs, "run_expire_tasks", lambda: calls.append("expire") or True)
     monkeypatch.setattr(jobs, "run_source_links", lambda: calls.append("sources") or True)
     monkeypatch.setattr(jobs, "run_calendar_sync", lambda: calls.append("calendar") or True)
+    monkeypatch.setattr(jobs, "run_calendar_push", lambda: calls.append("push") or True)
     monkeypatch.setattr(
         jobs,
         "run_deliver_notifications",
         lambda *, startup=False: calls.append(f"notifications:{startup}") or True,
     )
     jobs.run_startup_jobs()
-    assert calls == ["sweep", "expire", "sources", "calendar", "notifications:True"]
+    assert calls == ["sweep", "expire", "sources", "calendar", "push", "notifications:True"]
 
 
 def test_the_calendar_sync_job_gets_the_clock_and_never_raises(
@@ -291,7 +307,7 @@ def test_lifespan_starts_and_stops_the_scheduler(monkeypatch: pytest.MonkeyPatch
         async with jobs.lifespan(_app_with("s" * 32)):
             assert scheduler.started
             assert scheduler.shutdown_args is None
-            assert len(scheduler.added) == 6
+            assert len(scheduler.added) == 7
 
     asyncio.run(run())
     assert started == [True]
