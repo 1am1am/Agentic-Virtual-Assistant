@@ -6,6 +6,7 @@ Routes and partials of this module. Edge layer: may call any module's service.py
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from urllib.parse import urlencode
 from uuid import UUID
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.contracts.common import CurrentUser
 from app.core.deps import get_db, require_admin
-from app.core.errors import InvalidStateError, ValidationError
+from app.core.errors import InvalidStateError, NotFoundError, ValidationError
 from app.core.templating import templates
 from app.modules.catalog.service import admin_catalog
 from app.modules.moderation import service as moderation_service
@@ -149,6 +150,8 @@ def _queue_context(
     page_size: int = 12,
     done: str | None = None,
     count: int | None = None,
+    skipped: int = 0,
+    clear_bulk_selection: bool = False,
     error_message_vi: str | None = None,
     error_activity_id: UUID | None = None,
     form_values: dict[str, str] | None = None,
@@ -174,6 +177,8 @@ def _queue_context(
         if "{count}" in msg:
             msg = msg.format(count=max(0, count or 0))
         flash_messages.append({"level": "success", "text": msg})
+        if skipped and done in {"bulk_approved", "bulk_rejected"}:
+            flash_messages.append({"level": "warning", "text": _bulk_skipped_message(skipped)})
     return {
         "user": admin,
         "items": results.items,
@@ -194,6 +199,7 @@ def _queue_context(
         "policy": policy,
         "mode_label_vi": _MODE_LABELS_VI.get(policy.mode, policy.mode),
         "flash_messages": flash_messages,
+        "clear_bulk_selection": clear_bulk_selection,
         "error_message_vi": error_message_vi,
         "error_activity_id": error_activity_id,
         "form_values": form_values or {},
@@ -211,10 +217,13 @@ def _moderation_redirect_url(
     page: int,
     page_size: int = 12,
     count: int | None = None,
+    skipped: int = 0,
 ) -> str:
     params: dict[str, str | int] = {"done": done}
     if count is not None:
         params["count"] = count
+    if skipped:
+        params["skipped"] = skipped
     if source_filter and source_filter != "all":
         params["source"] = source_filter
     if confidence_filter and confidence_filter != "all":
@@ -244,6 +253,7 @@ def moderation_queue_page(
     page_size: int = Query(default=12),
     done: str | None = Query(default=None),
     count: int | None = Query(default=None, ge=0),
+    skipped: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     admin: CurrentUser = Depends(require_admin),
 ) -> HTMLResponse:
@@ -260,6 +270,7 @@ def moderation_queue_page(
         page_size=page_size,
         done=done,
         count=count,
+        skipped=skipped,
     )
     return templates.TemplateResponse(request, "admin/moderation.html", ctx)
 
@@ -282,10 +293,48 @@ def moderation_media_preview(
     )
 
 
+def _has_reviewed_versions(activity_ids: list[UUID], versions: list[datetime]) -> bool:
+    return len(set(activity_ids)) == len(activity_ids) == len(versions) and all(
+        version.utcoffset() is not None for version in versions
+    )
+
+
+def _bulk_selection_error(activity_ids: list[UUID]) -> str:
+    if not activity_ids:
+        return "Vui lòng chọn ít nhất một hoạt động."
+    return "Không xác định được phiên bản bài đã xem. Hãy tải lại hàng đợi và chọn lại."
+
+
+def _bulk_skipped_message(count: int) -> str:
+    return (
+        f"Đã bỏ qua {count} bài vì nội dung hoặc trạng thái đã thay đổi. Hãy kiểm tra lại hàng đợi."
+    )
+
+
+def _apply_bulk_decisions(
+    db: Session,
+    activity_ids: list[UUID],
+    versions: list[datetime],
+    apply: Callable[[UUID], object],
+) -> int:
+    """Check each reviewed version under lock, then apply the decision in the same transaction."""
+    applied = 0
+    # Use a common lock order for overlapping batches.
+    for activity_id, version in sorted(zip(activity_ids, versions, strict=True)):
+        try:
+            admin_catalog.lock_version(db, activity_id, version)
+            apply(activity_id)
+        except (InvalidStateError, NotFoundError):
+            continue
+        applied += 1
+    return applied
+
+
 @router.post("/admin/moderation/bulk-approve", response_model=None)
 def bulk_approve_moderation_items(
     request: Request,
     activity_ids: list[UUID] = Form(default=[]),
+    activity_versions: list[datetime] = Form(default=[]),
     note_vi: str = Form(default="", max_length=300),
     source: str = Form(default="all"),
     confidence: str = Form(default="all"),
@@ -293,6 +342,7 @@ def bulk_approve_moderation_items(
     view: str = Form(default="detail"),
     q: str = Form(default="", max_length=160),
     page: int = Form(default=1, ge=1),
+    page_size: int = Form(default=12),
     db: Session = Depends(get_db),
     admin: CurrentUser = Depends(require_admin),
 ) -> Response:
@@ -301,7 +351,7 @@ def bulk_approve_moderation_items(
     confidence_filter = _normalize_confidence_filter(confidence)
     readiness_filter = _normalize_readiness_filter(readiness)
     view_mode = _normalize_view_mode(view)
-    if not activity_ids:
+    if not activity_ids or not _has_reviewed_versions(activity_ids, activity_versions):
         ctx = _queue_context(
             db,
             admin,
@@ -311,18 +361,20 @@ def bulk_approve_moderation_items(
             view_mode=view_mode,
             title=q.strip(),
             page=page,
-            error_message_vi="Vui lòng chọn ít nhất 1 hoạt động trước khi duyệt đồng loạt.",
+            page_size=page_size,
+            error_message_vi=_bulk_selection_error(activity_ids),
+            clear_bulk_selection=bool(activity_ids),
         )
         return templates.TemplateResponse(request, "admin/moderation.html", ctx, status_code=422)
 
-    approved_count = 0
     note = note_vi.strip() or None
-    for aid in dict.fromkeys(activity_ids):
-        try:
-            moderation_service.approve_activity(db, admin.id, aid, note_vi=note)
-            approved_count += 1
-        except InvalidStateError:
-            continue
+    approved_count = _apply_bulk_decisions(
+        db,
+        activity_ids,
+        activity_versions,
+        lambda aid: moderation_service.approve_activity(db, admin.id, aid, note_vi=note),
+    )
+    skipped = len(activity_ids) - approved_count
     if approved_count == 0:
         ctx = _queue_context(
             db,
@@ -333,7 +385,9 @@ def bulk_approve_moderation_items(
             view_mode=view_mode,
             title=q.strip(),
             page=page,
-            error_message_vi="Không thể duyệt các hoạt động đã chọn vì trạng thái đã thay đổi.",
+            page_size=page_size,
+            error_message_vi=_bulk_skipped_message(skipped),
+            clear_bulk_selection=True,
         )
         return templates.TemplateResponse(request, "admin/moderation.html", ctx, status_code=409)
     return RedirectResponse(
@@ -344,8 +398,10 @@ def bulk_approve_moderation_items(
             view_mode=view_mode,
             done="bulk_approved",
             count=approved_count,
+            skipped=skipped,
             title=q.strip(),
             page=page,
+            page_size=_normalize_page_size(page_size),
         ),
         status_code=303,
     )
@@ -355,6 +411,7 @@ def bulk_approve_moderation_items(
 def bulk_reject_moderation_items(
     request: Request,
     activity_ids: list[UUID] = Form(default=[]),
+    activity_versions: list[datetime] = Form(default=[]),
     reason_preset: str = Form(default=""),
     reason_vi: str = Form(default="", max_length=500),
     source: str = Form(default="all"),
@@ -363,6 +420,7 @@ def bulk_reject_moderation_items(
     view: str = Form(default="detail"),
     q: str = Form(default="", max_length=160),
     page: int = Form(default=1, ge=1),
+    page_size: int = Form(default=12),
     db: Session = Depends(get_db),
     admin: CurrentUser = Depends(require_admin),
 ) -> Response:
@@ -371,7 +429,7 @@ def bulk_reject_moderation_items(
     confidence_filter = _normalize_confidence_filter(confidence)
     readiness_filter = _normalize_readiness_filter(readiness)
     view_mode = _normalize_view_mode(view)
-    if not activity_ids:
+    if not activity_ids or not _has_reviewed_versions(activity_ids, activity_versions):
         ctx = _queue_context(
             db,
             admin,
@@ -381,13 +439,17 @@ def bulk_reject_moderation_items(
             view_mode=view_mode,
             title=q.strip(),
             page=page,
-            error_message_vi="Vui lòng chọn ít nhất 1 hoạt động trước khi từ chối đồng loạt.",
+            page_size=page_size,
+            error_message_vi=_bulk_selection_error(activity_ids),
+            clear_bulk_selection=bool(activity_ids),
         )
         return templates.TemplateResponse(request, "admin/moderation.html", ctx, status_code=422)
     try:
         resolved_reason = _resolve_reject_reason(reason_preset, reason_vi)
         if not resolved_reason:
             raise ValidationError("Vui lòng chọn hoặc nhập lý do từ chối.")
+        if len(resolved_reason) > 500:
+            raise ValidationError("Lý do từ chối không được vượt quá 500 ký tự.")
     except ValidationError as exc:
         ctx = _queue_context(
             db,
@@ -398,18 +460,21 @@ def bulk_reject_moderation_items(
             view_mode=view_mode,
             title=q.strip(),
             page=page,
+            page_size=page_size,
             error_message_vi=exc.message_vi,
             form_values={"bulk_reason_preset": reason_preset, "bulk_reason_vi": reason_vi},
         )
         return templates.TemplateResponse(request, "admin/moderation.html", ctx, status_code=422)
 
-    rejected_count = 0
-    for aid in dict.fromkeys(activity_ids):
-        try:
-            moderation_service.reject_activity(db, admin.id, aid, reason_vi=resolved_reason)
-            rejected_count += 1
-        except InvalidStateError:
-            continue
+    rejected_count = _apply_bulk_decisions(
+        db,
+        activity_ids,
+        activity_versions,
+        lambda aid: moderation_service.reject_activity(
+            db, admin.id, aid, reason_vi=resolved_reason
+        ),
+    )
+    skipped = len(activity_ids) - rejected_count
     if rejected_count == 0:
         ctx = _queue_context(
             db,
@@ -420,7 +485,9 @@ def bulk_reject_moderation_items(
             view_mode=view_mode,
             title=q.strip(),
             page=page,
-            error_message_vi="Không thể từ chối các hoạt động đã chọn vì trạng thái đã thay đổi.",
+            page_size=page_size,
+            error_message_vi=_bulk_skipped_message(skipped),
+            clear_bulk_selection=True,
         )
         return templates.TemplateResponse(request, "admin/moderation.html", ctx, status_code=409)
     return RedirectResponse(
@@ -431,8 +498,10 @@ def bulk_reject_moderation_items(
             view_mode=view_mode,
             done="bulk_rejected",
             count=rejected_count,
+            skipped=skipped,
             title=q.strip(),
             page=page,
+            page_size=_normalize_page_size(page_size),
         ),
         status_code=303,
     )
@@ -450,6 +519,7 @@ def approve_moderation_item(
     view: str = Form(default="detail"),
     q: str = Form(default="", max_length=160),
     page: int = Form(default=1, ge=1),
+    page_size: int = Form(default=12),
     db: Session = Depends(get_db),
     admin: CurrentUser = Depends(require_admin),
 ) -> Response:
@@ -477,6 +547,7 @@ def approve_moderation_item(
             view_mode=view_mode,
             title=q.strip(),
             page=page,
+            page_size=page_size,
             error_message_vi=exc.message_vi,
             error_activity_id=activity_id,
         )
@@ -490,6 +561,7 @@ def approve_moderation_item(
             done="approved",
             title=q.strip(),
             page=page,
+            page_size=_normalize_page_size(page_size),
         ),
         status_code=303,
     )
@@ -508,6 +580,7 @@ def reject_moderation_item(
     view: str = Form(default="detail"),
     q: str = Form(default="", max_length=160),
     page: int = Form(default=1, ge=1),
+    page_size: int = Form(default=12),
     db: Session = Depends(get_db),
     admin: CurrentUser = Depends(require_admin),
 ) -> Response:
@@ -536,6 +609,7 @@ def reject_moderation_item(
             view_mode=view_mode,
             title=q.strip(),
             page=page,
+            page_size=page_size,
             error_message_vi=exc.message_vi,
             error_activity_id=activity_id,
             form_values={"reason_preset": reason_preset, "reason_vi": reason_vi},
@@ -551,6 +625,7 @@ def reject_moderation_item(
             view_mode=view_mode,
             title=q.strip(),
             page=page,
+            page_size=page_size,
             error_message_vi=exc.message_vi,
             error_activity_id=activity_id,
         )
@@ -564,6 +639,7 @@ def reject_moderation_item(
             done="rejected",
             title=q.strip(),
             page=page,
+            page_size=_normalize_page_size(page_size),
         ),
         status_code=303,
     )

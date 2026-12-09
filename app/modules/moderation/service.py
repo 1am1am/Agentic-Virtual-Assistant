@@ -97,6 +97,11 @@ def decide_status(
     )
 
 
+def _raw_source_kind(row: RawAnnouncement) -> str:
+    """Prefer the crawler's stored source, with URL detection for older and manual submissions."""
+    return row.source or _policy_mod.detect_source_kind(row.input_type, row.url)
+
+
 def _load_source_contributions(
     db: Session,
     activity: ActivityDTO,
@@ -125,7 +130,7 @@ def _load_source_contributions(
                 submitter_email=info.email if info is not None else None,
                 submitter_created_at=info.created_at if info is not None else None,
                 page_id=row.source_page_id,  # Plan 4B: one page counts once
-                source_kind=row.source or _policy_mod.detect_source_kind(row.input_type, row.url),
+                source_kind=_raw_source_kind(row),
                 url=row.url,
             )
         )
@@ -223,7 +228,7 @@ def resolve_initial_status(
                 submitter_email=info.email if info is not None else None,
                 submitter_created_at=info.created_at if info is not None else None,
                 page_id=row.source_page_id,  # Plan 4B: one page counts once
-                source_kind=row.source or _policy_mod.detect_source_kind(row.input_type, row.url),
+                source_kind=_raw_source_kind(row),
                 url=row.url,
             )
         )
@@ -427,6 +432,7 @@ def _source_kinds(db: Session, activities: list[ActivityDTO]) -> dict[UUID, str]
                     RawAnnouncement.created_at,
                     RawAnnouncement.input_type,
                     RawAnnouncement.url,
+                    RawAnnouncement.source,
                 )
             )
             .order_by(RawAnnouncement.created_at, RawAnnouncement.id)
@@ -434,10 +440,7 @@ def _source_kinds(db: Session, activities: list[ActivityDTO]) -> dict[UUID, str]
         if raw_ids
         else []
     )
-    metadata = {
-        row.id: (position, _policy_mod.detect_source_kind(row.input_type, row.url))
-        for position, row in enumerate(raw_rows)
-    }
+    metadata = {row.id: (position, _raw_source_kind(row)) for position, row in enumerate(raw_rows)}
     result = {}
     for activity in activities:
         ordered = sorted(
@@ -635,8 +638,7 @@ def _queue_items(
             (
                 row
                 for row in raw_rows
-                if not prefer_matching_source
-                or _policy_mod.detect_source_kind(row.input_type, row.url) == source_kind
+                if not prefer_matching_source or _raw_source_kind(row) == source_kind
             ),
             None,
         )

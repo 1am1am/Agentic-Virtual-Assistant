@@ -102,7 +102,7 @@
     </div>
   </div>
 
-  <section class="cq-panel cq-admin-bulk-bar" aria-label="Thao tác đồng loạt">
+  <section class="cq-panel cq-admin-bulk-bar" aria-label="Thao tác đồng loạt"{% if clear_bulk_selection %} data-clear-bulk-selection{% endif %}>
     <div class="cq-admin-bulk-select">
       <label class="cq-admin-check-label">
         <input type="checkbox" id="bulk-select-all">
@@ -123,6 +123,7 @@
         <input type="hidden" name="view" value="{{ view_mode }}">
         <input type="hidden" name="q" value="{{ title_filter }}">
         <input type="hidden" name="page" value="{{ results.page }}">
+        <input type="hidden" name="page_size" value="{{ page_size }}">
         <div class="cq-admin-bulk-inputs" data-bulk-ids-container></div>
         <input type="text" name="note_vi" maxlength="300" placeholder="Ghi chú duyệt chung (tùy chọn)" aria-label="Ghi chú duyệt đồng loạt">
         <button type="submit" data-bulk-submit disabled>Duyệt đã chọn</button>
@@ -138,6 +139,7 @@
           <input type="hidden" name="view" value="{{ view_mode }}">
           <input type="hidden" name="q" value="{{ title_filter }}">
           <input type="hidden" name="page" value="{{ results.page }}">
+          <input type="hidden" name="page_size" value="{{ page_size }}">
           <div class="cq-admin-bulk-inputs" data-bulk-ids-container></div>
           <select name="reason_preset" aria-label="Lý do từ chối đồng loạt" required>
             <option value="">Chọn lý do từ chối</option>
@@ -172,7 +174,7 @@
         {% set warn_count = (act.uncertain_fields|length) + (act.missing_fields|length) %}
         <tr id="moderation-item-{{ act.id }}" data-activity-id="{{ act.id }}">
           <td class="cq-col-check">
-            <input type="checkbox" class="cq-bulk-item-check" value="{{ act.id }}" aria-label="Chọn {{ act.title }}">
+            <input type="checkbox" class="cq-bulk-item-check" value="{{ act.id }}" data-version="{{ act.updated_at.isoformat() }}" aria-label="Chọn {{ act.title }}">
           </td>
           <td>
             <div class="cq-compact-title-wrap">
@@ -212,6 +214,7 @@
                 <input type="hidden" name="view" value="{{ view_mode }}">
                 <input type="hidden" name="q" value="{{ title_filter }}">
                 <input type="hidden" name="page" value="{{ results.page }}">
+                <input type="hidden" name="page_size" value="{{ page_size }}">
                 <input type="hidden" name="version" value="{{ act.updated_at.isoformat() }}">
                 <button type="submit" class="cq-btn-compact">Duyệt</button>
               </form>
@@ -231,7 +234,7 @@
   <article class="cq-panel cq-admin-card" id="moderation-item-{{ act.id }}" data-activity-id="{{ act.id }}">
     <header>
       <div class="cq-admin-card-head-row">
-        <input type="checkbox" class="cq-bulk-item-check" value="{{ act.id }}" aria-label="Chọn {{ act.title }}">
+        <input type="checkbox" class="cq-bulk-item-check" value="{{ act.id }}" data-version="{{ act.updated_at.isoformat() }}" aria-label="Chọn {{ act.title }}">
         <h2>{{ act.title }}</h2>
       </div>
       <div class="cq-admin-meta">
@@ -310,6 +313,7 @@
           <input type="hidden" name="view" value="{{ view_mode }}">
           <input type="hidden" name="q" value="{{ title_filter }}">
           <input type="hidden" name="page" value="{{ results.page }}">
+          <input type="hidden" name="page_size" value="{{ page_size }}">
           <input type="hidden" name="version" value="{{ act.updated_at.isoformat() }}">
           <label for="approve-note-{{ act.id }}">Ghi chú duyệt (tùy chọn)</label>
           <div class="cq-admin-approve-row">
@@ -329,6 +333,7 @@
           <input type="hidden" name="view" value="{{ view_mode }}">
           <input type="hidden" name="q" value="{{ title_filter }}">
           <input type="hidden" name="page" value="{{ results.page }}">
+          <input type="hidden" name="page_size" value="{{ page_size }}">
           <input type="hidden" name="version" value="{{ act.updated_at.isoformat() }}">
           <label for="reject-preset-{{ act.id }}">Lý do từ chối</label>
           <select id="reject-preset-{{ act.id }}" name="reason_preset" required>
@@ -354,7 +359,7 @@
 
 <script>
 (function () {
-  var STORAGE_KEY = 'cq_moderation_selected_ids';
+  var STORAGE_KEY = 'cq_moderation_reviewed_versions';
   var checks = Array.prototype.slice.call(document.querySelectorAll('.cq-bulk-item-check'));
   var selectAll = document.getElementById('bulk-select-all');
   var countEl = document.getElementById('bulk-selected-count');
@@ -367,16 +372,16 @@
     try {
       var params = new URLSearchParams(window.location.search);
       var done = params.get('done');
-      if (done === 'bulk_approved' || done === 'bulk_rejected') {
+      if (done === 'bulk_approved' || done === 'bulk_rejected' || document.querySelector('[data-clear-bulk-selection]')) {
         sessionStorage.removeItem(STORAGE_KEY);
-        return new Set();
+        return new Map();
       }
       var raw = sessionStorage.getItem(STORAGE_KEY);
-      if (!raw) return new Set();
+      if (!raw) return new Map();
       var parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+      return new Map(Array.isArray(parsed) ? parsed : []);
     } catch (_err) {
-      return new Set();
+      return new Map();
     }
   }
 
@@ -385,18 +390,18 @@
       if (set.size === 0) {
         sessionStorage.removeItem(STORAGE_KEY);
       } else {
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(set)));
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(set.entries())));
       }
     } catch (_err) {}
   }
 
-  var selectedSet = loadSelected();
+  var selectedVersions = loadSelected();
   checks.forEach(function (c) {
-    c.checked = selectedSet.has(c.value);
+    c.checked = selectedVersions.has(c.value);
   });
 
   function syncSelection() {
-    var selected = Array.from(selectedSet);
+    var selected = Array.from(selectedVersions.entries());
     var visibleChecked = checks.filter(function (c) { return c.checked; }).length;
     if (selected.length > visibleChecked) {
       countEl.textContent = 'Đã chọn ' + selected.length + ' bài (' + visibleChecked + ' trên trang này)';
@@ -411,21 +416,25 @@
     }
     containers.forEach(function (box) {
       box.innerHTML = '';
-      selected.forEach(function (id) {
-        var input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = 'activity_ids';
-        input.value = id;
-        box.appendChild(input);
+      selected.forEach(function (entry) {
+        var id = document.createElement('input');
+        id.type = 'hidden';
+        id.name = 'activity_ids';
+        id.value = entry[0];
+        var version = document.createElement('input');
+        version.type = 'hidden';
+        version.name = 'activity_versions';
+        version.value = entry[1];
+        box.append(id, version);
       });
     });
-    saveSelected(selectedSet);
+    saveSelected(selectedVersions);
   }
 
   checks.forEach(function (c) {
     c.addEventListener('change', function () {
-      if (c.checked) selectedSet.add(c.value);
-      else selectedSet.delete(c.value);
+      if (c.checked) selectedVersions.set(c.value, c.dataset.version);
+      else selectedVersions.delete(c.value);
       syncSelection();
     });
   });
@@ -433,15 +442,15 @@
     selectAll.addEventListener('change', function () {
       checks.forEach(function (c) {
         c.checked = selectAll.checked;
-        if (selectAll.checked) selectedSet.add(c.value);
-        else selectedSet.delete(c.value);
+        if (selectAll.checked) selectedVersions.set(c.value, c.dataset.version);
+        else selectedVersions.delete(c.value);
       });
       syncSelection();
     });
   }
   if (clearBtn) {
     clearBtn.addEventListener('click', function () {
-      selectedSet.clear();
+      selectedVersions.clear();
       checks.forEach(function (c) { c.checked = false; });
       syncSelection();
     });

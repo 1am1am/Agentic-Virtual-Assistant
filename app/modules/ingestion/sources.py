@@ -116,7 +116,7 @@ class AutoPublishConfig(BaseModel):
 class SourcesConfig(BaseModel):
     """The whole `data/config/sources.yaml`."""
 
-    run_at_hours: list[int] = Field(default_factory=lambda: [7, 13, 17], min_length=1)
+    run_at_hours: list[int] = Field(default_factory=lambda: [7, 13, 19], min_length=1)
     min_delay_seconds: float = Field(default=10, ge=0)
     max_links_per_source: int = Field(default=20, ge=1)
     min_title_chars: int = Field(default=15, ge=1)
@@ -144,8 +144,8 @@ class SourcesConfig(BaseModel):
 def run_hours_vi(hours: Iterable[int]) -> str:
     """[pure] The check hours as Vietnamese text for `/sources`.
 
-    >>> run_hours_vi([7, 13, 17])
-    '7:00, 13:00 và 17:00'
+    >>> run_hours_vi([7, 13, 19])
+    '7:00, 13:00 và 19:00'
     >>> run_hours_vi([8])
     '8:00'
     """

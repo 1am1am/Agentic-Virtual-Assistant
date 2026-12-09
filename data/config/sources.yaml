@@ -22,7 +22,7 @@
 #   container     optional CSS selector: only links inside these elements count (WordPress: article)
 #   enabled       false keeps the source in the file without reading it
 
-run_at_hours: [7, 13, 17]  # 07:00, 13:00 and 17:00 Vietnam time (also once at app start-up)
+run_at_hours: [7, 13, 19]  # 07:00, 13:00 and 19:00 Vietnam time (also once at app start-up)
 min_delay_seconds: 10
 max_links_per_source: 20
 min_title_chars: 15
