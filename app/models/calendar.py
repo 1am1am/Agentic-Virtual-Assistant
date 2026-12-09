@@ -1,4 +1,4 @@
-"""ORM models: calendar_connections, calendar_busy_intervals.
+"""ORM models: calendar_connections, calendar_busy_intervals, calendar_event_links.
 
 Owner: M7 | Layer: data | Status: implemented (T1.3)
 SQLAlchemy ORM models of this owner's tables (docs/02). Only the owning module imports them.
@@ -7,9 +7,24 @@ Module doc: docs/modules/M07_Recommendation_and_Google_Calendar.md
 
 import uuid
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, LargeBinary, Text, func, text
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TypeEngine
 
@@ -51,6 +66,13 @@ class CalendarConnection(Base):
     last_error: Mapped[str | None]  # a short code only, never a message from Google
     connected_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+    # Plan 6: automatic sync of tracked activities into a CampusQuest calendar the app created.
+    event_sync_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    app_calendar_id: Mapped[str | None] = mapped_column(String(255))
+    event_sync_error: Mapped[str | None] = mapped_column(String(64))  # short code only
+    event_sync_pushed_at: Mapped[datetime | None]
 
     __table_args__ = (
         values_check("provider", CALENDAR_PROVIDERS),
@@ -80,4 +102,48 @@ class CalendarBusyInterval(UUIDPrimaryKeyMixin, Base):
         # INV-8: a valid, non-empty range (IO-34: intervals are half-open).
         CheckConstraint("start_at < end_at", name="range_valid"),
         Index("ix_calendar_busy_intervals_user_id", "user_id"),
+    )
+
+
+class CalendarEventLink(UUIDPrimaryKeyMixin, Base):
+    """The wanted state of one event the app writes to the student's CampusQuest calendar.
+
+    One row = one event (user x activity x session). Handlers only write this desired state; a
+    push job calls Google later (Plan 6). INV-13: only ids and the event body the app itself
+    built are stored, never anything read from the student's own events.
+
+    ``state``: ``pending_upsert`` / ``pending_delete`` / ``synced`` / ``user_deleted``
+    (constants live in ``app/modules/calendar/event_sync.py``).
+    ``activity_id`` has no foreign key on purpose (it is another module's table).
+    """
+
+    __tablename__ = "calendar_event_links"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("calendar_connections.user_id", ondelete="CASCADE")
+    )
+    activity_id: Mapped[uuid.UUID]
+    session_key: Mapped[str] = mapped_column(String(36))  # str(session_id) or "-"
+    google_event_id: Mapped[str] = mapped_column(String(64))
+    body: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=True
+    )  # NULL when pending_delete
+    content_hash: Mapped[str | None] = mapped_column(String(64))
+    pushed_hash: Mapped[str | None] = mapped_column(String(64))
+    state: Mapped[str] = mapped_column(String(16))
+    restore: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    next_attempt_at: Mapped[datetime | None]  # NULL = push now
+    last_error: Mapped[str | None] = mapped_column(String(32))
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "activity_id", "session_key", name="uq_calendar_event_link"),
+        Index("ix_calendar_event_links_user_id", "user_id"),
+        Index("ix_calendar_event_links_activity_id", "activity_id"),
+        Index("ix_calendar_event_links_pending", "state", "next_attempt_at"),
     )

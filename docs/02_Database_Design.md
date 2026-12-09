@@ -42,7 +42,7 @@
 | M6 Catalog | `activities`, `activity_sessions`, `activity_source_links`, `activity_revisions` |
 | M4 Regulation & notifications | `regulation_versions`, `drl_categories`, `drl_rules`, `regulation_passages` (P1), `notifications` |
 | M5 Evaluation & scores | `drl_evaluations`, `drl_award_options`, `score_entries`, `term_targets`, view `activity_drl_filter` |
-| M7 Recommendation & calendar | `hidden_activities`, `calendar_connections`, `calendar_busy_intervals` |
+| M7 Recommendation & calendar | `hidden_activities`, `calendar_connections`, `calendar_busy_intervals`, `calendar_event_links` |
 | M8 Profile, schedule, tracker | `terms`, `student_profiles`, `busy_slots`, `participations`, `evidence` |
 | Discord MVP | `discord_feed_entries`, `discord_oauth_requests`, `discord_links`, `discord_dm_jobs` |
 
@@ -56,6 +56,7 @@ erDiagram
   users ||--o{ busy_slots : has
   users ||--o| calendar_connections : connects
   calendar_connections ||--o{ calendar_busy_intervals : imports
+  calendar_connections ||--o{ calendar_event_links : writes
   users ||--o{ score_entries : owns
   users ||--o{ term_targets : sets
   users ||--o{ participations : tracks
@@ -449,6 +450,10 @@ The four columns (`activity_id`, `overall_basis`, `category_code`, `basis`) are 
 | last_synced_at | timestamptz | null |
 | last_error | text | null; short code only |
 | connected_at, updated_at | timestamptz | |
+| event_sync_enabled | boolean | NOT NULL, default false (Plan 6: auto-sync of tracked activities) |
+| app_calendar_id | varchar(255) | null; id of the CampusQuest calendar the app created |
+| event_sync_error | varchar(64) | null; short code only |
+| event_sync_pushed_at | timestamptz | null; last successful push |
 
 **calendar_busy_intervals**
 
@@ -461,6 +466,26 @@ The four columns (`activity_id`, `overall_basis`, `category_code`, `basis`) are 
 | imported_at | timestamptz | |
 
 No titles, descriptions, attendees or locations are ever stored. Each sync deletes and re-inserts the user's intervals in one transaction.
+
+**calendar_event_links** (Plan 6): one row = one event the app writes to the student's CampusQuest calendar (user x activity x session).
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid | PK |
+| user_id | uuid | FK calendar_connections(user_id) CASCADE, index |
+| activity_id | uuid | no FK (M6's table), index |
+| session_key | varchar(36) | `str(session_id)` or `-` |
+| google_event_id | varchar(64) | deterministic id, base32hex of sha256 |
+| body | jsonb | null; the wanted event body built by the app; null when `pending_delete` |
+| content_hash, pushed_hash | varchar(64) | null; hash of `body` / hash last pushed |
+| state | varchar(16) | `pending_upsert`, `pending_delete`, `synced`, `user_deleted` |
+| restore | boolean | NOT NULL, default false |
+| attempts | integer | NOT NULL, default 0 |
+| next_attempt_at | timestamptz | null = push now |
+| last_error | varchar(32) | null; short code only |
+| updated_at | timestamptz | |
+
+UNIQUE `uq_calendar_event_link (user_id, activity_id, session_key)`; index `ix_calendar_event_links_pending (state, next_attempt_at)`. Only ids and the app-built event body are stored, never an event of the student's own (INV-13).
 
 ### 4.8 Profile, schedule, tracker (M8)
 

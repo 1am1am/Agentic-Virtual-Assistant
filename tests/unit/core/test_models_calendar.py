@@ -15,7 +15,12 @@ from sqlalchemy.schema import CreateIndex
 from app.contracts.enums import CalendarStatus
 from app.models import Base
 from app.models.base import enum_values
-from app.models.calendar import CALENDAR_PROVIDERS, CalendarBusyInterval, CalendarConnection
+from app.models.calendar import (
+    CALENDAR_PROVIDERS,
+    CalendarBusyInterval,
+    CalendarConnection,
+    CalendarEventLink,
+)
 
 PG = postgresql.dialect()
 TZ = "TIMESTAMP WITH TIME ZONE"
@@ -32,6 +37,26 @@ CONNECTION_COLUMNS = {
     "last_synced_at",
     "last_error",
     "connected_at",
+    "updated_at",
+    "event_sync_enabled",
+    "app_calendar_id",
+    "event_sync_error",
+    "event_sync_pushed_at",
+}
+LINK_COLUMNS = {
+    "id",
+    "user_id",
+    "activity_id",
+    "session_key",
+    "google_event_id",
+    "body",
+    "content_hash",
+    "pushed_hash",
+    "state",
+    "restore",
+    "attempts",
+    "next_attempt_at",
+    "last_error",
     "updated_at",
 }
 INTERVAL_COLUMNS = {"id", "user_id", "calendar_id", "start_at", "end_at", "imported_at"}
@@ -76,6 +101,26 @@ def test_columns() -> None:
         "last_error": ("TEXT", True),
         "connected_at": (TZ, False),
         "updated_at": (TZ, False),
+        "event_sync_enabled": ("BOOLEAN", False),
+        "app_calendar_id": ("VARCHAR(255)", True),
+        "event_sync_error": ("VARCHAR(64)", True),
+        "event_sync_pushed_at": (TZ, True),
+    }
+    assert _columns(CalendarEventLink) == {
+        "id": ("UUID", False),
+        "user_id": ("UUID", False),
+        "activity_id": ("UUID", False),
+        "session_key": ("VARCHAR(36)", False),
+        "google_event_id": ("VARCHAR(64)", False),
+        "body": ("JSONB", True),
+        "content_hash": ("VARCHAR(64)", True),
+        "pushed_hash": ("VARCHAR(64)", True),
+        "state": ("VARCHAR(16)", False),
+        "restore": ("BOOLEAN", False),
+        "attempts": ("INTEGER", False),
+        "next_attempt_at": (TZ, True),
+        "last_error": ("VARCHAR(32)", True),
+        "updated_at": (TZ, False),
     }
     assert _columns(CalendarBusyInterval) == {
         "id": ("UUID", False),
@@ -90,6 +135,25 @@ def test_columns() -> None:
 def test_inv13_the_models_have_no_event_detail_columns() -> None:
     assert set(CalendarConnection.__table__.c.keys()) == CONNECTION_COLUMNS
     assert set(CalendarBusyInterval.__table__.c.keys()) == INTERVAL_COLUMNS
+
+
+def test_event_link_structure() -> None:
+    assert set(CalendarEventLink.__table__.c.keys()) == LINK_COLUMNS
+    assert CalendarEventLink.__tablename__ == "calendar_event_links"
+    rules = {
+        fk.parent.name: (fk.target_fullname, fk.ondelete)
+        for fk in CalendarEventLink.__table__.foreign_keys
+    }
+    # activity_id has no foreign key (another module's table).
+    assert rules == {"user_id": ("calendar_connections.user_id", "CASCADE")}
+    assert "uq_calendar_event_link" in _declared(CalendarEventLink)
+    assert {i.name for i in CalendarEventLink.__table__.indexes} == {
+        "ix_calendar_event_links_user_id",
+        "ix_calendar_event_links_activity_id",
+        "ix_calendar_event_links_pending",
+    }
+    table = CalendarEventLink.__table__.c
+    assert table.restore.default.arg is False and table.attempts.default.arg == 0
 
 
 def test_declared_constraints_and_checks() -> None:
