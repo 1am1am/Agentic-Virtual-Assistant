@@ -59,14 +59,14 @@ def test_register_jobs_adds_each_job_once_per_id() -> None:
     assert len(set(ids)) == 6
 
 
-def test_register_jobs_reads_the_sources_at_7_13_and_17_vietnam_time() -> None:
+def test_register_jobs_reads_the_sources_at_7_13_and_19_vietnam_time() -> None:
     """ING-03 option C: the listing pages are read at `run_at_hours` of sources.yaml, Vietnam time."""
     scheduler = FakeScheduler()
     jobs.register_jobs(scheduler)
     args, kwargs = scheduler.added[4]
     assert args == (jobs.run_source_links, "cron")
     assert kwargs == {
-        "hour": "7,13,17",
+        "hour": "7,13,19",
         "minute": 0,
         "timezone": timeutil.LOCAL_TZ,
         "id": jobs.SOURCE_LINKS_JOB_ID,

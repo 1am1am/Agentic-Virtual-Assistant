@@ -71,8 +71,8 @@
 <main class="container sources-page">
   <header>
     <h1>Thông báo mới từ trang của Trường và Khoa</h1>
+    <p>Cập nhật nguồn lúc {{ run_hours_vi }} hằng ngày.</p>
     <p>
-      Hệ thống đọc các trang tin công khai lúc {{ run_hours_vi }} mỗi ngày và liệt kê bài mới nhất.
       {% if auto_publish %}
         Bài mới được hệ thống tự trích xuất và tự đăng khi AI đủ tự tin. Bài không phải hoạt động, đã diễn ra
         hoặc AI chưa đủ tin cậy sẽ không được đăng và được ẩn vào mục "Đã xử lý". Với các bài còn lại, bấm
@@ -94,6 +94,7 @@
         <span>Ẩn thông báo "Danh sách..."</span>
       </label>
     </div>
+    <div id="sources-filter-status" class="cq-muted" role="status"></div>
   {% endif %}
 
   {% for snap in snapshots %}
@@ -158,6 +159,8 @@
 (function () {
   var searchInput = document.getElementById('sources-search-input');
   var hideLists = document.getElementById('sources-hide-lists');
+  var filterStatus = document.getElementById('sources-filter-status');
+  var doneOpenBeforeFilter = new Map();
   var trays = Array.prototype.slice.call(document.querySelectorAll('.source-tray'));
   var INITIAL_LIMIT = 6;
   var STEP = 6;
@@ -185,30 +188,45 @@
     var skipLists = Boolean(hideLists && hideLists.checked);
     var filtering = Boolean(q || skipLists);
 
+    var matchCount = 0;
     trays.forEach(function (tray) {
       var list = tray.querySelector('.source-cards');
       var btn = tray.querySelector('.source-more-btn');
-      if (!list) return;
-      var items = Array.prototype.slice.call(list.querySelectorAll('.source-card'));
-      var limit = list._visibleLimit || INITIAL_LIMIT;
+      var items = list ? list.querySelectorAll('.source-card') : [];
+      var limit = list ? list._visibleLimit : INITIAL_LIMIT;
       var shown = 0;
 
-      items.forEach(function (item) {
+      function matches(item) {
         var title = item.getAttribute('data-source-title') || '';
-        var matchesQuery = !q || title.indexOf(q) !== -1;
-        var isListPost = skipLists && title.indexOf('danh sách') === 0;
-        var passesFilter = matchesQuery && !isListPost;
-        if (!passesFilter) {
-          item.hidden = true;
-          return;
-        }
-        if (filtering || shown < limit) {
-          item.hidden = false;
-          shown += 1;
-        } else {
-          item.hidden = true;
-        }
+        return (!q || title.includes(q)) && !(skipLists && title.startsWith('danh sách'));
+      }
+
+      items.forEach(function (item) {
+        item.hidden = !matches(item) || (!filtering && shown >= limit);
+        if (!item.hidden) shown += 1;
       });
+      matchCount += shown;
+
+      var processed = tray.querySelector('.source-done-details');
+      if (processed) {
+        var doneMatches = 0;
+        processed.querySelectorAll('.source-card').forEach(function (item) {
+          item.hidden = !matches(item);
+          if (!item.hidden) doneMatches += 1;
+        });
+        if (filtering) {
+          if (!doneOpenBeforeFilter.has(processed)) doneOpenBeforeFilter.set(processed, processed.open);
+          processed.hidden = doneMatches === 0;
+          if (doneMatches) processed.open = true;
+        } else {
+          processed.hidden = false;
+          if (doneOpenBeforeFilter.has(processed)) {
+            processed.open = doneOpenBeforeFilter.get(processed);
+            doneOpenBeforeFilter.delete(processed);
+          }
+        }
+        matchCount += doneMatches;
+      }
 
       if (btn) {
         if (filtering || items.length <= INITIAL_LIMIT) {
@@ -220,6 +238,7 @@
         }
       }
     });
+    if (filterStatus) filterStatus.textContent = filtering && !matchCount ? 'Không có bài nào khớp bộ lọc.' : '';
   }
 
   if (searchInput) searchInput.addEventListener('input', applyFilter);

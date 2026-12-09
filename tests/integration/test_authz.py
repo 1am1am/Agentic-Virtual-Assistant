@@ -809,6 +809,10 @@ def test_admin_link_is_shown_to_admins_only(
     user = login_as("user@example.com")
     assert 'href="/admin"' not in user.get("/notifications").text
     assert 'href="/admin"' in admin_client.get("/notifications").text
+    activities = admin_client.get("/activities")
+    assert activities.status_code == 200
+    assert 'href="/admin"' in activities.text
+    assert 'href="/admin"' not in user.get("/activities").text
 
 
 def test_a_demoted_admin_is_logged_out_on_the_next_request(

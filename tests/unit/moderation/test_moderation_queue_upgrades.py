@@ -221,6 +221,8 @@ def test_bulk_approve_and_bulk_reject(monkeypatch):
         lambda db, actor_id, aid, reason_vi="": rejected.append((aid, reason_vi)),
     )
     sample_act = _sample_activity(title="Bài test bulk")
+    versions = [sample_act.updated_at.isoformat()] * 2
+    monkeypatch.setattr(moderation_web.admin_catalog, "lock_version", lambda *args: None)
     monkeypatch.setattr(
         moderation_service,
         "_page_pending_queue",
@@ -272,6 +274,8 @@ def test_bulk_approve_and_bulk_reject(monkeypatch):
         data={
             **csrf_data,
             "activity_ids": [str(id1), str(id2)],
+            "activity_versions": versions,
+            "page_size": "24",
             "note_vi": "Duyệt nhanh",
             "view": "compact",
             "confidence": "high",
@@ -282,13 +286,15 @@ def test_bulk_approve_and_bulk_reject(monkeypatch):
     assert "done=bulk_approved" in ok_approve.headers["location"]
     assert "count=2" in ok_approve.headers["location"]
     assert "view=compact" in ok_approve.headers["location"]
-    assert approved == [id1, id2]
+    assert "page_size=24" in ok_approve.headers["location"]
+    assert approved == sorted([id1, id2])
 
     bad_reject = client.post(
         "/admin/moderation/bulk-reject",
         data={
             **csrf_data,
             "activity_ids": [str(id1)],
+            "activity_versions": versions[:1],
             "reason_preset": "other",
             "reason_vi": "ngắn",
         },
@@ -298,7 +304,12 @@ def test_bulk_approve_and_bulk_reject(monkeypatch):
 
     ok_reject = client.post(
         "/admin/moderation/bulk-reject",
-        data={**csrf_data, "activity_ids": [str(id1), str(id2)], "reason_preset": "duplicate"},
+        data={
+            **csrf_data,
+            "activity_ids": [str(id1), str(id2)],
+            "activity_versions": versions,
+            "reason_preset": "duplicate",
+        },
         follow_redirects=False,
     )
     assert ok_reject.status_code == 303

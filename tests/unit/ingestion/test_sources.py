@@ -150,7 +150,7 @@ def test_markup_in_a_title_stays_text() -> None:
 
 def test_the_repository_config_is_valid_and_school_only() -> None:
     cfg = load_sources_config()
-    assert cfg.run_at_hours == [7, 13, 17]  # Vietnam time
+    assert cfg.run_at_hours == [7, 13, 19]  # Vietnam time
     assert cfg.min_delay_seconds >= 10  # hcmus.edu.vn robots.txt: Crawl-delay: 10
     assert [s.code for s in cfg.sources if s.enabled] == ["fit", "hcmus", "doantn", "fbb"]
     for s in cfg.sources:

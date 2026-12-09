@@ -68,7 +68,7 @@ def render(
     return templates.env.get_template("ingestion/sources.html").render(
         snapshots=snapshots,
         states=states or {},
-        run_hours_vi="7:00, 13:00 và 17:00",
+        run_hours_vi="7:00, 13:00 và 19:00",
         auto_publish=auto_publish,
         is_authenticated=True,
         csrf_token=TOKEN,
@@ -185,7 +185,7 @@ def test_before_the_first_check_the_page_says_so_and_what_happens_next() -> None
 def test_a_source_that_could_not_be_read_shows_its_reason_and_no_card_grid() -> None:
     reason = "Trang web này không cho phép đọc tự động theo robots.txt."
     page = soup(render([snapshot(error_vi=reason, code="hcmus", name="Trường ĐH KHTN")]))
-    status = page.select_one('[role="status"]')
+    status = page.select_one('.source-tray [role="status"]')
     assert status is not None and reason in status.get_text()
     assert cards(page) == []
     assert page.select_one("ul.source-done") is None
@@ -204,7 +204,7 @@ def test_a_source_with_only_processed_links_says_so_instead_of_an_empty_grid() -
 def test_the_intro_names_the_check_hours_and_follows_the_auto_publish_setting() -> None:
     on = soup(render([], auto_publish=True)).select_one("main > header").get_text(" ", strip=True)
     off = soup(render([], auto_publish=False)).select_one("main > header").get_text(" ", strip=True)
-    hours = "lúc 7:00, 13:00 và 17:00 mỗi ngày"
+    hours = "Cập nhật nguồn lúc 7:00, 13:00 và 19:00 hằng ngày."
     assert hours in on and hours in off
     assert "Bài mới được hệ thống tự trích xuất và tự đăng khi AI đủ tự tin" in on
     assert "tự đăng khi AI đủ tự tin" not in off

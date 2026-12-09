@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
 import pytest
@@ -74,24 +75,120 @@ def test_queue_filters_by_source_before_paginating(
             outcome=[],
             reference_date=first_day.date(),
         )
-        db.add_all([late, source])
+        crawler = _create_activity(owner, "Bài từ crawler không có URL", pending=True)
+        crawler_source = RawAnnouncement(
+            input_type="text",
+            source="facebook",
+            source_post_id="fixture-post",
+            source_page_id="fixture-page",
+            raw_text="Nội dung đi qua crawler.",
+            fetch_status="not_applicable",
+            status="done",
+            outcome=[],
+            reference_date=first_day.date(),
+        )
+        db.add_all([late, source, crawler, crawler_source])
         db.flush()
         db.add(
             ActivitySourceLink(activity_id=late.id, raw_announcement_id=source.id, url=source.url)
         )
+        db.add(ActivitySourceLink(activity_id=crawler.id, raw_announcement_id=crawler_source.id))
 
     client = login_as(email)
     first = _html(client.get("/admin/moderation"))
-    assert "106 bài chờ duyệt" in first.get_text(" ", strip=True)
+    assert "107 bài chờ duyệt" in first.get_text(" ", strip=True)
     assert len(first.select("[data-activity-id]")) == 12
     assert late.title not in first.get_text(" ", strip=True)
     filtered = _html(client.get("/admin/moderation", params={"source": "facebook", "page": 99}))
-    assert len(filtered.select("[data-activity-id]")) == 1
+    rows = filtered.select("[data-activity-id]")
+    assert len(rows) == 2
+    crawler_card = next(row for row in rows if row["data-activity-id"] == str(crawler.id))
+    assert "Facebook" in crawler_card.get_text(" ", strip=True)
+    assert crawler_source.raw_text in crawler_card.get_text(" ", strip=True)
     assert late.title in filtered.get_text(" ", strip=True)
     assert source.raw_text in filtered.get_text(" ", strip=True)
     assert "queue-student@hcmus.edu.vn" not in str(filtered)
     counts = _html(client.get("/admin/summary"))
-    assert counts.select_one("dd").get_text(strip=True) == "106"
+    assert counts.select_one("dd").get_text(strip=True) == "107"
+
+
+@pytest.mark.parametrize(
+    ("action", "final_status"), [("approve", "published"), ("reject", "rejected")]
+)
+def test_bulk_moderation_checks_reviewed_versions_and_preserves_page_size(
+    session_factory: sessionmaker[Session],
+    make_user: Callable[..., UUID],
+    login_as: Callable[..., TestClient],
+    csrf_for: Callable[[TestClient], str],
+    action: str,
+    final_status: str,
+) -> None:
+    email = "bulk-admin@hcmus.edu.vn"
+    make_user(email, role="admin")
+    owner = make_user("bulk-student@hcmus.edu.vn")
+    with session_factory.begin() as db:
+        stale = _create_activity(owner, "Bài sẽ được sửa", pending=True)
+        current = _create_activity(owner, "Bài giữ nguyên", pending=True)
+        db.add_all([stale, current])
+
+    client = login_as(email)
+    token = csrf_for(client)
+    queue = "/admin/moderation"
+    selection = _html(client.get(queue, params={"page_size": 24}))
+    versions = {
+        box["value"]: box["data-version"] for box in selection.select(".cq-bulk-item-check")
+    }
+    assert len(versions) == 2
+    assert all(
+        form.select_one('[name="page_size"]')["value"] == "24"
+        for form in selection.select('main form[action^="/admin/moderation/"]')
+    )
+    with session_factory.begin() as db:
+        revised = db.get(Activity, stale.id)
+        revised.title = "Bài đã sửa"
+        revised.updated_at = stale.updated_at + timedelta(seconds=1)
+
+    data = {"csrf_token": token, "page_size": "24", "reason_preset": "duplicate"}
+    bulk = f"{queue}/bulk-{action}"
+    unversioned = client.post(bulk, data=data | {"activity_ids": str(current.id)})
+    assert unversioned.status_code == 422
+
+    stale_only = client.post(
+        bulk,
+        data=data | {"activity_ids": str(stale.id), "activity_versions": versions[str(stale.id)]},
+    )
+    assert stale_only.status_code == 409
+    error_page = BeautifulSoup(stale_only.text, "html.parser")
+    assert error_page.select_one("[data-clear-bulk-selection]")
+    assert error_page.select_one("#queue-page-size option[selected]")["value"] == "24"
+
+    activity_ids = [str(stale.id), str(current.id)]
+    partial = client.post(
+        bulk,
+        data=data
+        | {
+            "activity_ids": activity_ids,
+            "activity_versions": [versions[aid] for aid in activity_ids],
+        },
+    )
+    assert partial.status_code == 303
+    redirect = partial.headers["location"]
+    assert parse_qs(urlsplit(redirect).query) == {
+        "done": ["bulk_approved" if action == "approve" else "bulk_rejected"],
+        "count": ["1"],
+        "skipped": ["1"],
+        "page_size": ["24"],
+    }
+    assert "Đã bỏ qua 1 bài" in client.get(redirect).text
+    with session_factory() as db:
+        assert db.get(Activity, stale.id).status == "pending_review"
+        assert db.get(Activity, current.id).status == final_status
+
+    with session_factory() as db:
+        updated_version = db.get(Activity, stale.id).updated_at.isoformat()
+    single = client.post(f"{queue}/{stale.id}/{action}", data=data | {"version": updated_version})
+    assert single.status_code == 303
+    assert parse_qs(urlsplit(single.headers["location"]).query)["page_size"] == ["24"]
 
 
 def test_admin_edit_resolves_only_the_changed_field_and_allows_restore(

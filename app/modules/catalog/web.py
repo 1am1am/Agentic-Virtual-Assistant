@@ -377,6 +377,7 @@ _OptionalFilterDate = Annotated[date | None, BeforeValidator(_empty_date_as_none
 def catalog_list(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
+    _user: Annotated[CurrentUser | None, Depends(optional_user)],
     text: str | None = None,
     date_from: _OptionalFilterDate = None,
     date_to: _OptionalFilterDate = None,
