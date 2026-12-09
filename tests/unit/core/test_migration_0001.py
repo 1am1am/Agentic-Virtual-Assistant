@@ -525,6 +525,11 @@ def test_inv13_the_calendar_tables_have_no_event_detail_columns(pg_migrated_engi
         "last_error",
         "connected_at",
         "updated_at",
+        # migration 0009 (Plan 6): event auto-sync state only, no event detail
+        "app_calendar_id",
+        "event_sync_enabled",
+        "event_sync_error",
+        "event_sync_pushed_at",
     }
 
 
