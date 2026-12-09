@@ -566,7 +566,7 @@ Added CHECK `kind_fields`: a weekly slot has `weekday`, `start_time` and `end_ti
 | INV-10 | A `pending_confirmation` activity is visible only to `created_by`; a `pending_review` activity is visible only to `created_by` and `admin` | M6 service + authz test |
 | INV-11 | A `user`-sourced field is changed only by a user action or a same-URL re-fetch | M6 merge policy + unit tests |
 | INV-12 | One open verification task per (user, type, activity), per reported field for `report_resolution` (§4.2); one feedback per (user, activity, field, kind) | Partial unique index with `coalesce(payload ->> 'report_field', '')` / UNIQUE |
-| INV-13 | No calendar event titles or details in the database | Schema has no such columns; test |
+| INV-13 | No calendar event titles or details of the user's own Google events in the database; Plan 6 stores only ids of events the app created in its own calendar (`calendar_event_links`, `calendar_connections.app_calendar_id`) | Schema has no title column for imported events; `test_calendar_autosync_journey.py` greps every text column |
 
 ---
 

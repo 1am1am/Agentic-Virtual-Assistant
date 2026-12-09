@@ -144,7 +144,7 @@ sequenceDiagram
 
 ### 4.3 Google Calendar
 
-Connect: `/calendar/connect` → Google consent (read-only free/busy) → callback on `http://localhost:8000/calendar/oauth/callback` → refresh token encrypted (Fernet) → free/busy for now → +60 days → `calendar_busy_intervals` replaced. Re-sync on demand, and at app start-up when older than 24 h. Disconnect revokes the token and deletes all calendar rows. **Add to calendar** needs no OAuth: a pre-filled `calendar.google.com` link and an `.ics` file.
+Connect: `/calendar/connect` → Google consent (read-only free/busy) → callback on `http://localhost:8000/calendar/oauth/callback` → refresh token encrypted (Fernet) → free/busy for now → +60 days → `calendar_busy_intervals` replaced. Re-sync on demand, and at app start-up when older than 24 h. Disconnect revokes the token and deletes all calendar rows. **Automatic sync (Plan 6, opt-in):** a second consent (`calendar.app.created`) creates the "CampusQuest" calendar; tracker handlers and student actions only write the *desired* state into `calendar_event_links` (`pending_upsert` / `pending_delete` / `synced` / `user_deleted`), and the `calendar_event_push` job (every 5 min, backoff up to 6 h, `push_failed` after 8 tries) is the only code that calls Google. Only `tracker/integrations.py` calls `calendar_service`; calendar imports nothing. **Add to calendar** needs no OAuth: a pre-filled `calendar.google.com` link and an `.ics` file.
 
 ### 4.4 Changes, reports and notifications
 
