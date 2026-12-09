@@ -21,6 +21,9 @@ FREEBUSY_SCOPE = "https://www.googleapis.com/auth/calendar.freebusy"
 CALENDAR_LIST_SCOPE = "https://www.googleapis.com/auth/calendar.calendarlist.readonly"
 READONLY_FALLBACK_SCOPE = "https://www.googleapis.com/auth/calendar.readonly"
 SCOPES: tuple[str, ...] = (FREEBUSY_SCOPE, CALENDAR_LIST_SCOPE)
+# Plan 6: lets the app write only to a secondary calendar it created itself.
+EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.app.created"
+EVENT_SYNC_SCOPES: tuple[str, ...] = (*SCOPES, EVENTS_SCOPE)
 
 OAUTH_COOKIE_NAME = "cq_cal_oauth"
 OAUTH_COOKIE_MAX_AGE = 600  # 10 minutes to finish the Google consent flow

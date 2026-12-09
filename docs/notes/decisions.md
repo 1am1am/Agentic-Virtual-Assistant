@@ -172,6 +172,22 @@ Open items for this CR:
 | Owner | M8 does the Plan 5 work in place of M7 | M7, M8 |
 | Contracts, schema | No change. `CONTRACTS_VERSION` unchanged; no migration | M1 |
 
+## Calendar write: auto-sync tracked activities (Plan 6, CR recorded on 2026-12-09)
+
+Status: **waiting for M7 and M1 approval; must be approved before PR1 merges.**
+
+| Topic | Decision | Affects |
+|---|---|---|
+| Reason | A student has to press "Thêm vào Google Calendar" for every activity, then edit or delete the event by hand when the organizer changes or cancels it. Plan 6 lets the app keep the events itself, opt-in and off by default | M7, M8 |
+| Scope | New OAuth scope `https://www.googleapis.com/auth/calendar.app.created`. The app writes only to a secondary calendar named "CampusQuest" that it created itself. It never reads the user's own events | M7 |
+| Owner | M8 does the work in place of M7 (same arrangement as Plan 5). Code under `app/modules/calendar/` needs review from M7 and M1 | M7, M8 |
+| Schema | New table `calendar_event_links`; 4 new columns on `calendar_connections` (`event_sync_enabled`, `app_calendar_id`, `event_sync_error`, `event_sync_pushed_at`); migration `0009` | M1, M7 |
+| New functions | `calendar.service`: `start_event_sync_oauth`, `has_event_sync_scope`, `enable_event_sync`, `disable_event_sync`, `get_event_sync_status`, `event_sync_user_ids`, `reconcile_activity_events`, `remove_activity_events`, `push_pending_events`, `retry_event_sync`; `finish_oauth` gets a `purpose` argument. `tracker.service`: `resync_calendar_events` | M7, M8 |
+| Not changed | `app/contracts/*` and `CONTRACTS_VERSION`; free/busy (the app calendar is excluded from it); INV-13 (no user event titles or bodies are stored) | M1 |
+| Google calls | Never inside an event handler or a request transaction. Handlers only write the wanted state to `calendar_event_links`; a background push and a 5-minute job call Google | M7 |
+| Scope check result | **To fill in after the OAuth Playground test (Plan 6 F0 step 1):** create calendar, insert with own id, second insert gives 409, delete, PATCH `status=confirmed` revives, delete calendar. If creating the calendar fails, use the fallback in Plan 6 §0.6 and tell M7 | M7 |
+| Docs to change in F6 | `docs/modules/M07_Recommendation_and_Google_Calendar.md` (rule "no write API"), `docs/00_Product_Specification.md` (I-25, CAL-02), `docs/01_Architecture_Overview.md`, `docs/02_Database_Design.md` (INV-13, new table), `docs/handoff/Module_IO_Rules.md` §M7, `docs/modules/M08_Profile_Schedule_and_Tracker.md` | M1, M7, M8 |
+
 ## GitHub setup (repository `1am1am/Agentic-Virtual-Assistant`)
 
 Done in the repository files: PR template, issue templates (Task, Contract change), CODEOWNERS skeleton, `.gitattributes`, CI workflow (`.github/workflows/ci.yml`), pre-commit config (T1.1).
