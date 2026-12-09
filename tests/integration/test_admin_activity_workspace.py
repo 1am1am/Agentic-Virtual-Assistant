@@ -482,8 +482,12 @@ def test_reject_dialog_keeps_reason_on_validation_error(
     client = login_as(email)
     page = _html(client.get("/admin/moderation", params={"view": view}))
     dialog_id = f"reject-{activity.id}"
-    assert page.select_one(f'button[data-admin-dialog="{dialog_id}"]')
-    assert page.select_one(f"dialog#{dialog_id} [name=view]")["value"] == view
+    trigger = page.select_one(f'button[data-admin-dialog="{dialog_id}"]')
+    dialog = page.select_one(f"main > dialog#{dialog_id}")
+    assert trigger["aria-controls"] == dialog_id and trigger["type"] == "button"
+    assert dialog.select_one("[name=view]")["value"] == view
+    assert dialog.select_one("form.cq-admin-reject-form")["action"].endswith("/reject")
+    assert not page.select_one("table dialog, .cq-admin-card-actions dialog")
     url = f"/admin/moderation/{activity.id}/reject"
     data = {
         "version": activity.updated_at.isoformat(),

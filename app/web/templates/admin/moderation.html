@@ -3,26 +3,30 @@
 {% from "components/badge.html" import status_badge, confidence_badge %}
 {% from "components/pagination.html" import pagination %}
 {% block title %}Hàng đợi duyệt bài - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/admin.css?v=moderation-layout">{% endblock %}
 
-{% macro reject_dialog(act, compact=false) %}
+{% macro reject_button(act, compact=false) %}
+  <button type="button" class="secondary outline{% if compact %} cq-btn-compact{% endif %}" aria-haspopup="dialog" aria-controls="reject-{{ act.id }}" data-admin-dialog="reject-{{ act.id }}">Từ chối bài</button>
+{% endmacro %}
+
+{% macro reject_dialog(act) %}
   {% set failed = error_activity_id == act.id and "reason_preset" in form_values %}
-  <button type="button" class="secondary outline{% if compact %} cq-btn-compact{% endif %}" aria-haspopup="dialog" data-admin-dialog="reject-{{ act.id }}">Từ chối bài</button>
-  <dialog id="reject-{{ act.id }}" class="cq-admin-dialog" aria-labelledby="reject-title-{{ act.id }}"{% if failed %} data-reopen{% endif %}>
+  <dialog id="reject-{{ act.id }}" class="cq-admin-dialog" aria-labelledby="reject-title-{{ act.id }}" aria-describedby="reject-activity-{{ act.id }}"{% if failed %} data-reopen{% endif %}>
     <article>
       <h2 id="reject-title-{{ act.id }}">Từ chối bài</h2>
-      <p>{{ act.title }}</p>
+      <p id="reject-activity-{{ act.id }}">{{ act.title }}</p>
       {% if failed and not reject_errors %}<p class="cq-field-error" role="alert">{{ error_message_vi }}</p>{% endif %}
-        <form method="post" action="/admin/moderation/{{ act.id }}/reject">
-          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-          <input type="hidden" name="source" value="{{ source_filter }}">
-          <input type="hidden" name="confidence" value="{{ confidence_filter }}">
-          <input type="hidden" name="readiness" value="{{ readiness_filter }}">
-          <input type="hidden" name="view" value="{{ view_mode }}">
-          <input type="hidden" name="q" value="{{ title_filter }}">
-          <input type="hidden" name="page" value="{{ results.page }}">
-          <input type="hidden" name="page_size" value="{{ page_size }}">
-          <input type="hidden" name="version" value="{{ act.updated_at.isoformat() }}">
+      <form method="post" action="/admin/moderation/{{ act.id }}/reject" class="cq-admin-reject-form">
+        <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+        <input type="hidden" name="source" value="{{ source_filter }}">
+        <input type="hidden" name="confidence" value="{{ confidence_filter }}">
+        <input type="hidden" name="readiness" value="{{ readiness_filter }}">
+        <input type="hidden" name="view" value="{{ view_mode }}">
+        <input type="hidden" name="q" value="{{ title_filter }}">
+        <input type="hidden" name="page" value="{{ results.page }}">
+        <input type="hidden" name="page_size" value="{{ page_size }}">
+        <input type="hidden" name="version" value="{{ act.updated_at.isoformat() }}">
+        <div class="cq-admin-reject-field">
           <label for="reject-preset-{{ act.id }}">Lý do từ chối</label>
           <select id="reject-preset-{{ act.id }}" name="reason_preset" required autofocus{% if failed and reject_errors.get("reason_preset") %} aria-invalid="true" aria-describedby="reject-preset-error-{{ act.id }}"{% endif %}>
             <option value="">Chọn lý do</option>
@@ -31,16 +35,21 @@
             {% endfor %}
           </select>
           {% if failed and reject_errors.get("reason_preset") %}<p id="reject-preset-error-{{ act.id }}" class="cq-field-error" role="alert">{{ reject_errors.reason_preset }}</p>{% endif %}
+        </div>
+        <div class="cq-admin-reject-field">
           <label for="reject-reason-{{ act.id }}">Ghi chú thêm</label>
           <input id="reject-reason-{{ act.id }}" type="text" name="reason_vi" maxlength="500"
                  aria-describedby="reject-hint-{{ act.id }}{% if failed and reject_errors.get("reason_vi") %} reject-reason-error-{{ act.id }}{% endif %}"{% if failed and reject_errors.get("reason_vi") %} aria-invalid="true"{% endif %} value="{{ form_values.get('reason_vi', '') if failed else '' }}">
+          {% if failed and reject_errors.get("reason_vi") %}
+          <p id="reject-reason-error-{{ act.id }}" class="cq-field-error" role="alert">{{ reject_errors.reason_vi }}</p>
+          {% endif %}
           <small id="reject-hint-{{ act.id }}">Nhập ít nhất 10 ký tự nếu chọn lý do khác.</small>
-          {% if failed and reject_errors.get("reason_vi") %}<p id="reject-reason-error-{{ act.id }}" class="cq-field-error" role="alert">{{ reject_errors.reason_vi }}</p>{% endif %}
-          <footer class="cq-admin-dialog-actions">
-            <button type="button" class="secondary outline" data-close-dialog>Quay lại</button>
-            <button type="submit" class="secondary">Xác nhận từ chối</button>
-          </footer>
-        </form>
+        </div>
+        <footer class="cq-admin-dialog-actions">
+          <button type="button" class="secondary outline" data-close-dialog>Quay lại</button>
+          <button type="submit" class="secondary cq-admin-reject-confirm">Xác nhận từ chối</button>
+        </footer>
+      </form>
     </article>
   </dialog>
 {% endmacro %}
@@ -196,7 +205,7 @@
 
   {% if view_mode == "compact" %}
   <div class="cq-panel cq-table-wrap">
-    <table class="cq-admin-compact-table">
+    <table class="cq-admin-compact-table{% if media_by_activity %} cq-admin-compact-table--media{% endif %}">
       <thead>
         <tr>
           <th scope="col" class="cq-col-check"><span class="sr-only">Chọn</span></th>
@@ -219,9 +228,9 @@
           <td>
             <div class="cq-compact-title-wrap">
               {% if act_media %}
-              <img class="cq-compact-thumb" src="/admin/moderation/media/{{ act_media[0] }}" alt="Ảnh minh họa {{ act.title }}" loading="lazy">
+              <img class="cq-compact-thumb" src="/admin/moderation/media/{{ act_media[0] }}" alt="" width="44" height="44" loading="lazy">
               {% endif %}
-              <div>
+              <div class="cq-compact-title-text">
                 <a class="cq-compact-title" href="/admin/activities/{{ act.id }}">{{ act.title }}</a>
                 <div class="cq-compact-sub">{{ act.organizer or "Chưa rõ đơn vị" }}</div>
               </div>
@@ -259,7 +268,7 @@
                 <button type="submit" class="cq-btn-compact">Duyệt</button>
               </form>
               <a href="/admin/activities/{{ act.id }}" class="cq-btn-compact-link">Sửa</a>
-              {{ reject_dialog(act, compact=true) }}
+              {{ reject_button(act, compact=true) }}
             </div>
           </td>
         </tr>
@@ -310,21 +319,17 @@
       </section>
 
       <section class="cq-admin-source">
-        <h3>Hình ảnh &amp; Nội dung nguồn</h3>
+        <h3>Nội dung nguồn</h3>
         {% if act_media %}
-        <div class="cq-admin-media-strip">
+        <div class="cq-admin-media-strip{% if act_media | length == 1 %} cq-admin-media-strip--single{% endif %}">
           {% for mid in act_media %}
           <a href="/admin/moderation/media/{{ mid }}" target="_blank" rel="noopener noreferrer" class="cq-admin-media-thumb-link" title="Mở ảnh kích thước đầy đủ">
-            <img class="cq-admin-media-backdrop" src="/admin/moderation/media/{{ mid }}" alt="" aria-hidden="true" loading="lazy">
-            <img class="cq-admin-media-thumb" src="/admin/moderation/media/{{ mid }}" alt="Ảnh đính kèm của {{ act.title }}" loading="lazy">
+            <img class="cq-admin-media-thumb" src="/admin/moderation/media/{{ mid }}" alt="Mở ảnh nguồn {{ loop.index }} của {{ act.title }}" loading="lazy">
           </a>
           {% endfor %}
         </div>
         {% else %}
-        <div class="cq-admin-visual-fallback">
-          <span class="cq-admin-visual-pill">{{ act.format.value | upper }}</span>
-          <span>Không lưu ảnh gốc (tuân thủ chính sách xóa media sau trích xuất).</span>
-        </div>
+        <p class="cq-admin-no-media">Không có ảnh để xem trước.</p>
         {% endif %}
         <p>{{ item.source_count }} nguồn ghi nhận, {{ item.independent_source_count }} nguồn độc lập.</p>
         {% if item.raw_url %}
@@ -344,31 +349,34 @@
     </div>
 
     <footer class="cq-admin-card-actions">
-      <div class="cq-admin-action">
-        <form method="post" action="/admin/moderation/{{ act.id }}/approve" class="cq-admin-approve-form">
-          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-          <input type="hidden" name="source" value="{{ source_filter }}">
-          <input type="hidden" name="confidence" value="{{ confidence_filter }}">
-          <input type="hidden" name="readiness" value="{{ readiness_filter }}">
-          <input type="hidden" name="view" value="{{ view_mode }}">
-          <input type="hidden" name="q" value="{{ title_filter }}">
-          <input type="hidden" name="page" value="{{ results.page }}">
-          <input type="hidden" name="page_size" value="{{ page_size }}">
-          <input type="hidden" name="version" value="{{ act.updated_at.isoformat() }}">
+      <form method="post" action="/admin/moderation/{{ act.id }}/approve" class="cq-admin-approve-form">
+        <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+        <input type="hidden" name="source" value="{{ source_filter }}">
+        <input type="hidden" name="confidence" value="{{ confidence_filter }}">
+        <input type="hidden" name="readiness" value="{{ readiness_filter }}">
+        <input type="hidden" name="view" value="{{ view_mode }}">
+        <input type="hidden" name="q" value="{{ title_filter }}">
+        <input type="hidden" name="page" value="{{ results.page }}">
+        <input type="hidden" name="page_size" value="{{ page_size }}">
+        <input type="hidden" name="version" value="{{ act.updated_at.isoformat() }}">
+        <div class="cq-admin-approve-note">
           <label for="approve-note-{{ act.id }}">Ghi chú duyệt (tùy chọn)</label>
-          <div class="cq-admin-approve-row">
-            <input id="approve-note-{{ act.id }}" type="text" name="note_vi" maxlength="300" placeholder="Nhập ghi chú nếu có...">
-            <button type="submit">Duyệt và công bố</button>
-            <a href="/admin/activities/{{ act.id }}" class="cq-btn-compact-link">Chi tiết &amp; sửa</a>
-          </div>
-        </form>
-      </div>
-      {{ reject_dialog(act) }}
+          <input id="approve-note-{{ act.id }}" type="text" name="note_vi" maxlength="300">
+        </div>
+        <div class="cq-admin-approve-actions">
+          <button type="submit">Duyệt và công bố</button>
+          <a href="/admin/activities/{{ act.id }}" class="cq-btn-compact-link">Chi tiết &amp; sửa</a>
+          {{ reject_button(act) }}
+        </div>
+      </form>
     </footer>
   </article>
   {% endfor %}
   {% endif %}
   {{ pagination(results, "/admin/moderation", {"q": title_filter, "source": source_filter, "confidence": confidence_filter, "readiness": readiness_filter, "page_size": page_size if page_size != 12 else none, "view": "compact" if view_mode == "compact" else none}) }}
+  {% for item in items %}
+    {{ reject_dialog(item.activity) }}
+  {% endfor %}
   {% endif %}
 </main>
 
