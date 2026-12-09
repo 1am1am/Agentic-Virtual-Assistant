@@ -148,8 +148,6 @@ def _prepare(db: Session, settings: Settings, row: DiscordFeedEntry) -> FeedWork
         notice = (
             "Đã hủy"
             if activity.status is ActivityStatus.CANCELLED
-            else "Tạm hoãn"
-            if activity.schedule_postponed
             else "Đã đổi lịch"
             if row.changed_at
             else ""
