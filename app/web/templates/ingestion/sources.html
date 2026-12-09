@@ -7,7 +7,7 @@
 {% block head %}<link rel="stylesheet" href="/static/css/sources.css">{% endblock %}
 
 {% block content %}
-{% macro source_card(link, state, dom_id, csrf_field_name, csrf_token) %}
+{% macro source_card(link, state, dom_id, csrf_field_name, csrf_token, done=False) %}
 {% set lower_title = link.title | lower %}
 {% if "học bổng" in lower_title or "quỹ" in lower_title %}
   {% set kind_cls = "scholarship" %}
@@ -26,7 +26,7 @@
   {% set kind_icon = "bell" %}
   {% set kind_label = "Thông báo" %}
 {% endif %}
-<li class="source-card" data-source-title="{{ lower_title }}">
+<li class="source-card{% if done %} source-card--done{% endif %}" data-source-title="{{ lower_title }}">
   {% if link.image_url %}
     <a class="source-card__media" href="{{ link.url }}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
       <img class="source-card__backdrop" src="{{ link.image_url }}" alt="" aria-hidden="true" loading="lazy" onerror="this.style.display='none'">
@@ -44,15 +44,28 @@
     <h3 class="source-card__title">
       <a id="{{ dom_id }}" href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
     </h3>
-    {% if state and state.reason_vi %}
+    {% if state and state.reason_vi and not done %}
       <p class="source-card__reason">{{ icon("info") }}<span>{{ state.reason_vi }}</span></p>
     {% endif %}
   </div>
+  {% if done %}
+    {% if state.hidden %}
+    <span class="source-done__state source-done__state--hidden">
+      {{ icon("info") }}Đã ẩn: {{ (state.reason_vi or "không đăng")|replace("Không tự đăng: ", "") }}
+    </span>
+    {% else %}
+    <span class="source-done__state">
+      {{ icon("check") }}
+      {% if state.kind == "auto_published" %}<a href="/activities/{{ state.activity_id }}">Đã tự đăng</a>{% else %}Đã có người gửi{% endif %}
+    </span>
+    {% endif %}
+  {% else %}
   <form method="post" action="/submit/url" class="source-card__form">
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
     <input type="hidden" name="url" value="{{ link.url }}">
     <button type="submit" class="secondary outline" aria-describedby="{{ dom_id }}">Gửi thông báo này</button>
   </form>
+  {% endif %}
 </li>
 {% endmacro %}
 <main class="container sources-page">
@@ -125,25 +138,13 @@
       {% endif %}
 
       {% if ns.done %}
-        <details class="source-done-details">
+        <details class="source-done-details" open>
           <summary class="source-done__title"><span>Đã xử lý</span> <span>({{ ns.done }})</span></summary>
           <ul class="source-done">
             {% for link in snap.links %}
               {% set state = states.get(link.url) %}
               {% if state and (state.kind in ("auto_published", "sent") or state.hidden) %}
-                <li data-source-title="{{ link.title | lower }}">
-                  <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
-                  {% if state.hidden %}
-                  <span class="source-done__state source-done__state--hidden">
-                    {{ icon("info") }}Đã ẩn: {{ (state.reason_vi or "không đăng")|replace("Không tự đăng: ", "") }}
-                  </span>
-                  {% else %}
-                  <span class="source-done__state">
-                    {{ icon("check") }}
-                    {% if state.kind == "auto_published" %}<a href="/activities/{{ state.activity_id }}">Đã tự đăng</a>{% else %}Đã có người gửi{% endif %}
-                  </span>
-                  {% endif %}
-                </li>
+                {{ source_card(link, state, "source-" ~ snap.code ~ "-done-" ~ loop.index, csrf_field_name, csrf_token, done=True) }}
               {% endif %}
             {% endfor %}
           </ul>
