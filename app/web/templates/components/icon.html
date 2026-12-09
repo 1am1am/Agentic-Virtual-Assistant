@@ -29,3 +29,37 @@
 {% macro brand_mark() -%}
   <svg class="cq-brand-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="6" width="16" height="14" rx="2.5"/><path d="M8 4v4m8-4v4M4 11h16m-11 4 2 2 4-4"/></svg>
 {%- endmacro %}
+
+{% macro nav_icon(kind) -%}
+  <svg class="cq-icon cq-nav-icon-{{ kind }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+  {%- if kind == "grid" -%}
+    <rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>
+  {%- elif kind == "sparkles" -%}
+    <path d="m12 3.5 1.8 4.7 4.7 1.8-4.7 1.8L12 16.5l-1.8-4.7-4.7-1.8 4.7-1.8L12 3.5Z"/><path d="M18.5 16.5v3M17 18h3"/>
+  {%- elif kind == "folder" -%}
+    <path d="M3.5 7.5a2 2 0 0 1 2-2h4.2l1.8 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z"/>
+  {%- elif kind == "award" -%}
+    <circle cx="12" cy="9.5" r="5"/><path d="M9.2 13.8 8 20.5l4-2.2 4 2.2-1.2-6.7"/>
+  {%- elif kind == "send" -%}
+    <path d="M20.5 3.5 10.5 13.5"/><path d="m20.5 3.5-6.5 17-3.5-7-7-3.5 17-6.5Z"/>
+  {%- elif kind == "user" -%}
+    <circle cx="12" cy="8.5" r="3.5"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/>
+  {%- elif kind == "settings" -%}
+    <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+  {%- elif kind == "menu" -%}
+    <path d="M4 7h16M4 12h16M4 17h16"/>
+  {%- elif kind == "logout" -%}
+    <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l5-5-5-5"/><path d="M15 12H4"/>
+  {%- elif kind == "external" -%}
+    <path d="M14 5h5v5"/><path d="M19 5 10.5 13.5"/><path d="M18 14v4a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18V7.5A1.5 1.5 0 0 1 5.5 6H10"/>
+  {%- elif kind == "shield" -%}
+    <path d="M12 3.5 5 6.5v5.2c0 4.2 3 7.8 7 8.8 4-1 7-4.6 7-8.8V6.5l-7-3Z"/>
+  {%- elif kind == "book" -%}
+    <path d="M5 4.5h11a2 2 0 0 1 2 2v13H7a2 2 0 0 0-2 2v-17Z"/><path d="M5 17.5a2 2 0 0 1 2-2h11"/>
+  {%- elif kind == "file" -%}
+    <path d="M6.5 3.5h7l4 4v13a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 5 20.5V5A1.5 1.5 0 0 1 6.5 3.5Z"/><path d="M13.5 3.5v4h4"/>
+  {%- else -%}
+    <circle cx="12" cy="12" r="8.5"/>
+  {%- endif -%}
+  </svg>
+{%- endmacro %}

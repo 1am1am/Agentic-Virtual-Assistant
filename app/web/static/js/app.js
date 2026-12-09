@@ -160,11 +160,43 @@
     document.querySelectorAll('form[aria-busy="true"]').forEach(form => form.removeAttribute("aria-busy"));
   });
 
+  const menuToggle = document.querySelector(".site-menu-toggle");
+  const siteNav = document.getElementById("site-nav");
+  if (menuToggle && siteNav) {
+    menuToggle.addEventListener("click", () => {
+      const open = menuToggle.getAttribute("aria-expanded") === "true";
+      menuToggle.setAttribute("aria-expanded", String(!open));
+      siteNav.classList.toggle("is-open", !open);
+    });
+    document.addEventListener("click", event => {
+      if (
+        menuToggle.getAttribute("aria-expanded") === "true" &&
+        !siteNav.contains(event.target) &&
+        !menuToggle.contains(event.target)
+      ) {
+        menuToggle.setAttribute("aria-expanded", "false");
+        siteNav.classList.remove("is-open");
+      }
+    });
+  }
+
+  document.addEventListener("click", event => {
+    const openAccount = document.querySelector(".site-user[open]");
+    if (openAccount && !openAccount.contains(event.target)) {
+      openAccount.open = false;
+    }
+  });
+
   body.addEventListener("keydown", event => {
     const account = event.target.closest(".site-user[open]");
     if (account && event.key === "Escape") {
       account.open = false;
       account.querySelector("summary").focus();
+    }
+    if (event.key === "Escape" && menuToggle && siteNav && siteNav.classList.contains("is-open")) {
+      menuToggle.setAttribute("aria-expanded", "false");
+      siteNav.classList.remove("is-open");
+      menuToggle.focus();
     }
   });
 })();

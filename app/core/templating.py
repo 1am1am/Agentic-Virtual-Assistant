@@ -55,17 +55,35 @@ def csrf_context(request: Request) -> dict[str, str]:
     }
 
 
+def _user_initials(display_name: str | None) -> str:
+    """Return 1-2 uppercase initials for the circle avatar (Vietnamese names use last 2 words)."""
+    cleaned = (display_name or "").strip()
+    if not cleaned:
+        return ""
+    if "@" in cleaned and " " not in cleaned:
+        local = cleaned.split("@", 1)[0]
+        letters = "".join(ch for ch in local if ch.isalnum())
+        return letters[:2].upper()
+    parts = [part for part in cleaned.split() if part]
+    if len(parts) >= 2:
+        return (parts[-2][0] + parts[-1][0]).upper()
+    return parts[0][:2].upper()
+
+
 def layout_context(request: Request) -> dict[str, bool | str]:
-    """Template context processor for ``base.html``: ``is_authenticated`` and ``current_path``.
+    """Template context processor for ``base.html``: auth flags, current path and avatar identity.
 
     ``is_authenticated`` only says that the session names a user; the login check itself is
     ``require_user`` (a deleted or deactivated user is rejected there, not here).
     """
     session = _session_of(request)
+    display_name = getattr(request.state, "user_display_name", None) or ""
     return {
         "is_authenticated": session is not None and session.user_id is not None,
         "is_admin": getattr(request.state, "user_role", None) == "admin",
         "current_path": request.url.path,
+        "user_display_name": display_name,
+        "user_initials": _user_initials(display_name),
     }
 
 

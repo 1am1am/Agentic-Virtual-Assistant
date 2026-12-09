@@ -1,7 +1,7 @@
 {# /sources: newest article links of public HCMUS pages (ING-03 options C and B) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md, DESIGN.md | Status: compact feed list with optional thumbnail, semantic visual tile & quick filter; processed links include published, sent, or hidden by the app. Styles: static/css/sources.css. Exactly ONE post form lives in this file: the macro below, used in a loop. #}
 {% extends "base.html" %}
 {% from "components/empty_state.html" import empty_state %}
-{% from "components/icon.html" import icon %}
+{% from "components/icon.html" import icon, nav_icon %}
 
 {% block title %}Nguồn mới - CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/sources.css">{% endblock %}
@@ -87,12 +87,23 @@
   {% if not snapshots %}
     {{ empty_state("Chưa đọc được trang nguồn nào", "Danh sách sẽ có sau lần kiểm tra đầu tiên (vài phút sau khi mở ứng dụng).") }}
   {% else %}
+    <div class="source-manual-bar">
+      <span>Không thấy bài bạn cần (hoặc bài từ Facebook / Zalo)?</span>
+      <a href="/submit" class="source-manual-link">{{ nav_icon("send") }}<span>Gửi thông báo hoạt động thủ công</span></a>
+    </div>
     <div class="cq-panel source-filter-bar" role="region" aria-label="Lọc nhanh bài viết từ nguồn">
-      <input id="sources-search-input" type="search" placeholder="Tìm nhanh theo tiêu đề (ví dụ: hội thảo, học bổng, hiến máu...)" aria-label="Tìm nhanh theo tiêu đề">
-      <label class="source-filter-check">
-        <input id="sources-hide-lists" type="checkbox">
-        <span>Ẩn thông báo "Danh sách..."</span>
-      </label>
+      <div class="source-tabs" role="tablist" aria-label="Lọc theo trạng thái nguồn">
+        <button type="button" class="source-tab is-active" data-source-tab="all" role="tab" aria-selected="true">Tất cả</button>
+        <button type="button" class="source-tab" data-source-tab="todo" role="tab" aria-selected="false">Có bài mới</button>
+        <button type="button" class="source-tab" data-source-tab="done" role="tab" aria-selected="false">Đã xử lý</button>
+      </div>
+      <div class="source-filter-controls">
+        <input id="sources-search-input" type="search" placeholder="Tìm nhanh theo tiêu đề (ví dụ: hội thảo, học bổng, hiến máu...)" aria-label="Tìm nhanh theo tiêu đề">
+        <label class="source-filter-check">
+          <input id="sources-hide-lists" type="checkbox">
+          <span>Ẩn thông báo "Danh sách..."</span>
+        </label>
+      </div>
     </div>
     <div id="sources-filter-status" class="cq-muted" role="status"></div>
   {% endif %}
@@ -110,14 +121,23 @@
       {% endif %}
     {% endfor %}
 
-    <section class="cq-tray source-tray" aria-labelledby="source-{{ snap.code }}">
+    <section class="cq-tray source-tray" aria-labelledby="source-{{ snap.code }}" data-todo="{{ ns.todo }}" data-done="{{ ns.done }}">
       <div class="cq-tray__head">
-        <h2 id="source-{{ snap.code }}">{{ snap.name }}</h2>
-        <a href="{{ snap.listing_url }}" target="_blank" rel="noopener noreferrer">Mở trang nguồn</a>
+        <div class="source-tray__title-wrap">
+          <h2 id="source-{{ snap.code }}">{{ snap.name }}</h2>
+          {% if snap.error_vi %}
+            <span class="badge badge-warning">Lỗi đọc nguồn</span>
+          {% elif ns.todo > 0 %}
+            <span class="badge badge-drl-gain">Có {{ ns.todo }} bài mới</span>
+          {% else %}
+            <span class="badge badge-status-published">Đã xử lý hết</span>
+          {% endif %}
+        </div>
+        <a href="{{ snap.listing_url }}" target="_blank" rel="noopener noreferrer" class="source-tray__ext">Mở trang nguồn {{ nav_icon("external") }}</a>
       </div>
       <p class="cq-tray__note">Kiểm tra lúc <time datetime="{{ snap.checked_at.isoformat() }}">{{ snap.checked_at|vn_datetime }}</time> · {{ ns.todo }} bài chưa gửi</p>
       {% if snap.error_vi %}
-        <p class="cq-tray__note" role="status">{{ snap.error_vi }}</p>
+        <div class="source-error-banner" role="status">{{ icon("alert") }}<span>{{ snap.error_vi }}</span></div>
       {% endif %}
 
       {% if ns.todo %}
@@ -139,7 +159,7 @@
       {% endif %}
 
       {% if ns.done %}
-        <details class="source-done-details" open>
+        <details class="source-done-details"{% if not ns.todo %} open{% endif %}>
           <summary class="source-done__title"><span>Đã xử lý</span> <span>({{ ns.done }})</span></summary>
           <ul class="source-done">
             {% for link in snap.links %}
@@ -160,6 +180,8 @@
   var searchInput = document.getElementById('sources-search-input');
   var hideLists = document.getElementById('sources-hide-lists');
   var filterStatus = document.getElementById('sources-filter-status');
+  var tabButtons = Array.prototype.slice.call(document.querySelectorAll('[data-source-tab]'));
+  var activeTab = 'all';
   var doneOpenBeforeFilter = new Map();
   var trays = Array.prototype.slice.call(document.querySelectorAll('.source-tray'));
   var INITIAL_LIMIT = 6;
@@ -186,7 +208,7 @@
   function applyFilter() {
     var q = searchInput ? (searchInput.value || '').trim().toLowerCase() : '';
     var skipLists = Boolean(hideLists && hideLists.checked);
-    var filtering = Boolean(q || skipLists);
+    var filtering = Boolean(q || skipLists || activeTab !== 'all');
 
     var matchCount = 0;
     trays.forEach(function (tray) {
@@ -201,20 +223,28 @@
         return (!q || title.includes(q)) && !(skipLists && title.startsWith('danh sách'));
       }
 
+      var showTodo = activeTab !== 'done';
+      var showDone = activeTab !== 'todo';
+
+      if (list) list.hidden = !showTodo;
       items.forEach(function (item) {
-        item.hidden = !matches(item) || (!filtering && shown >= limit);
-        if (!item.hidden) shown += 1;
+        var ok = showTodo && matches(item) && (filtering || shown < limit);
+        item.hidden = !ok;
+        if (ok) shown += 1;
       });
       matchCount += shown;
 
       var processed = tray.querySelector('.source-done-details');
+      var doneMatches = 0;
       if (processed) {
-        var doneMatches = 0;
         processed.querySelectorAll('.source-card').forEach(function (item) {
-          item.hidden = !matches(item);
-          if (!item.hidden) doneMatches += 1;
+          var ok = showDone && matches(item);
+          item.hidden = !ok;
+          if (ok) doneMatches += 1;
         });
-        if (filtering) {
+        if (!showDone) {
+          processed.hidden = true;
+        } else if (filtering) {
           if (!doneOpenBeforeFilter.has(processed)) doneOpenBeforeFilter.set(processed, processed.open);
           processed.hidden = doneMatches === 0;
           if (doneMatches) processed.open = true;
@@ -229,7 +259,7 @@
       }
 
       if (btn) {
-        if (filtering || items.length <= INITIAL_LIMIT) {
+        if (!showTodo || filtering || items.length <= INITIAL_LIMIT) {
           btn.hidden = true;
         } else {
           btn.hidden = false;
@@ -237,9 +267,30 @@
           btn.textContent = remaining > 0 ? 'Xem thêm (còn ' + remaining + ' bài)' : 'Thu gọn';
         }
       }
+
+      var hasError = Boolean(tray.querySelector('.source-error-banner'));
+      if (activeTab === 'todo') {
+        tray.hidden = shown === 0;
+      } else if (activeTab === 'done') {
+        tray.hidden = doneMatches === 0;
+      } else {
+        tray.hidden = Boolean(q || skipLists) && shown === 0 && doneMatches === 0 && !hasError;
+      }
     });
     if (filterStatus) filterStatus.textContent = filtering && !matchCount ? 'Không có bài nào khớp bộ lọc.' : '';
   }
+
+  tabButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      activeTab = btn.getAttribute('data-source-tab') || 'all';
+      tabButtons.forEach(function (b) {
+        var on = b === btn;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      applyFilter();
+    });
+  });
 
   if (searchInput) searchInput.addEventListener('input', applyFilter);
   if (hideLists) hideLists.addEventListener('change', applyFilter);

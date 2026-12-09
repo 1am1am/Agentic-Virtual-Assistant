@@ -23,6 +23,16 @@ def privacy_page(request: Request) -> HTMLResponse:
     )
 
 
+@router.get("/about", response_class=HTMLResponse)
+def about_page(request: Request) -> HTMLResponse:
+    """GET /about — public About Us page (Về CampusQuest)."""
+    return templates.TemplateResponse(
+        request,
+        "legal/about.html",
+        {"show_regulation_footer": False},
+    )
+
+
 @router.get("/terms", response_class=HTMLResponse)
 def terms_page(request: Request) -> HTMLResponse:
     """GET /terms — public terms of service."""

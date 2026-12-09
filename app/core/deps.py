@@ -74,6 +74,7 @@ def require_user(request: Request) -> CurrentUser:
         user_role = user.role
     request.state.session = session
     request.state.user_role = user_role
+    request.state.user_display_name = current.display_name or current.email
     return current
 
 
