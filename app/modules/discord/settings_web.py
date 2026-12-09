@@ -16,6 +16,11 @@ from app.modules.discord.config import CALLBACK_PATH, SETTINGS_PATH
 
 router = APIRouter()
 _PRIVATE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+_LINK_CONFLICT_VI = (
+    "Tài khoản Discord này hoặc tài khoản CampusQuest của bạn đã có liên kết. "
+    "Hãy hủy liên kết cũ trước khi thử lại."
+)
+_LINK_EXPIRED_VI = "Yêu cầu liên kết đã hết hạn hoặc đã được sử dụng. Hãy thử lại."
 STATUS_VI = {
     "ok": "Đã gửi DM thử thành công.",
     "queued": "Đang chờ kết quả gửi DM thử.",
@@ -109,6 +114,8 @@ def callback(
             request, status=400, notice="Chưa xác minh được tài khoản Discord. Hãy thử lại."
         )
     discord_id = identity["id"]
+    if links.has_conflicting_link(db, user.id, discord_id):
+        return _render(request, status=409, notice=_LINK_CONFLICT_VI)
     reference = links.stage_identity(db, cfg, user.id, handle, discord_id)
     db.commit()
     if reference is None:
@@ -129,14 +136,12 @@ def confirm(
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> Response:
-    linked = links.confirm(db, get_app_settings(request), user.id, _session(request), reference)
+    result = links.confirm(db, get_app_settings(request), user.id, _session(request), reference)
     db.commit()
-    if not linked:
-        return _render(
-            request,
-            status=409,
-            notice="Không thể liên kết. Yêu cầu có thể đã hết hạn hoặc một tài khoản đã được liên kết.",
-        )
+    if result is links.ConfirmationResult.ALREADY_LINKED:
+        return _render(request, status=409, notice=_LINK_CONFLICT_VI)
+    if result is links.ConfirmationResult.EXPIRED:
+        return _render(request, status=409, notice=_LINK_EXPIRED_VI)
     return _redirect()
 
 

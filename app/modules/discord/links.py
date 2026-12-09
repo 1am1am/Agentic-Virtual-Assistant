@@ -1,12 +1,13 @@
 """One-time, session-bound OAuth linking and per-group consent."""
 
 from datetime import timedelta
+from enum import StrEnum
 from hashlib import sha256
 from secrets import token_urlsafe
 from urllib.parse import urlencode
 from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -23,6 +24,12 @@ GROUPS = {
     "changes": ("changes_since", "Đổi lịch và hủy"),
     "reminders": ("reminders_since", "Nhắc hạn và giờ bắt đầu"),
 }
+
+
+class ConfirmationResult(StrEnum):
+    LINKED = "linked"
+    EXPIRED = "expired"
+    ALREADY_LINKED = "already_linked"
 
 
 def link_ready(settings: Settings) -> bool:
@@ -66,6 +73,14 @@ def find_link(
     )
     query = select(DiscordLink).where(owner, *target(settings))
     return db.scalar(query.with_for_update() if lock else query)
+
+
+def has_conflicting_link(db: Session, user_id: UUID, discord_id: str) -> bool:
+    """Check both account IDs across the database, matching the global unique constraints."""
+    existing = select(DiscordLink.id).where(
+        or_(DiscordLink.user_id == user_id, DiscordLink.discord_user_id == discord_id)
+    )
+    return bool(db.scalar(select(existing.exists())))
 
 
 def _digest(value: str) -> str:
@@ -173,9 +188,10 @@ def stage_identity(
 
 def confirm(
     db: Session, settings: Settings, user_id: UUID, session_handle: str, reference: str
-) -> bool:
+) -> ConfirmationResult:
+    """Consume the reference and let PostgreSQL enforce exclusivity at insertion."""
     if len(reference) != 43 or not reference.isascii():
-        return False
+        return ConfirmationResult.EXPIRED
     discord_id = db.execute(
         delete(DiscordOAuthRequest)
         .where(
@@ -188,7 +204,7 @@ def confirm(
         .returning(DiscordOAuthRequest.verified_discord_id)
     ).scalar_one_or_none()
     if not discord_id:
-        return False
+        return ConfirmationResult.EXPIRED
     created = db.execute(
         insert(DiscordLink)
         .values(
@@ -201,7 +217,7 @@ def confirm(
         .on_conflict_do_nothing()
         .returning(DiscordLink.id)
     ).scalar_one_or_none()
-    return created is not None
+    return ConfirmationResult.LINKED if created is not None else ConfirmationResult.ALREADY_LINKED
 
 
 def queue_test(db: Session, link: DiscordLink, source: str) -> str:

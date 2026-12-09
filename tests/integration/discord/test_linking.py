@@ -2,6 +2,7 @@
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
@@ -126,8 +127,15 @@ def test_link_oauth_is_session_bound_one_use_and_confirms_ownership(
     assert _post(owner, csrf_for, "consent", group="changes", enabled="1").status_code == 409
     state = _state(second, csrf_for)
     shown = second.get(callback, params={"state": state, "code": "test-code"})
-    reference = re.search(r'name="reference" value="([^"]+)"', shown.text)[1]
-    assert _post(second, csrf_for, "confirm", reference=reference).status_code == 409
+    assert shown.status_code == 409 and "đã có liên kết" in shown.text
+    assert shown.headers["cache-control"] == "no-store"
+    assert f'action="{ROOT}/confirm"' not in shown.text
+    assert "&lt;unsafe&gt;" not in shown.text and "first@example.org" not in shown.text
+    with session_factory() as db:
+        assert (
+            db.scalar(select(DiscordOAuthRequest).where(DiscordOAuthRequest.user_id == second_user))
+            is None
+        )
     assert "901" not in second.get(ROOT).text
     expired = _state(second, csrf_for)
     freeze_now((now + timedelta(minutes=11)).isoformat())
@@ -147,6 +155,59 @@ def test_link_oauth_is_session_bound_one_use_and_confirms_ownership(
     assert all(
         value not in caplog.text for value in ("test-code", "test-access", "test-refresh", state)
     )
+
+
+def test_confirmation_race_keeps_one_owner_and_allows_relink(
+    staging, session_factory, make_user, csrf_for
+):
+    app, cfg, _, _ = staging
+    emails = ("first-race@example.org", "second-race@example.org")
+    users = [make_user(email, PASSWORD) for email in emails]
+    clients = [_client(app, csrf_for, email) for email in emails]
+
+    def provider(req):
+        if req.url.path.endswith("/oauth2/token"):
+            return httpx.Response(200, json={"access_token": "test-access"})
+        assert req.url.path.endswith("/users/@me")
+        return httpx.Response(200, json={"id": "901"})
+
+    def prepare(client):
+        state = _state(client, csrf_for)
+        shown = client.get(f"{ROOT}/callback", params={"state": state, "code": "test-code"})
+        assert shown.status_code == 200
+        return re.search(r'name="reference" value="([^"]+)"', shown.text)[1]
+
+    app.state.discord_client = DiscordClient(cfg, httpx.MockTransport(provider))
+    references = [prepare(client) for client in clients]
+    tokens = [csrf_for(client) for client in clients]
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        pending = [
+            executor.submit(
+                client.post,
+                f"{ROOT}/confirm",
+                data={"csrf_token": token, "reference": reference},
+            )
+            for client, token, reference in zip(clients, tokens, references, strict=True)
+        ]
+        results = [future.result() for future in pending]
+    statuses = [result.status_code for result in results]
+    assert sorted(statuses) == [303, 409]
+    winner, loser = statuses.index(303), statuses.index(409)
+    assert "đã có liên kết" in results[loser].text
+    with session_factory() as db:
+        link = db.scalars(select(DiscordLink)).one()
+        assert (link.user_id, link.discord_user_id) == (users[winner], "901")
+        assert db.scalar(select(DiscordOAuthRequest)) is None
+
+    already_linked = _post(clients[winner], csrf_for, "connect")
+    assert already_linked.status_code == 303 and already_linked.headers["location"] == ROOT
+    assert _post(clients[winner], csrf_for, "unlink").status_code == 303
+    reference = prepare(clients[loser])
+    assert _post(clients[loser], csrf_for, "confirm", reference=reference).status_code == 303
+    with session_factory() as db:
+        link = db.scalars(select(DiscordLink)).one()
+        assert (link.user_id, link.discord_user_id) == (users[loser], "901")
+        assert link.test_result is link.changes_since is link.reminders_since is None
 
 
 @pytest.mark.parametrize(

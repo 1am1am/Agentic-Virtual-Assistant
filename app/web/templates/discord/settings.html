@@ -75,6 +75,7 @@
       </form>
     </details>
   {% else %}
+    <p>Mỗi tài khoản CampusQuest chỉ liên kết với một tài khoản Discord và ngược lại.</p>
     <form action="/settings/discord/connect" method="post">
       {{ csrf() }}
       <button type="submit">Tiếp tục với Discord</button>
