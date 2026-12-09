@@ -22,12 +22,27 @@
 .catalog-results-meta > p { margin: 0; color: var(--cq-muted); }
 .catalog-results-meta > p:last-child { font-size: var(--cq-text-sm); }
 .activity-cards-list {
-  display: grid; gap: var(--cq-s2); padding: var(--cq-s2);
-  background: var(--cq-tray-cream); border: 1px solid var(--cq-tray-cream-edge); border-radius: var(--cq-radius-card);
-  box-shadow: inset 0 1px 0 var(--cq-glint), inset 0 -22px 30px -28px var(--cq-tray-shade);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cq-s4);
+  align-items: stretch;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 .activity-cards-list .activity-card {
-  margin: 0; background: var(--cq-surface); border: 1px solid var(--cq-rule); border-radius: var(--cq-radius); box-shadow: var(--cq-shadow-label);
+  margin: 0;
+  height: 100%;
+  background: var(--cq-surface);
+  border: 1px solid var(--cq-rule);
+  border-radius: var(--cq-radius-card);
+  box-shadow: var(--cq-shadow-label);
+}
+@media (min-width: 52rem) {
+  .activity-cards-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .pagination-nav { justify-content: space-between; margin-block: .9rem; }
 .pagination-nav > * { display: inline-flex; align-items: center; min-block-size: var(--app-tap); margin: 0; padding: .4rem; }

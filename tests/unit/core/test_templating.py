@@ -51,6 +51,8 @@ def test_a_session_with_a_user_is_authenticated() -> None:
         "is_authenticated": True,
         "is_admin": False,
         "current_path": "/tracker",
+        "user_display_name": "",
+        "user_initials": "",
     }
 
 
@@ -60,6 +62,8 @@ def test_an_anonymous_session_is_not_authenticated() -> None:
         "is_authenticated": False,
         "is_admin": False,
         "current_path": "/login",
+        "user_display_name": "",
+        "user_initials": "",
     }
 
 
@@ -86,7 +90,15 @@ def test_csrf_context_still_returns_the_session_token() -> None:
 def test_the_layout_context_never_uses_a_key_a_route_is_likely_to_pass() -> None:
     # Starlette lets a context processor override the route's own context.
     keys = set(layout_context(make_request())) | set(csrf_context(make_request()))
-    assert keys == {"is_authenticated", "is_admin", "current_path", "csrf_token", "csrf_field_name"}
+    assert keys == {
+        "is_authenticated",
+        "is_admin",
+        "current_path",
+        "user_display_name",
+        "user_initials",
+        "csrf_token",
+        "csrf_field_name",
+    }
 
 
 def test_both_processors_are_registered_on_the_shared_templates() -> None:

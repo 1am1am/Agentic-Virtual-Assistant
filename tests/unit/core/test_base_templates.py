@@ -60,9 +60,9 @@ def overlay(**sources: str) -> Environment:
 
 AUTHED = {"is_authenticated": True, "csrf_token": TOKEN, "csrf_field_name": "csrf_token"}
 NAV = [
-    ("Gợi ý", "/recommendations"),
     ("Hoạt động", "/activities"),
-    ("Gửi thông báo", "/submit"),
+    ("Gợi ý", "/recommendations"),
+    ("Nguồn", "/sources"),
     ("Theo dõi", "/tracker"),
     ("ĐRL của tôi", "/dashboard"),
     ("Lịch", "/calendar"),
@@ -157,11 +157,10 @@ def test_logged_in_users_get_the_six_links_in_order() -> None:
 @pytest.mark.parametrize(
     ("path", "active"),
     [
-        ("/recommendations", "Gợi ý"),
         ("/activities", "Hoạt động"),
         ("/activities/00000000-0000-0000-0000-000000000001", "Hoạt động"),
-        ("/submit", "Gửi thông báo"),
-        ("/submissions/abc", "Gửi thông báo"),
+        ("/recommendations", "Gợi ý"),
+        ("/sources", "Nguồn"),
         ("/tracker", "Theo dõi"),
         ("/dashboard", "ĐRL của tôi"),
         ("/calendar", "Lịch"),
@@ -174,25 +173,31 @@ def test_the_current_section_is_marked_for_screen_readers_too(path: str, active:
     assert current == [active]
 
 
-@pytest.mark.parametrize("path", ["/", "/profile", "/activitiesX", "/submitted", ""])
+@pytest.mark.parametrize("path", ["/", "/profile", "/submit", "/activitiesX", "/submitted", ""])
 def test_no_link_is_marked_on_other_pages_or_for_a_lookalike_prefix(path: str) -> None:
     nav = soup(render(current_path=path, **AUTHED)).find("nav")
     assert nav.find_all("a", attrs={"aria-current": True}) == []
 
 
 def test_user_menu_has_a_post_logout_form_with_the_csrf_field() -> None:
-    menu = soup(render(**AUTHED)).find("details", class_="site-user")
-    assert menu.find("summary").get_text(strip=True) == "Tài khoản"
+    menu = soup(render(user_display_name="Nguyễn Minh Anh", user_initials="MA", **AUTHED)).find(
+        "details", class_="site-user"
+    )
+    summary = menu.find("summary")
+    assert summary["aria-label"] == "Tài khoản"
+    assert summary.find(class_="cq-avatar").get_text(strip=True) == "MA"
     labels = [a.get_text(strip=True) for a in menu.find_all("a")]
     assert labels == [
-        "Tài khoản",
-        "Hồ sơ",
-        "Hoạt động cần kiểm tra",
+        "Gửi thông báo hoạt động",
         "Bài tôi đã gửi",
-        "Thông báo",
+        "Hoạt động cần kiểm tra",
+        "Hồ sơ",
+        "Tài khoản",
         "Quy định ĐRL",
     ]
+    assert menu.find("a", href="/submit").get_text(strip=True) == "Gửi thông báo hoạt động"
     assert menu.find("a", href="/account").get_text(strip=True) == "Tài khoản"
+    assert menu.find("a", href="/notifications") is None
     form = menu.find("form")
     assert form["method"] == "post" and form["action"] == "/logout"
     field = form.find("input", attrs={"type": "hidden"})
@@ -260,8 +265,20 @@ def test_footer_links_privacy_and_terms_for_anonymous_and_logged_in_users(
     for context in ({}, AUTHED):
         footer = soup(render(**context)).find("footer")
         links = {a["href"]: a.get_text(strip=True) for a in footer.find_all("a")}
+        assert links["/about"] == "Về CampusQuest"
         assert links["/privacy"] == "Chính sách quyền riêng tư"
         assert links["/terms"] == "Điều khoản sử dụng"
+
+
+def test_about_page_renders_for_guests_without_touching_regulation(
+    regulation: dict[str, object],
+) -> None:
+    html = render("legal/about.html")
+    page = soup(html)
+    assert "Về CampusQuest" in page.title.get_text()
+    assert page.find("a", href="/activities") is not None
+    assert page.find("a", href="/privacy") is not None
+    assert regulation["calls"] == 0
 
 
 def test_a_page_can_skip_the_regulation_lookup(regulation: dict[str, object]) -> None:

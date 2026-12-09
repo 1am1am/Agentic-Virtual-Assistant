@@ -4,18 +4,19 @@
 {%- set count = unread_count|default(0) -%}
 <a
   id="notification-bell"
+  class="cq-bell-btn"
   href="/notifications"
+  aria-label="Thông báo{% if is_partial %} ({{ count }} chưa đọc){% endif %}"
   {% if poll_notification_bell|default(true) %}
   hx-get="/partials/bell"
   hx-trigger="{% if not is_partial %}load, {% endif %}every 60s, notificationsChanged from:body"
   hx-swap="outerHTML"
   {% endif %}
 >
-  {#- The accessible name starts with the visible word (WCAG 2.5.3); the count is spoken once. -#}
   {{ icon("bell") }}
-  <span data-bell-label>Thông báo</span>
+  <span class="visually-hidden" data-bell-label>Thông báo</span>
   {% if count > 0 %}
-    <mark data-unread-count="{{ count }}" aria-hidden="true">{{ count }}</mark>
+    <mark data-unread-count="{{ count }}" aria-hidden="true">{{ "99+" if count > 99 else count }}</mark>
   {% endif %}
   {% if is_partial %}<span class="visually-hidden">({{ count }} chưa đọc)</span>{% endif %}
 </a>

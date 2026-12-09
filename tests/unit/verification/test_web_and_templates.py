@@ -241,7 +241,8 @@ def test_m9_submit_smoke_with_shared_templates_and_csrf_protection() -> None:
     assert get_resp.status_code == 200
     token_match = re.search(r'name="csrf_token"\s+value="([^"]+)"', get_resp.text)
     assert token_match is not None and len(token_match.group(1)) >= 32
-    assert 'aria-current="page">Gửi thông báo</a>' in get_resp.text
+    assert 'href="/submit" aria-current="page"' in get_resp.text
+    assert "Gửi thông báo hoạt động" in get_resp.text
 
     # POST without CSRF token -> rejected with 422 by csrf_protect
     bad_post = client.post(

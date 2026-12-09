@@ -41,36 +41,30 @@
   {{ activity_card(rec.activity, extras={
     "useful_gain": rec.useful_gain,
     "conflict": none,
-    "reasons_vi": [] if is_compact else rec.reasons_vi,
-    "warnings_vi": [] if is_compact else rec.warnings_vi,
-  }) }}
+    "reasons_vi": [],
+    "warnings_vi": [],
+  }, show_cta=false) }}
 
   <div class="recommendation-item-meta">
     {{ conflict_badge(rec.conflict) }}
     {% if rec.eligibility.status == "unknown" %}
-      <p><span class="badge badge-status-pending">Cần kiểm tra điều kiện tham gia</span></p>
+      <span class="badge badge-status-pending">Cần kiểm tra điều kiện tham gia</span>
     {% endif %}
-    <p><small>Điểm phù hợp: {{ (rec.rank_score * 100) | round | int }}%</small></p>
+    <span class="badge badge-match-score">Phù hợp {{ (rec.rank_score * 100) | round | int }}%</span>
   </div>
 
-  {% if is_compact %}
-    <div class="recommendation-item-actions">
-      <a href="/activities/{{ rec.activity.id }}" role="button"{% if not lead|default(false) %} class="outline"{% endif %}>Xem chi tiết</a>
-    </div>
-    <details class="cq-rec-options">
-      <summary>Lý do và tùy chọn</summary>
-      {% if rec.reasons_vi or rec.warnings_vi %}
-        <ul class="extras-reasons">
-          {% for reason in rec.reasons_vi %}<li>{{ reason }}</li>{% endfor %}
-          {% for warning in rec.warnings_vi %}<li class="extras-warnings">{{ warning }}</li>{% endfor %}
-        </ul>
-      {% endif %}
-      <div class="recommendation-item-actions">{{ item_forms(rec, return_to|default("/recommendations"), user_interest_tags|default([])) }}</div>
-    </details>
-  {% else %}
-    <div class="recommendation-item-actions">
-      <a href="/activities/{{ rec.activity.id }}" role="button" class="outline">Xem chi tiết</a>
-      {{ item_forms(rec, return_to|default("/recommendations"), user_interest_tags|default([])) }}
-    </div>
-  {% endif %}
+  <div class="recommendation-item-actions recommendation-item-actions--primary">
+    <a href="/activities/{{ rec.activity.id }}" role="button" class="activity-card__cta{% if not is_compact or lead|default(false) %} activity-card__cta--primary{% endif %}">Xem chi tiết</a>
+  </div>
+
+  <details class="cq-rec-options">
+    <summary>Lý do và tùy chọn</summary>
+    {% if rec.reasons_vi or rec.warnings_vi %}
+      <ul class="extras-reasons">
+        {% for reason in rec.reasons_vi %}<li>{{ reason }}</li>{% endfor %}
+        {% for warning in rec.warnings_vi %}<li class="extras-warnings">{{ warning }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    <div class="recommendation-item-actions recommendation-item-actions--secondary">{{ item_forms(rec, return_to|default("/recommendations"), user_interest_tags|default([])) }}</div>
+  </details>
 </article>

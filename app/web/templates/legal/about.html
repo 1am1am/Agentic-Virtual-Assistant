@@ -1,0 +1,77 @@
+{#- Public About Us page (/about — Về CampusQuest).
+    Owner: M1 / UI v3 | Conventions: docs/modules/Frontend_and_User_Interface.md
+    Static informational page: show_regulation_footer=false so anonymous visits make zero DB queries. -#}
+{% extends "base.html" %}
+{% from "components/icon.html" import icon, nav_icon %}
+{% set show_regulation_footer = false %}
+{% block title %}Về CampusQuest - CampusQuest{% endblock %}
+{% block content %}
+<main class="container cq-about-page">
+  <section class="cq-about-hero" aria-labelledby="about-heading">
+    <p class="cq-about-eyebrow">CampusQuest · HCMUS</p>
+    <h1 id="about-heading">Trợ lý hoạt động và Điểm Rèn Luyện cho sinh viên Tự nhiên</h1>
+    <p class="cq-about-lead">
+      Tổng hợp thông báo từ Trường và Khoa, ước tính Điểm Rèn Luyện theo quy chế chính thức và đối chiếu trùng lịch học trước khi bạn đăng ký tham gia.
+    </p>
+    <div class="cq-cluster cq-about-cta">
+      <a href="/activities" role="button" class="cq-btn-on-dark">Khám phá hoạt động</a>
+      {% if is_authenticated|default(false) %}
+      <a href="/recommendations" role="button" class="cq-btn-on-dark-ghost">Xem gợi ý cho bạn</a>
+      {% else %}
+      <a href="/login?next=/about" role="button" class="cq-btn-on-dark-ghost">Đăng nhập sinh viên</a>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="cq-about-section" aria-labelledby="about-features-heading">
+    <h2 id="about-features-heading">CampusQuest giúp bạn điều gì?</h2>
+    <div class="cq-about-grid">
+      <article class="cq-about-card">
+        <span class="cq-about-icon" aria-hidden="true">{{ nav_icon("grid") }}</span>
+        <h3>Tìm hoạt động nhanh hơn</h3>
+        <p>Tập trung thông báo học thuật, tình nguyện, hướng nghiệp và sự kiện từ các kênh của Trường và Khoa về một nơi dễ lọc theo cơ sở, hình thức và hạn đăng ký.</p>
+      </article>
+      <article class="cq-about-card">
+        <span class="cq-about-icon" aria-hidden="true">{{ icon("calendar") }}</span>
+        <h3>Chọn hoạt động hợp lịch</h3>
+        <p>Đối chiếu giờ diễn ra với thời khóa biểu thủ công hoặc khoảng bận trên Google Calendar để cảnh báo trùng lịch ngay trước khi bạn bấm theo dõi.</p>
+      </article>
+      <article class="cq-about-card">
+        <span class="cq-about-icon" aria-hidden="true">{{ nav_icon("award") }}</span>
+        <h3>Theo dõi Điểm Rèn Luyện rõ ràng</h3>
+        <p>Tách bạch điểm đã xác nhận, hiện tại, dự kiến và tiềm năng theo 5 nhóm tiêu chí TT40/2026 kèm trích dẫn quy chế minh bạch.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="cq-about-section" aria-labelledby="about-trust-heading">
+    <h2 id="about-trust-heading">Minh bạch dữ liệu &amp; Nhóm thực hiện</h2>
+    <div class="cq-about-grid cq-about-grid--two">
+      <article class="cq-about-card">
+        <span class="cq-about-icon" aria-hidden="true">{{ nav_icon("shield") }}</span>
+        <h3>Cam kết bảo mật và con người kiểm chứng</h3>
+        <p>
+          AI chỉ đọc nội dung thông báo công khai để gợi ý trích xuất và luôn gắn nhãn các mục chưa chắc chắn để sinh viên kiểm tra lại trước khi đăng.
+          Hồ sơ cá nhân, điểm ĐRL và khoảng bận Google Calendar (chỉ đọc free/busy) không bao giờ được gửi cho mô hình AI hay chia sẻ ra bên ngoài.
+        </p>
+        <p class="cq-about-links">
+          <a href="/privacy">Xem Chính sách quyền riêng tư</a> ·
+          <a href="/terms">Điều khoản sử dụng</a>
+        </p>
+      </article>
+      <article class="cq-about-card">
+        <span class="cq-about-icon" aria-hidden="true">{{ nav_icon("book") }}</span>
+        <h3>Nhóm sinh viên phát triển tại HCMUS</h3>
+        <p>
+          CampusQuest được xây dựng bởi nhóm sinh viên Khoa Công nghệ Thông tin — Trường Đại học Khoa học Tự nhiên, ĐHQG TP.HCM trong khuôn khổ học phần Tư duy tính toán &amp; Trợ lý thông minh.
+        </p>
+        <p class="cq-about-links">
+          <a href="https://github.com/1am1am/Agentic-Virtual-Assistant" target="_blank" rel="noopener noreferrer">
+            Góp ý và báo lỗi trên GitHub {{ nav_icon("external") }}
+          </a>
+        </p>
+      </article>
+    </div>
+  </section>
+</main>
+{% endblock %}

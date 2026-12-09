@@ -92,6 +92,7 @@ PUBLIC_ROUTES = frozenset(
         ("POST", "/forgot-password"),
         ("GET", "/reset-password"),
         ("POST", "/reset-password"),
+        ("GET", "/about"),
         ("GET", "/privacy"),
         ("GET", "/terms"),
         ("GET", "/health"),

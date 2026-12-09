@@ -48,6 +48,65 @@
         </div>
       </section>
 
+      {% if summary.categories %}
+      <section class="cq-drl-visual-grid" aria-label="Biểu đồ hoàn thành 5 nhóm tiêu chí ĐRL">
+        <div class="cq-panel cq-drl-chart-panel">
+          <div class="cq-drl-chart-head">
+            <h2>Chi tiết 5 nhóm tiêu chí</h2>
+            <span class="cq-drl-tier-pill" data-drl-chart-badge>Mức: Tiềm năng</span>
+          </div>
+          <ul class="cq-drl-hbars">
+            {% for cat in summary.categories %}
+              {% set pct_pot = ((cat.potential_max / cat.max_points * 100) | round(0) | int) if cat.max_points > 0 else 0 %}
+              {% set idx_cls = ((loop.index0 % 5) + 1) %}
+              <li class="cq-drl-hbar-item"
+                  data-drl-visual-row
+                  data-max="{{ cat.max_points }}"
+                  data-confirmed="{{ cat.confirmed }}"
+                  data-current="{{ cat.current }}"
+                  data-expected="{{ cat.expected_max }}"
+                  data-potential="{{ cat.potential_max }}">
+                <div class="cq-drl-hbar-row">
+                  <strong>{{ cat.code }} · {{ cat.name }}</strong>
+                  <span data-drl-hbar-pts>{{ cat.potential_max | points }} / {{ cat.max_points | points }} đ</span>
+                </div>
+                <div class="cq-drl-hbar-track" aria-hidden="true">
+                  <div class="cq-drl-hbar-fill cq-drl-fill--{{ idx_cls }}" data-drl-hbar-fill style="inline-size: {{ [pct_pot, 100] | min }}%"></div>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <div class="cq-panel cq-drl-chart-panel">
+          <div class="cq-drl-chart-head">
+            <h2>Tổng quan % hoàn thành theo nhóm</h2>
+            <span class="cq-drl-tier-pill" data-drl-chart-badge>Mức: Tiềm năng</span>
+          </div>
+          <div class="cq-drl-vbars">
+            {% for cat in summary.categories[:5] %}
+              {% set pct_pot = ((cat.potential_max / cat.max_points * 100) | round(0) | int) if cat.max_points > 0 else 0 %}
+              {% set idx_cls = ((loop.index0 % 5) + 1) %}
+              <div class="cq-drl-vbar-col"
+                   data-drl-vbar-col
+                   data-max="{{ cat.max_points }}"
+                   data-confirmed="{{ cat.confirmed }}"
+                   data-current="{{ cat.current }}"
+                   data-expected="{{ cat.expected_max }}"
+                   data-potential="{{ cat.potential_max }}">
+                <span class="cq-drl-vbar-pct" data-drl-vbar-pct>{{ [pct_pot, 100] | min }}%</span>
+                <div class="cq-drl-vbar-well" aria-hidden="true">
+                  <div class="cq-drl-vbar-fill cq-drl-fill--{{ idx_cls }}" data-drl-vbar-fill style="block-size: {{ [pct_pot, 100] | min }}%"></div>
+                </div>
+                <span class="cq-drl-vbar-code">{{ cat.code }}</span>
+                <span class="cq-drl-vbar-pts" data-drl-vbar-pts>{{ cat.potential_max | points }}/{{ cat.max_points | points }}</span>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+      {% endif %}
+
       <section aria-labelledby="drl-category-title">
         <div class="cq-category-head">
           <h2 id="drl-category-title">Chi tiết theo tiêu chí</h2>
@@ -173,6 +232,35 @@
 
       var attr = 'data-in-' + tier;
       var tierLabel = TIER_LABELS[tier] || tier;
+
+      function fmtPts(val) {
+        var n = Number(val || 0);
+        return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10);
+      }
+      Array.prototype.slice.call(document.querySelectorAll('[data-drl-chart-badge]')).forEach(function (el) {
+        el.textContent = 'Mức: ' + tierLabel;
+      });
+      Array.prototype.slice.call(document.querySelectorAll('[data-drl-visual-row]')).forEach(function (row) {
+        var maxV = Number(row.getAttribute('data-max') || 0);
+        var val = Number(row.getAttribute('data-' + tier) || 0);
+        var pct = maxV > 0 ? Math.min(100, Math.max(0, Math.round((val / maxV) * 100))) : 0;
+        var fill = row.querySelector('[data-drl-hbar-fill]');
+        var pts = row.querySelector('[data-drl-hbar-pts]');
+        if (fill) fill.style.inlineSize = pct + '%';
+        if (pts) pts.textContent = fmtPts(val) + ' / ' + fmtPts(maxV) + ' đ';
+      });
+      Array.prototype.slice.call(document.querySelectorAll('[data-drl-vbar-col]')).forEach(function (col) {
+        var maxV = Number(col.getAttribute('data-max') || 0);
+        var val = Number(col.getAttribute('data-' + tier) || 0);
+        var pct = maxV > 0 ? Math.min(100, Math.max(0, Math.round((val / maxV) * 100))) : 0;
+        var fill = col.querySelector('[data-drl-vbar-fill]');
+        var pctEl = col.querySelector('[data-drl-vbar-pct]');
+        var ptsEl = col.querySelector('[data-drl-vbar-pts]');
+        if (fill) fill.style.blockSize = pct + '%';
+        if (pctEl) pctEl.textContent = pct + '%';
+        if (ptsEl) ptsEl.textContent = fmtPts(val) + '/' + fmtPts(maxV);
+      });
+
       contribs.forEach(function (box) {
         var list = box.querySelector('.cq-cat-contrib-list');
         var summary = box.querySelector('[data-cat-summary]');
