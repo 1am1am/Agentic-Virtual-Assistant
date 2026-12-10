@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Sửa hoạt động - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/admin.css?v=admin-drl-edit">{% endblock %}
 {% block content %}
 <main class="container cq-admin-workspace" aria-labelledby="edit-title">
   <header class="cq-page-head">
@@ -22,10 +22,20 @@
     <p id="admin-time-hint">Nhập ngày theo dạng <strong>2026-12-12</strong>. Khi biết giờ, nhập dạng <strong>2026-12-12 08:00</strong> theo giờ Việt Nam.</p>
     <div class="cq-admin-edit-fields">
       {% for field, label in fields %}
-      <div{% if field in ("title", "summary") %} class="cq-admin-wide"{% endif %}>
+      <div{% if field in ("title", "summary", "required_evidence") %} class="cq-admin-wide"{% endif %}>
         <label for="edit-{{ field }}">{{ label }}{% if field == "title" %} <small>(bắt buộc)</small>{% endif %}</label>
         {% if field == "summary" %}
         <textarea id="edit-{{ field }}" name="{{ field }}" rows="3" maxlength="4000">{{ values[field] }}</textarea>
+        {% elif field == "required_evidence" %}
+        <textarea id="edit-{{ field }}" name="{{ field }}" rows="2" maxlength="1000">{{ values[field] }}</textarea>
+        {% elif field == "format" %}
+        <select id="edit-{{ field }}" name="{{ field }}">
+          {% for code, format_label in format_labels.items() %}
+          <option value="{{ code }}"{% if values[field] == code %} selected{% endif %}>{{ format_label }}</option>
+          {% endfor %}
+        </select>
+        {% elif field == "online_platform" %}
+        <input id="edit-{{ field }}" name="{{ field }}" value="{{ values[field] }}" maxlength="300" placeholder="Zoom, Google Meet…">
         {% else %}
         <input id="edit-{{ field }}" name="{{ field }}" value="{{ values[field] }}"
                {% if field == "title" %}maxlength="300" required
@@ -37,6 +47,38 @@
       </div>
       {% endfor %}
     </div>
+    <fieldset class="cq-admin-drl-edit" aria-describedby="drl-edit-hint">
+      <legend>Nhóm và điểm ĐRL</legend>
+      {% if regulation %}
+      <p id="drl-edit-hint">Chỉ chọn nhóm có trong quy chế <strong>{{ regulation.code }}</strong>; điểm không vượt mức tối đa của nhóm. Giá trị này được lưu là <strong>do quản trị viên đặt</strong> và thay cho điểm AI đọc từ thông báo. Để trống cả ba ô để bỏ điểm đã đặt.</p>
+      {% if activity.explicit_drl and not drl_prefilled %}
+      <p class="cq-admin-drl-note">Thông báo đang có {{ activity.explicit_drl | length }} mục ĐRL ghi rõ:
+        {% for claim in activity.explicit_drl %}{{ claim.category_text or "chưa rõ nhóm" }} – {{ claim.points_text }}{% if not loop.last %}; {% endif %}{% endfor %}.
+        Lưu nhóm và điểm mới sẽ thay thế toàn bộ.</p>
+      {% endif %}
+      <div class="cq-admin-drl-fields">
+        <div>
+          <label for="edit-drl_category">Nhóm ĐRL</label>
+          <select id="edit-drl_category" name="drl_category">
+            <option value="">Chưa đặt</option>
+            {% for category in regulation.categories %}
+            <option value="{{ category.code }}"{% if values.drl_category == category.code %} selected{% endif %}>{{ category.code }} – {{ category.name }} (tối đa {{ category.max_points | points }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="edit-drl_points_min">Điểm được cộng</label>
+          <input id="edit-drl_points_min" name="drl_points_min" type="number" min="0" step="0.25" inputmode="decimal" value="{{ values.drl_points_min }}">
+        </div>
+        <div>
+          <label for="edit-drl_points_max">Điểm tối đa <small>(nếu là khoảng)</small></label>
+          <input id="edit-drl_points_max" name="drl_points_max" type="number" min="0" step="0.25" inputmode="decimal" value="{{ values.drl_points_max }}">
+        </div>
+      </div>
+      {% else %}
+      <p id="drl-edit-hint">Chưa có quy chế ĐRL đang áp dụng nên chưa thể đặt nhóm và điểm.</p>
+      {% endif %}
+    </fieldset>
     {% if preview is not none %}
     <section class="cq-admin-preview" aria-labelledby="preview-title">
       <h2 id="preview-title">Xem trước thay đổi</h2>
