@@ -17,14 +17,16 @@
 {%- if pages > 1 -%}
 {%- set current = [[page.page, 1]|max, pages]|min -%}
 {%- set root = base_path if (base_path is string and base_path.startswith("/") and not base_path.startswith("//")) else "" -%}
-{%- set kept = namespace(parts=[]) -%}
+{%- set kept = namespace(parts=[], inputs=[]) -%}
 {%- for key, value in (params or {}).items() if key != "page" -%}
   {%- if value is iterable and value is not string and value is not mapping -%}
     {%- for item in value if item is not none and item|string != "" -%}
       {%- set kept.parts = kept.parts + [(key|string|urlencode) ~ "=" ~ (item|string|urlencode)] -%}
+      {%- set kept.inputs = kept.inputs + [(key|string, item|string)] -%}
     {%- endfor -%}
   {%- elif value is not none and value|string != "" -%}
     {%- set kept.parts = kept.parts + [(key|string|urlencode) ~ "=" ~ (value|string|urlencode)] -%}
+    {%- set kept.inputs = kept.inputs + [(key|string, value|string)] -%}
   {%- endif -%}
 {%- endfor -%}
 {%- set prefix = root ~ "?" ~ ((kept.parts|join("&")) ~ "&" if kept.parts else "") ~ "page=" -%}
@@ -37,7 +39,14 @@
     {%- set shown = namespace(last=0) -%}
     {%- for n in range(1, pages + 1) if pages <= 7 or n == 1 or n == pages or (n - current)|abs <= 1 %}
     {%- if shown.last and n - shown.last > 1 %}
-    <li><span aria-hidden="true">…</span></li>
+    <li>
+      <form class="pagination-jump" method="get" action="{{ root }}">
+        {%- for k, v in kept.inputs %}
+        <input type="hidden" name="{{ k }}" value="{{ v }}">
+        {%- endfor %}
+        <input type="number" name="page" min="1" max="{{ pages }}" inputmode="numeric" placeholder="…" title="Nhập số trang rồi nhấn Enter (1–{{ pages }})" aria-label="Đi tới trang (1 đến {{ pages }})">
+      </form>
+    </li>
     {%- endif %}
     <li>
       {% if n == current %}<span aria-current="page" aria-label="Trang {{ n }}">{{ n }}</span>

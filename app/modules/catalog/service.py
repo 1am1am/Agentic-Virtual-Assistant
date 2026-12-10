@@ -18,7 +18,7 @@ from typing import Any, Literal, NoReturn
 from uuid import UUID, uuid4
 
 from pydantic import ValidationError as DTOValidationError
-from sqlalchemy import BigInteger, and_, bindparam, func, or_, select, text
+from sqlalchemy import BigInteger, and_, bindparam, case, func, or_, select, text
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import InstanceState, Session, defer
@@ -3344,6 +3344,7 @@ class _AdminCatalog:
         page: int = 1,
         page_size: int = 20,
         oldest_first: bool = False,
+        nearest_event_first: bool = False,
     ) -> Page[ActivityDTO]:
         """Filter and page the catalog without exposing pending rows to public callers."""
         runtime = _require_read_runtime()
@@ -3358,11 +3359,35 @@ class _AdminCatalog:
         page = min(max(1, page), max(1, (total + page_size - 1) // page_size))
         ascending = (model.created_at.asc(), model.id.asc())
         descending = (model.created_at.desc(), model.id.desc())
+        if nearest_event_first:
+            now = datetime.now(UTC)
+            upcoming_first = case(
+                (and_(model.start_at.is_not(None), model.start_at >= now), 0),
+                (model.start_at.is_not(None), 1),
+                else_=2,
+            )
+            upcoming_at = case(
+                (and_(model.start_at.is_not(None), model.start_at >= now), model.start_at),
+                else_=None,
+            )
+            past_at = case(
+                (and_(model.start_at.is_not(None), model.start_at < now), model.start_at),
+                else_=None,
+            )
+            order_by = (
+                upcoming_first.asc(),
+                upcoming_at.asc().nulls_last(),
+                past_at.desc().nulls_last(),
+                model.created_at.asc(),
+                model.id.asc(),
+            )
+        else:
+            order_by = ascending if oldest_first else descending
         rows = db.scalars(
             select(model)
             .where(*predicates)
             .options(defer(model.embedding))
-            .order_by(*(ascending if oldest_first else descending))
+            .order_by(*order_by)
             .offset((page - 1) * page_size)
             .limit(page_size)
         ).all()

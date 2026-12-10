@@ -485,6 +485,18 @@ details.site-user[open] > ul.site-user-menu { display: flex; }
 }
 .pagination [aria-current="page"] { font-weight: 600; border: 2px solid var(--cq-action); color: var(--cq-action-deep); }
 .pagination [aria-disabled="true"] { color: var(--cq-muted); }
+.pagination-jump { display: inline-flex; margin: 0; }
+.pagination-jump input[type="number"] {
+  inline-size: 3.5rem; min-inline-size: var(--cq-tap); min-block-size: var(--cq-tap); height: var(--cq-tap);
+  margin: 0; padding: 0 var(--cq-s2); text-align: center;
+  border: 1px solid var(--cq-rule); border-radius: var(--cq-radius);
+  background: var(--cq-surface); color: var(--cq-ink); font: inherit;
+  -moz-appearance: textfield;
+}
+.pagination-jump input[type="number"]::-webkit-inner-spin-button,
+.pagination-jump input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.pagination-jump input[type="number"]::placeholder { color: var(--cq-muted); opacity: 1; }
+.pagination-jump input[type="number"]:focus { outline: 2px solid var(--cq-action); outline-offset: -1px; border-color: var(--cq-action); }
 .form-errors, .error-message, .error-banner {
   display: flex; gap: var(--cq-s2); align-items: flex-start; margin: 0 0 var(--cq-s4); padding: var(--cq-s3) var(--cq-s4);
   border: 1px solid var(--cq-danger); border-inline-start-width: 4px; border-radius: var(--cq-radius);
@@ -677,10 +689,10 @@ details > summary { min-block-size: var(--cq-tap); }
 .cq-legend-key.is-expected { background: repeating-linear-gradient(135deg, var(--cq-mint) 0 2px, var(--cq-action) 2px 4px); border-color: var(--cq-action); }
 .cq-legend-key.is-potential { background: color-mix(in srgb, var(--cq-action) 38%, var(--cq-surface)); border-color: var(--cq-action); }
 .cq-legend-key.is-remaining { background: var(--cq-paper-2); border: 1px dashed var(--cq-muted); }
-.cq-progress-layers { display: grid; margin-block: var(--cq-s3) var(--cq-s2); border-radius: var(--cq-radius-pill); overflow: hidden; background: var(--cq-paper-2); box-shadow: inset 0 0 0 1px var(--cq-rule); }
-.cq-progress-layers meter { grid-area: 1 / 1; inline-size: 100%; block-size: .75rem; border: 0; background: transparent; }
-.cq-progress-layers meter::-webkit-meter-bar { background: transparent; border: 0; border-radius: 0; block-size: .75rem; }
-.cq-progress-layers meter::-webkit-meter-optimum-value { border-radius: 0; }
+.cq-progress-layers { display: grid; block-size: .75rem; margin-block: var(--cq-s3) var(--cq-s2); border-radius: var(--cq-radius-pill); overflow: hidden; background: var(--cq-paper-2); box-shadow: inset 0 0 0 1px var(--cq-rule); }
+.cq-progress-layers meter { grid-area: 1 / 1; display: block; inline-size: 100%; block-size: 100%; margin: 0; padding: 0; border: 0; background: transparent; -webkit-appearance: none; appearance: none; }
+.cq-progress-layers meter::-webkit-meter-bar { background: transparent; border: 0; border-radius: 0; block-size: 100%; height: 100%; }
+.cq-progress-layers meter::-webkit-meter-optimum-value { border-radius: 0; block-size: 100%; height: 100%; }
 .cq-progress-layers .cq-progress-potential::-webkit-meter-optimum-value { background: color-mix(in srgb, var(--cq-action) 38%, var(--cq-surface)); }
 .cq-progress-layers .cq-progress-expected::-webkit-meter-optimum-value { background: repeating-linear-gradient(135deg, var(--cq-mint) 0 2px, var(--cq-action) 2px 4px); }
 .cq-progress-layers .cq-progress-confirmed::-webkit-meter-optimum-value { background: var(--cq-action-deep); }
@@ -1157,6 +1169,41 @@ input[type="checkbox"]:checked, input[type="radio"]:checked { background-color: 
 .cq-cat-contrib-main { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-inline-size: 0; }
 .cq-cat-contrib-main a { font-weight: 500; }
 .cq-cat-contrib-empty { margin: var(--cq-s1) 0 0; font-size: var(--cq-text-xs); font-weight: 400; color: var(--cq-muted); }
+.cq-dashboard button.cq-cat-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cq-s1);
+  margin: var(--cq-s2) 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  --pico-background-color: transparent;
+  color: var(--cq-action);
+  font-size: var(--cq-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  width: auto;
+  min-block-size: 0;
+  box-shadow: none;
+  text-align: start;
+}
+.cq-dashboard button.cq-cat-toggle:hover,
+.cq-dashboard button.cq-cat-toggle:focus-visible { text-decoration: underline; background: transparent; box-shadow: none; }
+.cq-dashboard button.cq-cat-toggle:active:not(:disabled) { transform: none; box-shadow: none; }
+.cq-dashboard button.cq-cat-toggle[disabled] { color: var(--cq-muted); background: transparent; border: 0; box-shadow: none; cursor: default; text-decoration: none; }
+.cq-dashboard button.cq-cat-toggle[aria-expanded="true"] .cq-cat-toggle-chevron { transform: rotate(180deg); }
+.cq-cat-contrib-row[hidden] { display: none; }
+.cq-cat-contrib-row > th,
+.cq-cat-contrib-row > td {
+  background: var(--cq-paper-2);
+  font-size: var(--cq-text-sm);
+  padding-block: var(--cq-s2);
+}
+.cq-cat-contrib-title-cell {
+  padding-inline-start: var(--cq-s5);
+  font-weight: 500;
+}
 
 /* --- About Us (/about) — Eventure UI v3 -------------------------------------------------------- */
 .cq-about-page { display: grid; gap: var(--cq-s8); }
@@ -1607,11 +1654,11 @@ article.recommendation-item:hover,
   color: var(--cq-ink-2); font-size: var(--cq-text-sm); line-height: 1.6;
 }
 
-.cq-target-summary { margin: 0; }
+.cq-target-summary { margin: 0; padding: var(--cq-s5); align-content: start; }
 .cq-target-summary h2 { margin-block-end: var(--cq-s2); }
 .cq-target-summary strong { color: var(--cq-action-deep); font-size: var(--cq-text-lg); }
-.cq-target-actions { display: grid; gap: var(--cq-s2); margin-block-start: var(--cq-s2); }
-.cq-target-actions > a { margin: 0; }
+.cq-target-actions { display: grid; gap: var(--cq-s2); margin-block-start: var(--cq-s3); }
+.cq-target-actions > a { display: inline-flex; align-items: center; justify-content: center; inline-size: 100%; margin: 0; box-sizing: border-box; }
 .cq-drl-table-details { margin-block-end: var(--cq-s4); }
 .cq-drl-table-details > summary { min-block-size: var(--cq-tap); padding-block: var(--cq-s2); font-weight: 600; }
 .cq-auth-layout--login > .cq-auth-lead { display: none; }

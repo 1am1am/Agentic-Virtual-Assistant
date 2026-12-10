@@ -413,7 +413,7 @@ def _pending_activities(db: Session, title: str, page: int, page_size: int) -> P
         title=title,
         page=page,
         page_size=page_size,
-        oldest_first=True,
+        nearest_event_first=True,
     )
 
 

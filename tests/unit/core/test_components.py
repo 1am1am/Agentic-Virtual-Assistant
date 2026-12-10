@@ -203,7 +203,15 @@ def pagination(
 def numbers(html: str) -> list[str]:
     """The visible items of the pager, in order (page numbers and "…")."""
     items = soup(html).find("nav").find_all("li")
-    return [li.get_text(strip=True) for li in items][1:-1]
+    out: list[str] = []
+    for li in items[1:-1]:
+        jump = li.find("form", class_="pagination-jump")
+        if jump is not None:
+            inp = jump.find("input", attrs={"name": "page"})
+            out.append(inp["placeholder"] if inp else "")
+        else:
+            out.append(li.get_text(strip=True))
+    return out
 
 
 @pytest.mark.parametrize(
@@ -257,9 +265,21 @@ def test_many_pages_show_first_last_and_the_neighbours_with_gaps() -> None:
     assert numbers(pagination(400, 3)) == ["1", "2", "3", "4", "…", "20"]
 
 
-def test_the_gap_marker_is_hidden_from_screen_readers() -> None:
-    gaps = [s for s in soup(pagination(400, 10)).find_all("span", attrs={"aria-hidden": "true"})]
-    assert [g.get_text() for g in gaps] == ["…", "…"]
+def test_the_gap_renders_an_accessible_page_jump_form_preserving_filters() -> None:
+    html = pagination(400, 10, params={"q": "ai", "tag": ["a", "b"], "page": 10, "empty": ""})
+    forms = soup(html).find_all("form", class_="pagination-jump")
+    assert len(forms) == 2
+    for form in forms:
+        assert form["method"] == "get"
+        assert form["action"] == "/activities"
+        hidden = [(h["name"], h["value"]) for h in form.find_all("input", attrs={"type": "hidden"})]
+        assert hidden == [("q", "ai"), ("tag", "a"), ("tag", "b")]
+        page_input = form.find("input", attrs={"name": "page"})
+        assert page_input["type"] == "number"
+        assert page_input["min"] == "1"
+        assert page_input["max"] == "20"
+        assert page_input["placeholder"] == "…"
+        assert "1 đến 20" in page_input["aria-label"]
 
 
 def test_an_out_of_range_page_is_clamped() -> None:

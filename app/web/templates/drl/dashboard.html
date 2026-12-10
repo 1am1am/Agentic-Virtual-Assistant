@@ -162,34 +162,10 @@
                     </div>
                   {% endif %}
                   {% if contributors %}
-                    <details class="cq-cat-contrib" data-cat-contrib>
-                      <summary data-cat-summary>{{ contributors | length }} hoạt động / nguồn đóng góp</summary>
-                      <ul class="cq-cat-contrib-list">
-                        {% for row in contributors %}
-                          {% set entry = row.entry %}
-                          {% set src = entry.source_type.value %}
-                          {% set stg = entry.stage.value if entry.stage else "" %}
-                          {% set in_confirmed = (src == "official") %}
-                          {% set in_current = (src == "official") or ((not ns.has_official) and src == "self_reported") %}
-                          {% set in_expected = in_current or (src == "system_estimated" and stg == "attended") %}
-                          <li data-in-confirmed="{{ 'true' if in_confirmed else 'false' }}"
-                              data-in-current="{{ 'true' if in_current else 'false' }}"
-                              data-in-expected="{{ 'true' if in_expected else 'false' }}"
-                              data-in-potential="true">
-                            <div class="cq-cat-contrib-main">
-                              {% if row.activity_id %}
-                                <a href="/activities/{{ row.activity_id }}">{{ row.activity_title }}</a>
-                              {% else %}
-                                <span>{{ entry.note or "Nhập thủ công" }}</span>
-                              {% endif %}
-                              <span class="cq-score-status cq-score-status--{{ src }}">{{ row.status_label }}</span>
-                            </div>
-                            <span class="cq-score-pts">{{ row.points_label }}</span>
-                          </li>
-                        {% endfor %}
-                      </ul>
-                      <p class="cq-cat-contrib-empty" data-cat-tier-empty hidden>Không có hoạt động nào ở mức này.</p>
-                    </details>
+                    <button type="button" class="cq-cat-toggle" data-cat-toggle="{{ cat.code }}" aria-expanded="false">
+                      <span data-cat-summary>{{ contributors | length }} hoạt động / nguồn đóng góp</span>
+                      <span class="cq-cat-toggle-chevron" aria-hidden="true">▾</span>
+                    </button>
                   {% else %}
                     <p class="cq-cat-contrib-empty">Chưa có hoạt động đóng góp.</p>
                   {% endif %}
@@ -201,6 +177,35 @@
                 <td>{{ [cat.max_points - cat.potential_max, 0] | max | points }}</td>
                 <td>{{ cat.max_points | points }}</td>
               </tr>
+              {% for row in contributors %}
+                {% set entry = row.entry %}
+                {% set src = entry.source_type.value %}
+                {% set stg = entry.stage.value if entry.stage else "" %}
+                {% set in_confirmed = (src == "official") %}
+                {% set in_current = (src == "official") or ((not ns.has_official) and src == "self_reported") %}
+                {% set in_expected = in_current or (src == "system_estimated" and stg == "attended") %}
+                <tr class="cq-cat-contrib-row"
+                    data-cat-group="{{ cat.code }}"
+                    data-in-confirmed="{{ 'true' if in_confirmed else 'false' }}"
+                    data-in-current="{{ 'true' if in_current else 'false' }}"
+                    data-in-expected="{{ 'true' if in_expected else 'false' }}"
+                    data-in-potential="true"
+                    hidden>
+                  <th scope="row" class="cq-cat-contrib-title-cell">
+                    {% if row.activity_id %}
+                      <a href="/activities/{{ row.activity_id }}">{{ row.activity_title }}</a>
+                    {% else %}
+                      <span>{{ entry.note or "Nhập thủ công" }}</span>
+                    {% endif %}
+                  </th>
+                  <td data-tier-col="confirmed" class="cq-score-pts">{{ row.points_label if in_confirmed else "—" }}</td>
+                  <td data-tier-col="current" class="cq-score-pts">{{ row.points_label if in_current else "—" }}</td>
+                  <td data-tier-col="expected" class="cq-score-pts">{{ row.points_label if in_expected else "—" }}</td>
+                  <td data-tier-col="potential" class="cq-score-pts is-tier-col-active">{{ row.points_label }}</td>
+                  <td></td>
+                  <td></td>
+                </tr>
+              {% endfor %}
             {% endfor %}
           </tbody>
         </table>
@@ -227,10 +232,34 @@
     };
     var cards = Array.prototype.slice.call(document.querySelectorAll('[data-drl-tier]'));
     var table = document.querySelector('.cq-drl-category-table');
-    var contribs = Array.prototype.slice.call(document.querySelectorAll('[data-cat-contrib]'));
+    var toggles = Array.prototype.slice.call(document.querySelectorAll('[data-cat-toggle]'));
+    var contribRows = Array.prototype.slice.call(document.querySelectorAll('[data-cat-group]'));
     if (!cards.length || !table) return;
 
+    var currentTier = 'potential';
+
+    function syncCatRows(code) {
+      var btn = toggles.find(function (b) { return b.getAttribute('data-cat-toggle') === code; });
+      if (!btn) return;
+      var expanded = btn.getAttribute('aria-expanded') === 'true';
+      var attr = 'data-in-' + currentTier;
+      var rows = contribRows.filter(function (r) { return r.getAttribute('data-cat-group') === code; });
+      var matchCount = 0;
+      rows.forEach(function (r) {
+        var match = r.getAttribute(attr) === 'true';
+        if (match) matchCount += 1;
+        r.hidden = !(expanded && match);
+      });
+      var summary = btn.querySelector('[data-cat-summary]');
+      var tierLabel = TIER_LABELS[currentTier] || currentTier;
+      if (summary) {
+        summary.textContent = matchCount + ' hoạt động / nguồn đóng góp (' + tierLabel + ')';
+      }
+      btn.disabled = matchCount === 0;
+    }
+
     function selectTier(tier, autoOpen) {
+      currentTier = tier;
       cards.forEach(function (card) {
         var active = card.getAttribute('data-drl-tier') === tier;
         card.classList.toggle('is-active', active);
@@ -242,7 +271,6 @@
         cell.classList.toggle('is-tier-col-active', cell.getAttribute('data-tier-col') === tier);
       });
 
-      var attr = 'data-in-' + tier;
       var tierLabel = TIER_LABELS[tier] || tier;
 
       function fmtPts(val) {
@@ -273,29 +301,27 @@
         if (ptsEl) ptsEl.textContent = fmtPts(val) + '/' + fmtPts(maxV);
       });
 
-      contribs.forEach(function (box) {
-        var list = box.querySelector('.cq-cat-contrib-list');
-        var summary = box.querySelector('[data-cat-summary]');
-        var emptyNote = box.querySelector('[data-cat-tier-empty]');
-        var items = list ? Array.prototype.slice.call(list.querySelectorAll('li')) : [];
-        var visibleCount = 0;
-
-        items.forEach(function (li) {
-          var match = li.getAttribute(attr) === 'true';
-          li.hidden = !match;
-          if (match) visibleCount += 1;
-        });
-
-        if (list) list.hidden = visibleCount === 0;
-        if (emptyNote) emptyNote.hidden = visibleCount > 0;
-        if (summary) {
-          summary.textContent = visibleCount + ' hoạt động / nguồn đóng góp (' + tierLabel + ')';
+      toggles.forEach(function (btn) {
+        var code = btn.getAttribute('data-cat-toggle');
+        if (autoOpen && tier !== 'potential') {
+          var attr = 'data-in-' + tier;
+          var hasMatch = contribRows.some(function (r) {
+            return r.getAttribute('data-cat-group') === code && r.getAttribute(attr) === 'true';
+          });
+          btn.setAttribute('aria-expanded', hasMatch ? 'true' : 'false');
         }
-        if (autoOpen) {
-          box.open = visibleCount > 0 && tier !== 'potential';
-        }
+        syncCatRows(code);
       });
     }
+
+    toggles.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var code = btn.getAttribute('data-cat-toggle');
+        var expanded = btn.getAttribute('aria-expanded') === 'true';
+        btn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+        syncCatRows(code);
+      });
+    });
 
     cards.forEach(function (card) {
       card.addEventListener('click', function () {

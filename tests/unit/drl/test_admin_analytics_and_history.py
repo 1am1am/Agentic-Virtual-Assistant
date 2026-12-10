@@ -314,12 +314,13 @@ def test_drl_score_history_links_to_activities_and_marks_superseded(
     dash_resp = client.get(f"/dashboard?term_id={term_id}")
     assert dash_resp.status_code == 200
     dash_soup = BeautifulSoup(dash_resp.text, "html.parser")
-    contrib_lists = dash_soup.select(".cq-cat-contrib-list")
-    assert len(contrib_lists) == 2
-    assert "Điểm học tập" in contrib_lists[0].get_text(" ", strip=True)
-    c5_link = contrib_lists[1].select_one("a")
-    assert c5_link is not None
-    assert c5_link["href"] == f"/activities/{act_id}"
-    assert c5_link.get_text(strip=True) == "Ngày hội Hiến máu HCMUS"
-    # Superseded entry for C5 should not inflate active contributor list
-    assert len(contrib_lists[1].select("li")) == 1
+    contrib_rows = dash_soup.select("tr.cq-cat-contrib-row")
+    assert len(contrib_rows) == 2
+    assert "Điểm học tập" in contrib_rows[0].get_text(" ", strip=True)
+    assert contrib_rows[0].select_one('[data-tier-col="current"]').get_text(strip=True) == "+3"
+    assert contrib_rows[0].select_one('[data-tier-col="confirmed"]').get_text(strip=True) == "—"
+    c3_link = contrib_rows[1].select_one("a")
+    assert c3_link is not None
+    assert c3_link["href"] == f"/activities/{act_id}"
+    assert c3_link.get_text(strip=True) == "Ngày hội Hiến máu HCMUS"
+    assert contrib_rows[1].select_one('[data-tier-col="confirmed"]').get_text(strip=True) == "+5"

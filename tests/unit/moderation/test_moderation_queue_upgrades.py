@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 from bs4 import BeautifulSoup
@@ -322,3 +323,103 @@ def test_bulk_approve_and_bulk_reject(monkeypatch):
     assert "done=bulk_rejected" in ok_reject.headers["location"]
     assert "count=2" in ok_reject.headers["location"]
     assert len(rejected) == 2
+
+
+def test_pending_activities_sorted_by_nearest_event_date(monkeypatch):
+    from sqlalchemy import DateTime, String, Uuid, create_engine, select
+    from sqlalchemy.orm import DeclarativeBase, Session, mapped_column
+
+    from app.modules.catalog import service as catalog_service
+
+    class _Base(DeclarativeBase):
+        pass
+
+    class _FakeActivity(_Base):
+        __tablename__ = "activities"
+        id = mapped_column(Uuid, primary_key=True)
+        title = mapped_column(String(255))
+        title_normalized = mapped_column(String(255))
+        status = mapped_column(String(32))
+        start_at = mapped_column(DateTime(timezone=True), nullable=True)
+        created_at = mapped_column(DateTime(timezone=True))
+        updated_at = mapped_column(DateTime(timezone=True))
+        embedding = mapped_column(String, nullable=True)
+
+    captured: dict[str, object] = {}
+
+    class _FakeAdminCatalog:
+        def page(self, db, **kwargs):
+            captured["kwargs"] = kwargs
+            return Page[ActivityDTO](items=[], total=0, page=1, page_size=20)
+
+    monkeypatch.setattr(
+        moderation_service,
+        "_catalog_service",
+        SimpleNamespace(admin_catalog=_FakeAdminCatalog()),
+    )
+    moderation_service._pending_activities(None, "", 1, 20)
+    assert captured["kwargs"]["nearest_event_first"] is True
+
+    engine = create_engine("sqlite:///:memory:")
+    _Base.metadata.create_all(engine)
+    now = datetime.now(UTC)
+
+    monkeypatch.setattr(
+        catalog_service,
+        "_require_read_runtime",
+        lambda: SimpleNamespace(models=SimpleNamespace(Activity=_FakeActivity)),
+    )
+    monkeypatch.setattr(
+        catalog_service,
+        "_admin_activity_dtos",
+        lambda _db, _models, rows: [
+            ActivityDTO.model_construct(
+                id=row.id,
+                title=row.title,
+                status=ActivityStatus.PENDING_REVIEW,
+                start_at=row.start_at,
+                created_at=row.created_at,
+                updated_at=row.updated_at,
+            )
+            for row in rows
+        ],
+    )
+
+    with Session(engine) as db:
+        entries = [
+            ("No date", None, now - timedelta(days=5)),
+            ("Past older", now - timedelta(days=10), now - timedelta(days=1)),
+            ("Past recent", now - timedelta(days=2), now - timedelta(days=4)),
+            ("Upcoming later", now + timedelta(days=10), now - timedelta(days=3)),
+            ("Upcoming nearest", now + timedelta(days=1), now - timedelta(days=2)),
+        ]
+        for title, start_at, created_at in entries:
+            db.add(
+                _FakeActivity(
+                    id=uuid4(),
+                    title=title,
+                    title_normalized=title.lower(),
+                    status=ActivityStatus.PENDING_REVIEW.value,
+                    start_at=start_at,
+                    created_at=created_at,
+                    updated_at=created_at,
+                )
+            )
+        db.commit()
+        assert len(db.scalars(select(_FakeActivity)).all()) == 5
+
+        page = catalog_service.admin_catalog.page(
+            db,
+            statuses=(ActivityStatus.PENDING_REVIEW,),
+            page=1,
+            page_size=20,
+            nearest_event_first=True,
+        )
+
+    assert [item.title for item in page.items] == [
+        "Upcoming nearest",
+        "Upcoming later",
+        "Past recent",
+        "Past older",
+        "No date",
+    ]

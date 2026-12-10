@@ -241,6 +241,7 @@ class InMemoryModerationCatalog:
         page=1,
         page_size=20,
         oldest_first=False,
+        nearest_event_first=False,
     ) -> Page[ActivityDTO]:
         rows = [
             act
@@ -249,7 +250,19 @@ class InMemoryModerationCatalog:
             and title.casefold() in act.title.casefold()
             and (activity_ids is None or act.id in activity_ids)
         ]
-        rows.sort(key=lambda act: (act.created_at, act.id), reverse=not oldest_first)
+        if nearest_event_first:
+            now = datetime.now(UTC)
+
+            def _nearest_key(act: ActivityDTO) -> tuple[int, float, datetime, UUID]:
+                if act.start_at is not None and act.start_at >= now:
+                    return (0, act.start_at.timestamp(), act.created_at, act.id)
+                if act.start_at is not None:
+                    return (1, -act.start_at.timestamp(), act.created_at, act.id)
+                return (2, 0.0, act.created_at, act.id)
+
+            rows.sort(key=_nearest_key)
+        else:
+            rows.sort(key=lambda act: (act.created_at, act.id), reverse=not oldest_first)
         page = min(page, max(1, (len(rows) + page_size - 1) // page_size))
         start = (page - 1) * page_size
         return Page[ActivityDTO](
