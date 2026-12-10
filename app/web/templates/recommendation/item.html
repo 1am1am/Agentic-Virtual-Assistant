@@ -1,70 +1,49 @@
-{# One ranked recommendation card with explanations, warnings, conflict badge & actions | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
-   compact (home): reasons and the hide / not-interested forms sit in a disclosure; "Xem chi tiết" stays visible.
-   lead: the one suggestion shown as the next step gets the filled button. #}
+{# Ranked activity card with explanations, warnings and recommendation actions | Owner: M7 #}
 {% from "components/activity_card.html" import activity_card %}
-{% from "components/conflict_badge.html" import conflict_badge %}
-{% set is_compact = compact|default(false) %}
-{% macro item_forms(rec, return_to, interest_tags) %}
-    <form method="post"
-          action="/recommendations/hide"
-          hx-post="/recommendations/hide"
-          hx-target="closest .recommendation-item"
-          hx-swap="outerHTML">
-      <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
-      <input type="hidden" name="activity_id" value="{{ rec.activity.id }}">
-      <input type="hidden" name="next" value="{{ return_to|default('/recommendations') }}">
-      <button type="submit" class="secondary outline">Ẩn gợi ý</button>
-    </form>
+{% set activity = rec.activity %}
+{% set interest_matches = activity.tags | select("in", user_interest_tags) | list %}
+{% call activity_card(activity, extras={"conflict": none, "useful_gain": none, "reasons_vi": [], "warnings_vi": []}, show_cta=false) %}
+  <div class="cq-discovery-card-score">
+    {% if rec.useful_gain.max > 0 %}
+      <span class="badge cq-discovery-gain">
+        +{{ rec.useful_gain.min | points }}{% if rec.useful_gain.max != rec.useful_gain.min %}–{{ rec.useful_gain.max | points }}{% endif %} ĐRL · Ước tính
+      </span>
+    {% endif %}
+    {% if rec.conflict.status == "conflict" or rec.conflict.status == "partial" %}
+      <span class="badge cq-discovery-card-warning">
+        <img src="/static/icons/discovery/alert.svg" width="14" height="14" alt="">
+        {{ "Trùng lịch" if rec.conflict.status == "conflict" else "Trùng một phần" }}
+      </span>
+    {% endif %}
+    {% if rec.eligibility.status == "unknown" %}
+      <span class="badge cq-discovery-card-warning">Cần kiểm tra điều kiện tham gia</span>
+    {% endif %}
+  </div>
 
-    {% if rec.activity.tags %}
-      {% set ns = namespace(shown_tag=none) %}
-      {% for t in rec.activity.tags %}
-        {% set tv = t.value if t.value is defined else t %}
-        {% if ns.shown_tag is none and (tv in interest_tags or tv != "other") %}
-          {% set ns.shown_tag = tv %}
-        {% endif %}
-      {% endfor %}
-      {% if ns.shown_tag %}
-        <form method="post"
-              action="/recommendations/not-interested"
-              hx-post="/recommendations/not-interested"
-              hx-swap="none">
+  <details class="cq-discovery-reasons"{% if reasons_open %} open{% endif %}>
+    <summary>Lý do và tùy chọn<img src="/static/icons/discovery/down.svg" width="15" height="15" alt=""></summary>
+    <div class="cq-discovery-reasons-copy">
+      {% for warning in rec.warnings_vi %}<p class="cq-discovery-warning-copy">{{ warning }}</p>{% endfor %}
+      {% for reason in rec.reasons_vi %}<p>{{ reason }}</p>{% endfor %}
+    </div>
+    <div class="cq-discovery-card-actions">
+      <form method="post" action="/recommendations/hide">
+        <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+        <input type="hidden" name="activity_id" value="{{ activity.id }}">
+        <input type="hidden" name="next" value="{{ return_to }}">
+        <button type="submit" class="outline">Ẩn gợi ý</button>
+      </form>
+      {% if interest_matches %}
+        {% set tag = interest_matches[0] %}
+        <form method="post" action="/recommendations/not-interested">
           <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
-          <input type="hidden" name="tag" value="{{ ns.shown_tag }}">
-          <input type="hidden" name="next" value="{{ return_to|default('/recommendations') }}">
-          <button type="submit" class="secondary outline">Không quan tâm loại này ({{ ns.shown_tag | tag_label }})</button>
+          <input type="hidden" name="tag" value="{{ tag }}">
+          <input type="hidden" name="next" value="{{ return_to }}">
+          <button type="submit" class="outline" aria-label="Không quan tâm: {{ tag | tag_label }}">Không quan tâm</button>
         </form>
       {% endif %}
-    {% endif %}
-{% endmacro %}
-<article class="recommendation-item{% if is_compact %} recommendation-item-compact{% endif %}" data-activity-id="{{ rec.activity.id }}">
-  {{ activity_card(rec.activity, extras={
-    "useful_gain": rec.useful_gain,
-    "conflict": none,
-    "reasons_vi": [],
-    "warnings_vi": [],
-  }, show_cta=false) }}
-
-  <div class="recommendation-item-meta">
-    {{ conflict_badge(rec.conflict) }}
-    {% if rec.eligibility.status == "unknown" %}
-      <span class="badge badge-status-pending">Cần kiểm tra điều kiện tham gia</span>
-    {% endif %}
-    <span class="badge badge-match-score">Phù hợp {{ (rec.rank_score * 100) | round | int }}%</span>
-  </div>
-
-  <div class="recommendation-item-actions recommendation-item-actions--primary">
-    <a href="/activities/{{ rec.activity.id }}" role="button" class="activity-card__cta{% if not is_compact or lead|default(false) %} activity-card__cta--primary{% endif %}">Xem chi tiết</a>
-  </div>
-
-  <details class="cq-rec-options">
-    <summary>Lý do và tùy chọn</summary>
-    {% if rec.reasons_vi or rec.warnings_vi %}
-      <ul class="extras-reasons">
-        {% for reason in rec.reasons_vi %}<li>{{ reason }}</li>{% endfor %}
-        {% for warning in rec.warnings_vi %}<li class="extras-warnings">{{ warning }}</li>{% endfor %}
-      </ul>
-    {% endif %}
-    <div class="recommendation-item-actions recommendation-item-actions--secondary">{{ item_forms(rec, return_to|default("/recommendations"), user_interest_tags|default([])) }}</div>
+    </div>
   </details>
-</article>
+
+  <a href="/activities/{{ activity.id }}" role="button" class="cq-discovery-card-cta">Xem chi tiết</a>
+{% endcall %}

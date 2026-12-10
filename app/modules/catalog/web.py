@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import urllib.parse
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -39,6 +39,7 @@ from app.contracts.enums import (
 from app.core.deps import get_db, optional_user
 from app.core.errors import LLMOutputInvalidError, LLMUnavailableError, NotFoundError
 from app.core.templating import templates
+from app.core.timeutil import now, to_local
 from app.core.urls import safe_next
 from app.llm import gateway
 from app.llm.prompts import PromptError, load_prompt
@@ -147,6 +148,8 @@ def safe_public_url(url: str | None) -> str | None:
 
 
 CatalogStatusFilter = Literal["published", "cancelled", "all"]
+CatalogPeriod = Literal["all", "week", "month", "custom"]
+_CATALOG_PERIODS = {"week": 7, "month": 30}
 
 
 def build_pagination_url(
@@ -222,6 +225,7 @@ def build_catalog_list_context(
     m5_available: bool = False,
     status_filter: CatalogStatusFilter | None = None,
     invalid_date_range: bool = False,
+    today: date | None = None,
 ) -> dict[str, Any]:
     """Pure context helper for catalog list page (catalog/list.html).
 
@@ -268,6 +272,18 @@ def build_catalog_list_context(
     selected_categories = set(str(c) for c in query.category_codes)
     selected_bases = {b.value if hasattr(b, "value") else str(b) for b in query.bases}
 
+    period = "custom" if query.date_from or query.date_to else "all"
+    if today is not None and query.date_from == today:
+        for key, days in _CATALOG_PERIODS.items():
+            if query.date_to == today + timedelta(days=days - 1):
+                period = key
+                break
+    campus_values = list(query.campus_codes)
+    campus = campus_values[0] if len(campus_values) == 1 else "multiple" if campus_values else ""
+    quick_preserve = urllib.parse.parse_qsl(
+        urllib.parse.urlsplit(build_pagination_url(query, 1, status_filter=status_filter)).query
+    )
+
     quick_tag_groups = [
         ("Tất cả", []),
         (
@@ -293,10 +309,9 @@ def build_catalog_list_context(
 
     advanced_filters_active = bool(
         invalid_date_range
-        or query.date_from
-        or query.date_to
+        or period == "custom"
         or selected_formats
-        or selected_campuses
+        or campus == "multiple"
         or selected_categories
         or selected_bases
         or (selected_tags and not any(active for _, _, active in quick_tag_filters))
@@ -310,6 +325,9 @@ def build_catalog_list_context(
         "page_data": page_data,
         "query": query,
         "quick_tag_filters": quick_tag_filters,
+        "quick_preserve": [(k, v) for k, v in quick_preserve if k not in {"text", "page"}],
+        "catalog_period": period,
+        "catalog_campus": campus,
         "advanced_filters_active": advanced_filters_active,
         "invalid_date_range": invalid_date_range,
         "status_filter": status_filter or ("all" if query.include_cancelled else "published"),
@@ -426,6 +444,8 @@ def catalog_list(
     text: str | None = None,
     date_from: _OptionalFilterDate = None,
     date_to: _OptionalFilterDate = None,
+    period: CatalogPeriod | None = None,
+    campus: str | None = None,
     formats: Annotated[list[ActivityFormat] | None, Query()] = None,
     campus_codes: Annotated[list[str] | None, Query()] = None,
     tags: Annotated[list[ActivityTag] | None, Query()] = None,
@@ -438,6 +458,14 @@ def catalog_list(
     page_size: Annotated[int, Query(ge=1)] = 20,
 ) -> HTMLResponse:
     """Render the catalogue using shared SQL search and the active regulation."""
+    today = to_local(now()).date()
+    if period == "all":
+        date_from = date_to = None
+    elif period in ("week", "month"):
+        date_from = today
+        date_to = today + timedelta(days=_CATALOG_PERIODS[period] - 1)
+    if campus is not None and campus != "multiple":
+        campus_codes = [campus] if campus in _CAMPUSES else []
     query = ActivitySearchQuery(
         text=text,
         date_from=date_from,
@@ -474,6 +502,7 @@ def catalog_list(
         m5_available=active is not None,
         status_filter=status,
         invalid_date_range=invalid_date_range,
+        today=today,
     )
     return templates.TemplateResponse(
         request, "catalog/list.html", context, status_code=422 if invalid_date_range else 200

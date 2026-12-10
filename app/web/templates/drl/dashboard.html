@@ -1,32 +1,73 @@
 {# ĐRL Dashboard (/dashboard) | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
 {% block title %}Bảng điểm ĐRL — CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
 {% block content %}
-  <main class="container cq-dashboard">
-    <h1>Bảng điểm Rèn luyện</h1>
+  <main class="container cq-dashboard cq-personal">
+    <div class="cq-drl-head">
+      <div>
+        <h1>Bảng điểm Rèn luyện</h1>
+        <p class="cq-dashboard-hint">Chạm 1 mức điểm bên dưới để xem biểu đồ tương ứng.</p>
+      </div>
+      {% if summary %}
+      <div class="cq-drl-head-actions">
+        <a href="#score-form-box" role="button">Nhập điểm</a>
+        <a href="#target-form-box" role="button" class="secondary outline">Sửa mục tiêu</a>
+        <a href="/regulation" role="button" class="cq-drl-reg-pill">Quy định ĐRL</a>
+      </div>
+      {% endif %}
+    </div>
 
     {% if error_vi %}
       <article role="alert">{{ error_vi }}</article>
     {% elif summary %}
       <section aria-label="Tổng quan điểm ĐRL">
-        <p class="cq-dashboard-hint">Chọn mức điểm để xem chi tiết.</p>
         <div class="cq-stat-grid" role="region" aria-label="Lọc theo mức điểm ĐRL">
           <button type="button" class="cq-stat-card" data-drl-tier="confirmed" aria-pressed="false">
             <span class="cq-stat-label">Đã xác nhận</span>
             <strong>{{ summary.total_confirmed | points }} / 100</strong>
+            <span class="cq-stat-sub">Chính thức</span>
           </button>
           <button type="button" class="cq-stat-card" data-drl-tier="current" aria-pressed="false" aria-description="Gồm điểm tự nhập">
             <span class="cq-stat-label">Hiện có</span>
             <strong>{{ "%g"|format(summary.total_current) }} / 100</strong>
+            <span class="cq-stat-sub">Gồm điểm tự nhập</span>
           </button>
           <button type="button" class="cq-stat-card" data-drl-tier="expected" aria-pressed="false" aria-description="Gồm hoạt động đã tham gia">
             <span class="cq-stat-label">Dự kiến</span>
             <strong>{{ summary.total_expected_min | points }}–{{ summary.total_expected_max | points }}</strong>
+            <span class="cq-stat-sub">Gồm đã tham gia</span>
           </button>
           <button type="button" class="cq-stat-card is-active" data-drl-tier="potential" aria-pressed="true">
             <span class="cq-stat-label">Tiềm năng</span>
             <strong>{{ summary.total_potential_min | points }}–{{ summary.total_potential_max | points }}</strong>
+            <span class="cq-stat-sub">Đang chọn · + lên lịch</span>
           </button>
+        </div>
+      </section>
+
+      {% set pct_target = ((summary.total_potential_max / summary.target_total * 100) | round(0) | int) if summary.target_total > 0 else 0 %}
+      {% set gap_after_potential = [summary.target_total - summary.total_potential_max, 0] | max %}
+      <section class="cq-panel cq-target-progress cq-target-summary" aria-label="Tiến độ mục tiêu học kỳ">
+        <div class="cq-target-progress__head">
+          <div>
+            <h2>Tiến độ mục tiêu · {{ [pct_target, 100] | min }}%</h2>
+            <strong class="cq-target-value">{{ summary.target_total | points }} / 100</strong>
+          </div>
+          <span class="cq-target-gap-pill">Thiếu {{ "%g"|format(summary.gap) }} đ</span>
+        </div>
+        {% if summary.target_total > 0 %}
+          <div class="cq-progress-layers" aria-hidden="true">
+            <meter class="cq-progress-potential" min="0" max="{{ summary.target_total }}" value="{{ [summary.total_potential_max, summary.target_total] | min }}"></meter>
+            <meter class="cq-progress-expected" min="0" max="{{ summary.target_total }}" value="{{ [summary.total_expected_min, summary.target_total] | min }}"></meter>
+            <meter class="cq-progress-confirmed" min="0" max="{{ summary.target_total }}" value="{{ [summary.total_confirmed, summary.target_total] | min }}"></meter>
+          </div>
+        {% endif %}
+        <div class="cq-target-legend-pills">
+          <span class="cq-target-pill cq-target-pill--confirmed">{{ summary.total_confirmed | points }}đ Đã xác nhận</span>
+          <span class="cq-target-pill cq-target-pill--expected">{{ summary.total_expected_min | points }}đ Dự kiến</span>
+          <span class="cq-target-pill cq-target-pill--potential">{{ summary.total_potential_max | points }}đ Tiềm năng</span>
+          <span class="cq-target-pill cq-target-pill--goal">Mục tiêu: {{ summary.target_total | points }}đ</span>
         </div>
       </section>
 
@@ -58,41 +99,15 @@
               </li>
             {% endfor %}
           </ul>
+          <a href="#score-form-box" class="cq-drl-history-link">
+            <span>Xem lịch sử nhận điểm &amp; xóa điểm tự nhập{% if history_rows %} ({{ history_rows | length }} mục){% endif %}</span>
+            <span aria-hidden="true">›</span>
+          </a>
         </div>
 
-        {% endif %}
-        {% set pct_target = ((summary.total_expected_min / summary.target_total * 100) | round(0) | int) if summary.target_total > 0 else 0 %}
-        {% set gap_after_potential = [summary.target_total - summary.total_potential_max, 0] | max %}
-        <div class="cq-panel cq-target-progress cq-target-summary" aria-label="Tiến độ mục tiêu học kỳ">
-          <div class="cq-target-progress__head">
-            <div>
-              <h2>Mục tiêu học kỳ</h2>
-              <strong class="cq-target-value">{{ summary.target_total | points }} / 100</strong>
-              <p>Dự kiến {{ summary.total_expected_min | points }} điểm · {{ [pct_target, 100] | min }}% mục tiêu{% if gap_after_potential < summary.gap %}<br>Tiềm năng còn thiếu {{ "%g"|format(gap_after_potential) }} điểm{% endif %}</p>
-            </div>
-            <span class="cq-target-gap-pill">Thiếu {{ "%g"|format(summary.gap) }} đ</span>
-          </div>
-          {% if summary.target_total > 0 %}
-            <div class="cq-progress-layers" aria-hidden="true">
-              <meter class="cq-progress-potential" min="0" max="{{ summary.target_total }}" value="{{ [summary.total_potential_max, summary.target_total] | min }}"></meter>
-              <meter class="cq-progress-expected" min="0" max="{{ summary.target_total }}" value="{{ [summary.total_expected_min, summary.target_total] | min }}"></meter>
-              <meter class="cq-progress-confirmed" min="0" max="{{ summary.target_total }}" value="{{ [summary.total_confirmed, summary.target_total] | min }}"></meter>
-            </div>
-          {% endif %}
-          <div class="cq-target-actions">
-            <a href="#target-form-box" role="button">Sửa mục tiêu</a>
-            <a href="#score-form-box" role="button" class="secondary outline">Nhập điểm</a>
-            <a href="/regulation" role="button" class="secondary outline">Quy định ĐRL</a>
-          </div>
-        </div>
-      </section>
-
-      {% if summary.categories %}
-      <details class="cq-panel cq-drl-table-details">
-        <summary>Xem biểu đồ cột</summary>
-        <div class="cq-drl-chart-panel">
+        <div class="cq-panel cq-drl-chart-panel">
           <div class="cq-drl-chart-head">
-            <h2>Tổng quan % hoàn thành theo nhóm</h2>
+            <h2>Tổng quan % hoàn thành theo 5 nhóm</h2>
             <span class="cq-drl-tier-pill" data-drl-chart-badge>Mức: Tiềm năng</span>
           </div>
           <div class="cq-drl-vbars">
@@ -116,8 +131,8 @@
             {% endfor %}
           </div>
         </div>
-      </details>
-      {% endif %}
+        {% endif %}
+      </section>
 
       <details class="cq-panel cq-drl-table-details">
         <summary id="drl-category-title">Hoạt động đóng góp và bảng điểm</summary>

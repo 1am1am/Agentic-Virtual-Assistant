@@ -3,13 +3,15 @@
 
 {% block title %}Gửi thông báo hoạt động - CampusQuest{% endblock %}
 
+{% block head %}<link rel="stylesheet" href="/static/css/operations.css">{% endblock %}
 {% block content %}
-<main class="container cq-page-narrow submit-announcement-page">
+<main class="container submit-announcement-page">
   <header>
     <h1>Gửi thông báo hoạt động</h1>
-    <p>Dán nội dung thông báo hoặc đường dẫn công khai để hệ thống tự động trích xuất thông tin và ước tính Điểm Rèn Luyện (ĐRL).</p>
-    <p><a href="/sources">Xem thông báo mới từ trang của Trường và Khoa</a></p>
+    <p>Dán nội dung hoặc liên kết công khai để CampusQuest trích xuất và bạn kiểm tra lại.</p>
   </header>
+
+  <a class="operation-text-link" href="/sources">Xem thông báo từ Trường và Khoa <img src="/static/img/operations/right.svg" alt=""></a>
 
   {% if error_message_vi is defined and error_message_vi %}
     <article role="alert" class="error-banner">
@@ -18,6 +20,7 @@
   {% endif %}
 
   {% set active = active_tab if active_tab is defined and active_tab else 'text' %}
+  <div class="operation-card submit-announcement-card">
   <nav aria-label="Hình thức gửi thông báo" class="submit-tabs">
     <ul>
       <li><a href="/submit?tab=text" role="button" class="{% if active != 'text' %}outline{% endif %}"{% if active == 'text' %} aria-current="page"{% endif %}>Dán nội dung</a></li>
@@ -29,7 +32,7 @@
   </nav>
 
   {% if active == 'url' %}
-    <section class="cq-panel" aria-label="Gửi bằng đường dẫn">
+    <section class="submit-form-panel" aria-label="Gửi bằng đường dẫn">
       <form method="post" action="/submit/url">
         <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
         <label for="input-url">
@@ -48,7 +51,7 @@
       </form>
     </section>
   {% elif active == 'poster' and feature_poster is defined and feature_poster %}
-    <section class="cq-panel" aria-label="Tải ảnh poster">
+    <section class="submit-form-panel" aria-label="Tải ảnh poster">
       <form method="post" action="/submit/poster" enctype="multipart/form-data">
         <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
         <label for="input-poster">
@@ -59,11 +62,11 @@
       </form>
     </section>
   {% else %}
-    <section class="cq-panel" aria-label="Dán nội dung thông báo">
+    <section class="submit-form-panel" aria-label="Dán nội dung thông báo">
       <form method="post" action="/submit/text">
         <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
         <label for="input-raw-text">
-          <strong>Nội dung thông báo (từ 30 đến 20.000 ký tự) *</strong>
+          <strong>Nội dung thông báo</strong>
         </label>
         <textarea
           id="input-raw-text"
@@ -72,11 +75,11 @@
           required
           minlength="30"
           maxlength="20000"
-          placeholder="Dán toàn bộ nội dung thông báo hoạt động tại đây..."
+          placeholder="Dán nội dung thông báo…"
         >{{ prefill_text if prefill_text is defined and prefill_text else '' }}</textarea>
 
         <label for="input-source-url">
-          <strong>Đường dẫn nguồn gốc để đối chiếu (tùy chọn)</strong>
+          <strong>Đường dẫn nguồn gốc (tùy chọn)</strong>
         </label>
         <input
           type="url"
@@ -89,5 +92,6 @@
       </form>
     </section>
   {% endif %}
+  </div>
 </main>
 {% endblock %}

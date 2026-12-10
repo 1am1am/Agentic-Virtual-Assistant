@@ -8,6 +8,40 @@
   if (!modal || !dialog || !modalBody) return;
 
   let lastTrigger = null;
+  let activeDay = null;
+  const gridRegion = document.getElementById("calendar-grid-region");
+  const dayPanel = document.getElementById("calendar-day-selection");
+  const todayMobile = document.getElementById("calendar-mobile-today");
+
+  function selectDay(button) {
+    if (!button || !dayPanel) return;
+    activeDay = button.dataset.calendarDay;
+    const details = gridRegion.querySelector(`template[data-calendar-day-details="${activeDay}"]`);
+    if (!details) return;
+
+    for (const day of gridRegion.querySelectorAll("[data-calendar-day]")) {
+      day.setAttribute("aria-pressed", String(day === button));
+    }
+    dayPanel.replaceChildren(details.content.cloneNode(true));
+    window.htmx?.process(dayPanel);
+  }
+
+  function syncDayPanel() {
+    if (!gridRegion) return;
+    const previous = activeDay && gridRegion.querySelector(`[data-calendar-day="${activeDay}"]`);
+    selectDay(previous || gridRegion.querySelector('[aria-current="date"]') || gridRegion.querySelector("[data-calendar-day]"));
+    const todayLink = gridRegion.querySelector("template[data-calendar-today-mobile]");
+    if (todayMobile && todayLink) {
+      todayMobile.replaceChildren(todayLink.content.cloneNode(true));
+      window.htmx?.process(todayMobile);
+    }
+  }
+
+  gridRegion?.addEventListener("click", event => {
+    const day = event.target.closest("[data-calendar-day]");
+    if (day) selectDay(day);
+  });
+  syncDayPanel();
 
   function focusableInside(root) {
     return Array.from(
@@ -47,6 +81,7 @@
   });
 
   document.body.addEventListener("htmx:afterSwap", event => {
+    if (event.detail?.target === gridRegion) syncDayPanel();
     if (event.detail?.target === modalBody && modalBody.innerHTML.trim() !== "") {
       openModal();
     }

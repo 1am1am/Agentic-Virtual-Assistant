@@ -1,26 +1,23 @@
 {% extends "base.html" %}
 {% from "components/flash.html" import flash %}
-{% from "components/icon.html" import icon %}
 {% block title %}Tài khoản - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/settings.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/settings.css"><link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
 {% block content %}
-<main class="container cq-settings" aria-labelledby="account-title">
+<main class="container cq-settings cq-personal cq-account-final" aria-labelledby="account-title">
   <header class="cq-settings-heading">
     <h1 id="account-title">Tài khoản</h1>
-
   </header>
   {% if notice_vi %}{{ flash([{"level": "success", "text": notice_vi}]) }}{% endif %}
 
   <div class="cq-settings-grid">
-    <section class="cq-panel cq-settings-panel" aria-labelledby="account-info">
+    <section class="cq-personal-card cq-settings-panel" aria-labelledby="account-info">
       <h2 id="account-info">Thông tin đăng nhập</h2>
       <div class="cq-settings-email">
         <dl>
-          <dt>Email đăng nhập</dt>
+          <dt>Email trường</dt>
           <dd>{{ account_email }}</dd>
         </dl>
         <span class="cq-settings-state {{ 'is-verified' if verified_at else 'is-unverified' }}">
-          {{ icon('check' if verified_at else 'info') }}
           {{ "Đã xác minh" if verified_at else "Chưa xác minh" }}
         </span>
       </div>
@@ -37,13 +34,6 @@
         </div>
       {% endif %}
 
-      <dl class="cq-settings-facts">
-        <dt>Vai trò</dt>
-        <dd>{{ "Quản trị viên" if role == "admin" else "Sinh viên" }}</dd>
-        <dt>Ngày tạo tài khoản</dt>
-        <dd>{{ created_at|vn_date }}</dd>
-      </dl>
-
       <form class="cq-settings-form" method="post" action="/account">
         <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
         <label for="account-display-name">Tên hiển thị</label>
@@ -57,11 +47,22 @@
       </form>
     </section>
 
-    <section class="cq-panel cq-settings-panel" aria-labelledby="account-password">
-      <div>
-        <h2 id="account-password">Đổi mật khẩu</h2>
-        <p>Bạn sẽ cần đăng nhập lại trên các thiết bị sau khi đổi mật khẩu.</p>
-      </div>
+    <div class="cq-personal-links">
+      <details class="cq-personal-disclosure"{% if error_area == "password" %} open{% endif %}>
+        <summary class="cq-personal-link">
+          <span class="cq-personal-icon"><img src="/static/figma/personal/info.svg" alt=""></span>
+          <span><strong>Đổi mật khẩu</strong><small>Bảo mật tài khoản</small></span>
+          <img class="cq-personal-chevron" src="/static/figma/personal/right.svg" alt="">
+        </summary>
+        <div class="cq-account-password">
+          <p>Bạn sẽ cần đăng nhập lại trên các thiết bị sau khi đổi mật khẩu.</p>
+      <dl class="cq-settings-facts">
+        <dt>Vai trò</dt>
+        <dd>{{ "Quản trị viên" if role == "admin" else "Sinh viên" }}</dd>
+        <dt>Ngày tạo tài khoản</dt>
+        <dd>{{ created_at|vn_date }}</dd>
+      </dl>
+
       {% if password_changed_at %}
         <p class="cq-settings-meta">Lần đổi gần nhất <time datetime="{{ password_changed_at.isoformat() }}">{{ password_changed_at|vn_date }}</time></p>
       {% endif %}
@@ -83,27 +84,21 @@
                minlength="{{ password_min }}" maxlength="128" autocomplete="new-password">
         <button type="submit" class="secondary outline">Đổi mật khẩu</button>
       </form>
-    </section>
+        </div>
+      </details>
+      <a href="/profile" class="cq-personal-link">
+        <span class="cq-personal-icon"><img src="/static/figma/personal/user.svg" alt=""></span>
+        <span><strong>Hồ sơ sinh viên</strong><small>Cập nhật thông tin và lịch bận</small></span>
+        <img class="cq-personal-chevron" src="/static/figma/personal/right.svg" alt="">
+      </a>
+      {% if discord_settings_enabled %}
+        <a href="/settings/discord" class="cq-personal-link">
+          <span class="cq-personal-icon"><img src="/static/figma/personal/bell.svg" alt=""></span>
+          <span><strong>Discord</strong><small>Quản lý nhắc lịch qua Discord</small></span>
+          <img class="cq-personal-chevron" src="/static/figma/personal/right.svg" alt="">
+        </a>
+      {% endif %}
+    </div>
   </div>
-
-  <section class="cq-tray cq-tray--mint cq-settings-links" aria-labelledby="account-services">
-    <h2 id="account-services">Hồ sơ và kết nối</h2>
-    <div class="cq-settings-row">
-      <div>
-        <h3>Hồ sơ sinh viên</h3>
-        <p>Thông tin cá nhân và lịch bận.</p>
-      </div>
-      <a href="/profile" role="button" class="secondary outline">Cập nhật hồ sơ</a>
-    </div>
-    {% if discord_settings_enabled %}
-    <div class="cq-settings-row">
-      <div>
-        <h3>Discord</h3>
-        <p>Nhận lời nhắc qua Discord.</p>
-      </div>
-      <a href="/settings/discord" role="button" class="secondary outline">Cài đặt Discord</a>
-    </div>
-    {% endif %}
-  </section>
 </main>
 {% endblock %}

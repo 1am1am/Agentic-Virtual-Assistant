@@ -1,14 +1,13 @@
 {# /notifications | Owner: M4 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
 {% block title %}Thông báo — CampusQuest{% endblock %}
 
 {% macro notifications_main() %}
-  <main id="notifications-page" class="container cq-page-narrow">
+  <main id="notifications-page" class="container cq-personal cq-notifications-final">
     <header>
       <h1>Thông báo</h1>
-      <p>
-        <strong>{{ unread_count }}</strong> chưa đọc
-      </p>
+      <p>Bạn có {{ unread_count }} thông báo chưa đọc.</p>
       <nav aria-label="Bộ lọc thông báo">
         <ul>
           <li><a href="/notifications"{% if not unread_only %} aria-current="page"{% endif %}>Tất cả</a></li>
@@ -17,35 +16,34 @@
         {% if unread_count > 0 %}
           <form method="post" action="/notifications/read-all" hx-post="/notifications/read-all" hx-target="#notifications-page" hx-swap="outerHTML" hx-disabled-elt="find button">
             <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-            <button type="submit">Đọc tất cả</button>
+            <button type="submit" class="secondary outline">Đánh dấu tất cả đã đọc</button>
           </form>
         {% endif %}
       </nav>
     </header>
 
     {% if notifications %}
-      <section aria-label="Danh sách thông báo">
+      <section class="cq-personal-card cq-notification-list" aria-label="Danh sách thông báo">
         {% for item in notifications %}
           <article data-notification-id="{{ item.id }}" data-read="{{ 'true' if item.read else 'false' }}">
             <header>
-              <span>{{ item.type_label }}</span>
               {% if not item.read %}
                 <mark>Chưa đọc</mark>
               {% else %}
                 <small>Đã đọc</small>
               {% endif %}
-              <small>· {{ item.time_label }}</small>
+              <time>{{ item.time_label }}</time>
             </header>
             <h2>{{ item.title_vi }}</h2>
             <p>{{ item.message_vi }}</p>
             <footer>
               {% if item.link %}
-                <a href="{{ item.link }}">Xem chi tiết</a>
+                <a href="{{ item.link }}">Xem chi tiết <img src="/static/figma/personal/right.svg" alt=""></a>
               {% endif %}
               {% if not item.read %}
                 <form method="post" action="/notifications/{{ item.id }}/read" hx-post="/notifications/{{ item.id }}/read" hx-target="#notifications-page" hx-swap="outerHTML" hx-disabled-elt="find button">
                   <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-                  <button type="submit">Đánh dấu đã đọc</button>
+                  <button type="submit" class="cq-notification-read">Đánh dấu đã đọc</button>
                 </form>
               {% endif %}
             </footer>

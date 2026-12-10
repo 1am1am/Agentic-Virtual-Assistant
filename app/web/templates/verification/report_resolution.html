@@ -3,32 +3,41 @@
 {% from "components/icon.html" import icon %}
 
 {% block title %}Xử lý báo sai thông tin - CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/operations.css">{% endblock %}
 
 {% block content %}
-<main class="container cq-page-narrow report-resolution-page" data-task-id="{{ task.id }}">
-  <header>
-    <h1>Xử lý báo cáo sai thông tin hoạt động</h1>
-    <p>Hoạt động: <a href="/activities/{{ activity.id }}"><strong>{{ activity.title }}</strong></a></p>
+<main class="container operation-workspace report-resolution-page" data-task-id="{{ task.id }}">
+  <a class="operation-back" href="/tasks"><img src="/static/img/operations/right.svg" alt="">Cần kiểm tra</a>
+  <header class="operation-heading">
+    <h1>Xử lý báo cáo sai thông tin</h1>
+    <p><a href="/activities/{{ activity.id }}"><strong>{{ activity.title }}</strong></a> · Báo cáo về thông tin hoạt động.</p>
   </header>
 
   {% set rf = task.payload.report_field %}
   {% set rf_key = rf.value if rf and rf.value is defined else (rf or '') %}
+  <div class="confirmation-split-grid">
+  <section class="confirmation-form-column">
+  <div class="operation-card">
   <article class="report-summary-card">
-    <h2>Mục được báo sai: {{ field_labels.get(rf, rf_key) if field_labels is defined else rf_key }}</h2>
+    <h2>{{ field_labels.get(rf, rf_key) if field_labels is defined else rf_key }}</h2>
     {% if task.payload.suggestions %}
-      <h3>Giá trị đề xuất từ sinh viên:</h3>
-      <ul>
-        {% for sug in task.payload.suggestions %}
-          <li><strong>{{ sug.value }}</strong> ({{ sug.users }} sinh viên đề xuất)</li>
-        {% endfor %}
-      </ul>
+      <div class="report-value-grid">
+        <div class="report-value-box">
+          <small>Thông tin hiện tại</small>
+          <strong>{{ activity.location_text or activity.organizer or activity.title }}</strong>
+        </div>
+        <div class="report-value-box report-value-box--proposed">
+          <small>Giá trị đề xuất ({{ task.payload.suggestions[0].users }} sinh viên)</small>
+          <strong>{{ task.payload.suggestions[0].value }}</strong>
+        </div>
+      </div>
     {% else %}
       <p>Sinh viên báo thông tin mục này chưa chính xác (không kèm giá trị đề xuất cụ thể).</p>
     {% endif %}
   </article>
 
   {% set prefill_val = task.payload.suggestions[0].value if task.payload.suggestions else '' %}
-  <form method="post" action="/reports/{{ task.id }}">
+  <form method="post" action="/reports/{{ task.id }}" class="report-resolution-form">
     <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
     {% if error_message_vi %}<div role="alert" class="error-banner form-errors" tabindex="-1">{{ icon("alert") }}<p><strong>{{ error_message_vi }}</strong></p></div>{% endif %}
     {% set report_errors = (field_errors|default({})).values()|list %}
@@ -51,9 +60,28 @@
     {%- elif rf_key == 'eligibility' %}<small id="corrected-value-help" class="cq-hint">Ví dụ "Tất cả sinh viên" hoặc "Sinh viên năm 1 khoa CNTT".</small>{% endif %}
     {% if report_errors %}<small id="corrected-value-error" class="cq-field-error">{{ icon("x") }}<span>{% for message in report_errors %}{{ message }}{% if not loop.last %} {% endif %}{% endfor %}</span></small>{% endif %}
     <div class="report-resolution-actions">
-      <button type="submit" name="decision" value="accept" class="btn-primary">Chấp nhận và cập nhật</button>
-      <button type="submit" name="decision" value="keep" class="secondary outline" formnovalidate>Giữ nguyên thông tin hiện tại</button>
+      <button type="submit" name="decision" value="accept" class="btn-primary">Chấp nhận đề xuất</button>
+      <button type="submit" name="decision" value="keep" class="secondary outline" formnovalidate>Giữ thông tin hiện tại</button>
     </div>
   </form>
+  </div>
+  </section>
+
+  <aside class="confirmation-source-column">
+    <section class="operation-card operation-aside">
+      <h2>Báo cáo từ cộng đồng</h2>
+      {% if task.payload.suggestions %}
+        <ul>
+          {% for sug in task.payload.suggestions %}
+            <li><strong>{{ sug.value }}</strong> ({{ sug.users }} sinh viên đề xuất)</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p>Chưa có đề xuất giá trị cụ thể từ sinh viên.</p>
+      {% endif %}
+      <a href="/tasks" role="button" class="outline">Quay lại danh sách</a>
+    </section>
+  </aside>
+  </div>
 </main>
 {% endblock %}

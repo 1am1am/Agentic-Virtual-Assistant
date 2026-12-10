@@ -2,11 +2,11 @@
    Context: groups ([(status, label, [ParticipationDTO])]), activities (id -> ActivityDTO), evidence (pid -> items),
    status_labels, role_labels, show_add_to_calendar. #}
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="/static/css/m8.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/m8.css"><link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
 {% block title %}Theo dõi hoạt động{% endblock %}
 {% block content %}
 <main class="container">
-<div class="tracker-page">
+<div class="tracker-page cq-personal">
 <header class="cq-page-head">
   <h1>Theo dõi</h1>
   <p>Quản lý đăng ký, tham gia và minh chứng.</p>
@@ -15,7 +15,7 @@
 {% if any_items %}
   <div class="cq-tracker-filters" data-tracker-filters role="group" aria-label="Lọc hoạt động theo dõi" hidden>
     <button type="button" class="secondary outline" data-tracker-filter="all" aria-pressed="true">Tất cả</button>
-    <button type="button" class="secondary outline" data-tracker-filter="active" aria-pressed="false">Đang theo dõi</button>
+    <button type="button" class="secondary outline" data-tracker-filter="active" aria-pressed="false">Sắp tới</button>
     <button type="button" class="secondary outline" data-tracker-filter="attended" aria-pressed="false">Đã tham gia</button>
   </div>
   <p class="empty-state" data-tracker-empty role="status" hidden>Chưa có hoạt động trong nhóm này.</p>
@@ -29,14 +29,17 @@
     </div>
   </div>
 {% endif %}
+{% set visible = namespace(first=true) %}
 {% for status, label, items in groups %}
   <section data-tracker-group="{{ status }}"{% if not items %} hidden{% endif %}>
-    <h2>{{ label }} (<span data-tracker-count>{{ items | length }}</span>)</h2>
+    <h2 class="visually-hidden">{{ label }} (<span data-tracker-count>{{ items | length }}</span>)</h2>
     {% for p in items %}
       {% set activity = activities.get(p.activity.id) %}
       {% set evidence_items = evidence.get(p.id, []) %}
       {% set error = None %}
+      {% set expanded = visible.first %}
       {% include "tracker/item.html" %}
+      {% set visible.first = false %}
     {% endfor %}
   </section>
 {% endfor %}

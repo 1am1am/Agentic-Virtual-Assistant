@@ -2,18 +2,17 @@
    Context: profile, faculties, campuses, formats, tags, terms, term, errors, saved, slots, weekdays,
    intervals, google_connected, privacy_warning, developing. Private page (PRO-01). #}
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="/static/css/m8.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/m8.css"><link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
 {% block title %}Hồ sơ{% endblock %}
 {% block content %}
 <main class="container">
-<div class="cq-profile">
+<div class="cq-profile cq-personal">
 <header class="cq-page-head">
   <h1>Hồ sơ của bạn</h1>
-  <p>Thông tin riêng tư, chỉ bạn thấy.</p>
 </header>
 <div class="cq-profile-grid">
 
-<section id="profile-form" class="cq-panel">
+<section id="profile-form" class="cq-personal-card">
   <h2>Hồ sơ sinh viên</h2>
   {% if saved %}<p role="status">✓ Đã lưu hồ sơ.</p>{% endif %}
   {% if errors %}<p class="cq-error" role="alert">Hồ sơ chưa hợp lệ. Vui lòng kiểm tra các ô được đánh dấu.</p>{% endif %}
@@ -24,16 +23,42 @@
   </form>
 </section>
 
-<section class="cq-panel cq-profile-schedule" aria-labelledby="profile-schedule-title">
-<h2 id="profile-schedule-title">Lịch bận</h2>
-<p class="cq-muted">{{ term.name }}</p>
-{% set next_path = "/profile" %}
-{% include "profile/busy_slots.html" %}
-{% include "profile/busy_preview.html" %}
-{% set slots = None %}{% set message = None %}
-{% include "profile/timetable.html" %}
-</section>
+<div class="cq-personal-links">
+  <details id="profile-schedule" class="cq-personal-disclosure">
+    <summary class="cq-personal-link">
+      <span class="cq-personal-icon"><img src="/static/figma/personal/clock.svg" alt=""></span>
+      <span><strong>Lịch bận</strong><small>Lịch học và các khoảng bận</small></span>
+      <img class="cq-personal-chevron" src="/static/figma/personal/right.svg" alt="">
+    </summary>
+    <section class="cq-profile-schedule" aria-label="Lịch bận">
+      <p class="cq-muted">{{ term.name }}</p>
+      {% set next_path = "/profile" %}
+      {% include "profile/busy_slots.html" %}
+      {% include "profile/busy_preview.html" %}
+      {% set slots = None %}{% set message = None %}
+      {% include "profile/timetable.html" %}
+    </section>
+  </details>
+  <a href="/account" class="cq-personal-link">
+    <span class="cq-personal-icon"><img src="/static/figma/personal/user.svg" alt=""></span>
+    <span><strong>Tài khoản</strong><small>Tên hiển thị và mật khẩu</small></span>
+    <img class="cq-personal-chevron" src="/static/figma/personal/right.svg" alt="">
+  </a>
+  <a href="/calendar/settings" class="cq-personal-link">
+    <span class="cq-personal-icon"><img src="/static/figma/personal/calendar.svg" alt=""></span>
+    <span><strong>{{ "Google Calendar" if google_connected else "Kết nối Google Calendar" }}</strong><small>Kiểm tra trùng lịch</small></span>
+    <img class="cq-personal-chevron" src="/static/figma/personal/right.svg" alt="">
+  </a>
+</div>
 </div>
 </div>
 </main>
+<script>
+  document.querySelectorAll(".cq-profile-choice details").forEach(group => {
+    group.addEventListener("change", () => {
+      const selected = Array.from(group.querySelectorAll("input:checked"), input => input.labels[0].textContent.trim());
+      group.querySelector("summary").textContent = selected.join(", ") || "— Chưa chọn —";
+    });
+  });
+</script>
 {% endblock %}

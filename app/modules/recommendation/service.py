@@ -106,6 +106,7 @@ def _to_summary(activity: ActivityDTO) -> ActivitySummaryDTO:
         tags=list(activity.tags),
         status=activity.status,
         overall_basis=activity.overall_basis,
+        schedule_postponed=activity.schedule_postponed,
     )
 
 

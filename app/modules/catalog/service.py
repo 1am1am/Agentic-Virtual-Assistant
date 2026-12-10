@@ -3360,7 +3360,7 @@ class _AdminCatalog:
         ascending = (model.created_at.asc(), model.id.asc())
         descending = (model.created_at.desc(), model.id.desc())
         if nearest_event_first:
-            now = datetime.now(UTC)
+            now = timeutil.now()
             upcoming_first = case(
                 (and_(model.start_at.is_not(None), model.start_at >= now), 0),
                 (model.start_at.is_not(None), 1),

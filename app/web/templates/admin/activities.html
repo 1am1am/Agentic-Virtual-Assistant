@@ -4,6 +4,8 @@
 {% block title %}Hoạt động và báo sai - CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
 {% block content %}
+<div class="admin-shell">
+{% include "admin/_rail.html" %}
 <main class="container cq-admin-workspace" aria-labelledby="activity-list-title">
   <header class="cq-page-head">
     <a class="cq-admin-back" href="/admin">Khu vực quản trị</a>
@@ -174,4 +176,5 @@
   </section>
   {% endif %}
 </main>
+</div>
 {% endblock %}

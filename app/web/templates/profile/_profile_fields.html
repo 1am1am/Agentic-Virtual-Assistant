@@ -11,6 +11,8 @@
   "interest_tags": profile.interest_tags,
   "current_term_id": profile.current_term_id or "",
 } %}
+<div class="cq-profile-fields">
+  <div>
 <label for="faculty_code">Khoa</label>
 <select id="faculty_code" name="faculty_code" {% if errors.faculty_code %}aria-invalid="true" aria-describedby="err-faculty_code"{% endif %}>
   <option value="">— Chưa chọn —</option>
@@ -20,37 +22,43 @@
 </select>
 {% if errors.faculty_code %}<small class="cq-error" id="err-faculty_code">{{ errors.faculty_code }}</small>{% endif %}
 
-<label for="cohort">Khóa (ví dụ: K2024)</label>
+  </div>
+  <div>
+<label for="cohort">Khóa tuyển sinh</label>
 <input id="cohort" name="cohort" value="{{ f.cohort or '' }}" maxlength="20"
        {% if errors.cohort %}aria-invalid="true" aria-describedby="err-cohort"{% endif %}>
 {% if errors.cohort %}<small class="cq-error" id="err-cohort">{{ errors.cohort }}</small>{% endif %}
 
-<fieldset {% if errors.preferred_campus_codes %}aria-invalid="true" aria-describedby="err-preferred_campus_codes"{% endif %}>
-  <legend>Cơ sở ưu tiên</legend>
-  {% for code, name in campuses.items() %}
-    <label><input type="checkbox" name="preferred_campus_codes" value="{{ code }}"
-      {% if code in f.preferred_campus_codes %}checked{% endif %}> {{ name }}</label>
+  </div>
+  {% set choices = [
+    ("preferred_campus_codes", "Cơ sở ưu tiên", campuses.items(), f.preferred_campus_codes),
+    ("preferred_formats", "Hình thức ưu tiên", formats, f.preferred_formats),
+    ("interest_tags", "Loại hoạt động quan tâm", tags, f.interest_tags),
+  ] %}
+  {% for field, label, options, selected in choices %}
+    {% if onboarding_basics|default(false) %}
+      {% for value in selected %}<input type="hidden" name="{{ field }}" value="{{ value }}">{% endfor %}
+    {% else %}
+      <div class="cq-profile-choice">
+        <span id="label-{{ field }}">{{ label }}</span>
+        <details{% if errors.get(field) %} open{% endif %}>
+          {% set selection = namespace(labels=[]) %}
+          {% for value, option in options %}
+            {% if value in selected %}{% set selection.labels = selection.labels + [option] %}{% endif %}
+          {% endfor %}
+          <summary aria-labelledby="label-{{ field }} value-{{ field }}" id="value-{{ field }}">{{ selection.labels|join(", ") or "— Chưa chọn —" }}</summary>
+          <fieldset aria-labelledby="label-{{ field }}"{% if errors.get(field) %} aria-invalid="true" aria-describedby="err-{{ field }}"{% endif %}>
+            {% for value, option in options %}
+              <label><input type="checkbox" name="{{ field }}" value="{{ value }}"{% if value in selected %} checked{% endif %}> {{ option }}</label>
+            {% endfor %}
+            {% if errors.get(field) %}<small class="cq-error" id="err-{{ field }}">{{ errors[field] }}</small>{% endif %}
+          </fieldset>
+        </details>
+      </div>
+    {% endif %}
   {% endfor %}
-  {% if errors.preferred_campus_codes %}<small class="cq-error" id="err-preferred_campus_codes">{{ errors.preferred_campus_codes }}</small>{% endif %}
-</fieldset>
-
-<fieldset>
-  <legend>Hình thức ưu tiên</legend>
-  {% for value, label in formats %}
-    <label><input type="checkbox" name="preferred_formats" value="{{ value }}"
-      {% if value in f.preferred_formats %}checked{% endif %}> {{ label }}</label>
-  {% endfor %}
-</fieldset>
-
-<fieldset>
-  <legend>Loại hoạt động bạn quan tâm</legend>
-  {% for value, label in tags %}
-    <label><input type="checkbox" name="interest_tags" value="{{ value }}"
-      {% if value in f.interest_tags %}checked{% endif %}> {{ label }}</label>
-  {% endfor %}
-</fieldset>
-
 {% if terms %}
+<div>
 <label for="current_term_id">Học kỳ đang xem</label>
 <select id="current_term_id" name="current_term_id" {% if errors.current_term_id %}aria-invalid="true" aria-describedby="err-current_term_id"{% endif %}>
   <option value="">Học kỳ hiện tại (tự động)</option>
@@ -59,4 +67,6 @@
   {% endfor %}
 </select>
 {% if errors.current_term_id %}<small class="cq-error" id="err-current_term_id">{{ errors.current_term_id }}</small>{% endif %}
+</div>
 {% endif %}
+</div>

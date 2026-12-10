@@ -1,13 +1,18 @@
 {# /regulation with test banner | Owner: M4 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
 {% from "components/icon.html" import icon, nav_icon %}
+{% block head %}<link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
 {% block title %}Quy chế Điểm Rèn Luyện — CampusQuest{% endblock %}
 {% block content %}
-  <main class="container cq-reg-page">
+  <main class="container cq-personal cq-reg-page cq-reg-final">
+    <header class="cq-page-head cq-reg-title">
+      <a href="/dashboard" class="cq-reg-back"><img src="/static/figma/personal/right.svg" alt=""> ĐRL của tôi</a>
+      <h1>Quy định ĐRL</h1>
+      {% if active_regulation %}
+        <p>{{ category_sections | length }} tiêu chí · Tổng tối đa {{ "%g"|format(active_regulation.total_max) }} điểm.</p>
+      {% endif %}
+    </header>
     {% if active_regulation is none %}
-      <header class="cq-page-head">
-        <h1>Quy chế Điểm Rèn Luyện</h1>
-      </header>
       <article class="empty-state" role="status">
         <h2>Chưa có quy định ĐRL được kích hoạt</h2>
         <p>Hệ thống chưa có phiên bản quy chế nào đang hoạt động. Liên hệ phụ trách quy chế để nạp và kích hoạt bản quy chế chính thức.</p>
@@ -20,70 +25,23 @@
         </article>
       {% endif %}
 
-      <section class="cq-reg-hero" aria-label="Thông tin chung về quy chế">
-        <div class="cq-reg-hero__top">
-          <div class="cq-reg-hero__copy">
-            <span class="cq-reg-eyebrow">
-              {{ icon("check") if not active_regulation.is_test_fixture else icon("alert") }}
-              {{ "Quy chế chính thức đang áp dụng" if not active_regulation.is_test_fixture else "Phiên bản quy chế thử nghiệm" }}
-            </span>
-            <h1>Quy chế Điểm Rèn Luyện</h1>
-            <p class="cq-reg-hero__name">{{ active_regulation.name }}</p>
-          </div>
-          <div class="cq-reg-hero__cta">
-            <a href="/dashboard" role="button" class="cq-btn-on-dark">Xem bảng điểm ĐRL</a>
-          </div>
-        </div>
-        <dl class="cq-reg-meta-strip">
-          <div>
-            <dt>Mã phiên bản</dt>
-            <dd>{{ active_regulation.code }}</dd>
-          </div>
-          <div>
-            <dt>Phạm vi tính điểm</dt>
-            <dd>{{ term_scope_label }}</dd>
-          </div>
-          <div>
-            <dt>Trần tổng điểm</dt>
-            <dd>{{ "%g"|format(active_regulation.total_max) }} điểm</dd>
-          </div>
-          <div>
-            <dt>Số nhóm tiêu chí</dt>
-            <dd>{{ category_sections | length }} nhóm</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section class="cq-reg-overview" aria-label="Bảng nhóm tiêu chí và trần điểm">
-        <div class="cq-reg-section-head">
-          <h2>Các nhóm tiêu chí &amp; trần điểm</h2>
-          <span class="cq-reg-sum-pill">Tổng trần các nhóm: <strong>{{ "%g"|format(category_sum) }}</strong> / {{ "%g"|format(active_regulation.total_max) }} điểm</span>
-        </div>
-
-        <div class="cq-reg-cat-grid" role="region" aria-label="Tiêu chí trong quy định">
+      <section class="cq-personal-card cq-reg-overview" aria-label="Bảng nhóm tiêu chí và trần điểm">
+        <h2>Tiêu chí đánh giá</h2>
+        <ul class="cq-reg-overview-list">
           {% for section in category_sections %}
-            {% set idx_cls = ((loop.index0 % 5) + 1) %}
-            {% set share_pct = ((section.category.max_points / active_regulation.total_max * 100) | round(0) | int) if active_regulation.total_max > 0 else 0 %}
-            <a class="cq-reg-cat-card cq-reg-accent--{{ idx_cls }}" href="#cat-{{ section.category.code }}">
-              <div class="cq-reg-cat-card__top">
-                <span class="cq-reg-cat-code cq-drl-fill--{{ idx_cls }}">{{ section.category.code }}</span>
-                <strong class="cq-reg-cat-max">{{ "%g"|format(section.category.max_points) }} đ</strong>
-              </div>
-              <p class="cq-reg-cat-name">{{ section.category.name }}</p>
-              <div class="cq-reg-cat-bar" aria-hidden="true">
-                <span class="cq-drl-fill--{{ idx_cls }}" style="inline-size: {{ [share_pct, 100] | min }}%"></span>
-              </div>
-              <span class="cq-reg-cat-foot">{{ section.rules | length }} quy tắc · {{ share_pct }}% tổng điểm</span>
-            </a>
+            <li>
+              <a href="#cat-{{ section.category.code }}" data-reg-overview="{{ section.category.code }}">
+                <span class="cq-reg-overview-code">{{ section.category.code }}</span>
+                <span>{{ section.category.name }}</span>
+                <strong>{{ "%g"|format(section.category.max_points) }} đ</strong>
+              </a>
+            </li>
           {% endfor %}
-        </div>
+        </ul>
       </section>
-
-      <section class="cq-reg-rules-section" aria-label="Chi tiết quy tắc và trích dẫn">
-        <div class="cq-reg-section-head">
-          <h2>Quy tắc tính điểm và căn cứ</h2>
-        </div>
-
+      <details id="reg-rule-details" class="cq-reg-rules-section">
+        <summary>Quy tắc tính điểm và căn cứ</summary>
+        <p>{{ active_regulation.name }} · {{ active_regulation.code }} · {{ term_scope_label }}</p>
         <div class="cq-panel cq-reg-toolbar" role="region" aria-label="Lọc nhanh quy tắc ĐRL">
           <div class="cq-reg-chips" role="tablist" aria-label="Lọc theo nhóm tiêu chí">
             <button type="button" class="cq-reg-chip is-active" data-reg-cat="all" role="tab" aria-selected="true">Tất cả</button>
@@ -144,7 +102,7 @@
             </article>
           {% endfor %}
         </div>
-      </section>
+      </details>
     {% endif %}
   </main>
 
@@ -196,6 +154,17 @@
     });
 
     if (searchInput) searchInput.addEventListener('input', applyFilter);
+
+    var rules = document.getElementById('reg-rule-details');
+    document.querySelectorAll('[data-reg-overview]').forEach(function (link) {
+      link.addEventListener('click', function () {
+        rules.open = true;
+        var chip = chips.find(function (c) { return c.dataset.regCat === link.dataset.regOverview; });
+        if (searchInput) searchInput.value = '';
+        if (chip) chip.click();
+      });
+    });
+    if (location.hash.startsWith('#cat-')) rules.open = true;
   })();
   </script>
 {% endblock %}

@@ -429,8 +429,7 @@ def test_public_search_catalog_flow_with_items_and_navigation(orm_bundle: Any):
 
     # Page structure & title
     assert "<title>Danh mục hoạt động - CampusQuest</title>" in html
-    assert "Tổng cộng: <strong>25</strong> hoạt động" in html
-    assert "(Trang 2/3)" in html
+    assert '<p class="results-count">25 hoạt động</p>' in html
 
     # Filter form pre-population
     assert 'value="Khoa học"' in html
@@ -543,8 +542,8 @@ def test_public_search_stale_page_navigation_preserves_repeated_filters(
     # Accurate unavailable page messaging
     assert "Trang không khả dụng" in html
     assert "Trang 2" in html
-    assert f"Tổng cộng: <strong>{total}</strong> hoạt động" in html
-    assert f"Trang 2/{total_pages} - không khả dụng" in html
+    assert f'<p class="results-count">{total} hoạt động</p>' in html
+    assert f"{total_pages} trang với tổng cộng {total} hoạt động" in html
 
     # True-zero message MUST NOT be present
     assert "Không có hoạt động nào phù hợp với bộ lọc hiện tại của bạn." not in html

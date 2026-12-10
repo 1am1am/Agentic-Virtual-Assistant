@@ -166,7 +166,7 @@ def test_catalogue_date_overlap_and_past_toggle(make_client, session_factory, fr
 
     upcoming = results("/activities", params=filters)
     assert row_ids(upcoming) == [ids["Ongoing"]]
-    assert upcoming.select_one(".results-count strong").text == "2"
+    assert upcoming.select_one(".results-count").get_text(strip=True) == "2 hoạt động"
     assert row_ids(results("/activities", params=filters | {"page": 2})) == [ids["Only start"]]
     page_two = results("/activities", params=filters | {"page": 2})
     toggle = page_two.find("a", string="Xem cả hoạt động đã diễn ra")["href"]
@@ -174,7 +174,7 @@ def test_catalogue_date_overlap_and_past_toggle(make_client, session_factory, fr
         key: [value] for key, value in (filters | {"page": "1", "include_past": "true"}).items()
     }
     history = results(toggle)
-    assert history.select_one(".results-count strong").text == "3"
+    assert history.select_one(".results-count").get_text(strip=True) == "3 hoạt động"
     found = row_ids(history)
     for page in (2, 3):
         found += row_ids(
@@ -183,9 +183,9 @@ def test_catalogue_date_overlap_and_past_toggle(make_client, session_factory, fr
     assert found == [ids["Ongoing"], ids["Only start"], ids["Ended during date"]]
     assert (
         results(history.find("a", string="Ẩn hoạt động đã diễn ra")["href"])
-        .select_one(".results-count strong")
-        .text
-        == "2"
+        .select_one(".results-count")
+        .get_text(strip=True)
+        == "2 hoạt động"
     )
 
     # Calendar and other consumers of the public service still filter by start date.

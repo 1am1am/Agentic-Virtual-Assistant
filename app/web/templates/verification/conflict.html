@@ -4,6 +4,7 @@
 {% from "verification/_diff.html" import render_diff_segments, diff_legend, diff_full_text_details %}
 
 {% block title %}Xác nhận cập nhật hoạt động - CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/operations.css">{% endblock %}
 
 {% macro field_error(base, message) -%}
   {% if message %}<small id="{{ base }}-error" class="cq-field-error">{{ icon("x") }}<span>{{ message }}</span></small>{% endif %}
@@ -46,8 +47,9 @@
 {% set is_merge = merge_mode|default(false) %}
 {% set diffs = conflict_diffs|default({}) %}
 {% set notice_action = submitted.get('notice_action', '' if submitted else 'keep') %}
-<main class="container cq-page-narrow conflict-resolution-page" data-activity-id="{{ view.activity.id }}" data-merge-mode="{{ 'true' if is_merge else 'false' }}">
-  <header class="cq-page-head">
+<main class="container operation-workspace conflict-resolution-page" data-activity-id="{{ view.activity.id }}" data-merge-mode="{{ 'true' if is_merge else 'false' }}">
+  <a class="operation-back" href="/tasks"><img src="/static/img/operations/right.svg" alt="">Cần kiểm tra</a>
+  <header class="operation-heading">
     {% if is_merge and view.candidate %}
       <h1>Chọn thông tin khi gộp hoạt động</h1>
       <p>Thông báo vừa gửi có một số thông tin khác với hoạt động đã có <strong>{{ view.candidate.title }}</strong>. Chọn <strong>Giữ giá trị hiện tại</strong> hay <strong>Lấy giá trị mới</strong> cho từng mục thay đổi.</p>
@@ -60,18 +62,13 @@
   {% if is_merge and view.candidate %}
     <div class="confirm-step-nav">
       <span>Bạn đã chọn: <strong>Cùng hoạt động</strong> với "{{ view.candidate.title }}".</span>
-      <a href="/confirm/{{ view.activity.id }}">Quay lại chọn Cùng / Khác</a>
+      <a class="operation-text-link" href="/confirm/{{ view.activity.id }}">Quay lại chọn Cùng / Khác</a>
     </div>
   {% endif %}
 
-  {% if view.source_text %}
-    <details open class="source-reference-box">
-      <summary><strong>Nội dung thông báo cập nhật</strong></summary>
-      <pre class="raw-source-text">{{ view.source_text }}</pre>
-    </details>
-  {% endif %}
-
-  <form method="post" action="/confirm/{{ view.activity.id }}" class="conflict-resolution-form">
+  <div class="confirmation-split-grid">
+  <section class="confirmation-form-column">
+  <form method="post" action="/confirm/{{ view.activity.id }}" class="conflict-resolution-form operation-card">
     <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
     <input type="hidden" name="is_activity" value="true">
     {% if is_merge %}
@@ -169,5 +166,22 @@
       </form>
     </section>
   {% endif %}
+  </section>
+  <aside class="confirmation-source-column" aria-label="Nội dung thông báo và hoạt động liên quan">
+    {% if view.source_text %}
+      <details open class="operation-card operation-aside source-reference-box">
+        <summary><strong>Nội dung thông báo cập nhật</strong></summary>
+        <pre class="raw-source-text">{{ view.source_text }}</pre>
+      </details>
+    {% endif %}
+    {% if view.candidate %}
+      <section class="operation-card operation-aside">
+        <h2>Hoạt động đã có</h2>
+        <p>{{ view.candidate.title }}</p>
+        <a href="/activities/{{ view.candidate.id }}" role="button" class="outline">Xem hoạt động đã có</a>
+      </section>
+    {% endif %}
+  </aside>
+  </div>
 </main>
 {% endblock %}

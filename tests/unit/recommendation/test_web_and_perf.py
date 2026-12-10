@@ -96,6 +96,8 @@ def test_recommendation_routes_render_escape_xss_and_hide_persists(
         title="<script>alert(1)</script> Hội thảo XSS",
         organizer="<img src=x onerror=alert(2)>",
         tags=[ActivityTag.CAREER],
+        start_at=vn(2026, 11, 29, 19, 0),
+        end_at=vn(2026, 11, 29, 21, 0),
     )
     act_ok = make_activity(
         id=aid_ok,
@@ -170,6 +172,17 @@ def test_recommendation_routes_render_escape_xss_and_hide_persists(
         assert filtered.status_code == 200
         assert "Workshop Kỹ năng Hợp lệ" in filtered.text
         assert "Hội thảo XSS" not in filtered.text
+
+        for params in (
+            {"q": "ky nang"},
+            {"topic": "academic"},
+            {"campus": "online"},
+            {"period": "week"},
+        ):
+            filtered = client.get("/recommendations", params=params)
+            assert filtered.status_code == 200
+            assert "Workshop Kỹ năng Hợp lệ" in filtered.text
+            assert "Hội thảo XSS" not in filtered.text, params
 
         partial = client.get(f"/partials/for-me/{aid_ok}", headers=HTMX)
         assert partial.status_code == 200

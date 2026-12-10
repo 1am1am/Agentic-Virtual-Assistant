@@ -1,7 +1,7 @@
-{# activity_card(activity, extras=None, show_cta=None) | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{# Activity summary with an optional compact catalog layout and optional caller actions. #}
 {% from "components/badge.html" import basis_badge, postponed_badge, status_badge %}
 {% from "components/icon.html" import icon %}
-{% macro activity_card(activity, extras=None, show_cta=None) %}
+{% macro activity_card(activity, extras=None, show_cta=None, compact=false) %}
 {% set render_cta = (extras is none) if show_cta is none else show_cta %}
 {% set start_str = none %}
 {% if activity.start_at is not none and not (activity.schedule_postponed | default(false)) %}
@@ -23,7 +23,7 @@
       {% if activity.schedule_postponed | default(false) %}
         {{ postponed_badge() }}
       {% endif %}
-      {% if activity.status %}
+      {% if activity.status and (not compact or activity.status != 'published') %}
         {{ status_badge(activity.status) }}
       {% endif %}
     </div>
@@ -105,11 +105,11 @@
     {% endif %}
   </ul>
 
-  {% if activity.summary %}
+  {% if activity.summary and not compact %}
     <p class="activity-summary">{{ activity.summary }}</p>
   {% endif %}
 
-  {% if activity.tags and activity.tags | length > 1 %}
+  {% if activity.tags and activity.tags | length > 1 and not compact %}
   <div class="activity-footer-tags">
     <div class="activity-tags-list">
       {% for tag in activity.tags[1:] %}
@@ -145,6 +145,8 @@
       {% endif %}
     </div>
   {% endif %}
+
+  {% if caller is defined %}{{ caller() }}{% endif %}
 
   {% if render_cta %}
   <div class="activity-card__footer">

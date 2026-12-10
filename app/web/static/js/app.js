@@ -14,6 +14,10 @@
   let submitted = new WeakSet();
   let failedPath;
   const hideNextFocus = new WeakMap();
+  body.addEventListener("change", event => {
+    const select = event.target.closest("select[data-submit-filter]");
+    select?.form?.requestSubmit();
+  });
   const filters = document.querySelector("[data-collapse-mobile]");
   if (filters && !location.search && matchMedia("(max-width: 55.99rem)").matches) {
     filters.open = false;
@@ -231,41 +235,51 @@
   }
 
   const menuToggle = document.querySelector(".site-menu-toggle");
+  const siteDrawer = document.getElementById("site-drawer");
   const siteNav = document.getElementById("site-nav");
-  if (menuToggle && siteNav) {
-    menuToggle.addEventListener("click", () => {
-      const open = menuToggle.getAttribute("aria-expanded") === "true";
-      menuToggle.setAttribute("aria-expanded", String(!open));
-      siteNav.classList.toggle("is-open", !open);
-    });
-    document.addEventListener("click", event => {
-      if (
-        menuToggle.getAttribute("aria-expanded") === "true" &&
-        !siteNav.contains(event.target) &&
-        !menuToggle.contains(event.target)
-      ) {
-        menuToggle.setAttribute("aria-expanded", "false");
-        siteNav.classList.remove("is-open");
-      }
-    });
+  const account = document.querySelector(".site-user");
+  const scrim = document.querySelector(".site-user-scrim");
+
+  function setDrawer(open) {
+    if (!menuToggle || !siteDrawer) return;
+    menuToggle.setAttribute("aria-expanded", String(open));
+    menuToggle.setAttribute("aria-label", open ? "Đóng menu điều hướng" : "Mở menu điều hướng");
+    siteDrawer.classList.toggle("is-open", open);
+    siteNav?.classList.toggle("is-open", open);
   }
 
+  function closeAccount(restoreFocus = false) {
+    if (!account?.open) return;
+    account.open = false;
+    if (restoreFocus) account.querySelector("summary").focus();
+  }
+
+  if (menuToggle && siteDrawer) {
+    menuToggle.addEventListener("click", () => {
+      const open = menuToggle.getAttribute("aria-expanded") === "true";
+      closeAccount();
+      setDrawer(!open);
+    });
+    matchMedia("(min-width: 68rem)").addEventListener("change", () => setDrawer(false));
+  }
+
+  account?.addEventListener("toggle", () => {
+    if (account.open) setDrawer(false);
+    if (scrim) scrim.hidden = !account.open;
+  });
+  account?.querySelector(".site-user-close")?.addEventListener("click", () => closeAccount(true));
+  scrim?.addEventListener("click", () => closeAccount(true));
+
   document.addEventListener("click", event => {
-    const openAccount = document.querySelector(".site-user[open]");
-    if (openAccount && !openAccount.contains(event.target)) {
-      openAccount.open = false;
-    }
+    if (!account?.contains(event.target)) closeAccount();
+    if (!siteDrawer?.contains(event.target) && !menuToggle?.contains(event.target)) setDrawer(false);
   });
 
   body.addEventListener("keydown", event => {
-    const account = event.target.closest(".site-user[open]");
-    if (account && event.key === "Escape") {
-      account.open = false;
-      account.querySelector("summary").focus();
-    }
-    if (event.key === "Escape" && menuToggle && siteNav && siteNav.classList.contains("is-open")) {
-      menuToggle.setAttribute("aria-expanded", "false");
-      siteNav.classList.remove("is-open");
+    if (event.key !== "Escape") return;
+    if (account?.open) closeAccount(true);
+    if (siteDrawer?.classList.contains("is-open")) {
+      setDrawer(false);
       menuToggle.focus();
     }
   });
