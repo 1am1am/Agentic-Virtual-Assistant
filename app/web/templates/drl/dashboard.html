@@ -67,8 +67,8 @@
           <div class="cq-target-progress__head">
             <div>
               <h2>Mục tiêu học kỳ</h2>
-              <strong>{{ summary.total_expected_min | points }} / {{ summary.target_total | points }} điểm</strong>
-              <p>{% if gap_after_potential < summary.gap %}Còn thiếu {{ "%g"|format(gap_after_potential) }} điểm nếu tính cả Tiềm năng.{% else %}ĐRL dự kiến · {{ [pct_target, 100] | min }}% mục tiêu{% endif %}</p>
+              <strong class="cq-target-value">{{ summary.target_total | points }} / 100</strong>
+              <p>Dự kiến {{ summary.total_expected_min | points }} điểm · {{ [pct_target, 100] | min }}% mục tiêu{% if gap_after_potential < summary.gap %}<br>Tiềm năng còn thiếu {{ "%g"|format(gap_after_potential) }} điểm{% endif %}</p>
             </div>
             <span class="cq-target-gap-pill">Thiếu {{ "%g"|format(summary.gap) }} đ</span>
           </div>

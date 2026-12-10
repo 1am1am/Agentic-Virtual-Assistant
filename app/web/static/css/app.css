@@ -228,19 +228,19 @@ fieldset legend { color: var(--cq-ink); font-weight: 600; }
 
 /* --- header and navigation (Eventure UI v3: violet rounded bar on desktop, white bar + drawer on mobile) --- */
 .site-header {
-  position: sticky; inset-block-start: 0; z-index: 30;
+  position: sticky; inset-block-start: 0; z-index: 30; padding: 0;
   background: var(--cq-surface); border-block-end: 1px solid var(--cq-rule);
 }
 .container { width: min(calc(100% - 2 * var(--cq-gutter)), var(--cq-width)); max-inline-size: var(--cq-width); padding-inline: 0; margin-inline: auto; }
 .site-shell { position: relative; }
 .site-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--cq-s2) var(--cq-s3); min-block-size: 4rem; }
-.site-menu-toggle {
+.site-bar .site-menu-toggle {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   inline-size: var(--cq-tap); block-size: var(--cq-tap); padding: 0; margin: 0;
   background: var(--cq-surface); border: 1px solid var(--cq-rule); border-radius: var(--cq-radius);
   color: var(--cq-ink); box-shadow: none;
 }
-.site-menu-toggle:hover { background: var(--cq-paper-2); border-color: var(--cq-rule-strong); }
+.site-bar .site-menu-toggle:hover { background: var(--cq-paper-2); border-color: var(--cq-rule-strong); }
 .site-brand {
   display: inline-flex; align-items: center; gap: var(--cq-s2); min-block-size: var(--cq-tap);
   color: var(--cq-ink); font-size: var(--cq-text-lg); font-weight: 700; letter-spacing: -.03em; text-decoration: none;
@@ -380,7 +380,7 @@ details.site-user[open] > ul.site-user-menu { display: flex; }
     border-radius: 18px; box-shadow: var(--cq-shadow-header);
   }
   .site-header--authed .site-bar { display: contents; }
-  .site-header--authed .site-menu-toggle { display: none; }
+  .site-header--authed .site-bar .site-menu-toggle { display: none; }
   .site-header--authed .site-brand { grid-column: 1; grid-row: 1; color: var(--cq-action-ink); }
   .site-header--authed .cq-brand-mark { background: var(--cq-header-pill-hover); color: var(--cq-action-ink); border: 1px solid var(--cq-header-border); }
   .site-header--authed .site-nav {
