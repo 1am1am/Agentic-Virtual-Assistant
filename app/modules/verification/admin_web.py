@@ -354,7 +354,7 @@ def _edit_page(
             "fields": _EDIT_FIELDS,
             "values": {**_stored_values(activity, regulation), **values},
             "format_labels": _FORMAT_LABELS,
-            "regulation": regulation,
+            "drl_regulation": regulation,
             "drl_prefilled": bool(_stored_drl(activity, regulation)["drl_category"]),
             "error": error,
             "preview": preview,

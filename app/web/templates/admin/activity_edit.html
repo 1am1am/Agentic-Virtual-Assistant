@@ -49,8 +49,8 @@
     </div>
     <fieldset class="cq-admin-drl-edit" aria-describedby="drl-edit-hint">
       <legend>Nhóm và điểm ĐRL</legend>
-      {% if regulation %}
-      <p id="drl-edit-hint">Chỉ chọn nhóm có trong quy chế <strong>{{ regulation.code }}</strong>; điểm không vượt mức tối đa của nhóm. Giá trị này được lưu là <strong>do quản trị viên đặt</strong> và thay cho điểm AI đọc từ thông báo. Để trống cả ba ô để bỏ điểm đã đặt.</p>
+      {% if drl_regulation %}
+      <p id="drl-edit-hint">Chỉ chọn nhóm có trong quy chế <strong>{{ drl_regulation.code }}</strong>; điểm không vượt mức tối đa của nhóm. Giá trị này được lưu là <strong>do quản trị viên đặt</strong> và thay cho điểm AI đọc từ thông báo. Để trống cả ba ô để bỏ điểm đã đặt.</p>
       {% if activity.explicit_drl and not drl_prefilled %}
       <p class="cq-admin-drl-note">Thông báo đang có {{ activity.explicit_drl | length }} mục ĐRL ghi rõ:
         {% for claim in activity.explicit_drl %}{{ claim.category_text or "chưa rõ nhóm" }} – {{ claim.points_text }}{% if not loop.last %}; {% endif %}{% endfor %}.
@@ -61,7 +61,7 @@
           <label for="edit-drl_category">Nhóm ĐRL</label>
           <select id="edit-drl_category" name="drl_category">
             <option value="">Chưa đặt</option>
-            {% for category in regulation.categories %}
+            {% for category in drl_regulation.categories %}
             <option value="{{ category.code }}"{% if values.drl_category == category.code %} selected{% endif %}>{{ category.code }} – {{ category.name }} (tối đa {{ category.max_points | points }})</option>
             {% endfor %}
           </select>
