@@ -260,7 +260,7 @@
       closeAccount();
       setDrawer(!open);
     });
-    matchMedia("(min-width: 68rem)").addEventListener("change", () => setDrawer(false));
+    matchMedia("(min-width: 75rem)").addEventListener("change", () => setDrawer(false));
   }
 
   account?.addEventListener("toggle", () => {

@@ -10,9 +10,9 @@ Bản [Eventure trong Figma](https://www.figma.com/design/2DnFPG6kMwobIgabcyMjul
 
 ## Danh mục và hình ảnh
 
-Danh mục lấy nhịp đọc từ trang Khám phá của Dribbble. Ô tìm kiếm đứng cạnh tiêu đề, bộ lọc nằm sát kết quả và mỗi thẻ đặt ảnh trước thông tin hoạt động. Trên điện thoại, tiêu đề ngắn và các bộ lọc xếp dọc để đưa danh sách lên sớm. [Dribbble](https://dribbble.com/)
+Danh mục lấy nhịp đọc từ trang Khám phá của Dribbble. Ô tìm kiếm nằm trong thanh điều hướng, bộ lọc ở ngay trên lưới, ảnh đặt trước tiêu đề và thời gian. Lưới có tới bốn cột ở màn hình rộng. Trên điện thoại, ô tìm kiếm tách dòng dưới tên CampusQuest. [Dribbble](https://dribbble.com/)
 
-Nền trắng, chữ đen và một màu đỏ gạch giúp các nút chính dễ tìm. Tiêu đề ngắn dùng Barlow Condensed có dấu tiếng Việt, còn giao diện dùng Be Vietnam Pro. Lưới đặt ảnh minh họa cạnh tiêu đề, ngày, nơi tổ chức, hạn đăng ký và căn cứ ĐRL của từng hoạt động. Hoạt động tạm hoãn hoặc chưa có lịch giữ nguyên nhãn trạng thái. [Barlow Condensed](https://fonts.google.com/specimen/Barlow+Condensed)
+Nền trắng, chữ màu mực và điểm nhấn đỏ gạch giúp các nút chính dễ tìm. Không gian trắng phân tách các thẻ. Mỗi thẻ hiển thị ngày giờ, cơ sở hoặc địa điểm và hạn đăng ký khi có. Trang chi tiết tách các thông tin này bằng nhãn riêng và để căn cứ ĐRL cùng nguồn thông tin trong phần mở rộng. Hoạt động tạm hoãn hoặc chưa có lịch giữ nguyên nhãn trạng thái. [Barlow Condensed](https://fonts.google.com/specimen/Barlow+Condensed)
 
 Hình được lưu cục bộ dưới dạng WebP. Ảnh danh mục minh họa thể loại hoạt động. Ảnh trang chào chụp Tòa I ở cơ sở Nguyễn Văn Cừ và được ghi nhận theo CC0 1.0. [Ảnh HCMUS](https://commons.wikimedia.org/wiki/File:T%C3%B2a_nh%C3%A0_I_Tr%C6%B0%E1%BB%9Dng_%C4%90%E1%BA%A1i_h%E1%BB%8Dc_Khoa_h%E1%BB%8Dc_T%E1%BB%B1_nhi%C3%AAn_(C%C6%A1_s%E1%BB%9F_227_Nguy%E1%BB%85n_V%C4%83n_C%E1%BB%AB).jpg)
 

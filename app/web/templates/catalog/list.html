@@ -1,27 +1,15 @@
 {# Catalog list page with search filters | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
 {% from "components/activity_card.html" import activity_card %}
-{% from "components/icon.html" import nav_icon %}
+{% from "components/activity_search.html" import activity_search %}
 
 {% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
 {% block title %}Danh mục hoạt động - CampusQuest{% endblock %}
 
+{% block site_search %}{{ activity_search(query.text or '', quick_preserve, catalog=true) }}{% endblock %}
 {% block content %}
 <main class="container catalog-page">
-  <header class="catalog-header">
-    <div>
-      <p class="cq-campus-kicker">Lịch sinh viên HCMUS</p>
-      <h1>Khám phá hoạt động</h1>
-    </div>
-    <form method="get" action="/activities" class="catalog-search" id="catalog-quick-form" role="search">
-      {{ nav_icon('search') }}
-      <label for="filter-text" class="visually-hidden">Tìm hoạt động</label>
-      <input type="search" id="filter-text" name="text" value="{{ query.text or '' }}" placeholder="Tên hoạt động">
-      <button type="submit">Tìm kiếm</button>
-      {% for name, value in quick_preserve %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
-    </form>
-  </header>
-
+  <h1 class="visually-hidden">Khám phá hoạt động</h1>
   {% set campus_short_labels = {'nvc': 'Nguyễn Văn Cừ', 'linh_trung': 'Linh Trung'} %}
   <div class="catalog-layout">
   <section class="catalog-filters-section" aria-label="Bộ lọc tìm kiếm">

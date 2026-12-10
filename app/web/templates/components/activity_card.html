@@ -1,6 +1,6 @@
 {# Activity summary with an optional compact catalog layout and optional caller actions. #}
 {% from "components/badge.html" import basis_badge, postponed_badge, status_badge %}
-{% from "components/icon.html" import icon, nav_icon %}
+{% from "components/icon.html" import icon %}
 {% macro activity_card(activity, extras=None, show_cta=None, compact=false, cover_index=0) %}
 {% set render_cta = (extras is none) if show_cta is none else show_cta %}
 {% set start_str = none %}
@@ -36,11 +36,48 @@
               {{ icon('calendar') }}
             {% endif %}
           </span>
-          <span class="activity-card__title-line"><span>{{ activity.title }}</span>{{ nav_icon('right') }}</span>
+          <span class="activity-card__title-line clamp-2">{{ activity.title }}</span>
         </a>
       </h3>
     </header>
-  {% endif %}
+    <dl class="activity-card__facts">
+      <div>
+        <dt class="visually-hidden">Thời gian</dt>
+        <dd class="activity-card__date">
+          {% if activity.schedule_postponed | default(false) %}
+            Tạm hoãn · Chưa có lịch mới
+          {% elif start_str %}
+            {% set date_and_time = start_str.split(' · ', 1) %}
+            {{ date_and_time[0].split(', ', 1)[-1] }}
+            {%- if date_and_time | length > 1 %} · {{ date_and_time[1] }}{% else %} · Chưa rõ giờ{% endif -%}
+            {%- if activity.end_at is not none %}
+              {% set end_date = (activity.end_at | vn_date).split(', ', 1)[-1] %}
+              {% if end_date == date_and_time[0].split(', ', 1)[-1] %}
+                {%- if date_and_time | length > 1 %}–{{ (activity.end_at | vn_datetime).split(' · ', 1)[-1] }}{% endif -%}
+              {% else %}
+                – {{ end_date }}{% if date_and_time | length > 1 %} · {{ (activity.end_at | vn_datetime).split(' · ', 1)[-1] }}{% endif %}
+              {% endif %}
+            {% endif %}
+          {% else %}
+            Chưa rõ thời gian
+          {% endif %}
+        </dd>
+      </div>
+      <div>
+        <dt class="visually-hidden">Địa điểm</dt>
+        <dd class="activity-card__place">{{ (activity.campus_code | campus_label) if activity.campus_code else 'Chưa rõ địa điểm' }}</dd>
+      </div>
+      {% if activity.registration_deadline is not none %}
+      <div>
+        <dt class="visually-hidden">Hạn đăng ký</dt>
+        <dd class="activity-card__deadline">Đăng ký đến {{ (activity.registration_deadline | vn_datetime).split(', ', 1)[-1] }}</dd>
+      </div>
+      {% endif %}
+    </dl>
+    {% if activity.status and activity.status != 'published' %}
+      <div class="activity-meta-badges">{{ status_badge(activity.status) }}</div>
+    {% endif %}
+  {% else %}
   <div class="activity-card__top">
     <div class="activity-meta-badges">
       {% if first_tag_val %}
@@ -54,7 +91,7 @@
       {% if activity.schedule_postponed | default(false) %}
         {{ postponed_badge() }}
       {% endif %}
-      {% if activity.status and (not compact or activity.status != 'published') %}
+      {% if activity.status %}
         {{ status_badge(activity.status) }}
       {% endif %}
     </div>
@@ -75,7 +112,6 @@
     {% endif %}
   </div>
 
-  {% if not compact %}
   <div class="activity-card__hero">
     <header class="activity-card__head">
       <h3 class="activity-title">
@@ -83,8 +119,6 @@
       </h3>
     </header>
   </div>
-
-  {% endif %}
 
   <ul class="activity-card__meta-list">
     <li class="activity-card__meta-row">
@@ -139,11 +173,11 @@
     {% endif %}
   </ul>
 
-  {% if activity.summary and not compact %}
+  {% if activity.summary %}
     <p class="activity-summary">{{ activity.summary }}</p>
   {% endif %}
 
-  {% if activity.tags and activity.tags | length > 1 and not compact %}
+  {% if activity.tags and activity.tags | length > 1 %}
   <div class="activity-footer-tags">
     <div class="activity-tags-list">
       {% for tag in activity.tags[1:] %}
@@ -178,6 +212,8 @@
         </ul>
       {% endif %}
     </div>
+  {% endif %}
+
   {% endif %}
 
   {% if caller is defined %}{{ caller() }}{% endif %}

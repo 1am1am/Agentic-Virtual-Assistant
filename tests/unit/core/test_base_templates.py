@@ -140,11 +140,18 @@ def test_anonymous_visitors_see_only_the_brand() -> None:
     assert page.find("form") is None
 
 
-def test_guests_browsing_the_catalogue_get_a_login_button() -> None:
+def test_guests_browsing_the_catalogue_get_public_navigation_and_search() -> None:
     page = soup(render(current_path="/activities/123"))
     login = page.select_one('.site-tools a[href^="/login"]')
     assert login is not None and login["href"] == "/login?next=/activities/123"
-    assert page.find("nav") is None and page.find("form") is None
+    nav = page.select_one(".site-guest-nav")
+    assert [a["href"] for a in nav.find_all("a")] == ["/activities", "/about"]
+    assert page.select_one('.site-tools a[href="/register"]') is not None
+    form = page.select_one('form[role="search"]')
+    assert form["method"] == "get" and form["action"] == "/activities"
+    assert form.select_one('input[name="text"]') is not None
+    assert page.select_one(".site-drawer, .site-user") is None
+    assert page.select_one('form[method="post"]') is None
     assert soup(render(current_path="/privacy")).find(class_="site-tools") is None
 
 

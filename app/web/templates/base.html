@@ -2,7 +2,8 @@
     banner, flash region, page content, footer with the regulation. Pico.css + app.css; HTMX with the CSRF header.
     Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md §2, §5 | Status: implemented (T1.7 chunk B)
 
-    BLOCKS  title    text of <title> (pages write their own, e.g. "Hoạt động - CampusQuest")
+    BLOCKS  site_search  search form in the shared header.
+            title    text of <title> (pages write their own, e.g. "Hoạt động - CampusQuest")
             head     extra <link> / <meta> (for example a page-specific stylesheet)
             content  page body. The PAGE brings its own <main>; this layout wraps it in <div id="content">.
             scripts  extra <script> tags at the end of <body>
@@ -18,6 +19,7 @@
 {%- block fragment %}{% endblock -%}
 {%- else -%}
 {%- from "components/flash.html" import flash -%}
+{%- from "components/activity_search.html" import activity_search -%}
 {%- from "components/icon.html" import icon, brand_mark, nav_icon -%}
 {%- set authed = is_authenticated|default(false) -%}
 {%- set path = current_path|default("") -%}
@@ -67,7 +69,10 @@
           {{ nav_icon("menu") }}
         </button>
         {% endif %}
-        <a class="site-brand" href="/"{% if path == "/" %} aria-current="page"{% endif %}><span class="cq-brand-mark">{{ brand_mark() }}</span>CampusQuest</a>
+        <a class="site-brand" href="/"{% if path == "/" %} aria-current="page"{% endif %}>CampusQuest</a>
+        {% block site_search %}
+          {% if authed or path.startswith('/activities/') %}{{ activity_search() }}{% endif %}
+        {% endblock %}
         {% if authed %}
         <div class="site-tools">
           {% with tasks=none %}{% include "components/open_tasks.html" %}{% endwith %}
@@ -148,8 +153,13 @@
         </div>
         {% elif path == "/about" or path == "/activities" or path.startswith("/activities/") %}
         {# Guests may browse the catalogue (2026-12-08): offer the way in. #}
+        <nav class="site-guest-nav" aria-label="Điều hướng chính">
+          <a href="/activities"{% if path.startswith('/activities') %} aria-current="page"{% endif %}>Hoạt động</a>
+          <a href="/about"{% if path == '/about' %} aria-current="page"{% endif %}>Giới thiệu</a>
+        </nav>
         <div class="site-tools">
-          <a href="/login?next={{ path|urlencode }}" role="button" class="outline">Đăng nhập</a>
+          <a href="/register" class="site-signup">Đăng ký</a>
+          <a href="/login?next={{ path|urlencode }}" class="site-signin">Đăng nhập</a>
         </div>
         {% endif %}
       </div>
