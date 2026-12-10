@@ -392,7 +392,8 @@ details.site-user[open] > ul.site-user-menu { display: flex; }
 .site-drawer :is(.site-nav a, .site-drawer-footer a):hover { color: var(--cq-action-ink); background: var(--cq-header-pill-hover); }
 .site-drawer :is(.site-nav a, .site-drawer-footer a)[aria-current="page"] { color: var(--cq-action-ink); background: var(--cq-action-deep); font-weight: 600; }
 .site-drawer :is(.site-nav a, .site-drawer-footer a):focus-visible { outline: 3px solid var(--cq-action-ink); outline-offset: -3px; }
-.site-drawer .site-drawer-brand { padding: 0; gap: var(--cq-s2); min-block-size: 2rem; font-size: 1.125rem; font-weight: 700; color: var(--cq-action-ink); }
+.site-drawer a.site-drawer-brand { padding: 0; gap: var(--cq-s2); min-block-size: 2rem; font-size: 1.125rem; font-weight: 700; color: var(--cq-action-ink); }
+.site-drawer .site-nav a { margin-inline: 0; }
 .site-drawer-brand .cq-brand-mark { background: var(--cq-action-soft); }
 .site-drawer .site-drawer-brand + .site-nav { margin-block-start: var(--cq-s8); }
 .site-drawer-footer { margin-block-start: auto; padding-block-start: var(--cq-s3); border-block-start: 1px solid var(--cq-header-border); }
