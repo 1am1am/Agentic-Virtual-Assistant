@@ -1,18 +1,49 @@
 {# Activity summary with an optional compact catalog layout and optional caller actions. #}
 {% from "components/badge.html" import basis_badge, postponed_badge, status_badge %}
-{% from "components/icon.html" import icon %}
-{% macro activity_card(activity, extras=None, show_cta=None, compact=false) %}
+{% from "components/icon.html" import icon, nav_icon %}
+{% macro activity_card(activity, extras=None, show_cta=None, compact=false, cover_index=0) %}
 {% set render_cta = (extras is none) if show_cta is none else show_cta %}
 {% set start_str = none %}
 {% if activity.start_at is not none and not (activity.schedule_postponed | default(false)) %}
   {% set start_str = (activity.start_at | vn_datetime) if activity.start_has_time else (activity.start_at | vn_date) %}
 {% endif %}
-<article class="activity-card" data-activity-id="{{ activity.id }}">
+{% set first_tag = activity.tags[0] if activity.tags else none %}
+{% set first_tag_val = first_tag.value if first_tag.value is defined else first_tag %}
+<article class="activity-card{% if compact %} activity-card--catalog{% endif %}" data-activity-id="{{ activity.id }}">
+  {% if compact %}
+    <header class="activity-card__head">
+      <h3 class="activity-title">
+        <a href="/activities/{{ activity.id }}">
+          {% set cover_groups = {
+            'career': ('notes', 'atrium', 'team'),
+            'academic_seminar': ('lecture', 'library', 'auditorium'),
+            'workshop_skills': ('notes', 'team', 'lecture'),
+            'competition_academic': ('team', 'library', 'lecture'),
+            'volunteer': ('community',),
+            'community_service': ('community',),
+            'environment': ('community',),
+            'sports': ('sports',),
+            'competition_sports': ('sports',)
+          } %}
+          {% set covers = cover_groups.get(first_tag_val, ()) %}
+          <span class="activity-card__cover{% if not covers %} activity-card__cover--text{% endif %}" aria-hidden="true">
+            {% if covers %}
+              {% set cover = covers[cover_index % (covers | length)] %}
+              <img src="/static/img/catalog/{{ cover }}.webp" alt="" width="768" height="480"{% if cover_index > 2 %} loading="lazy"{% endif %}>
+            {% elif first_tag_val %}
+              <span>{{ first_tag_val | tag_label }}</span>
+            {% else %}
+              {{ icon('calendar') }}
+            {% endif %}
+          </span>
+          <span class="activity-card__title-line"><span>{{ activity.title }}</span>{{ nav_icon('right') }}</span>
+        </a>
+      </h3>
+    </header>
+  {% endif %}
   <div class="activity-card__top">
     <div class="activity-meta-badges">
-      {% if activity.tags %}
-        {% set first_tag = activity.tags[0] %}
-        {% set first_tag_val = first_tag.value if first_tag.value is defined else first_tag %}
+      {% if first_tag_val %}
         <a href="/activities?tags={{ first_tag_val | urlencode }}" class="badge badge-tag badge-tag--primary">{{ first_tag_val | tag_label }}</a>
       {% endif %}
       {% if activity.overall_basis == "mixed" %}
@@ -44,6 +75,7 @@
     {% endif %}
   </div>
 
+  {% if not compact %}
   <div class="activity-card__hero">
     <header class="activity-card__head">
       <h3 class="activity-title">
@@ -51,6 +83,8 @@
       </h3>
     </header>
   </div>
+
+  {% endif %}
 
   <ul class="activity-card__meta-list">
     <li class="activity-card__meta-row">

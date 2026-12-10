@@ -1,13 +1,17 @@
 {# Student home (/) | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
+{% from "components/icon.html" import nav_icon %}
 {% block title %}Trang chủ - CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/discovery.css">{% endblock %}
 {% block content %}
 <main class="container cq-discovery-home">
-  <h1>Dành cho bạn</h1>
+  <header class="cq-discovery-home-head">
+    <h1>Dành cho bạn</h1>
+    <a href="/activities" class="cq-discovery-home-browse">Khám phá hoạt động {{ nav_icon('right') }}</a>
+  </header>
 
   <div class="cq-discovery-home-grid">
-    <section class="cq-discovery-home-card" aria-labelledby="home-upcoming-title">
+    <section class="cq-discovery-home-card cq-discovery-upcoming" aria-labelledby="home-upcoming-title">
       <h2 id="home-upcoming-title">Sắp diễn ra</h2>
       {% if next_activity %}
         <p class="cq-discovery-next-title">{{ next_activity.title }}</p>

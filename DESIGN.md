@@ -8,20 +8,37 @@ Bản [Eventure trong Figma](https://www.figma.com/design/2DnFPG6kMwobIgabcyMjul
 
 Đọc [AGENTS.md](AGENTS.md) để biết phạm vi thay đổi, [quy ước frontend](docs/modules/Frontend_and_User_Interface.md) cho nhãn và hành vi, và [style guide T1.7](docs/notes/t1-7-style-guide.md) cho cách tích hợp Jinja và HTMX. Tài liệu này ghi quy tắc thị giác dùng chung cho các màn hình.
 
+## Danh mục và hình ảnh
+
+Danh mục lấy nhịp đọc từ trang Khám phá của Dribbble. Ô tìm kiếm đứng cạnh tiêu đề, bộ lọc nằm sát kết quả và mỗi thẻ đặt ảnh trước thông tin hoạt động. Trên điện thoại, tiêu đề ngắn và các bộ lọc xếp dọc để đưa danh sách lên sớm. [Dribbble](https://dribbble.com/)
+
+Nền trắng, chữ đen và một màu đỏ gạch giúp các nút chính dễ tìm. Tiêu đề ngắn dùng Barlow Condensed có dấu tiếng Việt, còn giao diện dùng Be Vietnam Pro. Lưới đặt ảnh minh họa cạnh tiêu đề, ngày, nơi tổ chức, hạn đăng ký và căn cứ ĐRL của từng hoạt động. Hoạt động tạm hoãn hoặc chưa có lịch giữ nguyên nhãn trạng thái. [Barlow Condensed](https://fonts.google.com/specimen/Barlow+Condensed)
+
+Hình được lưu cục bộ dưới dạng WebP. Ảnh danh mục minh họa thể loại hoạt động. Ảnh trang chào chụp Tòa I ở cơ sở Nguyễn Văn Cừ và được ghi nhận theo CC0 1.0. [Ảnh HCMUS](https://commons.wikimedia.org/wiki/File:T%C3%B2a_nh%C3%A0_I_Tr%C6%B0%E1%BB%9Dng_%C4%90%E1%BA%A1i_h%E1%BB%8Dc_Khoa_h%E1%BB%8Dc_T%E1%BB%B1_nhi%C3%AAn_(C%C6%A1_s%E1%BB%9F_227_Nguy%E1%BB%85n_V%C4%83n_C%E1%BB%AB).jpg)
+
+### Nguồn ảnh danh mục
+
+Các ảnh dưới đây dùng [Unsplash License](https://unsplash.com/license).
+
+- Sổ tay của Clay Banks và kiến trúc của Sara Ruffoni. [Sổ tay](https://unsplash.com/photos/n9AaeihA9HI) · [Kiến trúc](https://unsplash.com/photos/FrKXwkAoW2g)
+- Nhóm sinh viên của Vitaly Gariev và giảng đường của Zsófia Hajnal. [Nhóm sinh viên](https://unsplash.com/photos/8gAbl776pc0) · [Giảng đường](https://unsplash.com/photos/I8PUo5Xk8DU)
+- Thư viện của Kris Tian và hội trường của Renaldo Kodra. [Thư viện](https://unsplash.com/photos/KQpe0PJ5S7k) · [Hội trường](https://unsplash.com/photos/9dela-to5c4)
+- Hoạt động tình nguyện của Vitaly Gariev và cầu lông của Irish83. [Tình nguyện](https://unsplash.com/photos/WwWPcQkzHPk) · [Cầu lông](https://unsplash.com/photos/07HijgJPKrM)
+
 ## Tokens và bố cục
 
 [app.css](app/web/static/css/app.css) là nguồn giá trị của token `--cq-*`. Dùng token theo vai trò để một thay đổi ở hệ thiết kế đi qua mọi trang.
 
 | Thành phần | Cách dùng |
 | --- | --- |
-| Nền và bề mặt | `--cq-paper` cho nền, `--cq-surface` cho panel và nhãn trắng, `--cq-tray-mint` và `--cq-tray-cream` cho nhóm nội dung. Viền mảnh và bóng nhẹ đủ để phân lớp. |
+| Nền và bề mặt | `--cq-paper` cho nền, `--cq-surface` cho panel và nhãn trắng, `--cq-tray-mint` và `--cq-tray-cream` cho nhóm nội dung. Dùng viền mảnh để phân lớp và bóng nhẹ cho menu nổi. |
 | Chữ | `--cq-font` dùng Be Vietnam Pro lưu trong repo, với các trọng lượng 400, 500 và 600. Dùng thang `--cq-text-*`; nội dung thường ở `1rem`. Giờ, ngày và điểm dùng số có độ rộng đều. |
 | Màu hành động | `--cq-action` cho nút chính, `--cq-action-deep` cho hover và cạnh nút, `--cq-mint` cho lựa chọn. Cảnh báo, lỗi, xác nhận và thông tin dùng các token ngữ nghĩa riêng. |
-| Kích thước | Dùng thang `--cq-s*` theo bước 4 px. Container tối đa `100rem` với lề co giãn từ 16–24 px. Bo góc 10 px cho control, 14 px cho panel, pill cho badge. Nút và ô nhập dùng `--cq-tap` (`2.75rem`). |
+| Kích thước | Dùng thang `--cq-s*` theo bước 4 px. Container mặc định tối đa `71.75rem` với lề tối thiểu 16 px. Bo góc 10 px cho control, 14 px cho panel, pill cho badge. Nút và ô nhập dùng `--cq-tap` (`2.75rem`). |
 
 - Trang đầy đủ dùng [base.html](app/web/templates/base.html), tự khai báo một `<main class="container">` và một tiêu đề chính. Form và nội dung hẹp có thể dùng `.cq-page-narrow` hoặc mẫu trang xác thực. Giữ shell chung, nhãn điều hướng và `aria-current`.
 - Danh sách thời gian dùng `.cq-tray` và hàng trắng với cột giờ, tiêu đề, thông tin cần quyết định và hành động nếu có. Xem [activity card](app/web/templates/components/activity_card.html). Khi hẹp, xếp các phần theo thứ tự đọc. Bảng rộng cuộn trong `.table-scroll`.
-- Dùng nút chính tím, nút phụ dạng viền và liên kết cho điều hướng. Ưu tiên dùng lại [component chung](app/web/templates/components/) và CSS theo phạm vi module. Thay đổi token, shell hoặc component chung cần phối hợp với M1 hoặc chủ component.
+- Dùng nút chính màu mực hoặc đỏ gạch, nút phụ dạng viền và liên kết cho điều hướng. Ưu tiên dùng lại [component chung](app/web/templates/components/) và CSS theo phạm vi module. Thay đổi token, shell hoặc component chung cần phối hợp với M1 hoặc chủ component.
 
 ## Trạng thái và khả năng tiếp cận
 
@@ -33,11 +50,13 @@ Bản [Eventure trong Figma](https://www.figma.com/design/2DnFPG6kMwobIgabcyMjul
 - Khi chỉnh template, giữ route, tên field, CSRF, autoescape và cơ chế HTMX của luồng hiện có. Kiểm tra trạng thái tải, danh sách trống, phản hồi thành công và lỗi `422` với form hoặc partial có liên quan.
 - Bỏ badge trang trí, emoji thay icon, gradient lòe loẹt, card lồng nhiều tầng và chỉ số minh họa tự thêm. Dành không gian cho thời gian, nguồn dữ liệu và hành động mà sinh viên thực sự cần.
 
-## Cách dùng ba skill
+## Cách dùng skill thiết kế
 
 1. **[Hallmark](https://github.com/Nutlope/hallmark)** đặt nền thị giác. Lấy Dose làm tham chiếu cho chất liệu và nhịp bố cục, rồi bám bộ token và mẫu CampusQuest trong repo.
 2. **[Taste Skill](https://github.com/Leonxlnx/taste-skill)** rà thứ tự đọc, độ rõ của hành động, câu chữ và bố cục trên trình duyệt. Dùng dữ liệu đại diện của luồng đang làm.
 3. **[Unslop](https://github.com/heydamir/unslop)** rà lượt cuối theo thứ tự khoảng cách, màu, icon, câu chữ, chữ, bố cục, chi tiết, hình ảnh và chuyển động. Giữ những chi tiết phục vụ tác vụ hoặc truyền đạt trạng thái.
+
+4. **UI UX Pro Max** hỗ trợ rà phân cấp chữ, lưới co giãn, tương phản và dấu hiệu focus trên web.
 
 Khi skill gợi ý đổi font, theme, stack hoặc cấu trúc trang, dùng bộ quy tắc CampusQuest và luồng hiện có để quyết định.
 

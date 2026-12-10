@@ -502,3 +502,105 @@
   .cq-discovery-about-action { inline-size: 100%; }
   .cq-discovery-about-card, .cq-discovery-about-grid--two .cq-discovery-about-card { min-block-size: 0; }
 }
+
+/* Public introduction and the student's daily overview. */
+.cq-landing-intro {
+  display: grid;
+  gap: var(--cq-s6) clamp(var(--cq-s6), 5vw, 4rem);
+  align-items: center;
+}
+.cq-landing-copy h1 {
+  margin-block: 0 var(--cq-s4);
+  font-family: var(--cq-display);
+  font-size: clamp(3.25rem, 6.25vw, 6rem);
+  font-weight: 700;
+  line-height: .98;
+  letter-spacing: -.03em;
+}
+.cq-landing-copy .cq-campus-kicker { color: var(--cq-signal); }
+.cq-landing .cq-campus-photo img {
+  border-radius: var(--cq-s1);
+  aspect-ratio: 4 / 3;
+  object-position: 45% center;
+}
+.cq-landing-copy > p:not(.cq-campus-kicker) {
+  max-inline-size: 42ch;
+  margin-block-end: var(--cq-s5);
+  color: var(--cq-muted);
+}
+.cq-landing-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cq-s2);
+  min-block-size: var(--cq-tap);
+  padding: var(--cq-s2) var(--cq-s4);
+  border: 1px solid var(--cq-signal);
+  border-radius: var(--cq-radius);
+  background: var(--cq-signal);
+  color: var(--cq-action-ink);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color var(--cq-dur) var(--cq-ease), color var(--cq-dur) var(--cq-ease);
+}
+.cq-landing-cta:hover { background: var(--cq-signal-hover); color: var(--cq-action-ink); text-decoration: none; }
+.cq-landing-cta--secondary { border-color: var(--cq-rule-strong); background: var(--cq-surface); color: var(--cq-action-deep); }
+.cq-landing-cta--secondary:hover { background: var(--cq-mint); color: var(--cq-action-deep); }
+.cq-landing-login { display: inline-flex; align-items: center; min-block-size: var(--cq-tap); }
+.cq-landing-features, .cq-landing-privacy {
+  margin-block-start: clamp(var(--cq-s8), 6vw, 4.25rem);
+  padding-block-start: var(--cq-s6);
+  border-block-start: 1px solid var(--cq-rule);
+}
+.cq-landing-feature-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cq-s5) var(--cq-s8);
+  padding: 0;
+  margin: 0;
+}
+.cq-landing-feature-list li { list-style: none; margin: 0; }
+.cq-landing-feature-list .cq-icon { color: var(--cq-action); margin-block-end: var(--cq-s2); }
+.cq-landing-feature-list h3 { margin-block-end: var(--cq-s2); font-size: var(--cq-text-lg); }
+.cq-landing-feature-list p { margin: 0; color: var(--cq-muted); }
+.cq-landing-privacy > p { max-inline-size: 72ch; }
+@media (min-width: 50rem) {
+  .cq-landing-intro { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); }
+  .cq-landing-feature-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+main.cq-discovery-home > .cq-discovery-home-head {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
+  gap: var(--cq-s2) var(--cq-s5);
+}
+.cq-discovery-home .cq-discovery-home-head h1 {
+  margin: 0;
+  font-family: var(--cq-display);
+  font-size: clamp(2.75rem, 4.9vw, 4.8rem);
+  line-height: 1;
+  letter-spacing: -.035em;
+}
+.cq-discovery-home-browse {
+  display: inline-flex; align-items: center; gap: var(--cq-s1); min-block-size: var(--cq-tap);
+  font-size: var(--cq-text-sm); font-weight: 600;
+}
+.cq-discovery-home-grid .cq-discovery-home-card { padding: clamp(var(--cq-s4), 2.5vw, var(--cq-s8)); }
+.cq-discovery-upcoming { background: var(--cq-tray-mint); border-color: var(--cq-tray-mint-edge); border-block-start: .25rem solid var(--cq-signal); }
+.cq-discovery-upcoming .cq-discovery-next-title {
+  max-inline-size: 37ch;
+  margin-block-start: var(--cq-s4);
+  font-size: clamp(var(--cq-text-lg), 2vw, var(--cq-text-2xl));
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+.cq-discovery-score .cq-discovery-score-total {
+  margin-block-start: var(--cq-s2);
+  font-size: clamp(var(--cq-text-2xl), 4vw, 3rem);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.cq-discovery-home-links {
+  padding-block-start: var(--cq-s4);
+  border-block-start: 1px solid var(--cq-rule);
+}
+.cq-discovery-home-link { border-color: transparent; background: transparent; }
+.cq-discovery-home-link:hover { border-color: transparent; background: var(--cq-paper-2); }
