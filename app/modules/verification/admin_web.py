@@ -1,5 +1,6 @@
 """Admin activity and report review (M9 edge). Every route requires an administrator."""
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlencode, urlsplit
@@ -12,7 +13,9 @@ from sqlalchemy.orm import Session
 
 from app.contracts.activity import ActivityDTO, ActivityEdit, SessionDTO, SessionEdit
 from app.contracts.common import CurrentUser
+from app.contracts.drl import RegulationDTO
 from app.contracts.enums import ActivityField, ActivityStatus
+from app.contracts.extraction import ExplicitDRLClaim
 from app.core.deps import get_db, require_admin
 from app.core.errors import InvalidStateError, ValidationError
 from app.core.templating import templates
@@ -42,7 +45,22 @@ _EDIT_FIELDS = (
     ("end_at", "Kết thúc"),
     ("registration_deadline", "Hạn đăng ký"),
     ("registration_url", "Liên kết đăng ký"),
+    ("format", "Hình thức"),
+    ("online_platform", "Nền tảng trực tuyến"),
+    ("required_evidence", "Minh chứng cần nộp"),
 )
+# Fields added after the first admin form: absent from a POST means "leave unchanged".
+_OPTIONAL_FIELDS = frozenset({"format", "online_platform", "required_evidence"})
+_FORMAT_LABELS = {
+    "": "Chưa rõ",
+    "offline": "Trực tiếp",
+    "online": "Trực tuyến",
+    "hybrid": "Kết hợp",
+}
+_DRL_KEYS = ("drl_category", "drl_points_min", "drl_points_max")
+_DRL_LABEL = "Nhóm và điểm ĐRL"
+# The ĐRL module shows this excerpt as the evidence of an explicit claim set by an administrator.
+ADMIN_DRL_EXCERPT_PREFIX = "Quản trị viên đặt theo quy chế:"
 _NOTICES = {
     "saved": "Đã lưu chỉnh sửa cho hoạt động.",
     "unchanged": "Các thông tin đang lưu đã khớp với biểu mẫu.",
@@ -53,6 +71,15 @@ _NOTICES = {
     "reschedule": "Đã công bố lịch mới và gỡ hoãn.",
     "kept": "Đã xử lý báo sai và giữ thông tin hiện tại.",
 }
+
+
+# Bound by the edge file verification/web.py to drl.regulation.get_active_regulation: this file
+# belongs to the verification unit, which may not import drl.regulation itself (IO-05).
+def _no_regulation(db: Session) -> RegulationDTO | None:
+    return None
+
+
+active_regulation: Callable[[Session], RegulationDTO | None] = _no_regulation
 Db = Annotated[Session, Depends(get_db)]
 Admin = Annotated[CurrentUser, Depends(require_admin)]
 
@@ -68,6 +95,12 @@ class _EditForm(BaseModel):
     end_at: str = ""
     registration_deadline: str = ""
     registration_url: str = ""
+    format: str | None = None
+    online_platform: str | None = None
+    required_evidence: str | None = None
+    drl_category: str | None = None
+    drl_points_min: str | None = None
+    drl_points_max: str | None = None
 
 
 class _StatusForm(BaseModel):
@@ -183,8 +216,115 @@ def _activity_page(
     )
 
 
-def _stored_values(activity: ActivityDTO) -> dict[str, str]:
+def _points_text(value: float | None) -> str:
+    """Form text of a point value: ``5.0 -> "5"``, ``2.5 -> "2.5"``, ``None -> ""``."""
+    if value is None:
+        return ""
+    return f"{value:g}"
+
+
+def _stored_drl(activity: ActivityDTO, regulation: RegulationDTO | None) -> dict[str, str]:
+    """Prefill the ĐRL inputs from the single explicit claim, if it maps to a category.
+
+    Several claims (or an unmapped one) leave the inputs empty: saving new values then replaces
+    every claim, and leaving them empty changes nothing.
+    """
+    empty = dict.fromkeys(_DRL_KEYS, "")
+    if regulation is None or len(activity.explicit_drl) != 1:
+        return empty
+    claim = activity.explicit_drl[0]
+    text = (claim.category_text or "").strip().casefold()
+    code = next(
+        (c.code for c in regulation.categories if text in (c.code.casefold(), c.name.casefold())),
+        None,
+    )
+    if code is None:
+        return empty
+    return {
+        "drl_category": code,
+        "drl_points_min": _points_text(claim.points_min),
+        "drl_points_max": _points_text(claim.points_max),
+    }
+
+
+def _drl_label(values: dict[str, str], regulation: RegulationDTO | None) -> str:
+    """Preview text such as ``"C2 – Học tập: 3–5 điểm"``; empty when nothing is set."""
+    code = values.get("drl_category", "").strip()
+    if not code:
+        return ""
+    names = {c.code: c.name for c in regulation.categories} if regulation else {}
+    low = values.get("drl_points_min", "").strip()
+    high = values.get("drl_points_max", "").strip() or low
+    points = low if low == high else f"{low}–{high}"
+    return f"{code} – {names.get(code, code)}: {points} điểm"
+
+
+def _parse_points(text: str, label: str) -> float:
+    try:
+        value = float(text.strip().replace(",", "."))
+    except ValueError as exc:
+        raise ValidationError(f"{label} phải là một số.") from exc
+    if value != value or value in (float("inf"), float("-inf")):
+        raise ValidationError(f"{label} phải là một số.")
+    return round(value, 2)
+
+
+def validated_drl_claims(
+    values: dict[str, str],
+    stored: dict[str, str],
+    regulation: RegulationDTO | None,
+) -> list[ExplicitDRLClaim] | None:
+    """Turn the admin's ĐRL inputs into explicit claims checked against the official regulation.
+
+    Returns ``None`` when the inputs were not sent or match the stored values, ``[]`` when the admin
+    cleared them, else one claim whose category is a regulation code and whose points stay within
+    ``0 ≤ min ≤ max ≤ category.max_points`` (AGENTS.md §4.2: never a category or cap of our own).
+
+    >>> # values {"drl_category": "C3", "drl_points_min": "5", "drl_points_max": ""}
+    >>> # -> [ExplicitDRLClaim(category_text="C3", points_min=5.0, points_max=5.0, ...)]
+    """
+    sent = {key: values[key].strip() for key in _DRL_KEYS if values.get(key) is not None}
+    if not sent or all(sent[key] == stored.get(key, "").strip() for key in sent):
+        return None
+    code = sent.get("drl_category", "")
+    low_text = sent.get("drl_points_min", "")
+    high_text = sent.get("drl_points_max", "")
+    if not code and not low_text and not high_text:
+        return []
+    if regulation is None:
+        raise ValidationError("Chưa có quy chế ĐRL đang áp dụng nên chưa thể đặt nhóm và điểm.")
+    category = next((c for c in regulation.categories if c.code == code), None)
+    if category is None:
+        raise ValidationError("Chọn nhóm ĐRL có trong quy chế đang áp dụng.")
+    if not low_text:
+        raise ValidationError("Nhập số điểm ĐRL được cộng.")
+    low = _parse_points(low_text, "Điểm ĐRL")
+    high = _parse_points(high_text, "Điểm ĐRL tối đa") if high_text else low
+    if not 0 <= low <= high <= category.max_points:
+        raise ValidationError(
+            f"Điểm ĐRL phải từ 0 đến {category.max_points:g} (mức tối đa của nhóm {category.code})"
+            " và điểm tối thiểu không lớn hơn điểm tối đa."
+        )
+    points_text = f"{low:g} điểm" if low == high else f"{low:g}–{high:g} điểm"
+    return [
+        ExplicitDRLClaim(
+            category_text=category.code,
+            points_text=points_text,
+            points_min=low,
+            points_max=high,
+            applies_to_role=None,
+            combination_hint=None,
+            excerpt=f"{ADMIN_DRL_EXCERPT_PREFIX} {category.code} – {category.name}, {points_text}",
+        )
+    ]
+
+
+def _stored_values(
+    activity: ActivityDTO, regulation: RegulationDTO | None = None
+) -> dict[str, str]:
     values = {key: str(getattr(activity, key) or "") for key, _ in _EDIT_FIELDS}
+    values["format"] = activity.format.value if activity.format else ""
+    values.update(_stored_drl(activity, regulation))
     values["start_at"] = vn_input_datetime(activity.start_at, activity.start_has_time).replace(
         "T", " "
     )
@@ -201,6 +341,7 @@ def _edit_page(
     *,
     values: dict[str, str],
     version: datetime,
+    regulation: RegulationDTO | None = None,
     error: str | None = None,
     preview: list[tuple[str, str, str]] | None = None,
     status: int = 200,
@@ -211,13 +352,22 @@ def _edit_page(
         {
             "activity": activity,
             "fields": _EDIT_FIELDS,
-            "values": values,
+            "values": {**_stored_values(activity, regulation), **values},
+            "format_labels": _FORMAT_LABELS,
+            "drl_regulation": regulation,
+            "drl_prefilled": bool(_stored_drl(activity, regulation)["drl_category"]),
             "error": error,
             "preview": preview,
             "version": version.isoformat(),
         },
         status_code=status,
     )
+
+
+def _preview_row(key: str, label: str, old: str, new: str) -> tuple[str, str, str]:
+    if key == "format":
+        return label, _FORMAT_LABELS.get(old, old), _FORMAT_LABELS.get(new, new)
+    return label, old, new
 
 
 def _check_editable(activity: ActivityDTO) -> None:
@@ -229,15 +379,19 @@ def _check_editable(activity: ActivityDTO) -> None:
 def edit_page(request: Request, activity_id: UUID, db: Db) -> HTMLResponse:
     activity = catalog.get_activity_for_admin(db, activity_id)
     _check_editable(activity)
+    regulation = active_regulation(db)
     return _edit_page(
         request,
         activity,
-        values=_stored_values(activity),
+        values=_stored_values(activity, regulation),
         version=activity.updated_at,
+        regulation=regulation,
     )
 
 
-def _validated_edit(activity: ActivityDTO, values: dict[str, str]) -> ActivityEdit:
+def _validated_edit(
+    activity: ActivityDTO, values: dict[str, str], regulation: RegulationDTO | None = None
+) -> ActivityEdit:
     if not values["title"].strip() or len(values["title"].strip()) > 300:
         raise ValidationError("Tên hoạt động cần có từ 1 đến 300 ký tự.")
     if any(
@@ -247,10 +401,13 @@ def _validated_edit(activity: ActivityDTO, values: dict[str, str]) -> ActivityEd
             "organizer": 300,
             "location_text": 500,
             "registration_url": 2048,
+            "online_platform": 300,
+            "required_evidence": 1000,
         }.items()
+        if values.get(key) is not None
     ):
         raise ValidationError("Nội dung nhập vượt quá độ dài cho phép.")
-    old = _stored_values(activity)
+    old = _stored_values(activity, regulation)
     url = values["registration_url"].strip()
     if url and url != old["registration_url"]:
         canonicalize_url(url)
@@ -261,6 +418,9 @@ def _validated_edit(activity: ActivityDTO, values: dict[str, str]) -> ActivityEd
     end = edit.end_at if "end_at" in edit.model_fields_set else activity.end_at
     if {"start_at", "end_at"} & edit.model_fields_set and start and end and end < start:
         raise ValidationError("Thời gian kết thúc phải sau hoặc bằng thời gian bắt đầu.")
+    claims = validated_drl_claims(values, old, regulation)
+    if claims is not None:
+        edit.explicit_drl = claims
     return edit
 
 
@@ -274,20 +434,39 @@ def edit_activity(
 ) -> Response:
     activity = catalog.get_activity_for_admin(db, activity_id)
     _check_editable(activity)
-    values = {key: getattr(form, key) for key, _ in _EDIT_FIELDS}
+    regulation = active_regulation(db)
+    values = {
+        key: value
+        for key in (*(k for k, _ in _EDIT_FIELDS), *_DRL_KEYS)
+        if (value := getattr(form, key)) is not None
+    }
     try:
         if activity.updated_at != form.version:
             raise InvalidStateError("Hoạt động đã thay đổi. Hãy tải lại và kiểm tra trước khi lưu.")
-        edit = _validated_edit(activity, values)
+        edit = _validated_edit(activity, values, regulation)
         if form.intent == "preview":
-            stored = _stored_values(activity)
+            stored = _stored_values(activity, regulation)
             changed = [
-                (label, stored[key], values[key])
+                _preview_row(key, label, stored[key], values[key])
                 for key, label in _EDIT_FIELDS
-                if key in edit.model_fields_set and stored[key].strip() != values[key].strip()
+                if key in edit.model_fields_set
+                and key in values
+                and stored[key].strip() != values[key].strip()
             ]
+            if "explicit_drl" in edit.model_fields_set:
+                old_drl = _drl_label(stored, regulation) or (
+                    f"{len(activity.explicit_drl)} mục từ thông báo"
+                    if activity.explicit_drl
+                    else ""
+                )
+                changed.append((_DRL_LABEL, old_drl, _drl_label(values, regulation)))
             return _edit_page(
-                request, activity, values=values, version=form.version, preview=changed
+                request,
+                activity,
+                values=values,
+                version=form.version,
+                regulation=regulation,
+                preview=changed,
             )
         with db.begin_nested():
             revision = catalog.admin_catalog.apply_changes(
@@ -310,6 +489,7 @@ def edit_activity(
             activity,
             values=values,
             version=form.version,
+            regulation=regulation,
             error=exc.message_vi,
             status=exc.status,
         )

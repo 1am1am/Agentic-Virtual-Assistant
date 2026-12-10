@@ -1,6 +1,6 @@
 {# Confirmation screen: Step 1 duplicate choice -> Step 2 review form | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
-{% from "components/field_source_label.html" import field_source %}
+{% from "components/field_source_label.html" import common_source, source_legend, source_mark %}
 {% from "components/icon.html" import icon %}
 {% from "verification/_diff.html" import render_diff_segments, diff_legend, diff_full_text_details %}
 
@@ -134,13 +134,14 @@
           </div>
           {% endif %}
           <section class="extracted-fields-panel" aria-label="Các mục thông tin đã trích xuất">
+            {{ source_legend(common_source(view.activity.field_sources) | trim) }}
 
             {% set field_title %}
             {% set title_uf = uncertain_map.get('title') if uncertain_map is defined else none %}
             <div class="form-field-box {% if title_uf %}field-uncertain-highlight{% endif %}">
               <label for="confirm-title">
                 <strong>Tên hoạt động *</strong>
-                <small>{{ field_source(view.activity.field_sources.get('title')) }}</small>
+                <small>{{ source_mark(view.activity.field_sources.get('title'), common_source(view.activity.field_sources) | trim) }}</small>
               </label>
               {% if title_uf %}{{ reason('confirm-title', title_uf) }}{% endif %}
               <input type="text" id="confirm-title" name="title" value="{{ submitted.get('title', view.activity.title) }}" required{{ described('confirm-title', title_uf, errors.get('title')) }}>
@@ -157,7 +158,7 @@
             <div class="form-field-box {% if org_uf %}field-uncertain-highlight{% endif %}">
               <label for="confirm-organizer">
                 <strong>Đơn vị tổ chức</strong>
-                <small>{{ field_source(view.activity.field_sources.get('organizer')) }}</small>
+                <small>{{ source_mark(view.activity.field_sources.get('organizer'), common_source(view.activity.field_sources) | trim) }}</small>
               </label>
               {% if org_uf %}{{ reason('confirm-organizer', org_uf) }}{% endif %}
               <input type="text" id="confirm-organizer" name="organizer" value="{{ submitted.get('organizer', view.activity.organizer or '') }}"{{ described('confirm-organizer', org_uf, errors.get('organizer')) }}>
@@ -174,7 +175,7 @@
             <div class="form-field-box {% if start_uf %}field-uncertain-highlight{% endif %}">
               <label for="confirm-start">
                 <strong>Thời gian bắt đầu</strong>
-                <small>{{ field_source(view.activity.field_sources.get('start')) }}</small>
+                <small>{{ source_mark(view.activity.field_sources.get('start'), common_source(view.activity.field_sources) | trim) }}</small>
               </label>
               {% if start_uf %}{{ reason('confirm-start', start_uf) }}{% endif %}
               <input type="text" id="confirm-start" name="start_at" inputmode="numeric" placeholder="YYYY-MM-DDTHH:MM" value="{{ submitted.get('start_at', view.activity.start_at | vn_input_datetime(view.activity.start_has_time)) }}"{{ described('confirm-start', start_uf, errors.get('start'), 'confirm-time-help') }}>
@@ -192,7 +193,7 @@
             <div class="form-field-box {% if end_uf %}field-uncertain-highlight{% endif %}">
               <label for="confirm-end">
                 <strong>Thời gian kết thúc</strong>
-                <small>{{ field_source(view.activity.field_sources.get('end')) }}</small>
+                <small>{{ source_mark(view.activity.field_sources.get('end'), common_source(view.activity.field_sources) | trim) }}</small>
               </label>
               {% if end_uf %}{{ reason('confirm-end', end_uf) }}{% endif %}
               <input type="text" id="confirm-end" name="end_at" inputmode="numeric" placeholder="YYYY-MM-DDTHH:MM" value="{{ submitted.get('end_at', view.activity.end_at | vn_input_datetime) }}"{{ described('confirm-end', end_uf, errors.get('end'), 'confirm-time-help') }}>
@@ -209,7 +210,7 @@
             <div class="form-field-box {% if loc_uf %}field-uncertain-highlight{% endif %}">
               <label for="confirm-location">
                 <strong>Địa điểm &amp; Cơ sở</strong>
-                <small>{{ field_source(view.activity.field_sources.get('location')) }}</small>
+                <small>{{ source_mark(view.activity.field_sources.get('location'), common_source(view.activity.field_sources) | trim) }}</small>
               </label>
               {% if loc_uf %}{{ reason('confirm-location', loc_uf) }}{% endif %}
               <input type="text" id="confirm-location" name="location_text" placeholder="Địa điểm / Phòng" value="{{ submitted.get('location_text', view.activity.location_text or '') }}"{{ described('confirm-location', loc_uf, errors.get('location')) }}>
@@ -228,7 +229,7 @@
             <div class="form-field-box {% if fmt_uf %}field-uncertain-highlight{% endif %}">
               <label for="confirm-format">
                 <strong>Hình thức</strong>
-                <small>{{ field_source(view.activity.field_sources.get('format')) }}</small>
+                <small>{{ source_mark(view.activity.field_sources.get('format'), common_source(view.activity.field_sources) | trim) }}</small>
               </label>
               {% if fmt_uf %}{{ reason('confirm-format', fmt_uf) }}{% endif %}
               {% set cur_fmt = submitted.get('format', view.activity.format or '') %}

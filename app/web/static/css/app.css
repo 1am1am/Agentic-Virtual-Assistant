@@ -1714,3 +1714,8 @@ article.recommendation-item:hover,
     background: var(--cq-mint); border: 1px solid var(--cq-tray-mint-edge); border-radius: var(--cq-radius-card);
   }
 }
+
+/* Provenance: one legend per page, ✓ only next to user-confirmed fields (AGENTS §4.7). */
+.field-source-mark { margin-inline-start: .25em; color: var(--cq-success-ink); font-size: .75em; font-weight: 600; vertical-align: middle; }
+.field-source-legend { margin: .5rem 0 0; color: var(--cq-ink-2); }
+.field-source-mark--ai { color: var(--cq-ink-2); font-size: .7em; letter-spacing: .02em; }

@@ -40,6 +40,7 @@ from app.contracts.verification import (
 from app.core.deps import get_db, require_user
 from app.core.templating import templates
 from app.models.verification import VerificationTask
+from app.modules.drl.regulation import get_active_regulation
 from app.modules.verification import admin_web
 from app.modules.verification import service as verification_service
 from app.modules.verification.diff import (
@@ -65,6 +66,7 @@ from app.web.filters import register_filters
 
 router = APIRouter()
 admin_router = admin_web.router
+admin_web.active_regulation = get_active_regulation  # edge binding (IO-05, IO-14)
 
 register_filters(templates.env)
 

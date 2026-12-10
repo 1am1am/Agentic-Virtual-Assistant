@@ -734,11 +734,11 @@ def test_catalog_detail_template_facts_provenance_and_privacy(
     assert str(session_id_1) not in rendered
     assert str(session_id_2) not in rendered
 
-    # 3. Canonical field provenance labels for all 17 fields
-    assert "Nguồn thông tin tiêu đề:" in rendered
-    assert "Nguồn mô tả:" in rendered
+    # 3. Field provenance: one legend for the page, ✓ only on user-confirmed fields
+    assert rendered.count("AI trích xuất") == 1
+    assert "field-source-mark" in rendered
     assert "Người dùng xác nhận" in rendered
-    assert "AI trích xuất" in rendered
+    assert "Nguồn thông tin tiêu đề:" not in rendered
 
     # 4. Sessions rendered in order with time, location, campus
     assert "Khai mạc" in rendered
@@ -950,8 +950,8 @@ def test_catalog_detail_format_vs_location_provenance_and_platform(
 
     # Format block must NOT contain the platform text
     assert "Nền tảng trực tuyến:" not in fmt_block
-    # Format provenance is AI
-    assert "field-source-ai" in fmt_block
+    # Format provenance is AI: no per-field label (the page legend covers it)
+    assert "field-source" not in fmt_block
 
     # Location block MUST contain the platform text and location/campus
     assert "Nền tảng trực tuyến: Microsoft Teams Enterprise" in loc_block

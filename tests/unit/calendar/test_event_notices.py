@@ -1,0 +1,104 @@
+"""Google event card: reminders ("Thông báo"), update notes and the cancelled mark (pure part)."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from app.modules.calendar import event_sync
+from tests.unit.calendar.conftest import make_activity, vn
+
+ACTIVITY_ID = uuid.uuid4()
+CHANGED_AT = datetime(2026, 12, 10, 7, 30, tzinfo=UTC)  # 14:30 in Vietnam
+
+
+def _body(**over: Any) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "id": ACTIVITY_ID,
+        "title": "Hiến máu nhân đạo",
+        "start_at": vn(2026, 12, 12, 8, 0),
+        "start_has_time": True,
+        "end_at": vn(2026, 12, 12, 11, 0),
+        "location_text": "Sảnh I, cơ sở Nguyễn Văn Cừ",
+    }
+    data.update(over)
+    body = event_sync.build_event_body(make_activity(**data), None)
+    assert body is not None
+    return body
+
+
+def _minutes(body: dict[str, Any]) -> list[int]:
+    return [item["minutes"] for item in body["reminders"]["overrides"]]
+
+
+def test_timed_event_reminds_one_day_and_one_hour_before() -> None:
+    assert _minutes(_body()) == [1440, 60]
+
+
+def test_all_day_event_reminds_at_nine_the_day_before() -> None:
+    body = _body(start_at=vn(2026, 12, 12), start_has_time=False, end_at=None)
+    assert _minutes(body) == [900]  # 00:00 minus 15 h = 09:00 the day before
+
+
+def test_registration_deadline_is_written_on_the_card() -> None:
+    body = _body(registration_deadline=vn(2026, 12, 11, 17, 0))
+    assert body["description"].splitlines()[0] == "Hạn đăng ký: 17:00 11/12/2026"
+
+
+def test_new_event_gets_no_update_note() -> None:
+    body = _body()
+    assert event_sync.with_change_notice(body, None, CHANGED_AT) is body
+
+
+def test_time_change_tags_the_title_and_explains_old_to_new() -> None:
+    old = _body()
+    new = event_sync.with_change_notice(_body(start_at=vn(2026, 12, 12, 9, 0)), old, CHANGED_AT)
+    assert new["summary"] == "[Đổi giờ] Hiến máu nhân đạo"
+    assert new["description"].splitlines()[0] == (
+        "🔔 Cập nhật 14:30 10/12 — Giờ: 08:00 12/12/2026 → 09:00 12/12/2026"
+    )
+    assert new["extendedProperties"]["private"][event_sync.NOTICE_TAG_KEY] == "Đổi giờ"
+
+
+def test_place_change_names_old_and_new_place() -> None:
+    old = _body()
+    new = event_sync.with_change_notice(_body(location_text="Hội trường F"), old, CHANGED_AT)
+    assert new["summary"].startswith("[Đổi địa điểm] ")
+    assert "Địa điểm: Sảnh I, cơ sở Nguyễn Văn Cừ → Hội trường F" in new["description"]
+
+
+def test_time_and_place_change_together() -> None:
+    old = _body()
+    changed = _body(
+        start_at=vn(2026, 12, 13, 8, 0), end_at=vn(2026, 12, 13, 11, 0), location_text="B"
+    )
+    new = event_sync.with_change_notice(changed, old, CHANGED_AT)
+    assert new["summary"].startswith("[Đổi giờ, Đổi địa điểm] ")
+
+
+def test_note_survives_a_later_resync_without_schedule_change() -> None:
+    noted = event_sync.with_change_notice(_body(location_text="Hội trường F"), _body(), CHANGED_AT)
+    later = datetime(2026, 12, 11, 1, 0, tzinfo=UTC)
+    again = event_sync.with_change_notice(_body(location_text="Hội trường F"), noted, later)
+    assert again == noted
+    assert event_sync.content_hash(again) == event_sync.content_hash(noted)  # no extra push
+
+
+def test_unchanged_event_without_note_stays_plain() -> None:
+    body = _body()
+    assert event_sync.with_change_notice(body, _body(), CHANGED_AT) == body
+
+
+def test_cancelled_event_is_kept_tagged_silent_and_free() -> None:
+    marked = event_sync.mark_cancelled(_body())
+    assert marked["summary"] == "[Đã hủy] Hiến máu nhân đạo"
+    assert marked["description"].splitlines()[0] == event_sync.CANCELLED_NOTE_VI
+    assert marked["reminders"] == {"useDefault": False, "overrides": []}
+    assert marked["transparency"] == "transparent"
+
+
+def test_un_cancelled_event_does_not_carry_the_cancel_mark() -> None:
+    marked = event_sync.mark_cancelled(_body())
+    body = _body()
+    assert event_sync.with_change_notice(body, marked, CHANGED_AT) is body

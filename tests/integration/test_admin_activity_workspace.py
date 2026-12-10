@@ -516,3 +516,57 @@ def test_reject_dialog_keeps_reason_on_validation_error(
     )
     with session_factory() as db:
         assert db.get(Activity, activity.id).status == ActivityStatus.REJECTED.value
+
+
+def test_admin_sets_drl_category_points_and_format(
+    monkeypatch: pytest.MonkeyPatch,
+    session_factory: sessionmaker[Session],
+    make_user: Callable[..., UUID],
+    login_as: Callable[..., TestClient],
+) -> None:
+    from app.modules.verification import admin_web
+    from tests.unit.verification.test_admin_drl_edit import regulation
+
+    monkeypatch.setattr(admin_web, "active_regulation", lambda db: regulation())
+    owner = make_user("drl-owner@hcmus.edu.vn")
+    admin_email = "drl-admin@hcmus.edu.vn"
+    make_user(admin_email, role="admin")
+    with session_factory.begin() as db:
+        row = _create_activity(owner, "Ngày hội hiến máu", pending=True)
+        db.add(row)
+    endpoint = f"/admin/activities/{row.id}"
+    client = login_as(admin_email)
+
+    edit = _html(client.get(f"{endpoint}/edit"))
+    options = [o["value"] for o in edit.select("select[name=drl_category] option")]
+    assert options == ["", "C1", "C2", "C3", "C4", "C5"]
+    form = {
+        control["name"]: control.get("value", control.get_text())
+        for control in edit.select("main input[name], main textarea[name]")
+    }
+    form.update(drl_category="C5", drl_points_min="12", format="hybrid", online_platform="Zoom")
+
+    refused = client.post(f"{endpoint}/edit", data=form | {"intent": "preview"})
+    assert refused.status_code == 422
+    assert "từ 0 đến 10" in refused.text
+
+    form["drl_points_min"] = "3"
+    preview = _html(client.post(f"{endpoint}/edit", data=form | {"intent": "preview"}))
+    table = preview.select_one("main table").get_text(" ", strip=True)
+    assert "C5 – Nhóm C5: 3 điểm" in table
+    assert "Kết hợp" in table
+
+    saved = client.post(f"{endpoint}/edit", data=form | {"intent": "save"})
+    assert saved.status_code == 303, saved.text[:400]
+    with session_factory() as db:
+        activity = db.get(Activity, row.id)
+        assert activity.format == "hybrid"
+        assert activity.online_platform == "Zoom"
+        [claim] = activity.explicit_drl
+        assert (claim["category_text"], claim["points_min"], claim["points_max"]) == ("C5", 3, 3)
+        assert claim["excerpt"].startswith(admin_web.ADMIN_DRL_EXCERPT_PREFIX)
+        assert activity.field_sources[ActivityField.EXPLICIT_DRL.value] == "user"
+
+    again = _html(client.get(f"{endpoint}/edit"))
+    assert again.select_one("select[name=drl_category] option[selected]")["value"] == "C5"
+    assert again.select_one("input[name=drl_points_min]")["value"] == "3"

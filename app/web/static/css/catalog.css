@@ -58,7 +58,7 @@
 .fact-item { display: grid; gap: .35rem .9rem; padding-block: .7rem; border-block-start: 1px solid var(--cq-rule); }
 .fact-item dt { color: var(--cq-ink); font-weight: 600; }
 .fact-item dd { margin: 0; min-inline-size: 0; }
-.fact-desc > .field-provenance { display: block; }
+.fact-desc > .field-provenance { display: inline; }
 .activity-detail-page .text-muted, .year-inferred { color: var(--cq-muted); }
 .activity-partial-slots > .partial-slot { min-inline-size: 0; margin-block-end: .8rem; }
 .activity-partial-slots :is(article, p:last-child) { margin-block-end: 0; }

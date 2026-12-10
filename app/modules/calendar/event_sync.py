@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.contracts.activity import ActivityDTO, SessionDTO
 from app.contracts.enums import ActivityStatus, CalendarStatus
+from app.core import timeutil
 from app.core.errors import (
     CalendarAuthExpiredError,
     CalendarNotConfiguredError,
@@ -45,6 +46,17 @@ _PENDING_STATES = (STATE_PENDING_UPSERT, STATE_PENDING_DELETE)
 APP_CALENDAR_NAME = "CampusQuest"
 TIME_ZONE = "Asia/Ho_Chi_Minh"
 POSTPONED_NOTE_VI = "⚠ Ban tổ chức đã tạm hoãn hoạt động, đang chờ lịch mới."
+CANCELLED_NOTE_VI = "❌ Ban tổ chức đã hủy hoạt động này. Bạn có thể xóa sự kiện khỏi lịch."
+CANCELLED_TAG_VI = "Đã hủy"
+CHANGED_TIME_TAG_VI = "Đổi giờ"
+CHANGED_PLACE_TAG_VI = "Đổi địa điểm"
+UNKNOWN_VALUE_VI = "chưa rõ"
+# Popup reminders ("Thông báo" on the Google event card). Timed events: 1 day and 1 hour before.
+# All-day events start at 00:00, so 900 minutes before is 09:00 on the day before.
+TIMED_REMINDER_MINUTES = (1440, 60)
+ALL_DAY_REMINDER_MINUTES = (900,)
+NOTICE_KEY = "cq_notice"
+NOTICE_TAG_KEY = "cq_notice_tag"
 MAX_ATTEMPTS = 8
 BATCH_PER_USER = 50
 MAX_BACKOFF = timedelta(hours=6)
@@ -123,7 +135,11 @@ def build_event_body(activity: ActivityDTO, session: SessionDTO | None) -> dict[
         end = {"date": (max(first_day, last_day) + timedelta(days=1)).isoformat()}
 
     details = links.event_details(activity, url, end_assumed=end_assumed)
+    if activity.registration_deadline is not None:
+        deadline = to_local(links.as_utc(activity.registration_deadline))
+        details = f"Hạn đăng ký: {deadline:%H:%M %d/%m/%Y}\n{details}"
     description = f"{POSTPONED_NOTE_VI}\n{details}" if activity.schedule_postponed else details
+    minutes = TIMED_REMINDER_MINUTES if schedule.start_has_time else ALL_DAY_REMINDER_MINUTES
     body: dict[str, Any] = {
         "summary": links.event_title(activity, session),
         "description": description,
@@ -131,10 +147,7 @@ def build_event_body(activity: ActivityDTO, session: SessionDTO | None) -> dict[
         "end": end,
         "reminders": {
             "useDefault": False,
-            "overrides": [
-                {"method": "popup", "minutes": 1440},
-                {"method": "popup", "minutes": 60},
-            ],
+            "overrides": [{"method": "popup", "minutes": m} for m in minutes],
         },
         "extendedProperties": {
             "private": {
@@ -148,6 +161,82 @@ def build_event_body(activity: ActivityDTO, session: SessionDTO | None) -> dict[
     if location:
         body["location"] = location
     return body
+
+
+def _format_when(value: dict[str, str] | None) -> str:
+    """Vietnam-local label of a Google ``start``/``end`` value, e.g. ``08:00 12/12/2026``."""
+    if not value:
+        return UNKNOWN_VALUE_VI
+    if "dateTime" in value:
+        moment = datetime.fromisoformat(value["dateTime"].replace("Z", "+00:00"))
+        return f"{to_local(moment):%H:%M %d/%m/%Y}"
+    if "date" in value:
+        return datetime.fromisoformat(value["date"]).strftime("%d/%m/%Y")
+    return UNKNOWN_VALUE_VI
+
+
+def _private(body: dict[str, Any]) -> dict[str, str]:
+    return body.setdefault("extendedProperties", {}).setdefault("private", {})
+
+
+def _decorate(body: dict[str, Any], tag: str, note: str) -> None:
+    body["summary"] = f"[{tag}] {body['summary']}"
+    body["description"] = f"{note}\n{body['description']}"
+
+
+def mark_cancelled(body: dict[str, Any]) -> dict[str, Any]:
+    """Keep the event but say it is cancelled: title tag, note, no popups, not busy.
+
+    Example: ``"Hiến máu"`` becomes ``"[Đã hủy] Hiến máu"`` and its reminders are emptied.
+    """
+    marked = json.loads(json.dumps(body))
+    _decorate(marked, CANCELLED_TAG_VI, CANCELLED_NOTE_VI)
+    marked["reminders"] = {"useDefault": False, "overrides": []}
+    marked["transparency"] = "transparent"
+    _private(marked)["cq_cancelled"] = "1"
+    return marked
+
+
+def with_change_notice(
+    body: dict[str, Any], previous: dict[str, Any] | None, changed_at: datetime
+) -> dict[str, Any]:
+    """Add an update note when the time or place differs from the event already stored.
+
+    ``previous`` is the body stored for the same event (``None`` for a new event). A new difference
+    replaces the note; with no difference the earlier note is kept, so later re-syncs (title fixes,
+    reminders) do not erase it. The note holds only public activity data.
+
+    Example: start 08:00 → 09:00 gives the title ``"[Đổi giờ] …"`` and a first description line
+    ``"🔔 Cập nhật 10/12 14:30 — Giờ: 08:00 12/12/2026 → 09:00 12/12/2026"``.
+    """
+    if not previous or previous.get("extendedProperties", {}).get("private", {}).get(
+        "cq_cancelled"
+    ):
+        return body
+    old_private = previous.get("extendedProperties", {}).get("private", {})
+    tags: list[str] = []
+    parts: list[str] = []
+    if (previous.get("start"), previous.get("end")) != (body.get("start"), body.get("end")):
+        tags.append(CHANGED_TIME_TAG_VI)
+        old_when = _format_when(previous.get("start"))
+        parts.append(f"Giờ: {old_when} → {_format_when(body.get('start'))}")
+    if previous.get("location", "") != body.get("location", ""):
+        tags.append(CHANGED_PLACE_TAG_VI)
+        old_place = previous.get("location") or UNKNOWN_VALUE_VI
+        parts.append(f"Địa điểm: {old_place} → {body.get('location') or UNKNOWN_VALUE_VI}")
+    if parts:
+        tag = ", ".join(tags)
+        note = f"🔔 Cập nhật {to_local(changed_at):%H:%M %d/%m} — " + "; ".join(parts)
+    elif old_private.get(NOTICE_KEY):
+        tag, note = old_private.get(NOTICE_TAG_KEY, CHANGED_TIME_TAG_VI), old_private[NOTICE_KEY]
+    else:
+        return body
+    noted = json.loads(json.dumps(body))
+    _decorate(noted, tag, note)
+    private = _private(noted)
+    private[NOTICE_KEY] = note
+    private[NOTICE_TAG_KEY] = tag
+    return noted
 
 
 def desired_events(
@@ -191,13 +280,15 @@ def _set_pending_upsert(link: CalendarEventLink, *, restore: bool = False) -> No
 def reconcile(
     db: Session, user_id: UUID, activity: ActivityDTO, session_ids: Sequence[UUID] | None
 ) -> None:
-    """Write the wanted events of one activity into the link table. No Google call, no commit."""
+    """Write the wanted events of one activity into the link table. No Google call, no commit.
+
+    A cancelled activity keeps its existing events, marked "[Đã hủy]" without reminders; a changed
+    time or place adds an update note to the event card (``with_change_notice``).
+    """
     conn = db.get(CalendarConnection, user_id)
     if conn is None or not conn.event_sync_enabled:
         return
-    if activity.status == ActivityStatus.CANCELLED:
-        remove(db, user_id, activity.id)
-        return
+    cancelled = activity.status == ActivityStatus.CANCELLED
     desired = desired_events(activity, session_ids)
     existing = {
         link.session_key: link
@@ -211,9 +302,16 @@ def reconcile(
             .execution_options(populate_existing=True)  # the locked read must see the real state
         ).all()
     }
+    changed_at = timeutil.now()
     for key, body in desired.items():
-        digest = content_hash(body)
         link = existing.get(key)
+        if cancelled:
+            if link is None:  # never create an event for an activity that is already cancelled
+                continue
+            body = mark_cancelled(body)
+        elif link is not None and link.pushed_hash is not None:
+            body = with_change_notice(body, link.body, changed_at)
+        digest = content_hash(body)
         if link is None:
             link = CalendarEventLink(
                 user_id=user_id,

@@ -11,7 +11,7 @@ from sqlalchemy import Column, MetaData, Table, Uuid, select
 
 from app.config import get_settings
 from app.contracts.activity import FieldChange
-from app.contracts.enums import ActivityField, NotificationType, ParticipationStatus
+from app.contracts.enums import ActivityField, ActivityStatus, NotificationType, ParticipationStatus
 from app.contracts.events import ActivityCancelled, ActivityChanged, ActivityMerged
 from app.contracts.tracker import TransitionRequest
 from app.models.calendar import CalendarBusyInterval, CalendarConnection, CalendarEventLink
@@ -225,19 +225,42 @@ def test_postponed_note_then_new_date(env, db, clock, fake) -> None:
     assert body["start"]["dateTime"] == "2026-12-02T02:00:00Z"
 
 
-def test_cancelled_activity_removes_events_of_every_tracker(env, db, clock, fake) -> None:
+def test_cancelled_activity_marks_events_of_every_tracker(env, db, clock, fake) -> None:
     users = [env.user() for _ in range(2)]
     cal_ids = [_enable(env, db, u) for u in users]
     act = _activity()
     for u in users:
         _to(db, u, act, PS.PLANNED)
     _push(db, clock)
+    register(act.model_copy(update={"status": ActivityStatus.CANCELLED}))
     handlers.handle_activity_cancelled(
         db, ActivityCancelled(activity_id=act.id, revision_id=uuid.uuid4(), actor_user_id=None)
     )
     _push(db, clock)
-    assert all(e["status"] == "cancelled" for e in fake.events.values())
-    assert len(fake.events) == 2 and len(cal_ids) == 2
+    events = list(fake.events.values())
+    assert len(events) == 2 and len(cal_ids) == 2
+    assert all(e["status"] == "confirmed" for e in events)
+    assert all(e["summary"].startswith("[Đã hủy] ") for e in events)
+    assert all(e["reminders"]["overrides"] == [] for e in events)
+    assert all(e["description"].startswith(event_sync.CANCELLED_NOTE_VI) for e in events)
+
+
+def test_cancelled_activity_removes_the_event_once_the_student_withdraws(
+    env, db, clock, fake
+) -> None:
+    user = env.user()
+    _enable(env, db, user)
+    act = _activity()
+    p = _to(db, user, act, PS.PLANNED)
+    _push(db, clock)
+    register(act.model_copy(update={"status": ActivityStatus.CANCELLED}))
+    handlers.handle_activity_cancelled(
+        db, ActivityCancelled(activity_id=act.id, revision_id=uuid.uuid4(), actor_user_id=None)
+    )
+    _push(db, clock)
+    service.transition(db, user, p.id, TransitionRequest(to_status=PS.WITHDRAWN))
+    _push(db, clock)
+    assert [e["status"] for e in fake.events.values()] == ["cancelled"]
 
 
 def test_merge_moves_the_event_to_the_kept_activity(env, db, clock, fake) -> None:

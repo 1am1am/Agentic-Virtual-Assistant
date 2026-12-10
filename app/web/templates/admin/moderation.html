@@ -1,9 +1,33 @@
 {# Admin moderation queue | Owners: M9, M6 #}
 {% extends "base.html" %}
-{% from "components/badge.html" import status_badge, confidence_badge %}
+{% from "components/badge.html" import confidence_badge %}
 {% from "components/pagination.html" import pagination %}
 {% block title %}Hàng đợi duyệt bài - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/admin.css?v=moderation-layout">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/admin.css?v=moderation-review-facts2">{% endblock %}
+
+{% macro when_text(act) -%}
+  {%- if act.start_at -%}
+    {%- set start_label = act.start_at | vn_datetime(has_time=act.start_has_time) -%}
+    {{ start_label }}
+    {%- if act.end_at -%}
+      {%- set end_parts = (act.end_at | vn_datetime).split(" · ") -%}
+      {%- if act.start_has_time and end_parts | length > 1 and start_label.split(" · ")[0] == end_parts[0] %} → {{ end_parts[1] }}{% else %} → {{ end_parts | join(" · ") }}{% endif -%}
+    {%- endif -%}
+  {%- else -%}Chưa rõ{%- endif -%}
+{%- endmacro %}
+
+{% macro place_text(act) -%}
+  {%- set place = act.location_text or (act.campus_code | campus_label if act.campus_code else "") -%}
+  {%- set fmt = format_labels.get(act.format.value if act.format else "", "") -%}
+  {%- if place %}{{ place }}{% endif -%}
+  {%- if fmt %}{% if place %} · {% endif %}{{ fmt }}{% if act.online_platform %} ({{ act.online_platform }}){% endif %}{% endif -%}
+  {%- if not place and not fmt %}Chưa rõ{% endif -%}
+{%- endmacro %}
+
+{% macro drl_text(act) -%}
+  {%- set lines = drl_by_activity.get(act.id, []) -%}
+  {%- if lines %}{{ lines | join("; ") }}{% else %}Chưa rõ{% endif -%}
+{%- endmacro %}
 
 {% macro reject_button(act, compact=false) %}
   <button type="button" class="cq-admin-reject-btn{% if compact %} cq-btn-compact{% endif %}" aria-haspopup="dialog" aria-controls="reject-{{ act.id }}" data-admin-dialog="reject-{{ act.id }}">Từ chối bài</button>
@@ -235,12 +259,14 @@
               <div class="cq-compact-title-text">
                 <a class="cq-compact-title" href="/admin/activities/{{ act.id }}">{{ act.title }}</a>
                 <div class="cq-compact-sub">{{ act.organizer or "Chưa rõ đơn vị" }}</div>
+                <div class="cq-compact-sub cq-col-drl">ĐRL dự kiến: {{ drl_text(act) }}</div>
               </div>
             </div>
           </td>
           <td class="cq-col-time">
-            <div>{{ (act.start_at | vn_datetime(has_time=act.start_has_time)) if act.start_at else "Chưa rõ" }}</div>
-            <div class="cq-compact-sub">{{ act.location_text or (act.campus_code | campus_label if act.campus_code else "Chưa rõ") }}</div>
+            <div>{{ when_text(act) }}</div>
+            <div class="cq-compact-sub">{{ place_text(act) }}</div>
+            {% if act.registration_deadline %}<div class="cq-compact-sub">Hạn ĐK: {{ act.registration_deadline | vn_datetime }}</div>{% endif %}
           </td>
           <td class="cq-col-status">
             <div class="cq-compact-badges">
@@ -289,7 +315,6 @@
         <h2>{{ act.title }}</h2>
       </div>
       <div class="cq-admin-meta">
-        {{ status_badge(act.status) }}
         <span>{{ source_labels.get(item.source_kind, item.source_kind) }}</span>
         <span>{{ item.submitted_at | vn_datetime }}</span>
         {{ confidence_badge(act.confidence_level) }}
@@ -298,13 +323,18 @@
 
     <div class="cq-admin-comparison">
       <section class="cq-admin-extracted">
-        <h3>Thông tin đã trích xuất</h3>
+        <h3>Thông tin cần duyệt</h3>
+        {% set audience = eligibility_vi(act.eligibility) %}
         <dl class="cq-admin-facts">
+          <dt>Thời gian</dt><dd>{{ when_text(act) }}{% if act.sessions | length > 1 %} <small>({{ act.sessions | length }} buổi)</small>{% endif %}</dd>
+          <dt>Địa điểm</dt><dd>{{ place_text(act) }}</dd>
           <dt>Đơn vị tổ chức</dt><dd>{{ act.organizer or "Chưa rõ" }}</dd>
-          <dt>Bắt đầu</dt><dd>{{ (act.start_at | vn_datetime(has_time=act.start_has_time)) if act.start_at else "Chưa rõ" }}</dd>
-          <dt>Địa điểm</dt><dd>{{ act.location_text or (act.campus_code | campus_label if act.campus_code else "Chưa rõ") }}</dd>
+          <dt>Hạn đăng ký</dt><dd>{{ act.registration_deadline | vn_datetime if act.registration_deadline else "Chưa rõ" }}</dd>
+          <dt>ĐRL dự kiến</dt><dd>{{ drl_text(act) }}</dd>
+          {% if audience %}<dt>Đối tượng</dt><dd>{{ audience }}</dd>{% endif %}
+          <dt>Đăng ký</dt><dd>{% if act.registration_url and (act.registration_url.startswith("https://") or act.registration_url.startswith("http://")) %}<a href="{{ act.registration_url }}" target="_blank" rel="noopener noreferrer nofollow">Mở liên kết đăng ký</a>{% else %}Chưa rõ{% endif %}</dd>
         </dl>
-        {% if act.summary %}<p>{{ act.summary }}</p>{% endif %}
+        {% if act.summary %}<p class="cq-admin-summary-text">{{ act.summary }}</p>{% endif %}
         {% if act.uncertain_fields or act.missing_fields %}
         <div class="cq-admin-review-fields">
           <h4>Cần kiểm tra</h4>
@@ -321,7 +351,7 @@
       </section>
 
       <section class="cq-admin-source">
-        <h3>Nội dung nguồn</h3>
+        <h3>Đối chiếu nguồn</h3>
         {% if act_media %}
         <div class="cq-admin-media-strip{% if act_media | length == 1 %} cq-admin-media-strip--single{% endif %}">
           {% for mid in act_media %}
@@ -340,7 +370,7 @@
           {% else %}<p>{{ item.raw_url }}</p>{% endif %}
         {% endif %}
         {% if item.raw_text %}
-        <details{% if loop.first %} open{% endif %}>
+        <details>
           <summary>Xem nội dung thông báo gốc</summary>
           <pre tabindex="0" aria-label="Nội dung thông báo gốc">{{ item.raw_text }}</pre>
         </details>
