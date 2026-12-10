@@ -583,8 +583,8 @@ def test_m5_view_unavailable_toggle_and_gate_enforcement(orm_bundle: Any):
     # 1. Plain search without DRL filters succeeds and hides M5 fieldsets
     resp = client.get("/activities")
     assert resp.status_code == 200
-    assert "Tiêu chí ĐRL (M5)" not in resp.text
-    assert "Căn cứ ĐRL (M5)" not in resp.text
+    assert "Tiêu chí ĐRL</legend>" not in resp.text
+    assert "Căn cứ ĐRL</legend>" not in resp.text
 
     # 2. Search attempting to use DRL category_codes fails closed with RuntimeError
     db_err = FlowScriptedSession([])
@@ -607,8 +607,8 @@ def test_m5_view_available_renders_filter_options(orm_bundle: Any):
     assert resp.status_code == 200
     html = resp.text
 
-    assert "Tiêu chí ĐRL (M5)" in html
-    assert "Căn cứ ĐRL (M5)" in html
+    assert "Tiêu chí ĐRL</legend>" in html
+    assert "Căn cứ ĐRL</legend>" in html
     assert 'id="cat-CTSV" name="category_codes" value="CTSV" checked' in html
     assert 'id="basis-explicit" name="bases" value="explicit" checked' in html
 

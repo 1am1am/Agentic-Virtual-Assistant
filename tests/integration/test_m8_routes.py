@@ -215,6 +215,43 @@ def test_tracker_flow_conflict_partial_and_xss(setup) -> None:
     assert "Bạn chưa theo dõi hoạt động nào" in client.get("/tracker").text
 
 
+def test_tracking_feedback_is_inline_and_only_confirmed_after_post(setup) -> None:
+    client, _, _ = setup
+    activity = register(make_activity())
+
+    control = client.get(f"/partials/track-button/{activity.id}")
+    assert control.status_code == 200
+    assert "data-track-feedback" in control.text
+    assert 'aria-live="polite"' in control.text
+    assert 'hx-disabled-elt="find button"' in control.text
+    assert "Đã thêm vào Theo dõi" not in control.text
+
+    first = client.post(f"/tracker/track/{activity.id}", headers=HX)
+    again = client.post(f"/tracker/track/{activity.id}", headers=HX)
+    assert first.status_code == again.status_code == 200
+    assert first.headers["HX-Trigger"] == "participationChanged"
+    assert f'id="track-button-{activity.id}"' in first.text
+    assert "Đã thêm vào Theo dõi" in first.text
+    assert "Đã thêm vào Theo dõi" in again.text
+    existing = client.get(f"/partials/track-button/{activity.id}")
+    assert "Đang theo dõi" in existing.text
+    assert "Đã thêm vào Theo dõi" not in existing.text
+    assert "data-track-form" not in existing.text
+
+
+def test_follow_refused_for_cancelled_activity_is_an_inline_conflict(setup) -> None:
+    client, _, _ = setup
+    activity = register(make_activity(status="cancelled"))
+
+    response = client.post(f"/tracker/track/{activity.id}", headers=HX)
+
+    assert response.status_code == 409
+    assert f'id="track-button-{activity.id}"' in response.text
+    assert "Chỉ theo dõi được hoạt động đã công bố và chưa bị hủy." in response.text
+    assert "HX-Trigger" not in response.headers
+    assert "data-track-retry" not in response.text
+
+
 def test_partials_render_error_state_instead_of_failing(setup) -> None:
     client, _, _ = setup
     missing = "00000000-0000-4000-8000-00000000dead"

@@ -3,7 +3,7 @@
    role_labels, error, show_add_to_calendar, evidence_items.
    Only the allowed transitions are shown (M08 §11). "Đã tham gia" ≠ "Đã xác nhận". #}
 {% from "components/conflict_badge.html" import conflict_badge %}
-<article id="p-{{ p.id }}" class="cq-participation">
+<article id="p-{{ p.id }}" class="cq-participation" data-participation-status="{{ p.status }}">
   <header class="cq-agenda__row">
     <div class="cq-when">
       {% if p.activity.start_at %}
@@ -28,7 +28,7 @@
 
   {% if p.allowed_transitions or p.status in ("planned", "registered") %}
   <form method="post" action="/tracker/{{ p.id }}/transition"
-        hx-post="/tracker/{{ p.id }}/transition" hx-target="#p-{{ p.id }}" hx-swap="outerHTML">
+        hx-post="/tracker/{{ p.id }}/transition" hx-target="#p-{{ p.id }}" hx-swap="outerHTML" hx-disabled-elt="find button">
     {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
     {% if activity and activity.sessions and p.status in ("interested", "planned", "registered", "withdrawn", "missed") %}
       <fieldset>
@@ -66,7 +66,7 @@
       {% set ns = namespace(primary_done=false) %}
       {% for t in p.allowed_transitions %}
         {% set negative = t in ("withdrawn", "missed", "not_awarded") %}
-        <button type="submit" name="to_status" value="{{ t }}"{% if negative %} class="secondary outline"{% elif ns.primary_done %} class="outline"{% endif %}>Chuyển sang “{{ status_labels[t] }}”</button>
+        <button type="submit" name="to_status" value="{{ t }}"{% if negative %} class="secondary outline"{% elif ns.primary_done %} class="outline"{% endif %}>{{ status_labels[t] }}</button>
         {% if not negative %}{% set ns.primary_done = true %}{% endif %}
       {% endfor %}
     </div>
@@ -86,7 +86,7 @@
       {% endfor %}</ul>
     {% endif %}
     <form method="post" action="/tracker/{{ p.id }}/evidence"
-          hx-post="/tracker/{{ p.id }}/evidence" hx-target="#p-{{ p.id }}" hx-swap="outerHTML">
+          hx-post="/tracker/{{ p.id }}/evidence" hx-target="#p-{{ p.id }}" hx-swap="outerHTML" hx-disabled-elt="find button">
       {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
       <label for="ev-kind-{{ p.id }}">Loại</label>
       <select id="ev-kind-{{ p.id }}" name="kind">

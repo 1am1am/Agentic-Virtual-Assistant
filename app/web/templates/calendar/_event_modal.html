@@ -82,27 +82,13 @@
   {% endif %}
 
   <div class="cq-cal-modal__track">
-    <div id="track-button-{{ activity.id }}"
-         class="cq-track-button"
-         hx-get="/partials/track-button/{{ activity.id }}"
-         hx-trigger="participationChanged from:body"
-         hx-swap="outerHTML">
-      {% if participation %}
-        <p>Đang theo dõi: <strong>{{ status_labels[participation.status] }}</strong>
-          · <a href="/tracker#p-{{ participation.id }}">Xem trong trang Theo dõi</a></p>
-      {% elif activity.status == "cancelled" %}
-        <p class="cq-muted">Hoạt động đã hủy nên không thể theo dõi.</p>
-      {% else %}
-        <form method="post"
-              action="/tracker/track/{{ activity.id }}"
-              hx-post="/tracker/track/{{ activity.id }}"
-              hx-target="#track-button-{{ activity.id }}"
-              hx-swap="outerHTML">
-          <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
-          <button type="submit">Theo dõi</button>
-        </form>
-      {% endif %}
-    </div>
+    {% if activity.status == "cancelled" and not participation %}
+      <p class="cq-muted">Hoạt động đã hủy nên không thể theo dõi.</p>
+    {% else %}
+      {% with activity_id=activity.id, error=none %}
+        {% include "components/track_button.html" %}
+      {% endwith %}
+    {% endif %}
   </div>
 </div>
 

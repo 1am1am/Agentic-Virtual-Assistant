@@ -273,8 +273,8 @@ def test_step1_drl_scores_and_target(
 
     page = student.get("/dashboard").text
     assert "27.5 / 100" in page  # "Hiện tại (gồm điểm tự nhập)"
-    assert "Mục tiêu học kỳ: <strong>80</strong>" in page
-    assert "Còn thiếu: <strong>52.5 điểm</strong>" in page
+    assert '<strong class="cq-target-value">80 / 100</strong>' in page
+    assert "Thiếu 52.5 đ" in page
 
 
 def test_step1_scores_above_the_category_max_are_refused(
@@ -1380,7 +1380,9 @@ def test_step8_attended_estimate_then_official_result_confirms(
     assert move(ParticipationStatus.ATTENDED).status_code == 200
     assert totals() == (0, (2, 2), (2, 2), 0)  # attended: an estimate, never "confirmed"
     dashboard = client.get("/dashboard").text
-    assert "Đã xác nhận" in dashboard and "Dự kiến (gồm hoạt động đã tham gia)" in dashboard
+    assert (
+        "Đã xác nhận" in dashboard and 'aria-description="Gồm hoạt động đã tham gia"' in dashboard
+    )
 
     no_points = move(ParticipationStatus.CONFIRMED)
     assert no_points.status_code == 422  # the official result is required

@@ -512,6 +512,22 @@ def test_build_catalog_list_context_maths() -> None:
     assert "page=3" in str(ctx_p2["next_url"])
 
 
+def test_quick_tag_filters_preserve_search_and_expose_advanced_filters() -> None:
+    query = ActivitySearchQuery(text="Hội thảo & AI", tags=[ActivityTag.CAREER], page_size=30)
+    page = Page[ActivitySummaryDTO](items=[], total=0, page=2, page_size=30)
+
+    context = build_catalog_list_context(page, query)
+
+    assert context["advanced_filters_active"]
+    assert not any(active for _, _, active in context["quick_tag_filters"])
+    tabs = {label: url for label, url, _ in context["quick_tag_filters"]}
+    academic = urllib.parse.parse_qs(urllib.parse.urlsplit(tabs["Học thuật"]).query)
+    assert academic["text"] == ["Hội thảo & AI"]
+    assert academic["page"] == ["1"]
+    assert academic["page_size"] == ["30"]
+    assert "academic_seminar" in academic["tags"] and "career" not in academic["tags"]
+
+
 def test_build_catalog_detail_context_pairing_and_privacy() -> None:
     sentinel_created_by = uuid4()
     sentinel_confirmed_by = uuid4()
@@ -589,8 +605,8 @@ def test_catalog_list_template_m5_availability_toggle(jinja_env: jinja2.Environm
         m5_available=False,
     )
     rendered_no_m5 = template.render(**ctx_no_m5)
-    assert "Tiêu chí ĐRL (M5)" not in rendered_no_m5
-    assert "Căn cứ ĐRL (M5)" not in rendered_no_m5
+    assert "Tiêu chí ĐRL</legend>" not in rendered_no_m5
+    assert "Căn cứ ĐRL</legend>" not in rendered_no_m5
 
     # When m5_available is True: category and basis controls ARE present
     ctx_m5 = build_catalog_list_context(
@@ -601,8 +617,8 @@ def test_catalog_list_template_m5_availability_toggle(jinja_env: jinja2.Environm
         m5_available=True,
     )
     rendered_m5 = template.render(**ctx_m5)
-    assert "Tiêu chí ĐRL (M5)" in rendered_m5
-    assert "Căn cứ ĐRL (M5)" in rendered_m5
+    assert "Tiêu chí ĐRL</legend>" in rendered_m5
+    assert "Căn cứ ĐRL</legend>" in rendered_m5
     assert 'name="category_codes" value="tc1"' in rendered_m5
     assert 'name="bases" value="explicit"' in rendered_m5
 
@@ -635,7 +651,7 @@ def test_catalog_list_template_filter_controls_checked_and_mobile_details(
     # Collapsible semantic details for mobile
     assert "<details" in rendered
     assert "<summary" in rendered
-    assert "Bộ lọc tìm kiếm</summary>" in rendered
+    assert "Bộ lọc</summary>" in rendered
 
     # Controlled values
     assert 'value="Ngày hội"' in rendered

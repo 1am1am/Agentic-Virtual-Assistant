@@ -12,21 +12,28 @@
 {% block content %}
 <main class="container catalog-page">
   <header class="catalog-header">
-    <h1>Danh mục hoạt động</h1>
-    <p class="catalog-subtitle">Lọc hoạt động theo lịch, cơ sở hoặc tiêu chí ĐRL.</p>
+    <h1>Khám phá hoạt động</h1>
+    <p class="catalog-subtitle">Tìm hoạt động theo lịch và cơ sở.</p>
   </header>
 
   <div class="catalog-layout">
   <!-- Filter section (collapsible on mobile) -->
   <section class="catalog-filters-section" aria-label="Bộ lọc tìm kiếm">
-    <details class="catalog-filters-details" data-collapse-mobile open>
-      <summary>Bộ lọc tìm kiếm</summary>
-      <form method="get" action="/activities" class="catalog-filter-form" id="catalog-filter-form">
-        <!-- Text query -->
-        <div class="form-group">
-          <label for="filter-text">Từ khóa tìm kiếm</label>
-          <input type="search" id="filter-text" name="text" value="{{ query.text or '' }}" placeholder="Tên hoạt động, đơn vị tổ chức, từ khóa...">
+    <form method="get" action="/activities" class="catalog-filter-form" id="catalog-filter-form">
+      <div class="catalog-quickbar">
+        <nav class="catalog-tag-tabs" aria-label="Loại hoạt động">
+          {% for label, url, active in quick_tag_filters %}
+            <a class="catalog-tag-tab" href="{{ url }}"{% if active %} aria-current="page"{% endif %}>{{ label }}</a>
+          {% endfor %}
+        </nav>
+        <div class="catalog-search">
+          <label for="filter-text" class="visually-hidden">Tìm hoạt động</label>
+          <input type="search" id="filter-text" name="text" value="{{ query.text or '' }}" placeholder="Tìm hoạt động">
+          <button type="submit">Tìm</button>
         </div>
+      </div>
+      <details class="catalog-filters-details"{% if advanced_filters_active %} open{% endif %}>
+        <summary>Bộ lọc</summary>
 
         <div class="grid">
           <!-- Date range -->
@@ -93,7 +100,7 @@
         {% if m5_available %}
           {% if category_options %}
           <fieldset class="form-group">
-            <legend>Tiêu chí ĐRL (M5)</legend>
+            <legend>Tiêu chí ĐRL</legend>
             <div class="checkbox-group">
               {% for cat_code, cat_label in category_options %}
                 <label for="cat-{{ cat_code }}">
@@ -107,7 +114,7 @@
 
           {% if basis_options %}
           <fieldset class="form-group">
-            <legend>Căn cứ ĐRL (M5)</legend>
+            <legend>Căn cứ ĐRL</legend>
             <div class="checkbox-group">
               {% for b_val, b_label in basis_options %}
                 <label for="basis-{{ b_val }}">
@@ -151,8 +158,8 @@
           <button type="submit">Áp dụng bộ lọc</button>
           <a href="/activities" role="button" class="secondary outline">Đặt lại</a>
         </div>
-      </form>
-    </details>
+      </details>
+    </form>
   </section>
 
   <!-- Results section -->

@@ -5,6 +5,7 @@
 {% block content %}. #}
 {% extends "base.html" %}
 {% from "components/field_source_label.html" import field_source %}
+{% from "components/icon.html" import icon %}
 {% from "components/badge.html" import basis_badge, postponed_badge, status_badge %}
 
 {% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
@@ -15,7 +16,6 @@
   <nav aria-label="Đường dẫn điều hướng" class="breadcrumb-nav">
     <ul>
       <li><a href="/activities">Danh mục hoạt động</a></li>
-      <li><span aria-current="page">{{ activity.title }}</span></li>
     </ul>
   </nav>
   {% if back_url %}
@@ -24,6 +24,7 @@
 
   <!-- Header with title, status and overall basis -->
   <header class="activity-header">
+    <h1 class="activity-title">{{ activity.title }}</h1>
     <div class="activity-status-bar">
       {% set st = activity.status.value if activity.status.value is defined else activity.status %}
       {{ status_badge(activity.status) }}
@@ -41,12 +42,13 @@
       </span>
     </div>
 
-    <h1 class="activity-title">{{ activity.title }}</h1>
     <div class="field-provenance">
       <small>Nguồn thông tin tiêu đề: {{ field_source(field_sources.get('title') if field_sources is defined else none) }}</small>
     </div>
   </header>
 
+  <div class="cq-detail-layout">
+  <div class="cq-detail-overview">
   {#- At a glance: the time column of the activity tray, the place and the organizer. Same values as the facts below. -#}
   <section class="cq-tray cq-tray--mint cq-detail-glance" aria-label="Tóm tắt lịch và địa điểm">
     <div class="cq-agenda__row">
@@ -79,18 +81,40 @@
     </div>
   </section>
 
-  <div class="cq-detail-layout">
+  <!-- Summary section -->
+  <section class="activity-section activity-summary-section" aria-label="Mô tả hoạt động">
+    <h2>Mô tả hoạt động</h2>
+    {% if activity.summary %}
+      <p class="activity-summary-text">{{ activity.summary }}</p>
+    {% else %}
+      <p class="activity-summary-text text-muted">Chưa rõ</p>
+    {% endif %}
+    <div class="field-provenance">
+      <small>Nguồn mô tả: {{ field_source(field_sources.get('summary') if field_sources is defined else none) }}</small>
+    </div>
+  </section>
+
+  </div>
+
   {% if guest|default(false) %}
-  <section class="cq-panel cq-guest-prompt" aria-labelledby="guest-prompt-title">
-    <h2 id="guest-prompt-title">Đăng nhập để dùng thêm tính năng</h2>
-    <p>Đăng nhập để theo dõi hoạt động, kiểm tra trùng lịch, xem điểm rèn luyện dự kiến và mức phù hợp với bạn, hoặc báo thông tin sai.</p>
+  <section class="cq-panel cq-guest-prompt cq-detail-actions" aria-labelledby="guest-prompt-title">
+    <h2 id="guest-prompt-title">Tham gia hoạt động</h2>
+    <p>Đăng nhập để theo dõi và kiểm tra trùng lịch.</p>
     <p>
       <a href="/login?next={{ ('/activities/' ~ activity.id)|urlencode }}" role="button">Đăng nhập</a>
       <a href="/register" role="button" class="secondary outline">Tạo tài khoản</a>
     </p>
   </section>
   {% else %}
-  <section class="activity-partial-slots cq-detail-actions" aria-label="Theo dõi, trùng lịch và ĐRL">
+  <section class="activity-partial-slots cq-detail-actions cq-panel" aria-labelledby="activity-actions-title">
+    <h2 id="activity-actions-title">Tham gia hoạt động</h2>
+    {% if activity.registration_deadline %}
+      <p class="cq-detail-deadline">{{ icon("clock") }} <span>Hạn đăng ký · {{ activity.registration_deadline | vn_datetime }}</span></p>
+    {% endif %}
+    {% if st == "published" and safe_registration_url %}
+      <a class="cq-register-link" href="{{ safe_registration_url }}" role="button"
+         target="_blank" rel="noopener noreferrer nofollow">Mở đăng ký</a>
+    {% endif %}
     {% if st == "published" %}
     <section id="partial-slot-track-button" class="partial-slot" aria-label="Theo dõi hoạt động" aria-live="polite">
       <div class="slot-loading"
@@ -98,7 +122,7 @@
            hx-trigger="load"
            hx-swap="innerHTML"
            hx-target="#partial-slot-track-button">
-        <p>Đang tải trạng thái theo dõi...</p>
+        <p>Đang tải…</p>
         <button type="button"
                 class="secondary outline retry-button"
                 hx-get="/partials/track-button/{{ activity.id }}"
@@ -115,7 +139,7 @@
            hx-trigger="load"
            hx-swap="innerHTML"
            hx-target="#partial-slot-conflict">
-        <p>Đang kiểm tra trùng lịch...</p>
+        <p>Đang kiểm tra lịch…</p>
         <button type="button"
                 class="secondary outline retry-button"
                 hx-get="/partials/conflict/{{ activity.id }}"
@@ -125,13 +149,15 @@
         </button>
       </div>
     </section>
+    <details class="cq-detail-more">
+      <summary>Điểm rèn luyện và mức phù hợp</summary>
     <section id="partial-slot-drl-panel" class="partial-slot" aria-label="Điểm rèn luyện dự kiến" aria-live="polite">
       <div class="slot-loading"
            hx-get="/partials/drl-panel/{{ activity.id }}"
            hx-trigger="load"
            hx-swap="innerHTML"
            hx-target="#partial-slot-drl-panel">
-        <p>Đang tải thông tin ĐRL...</p>
+        <p>Đang tải ĐRL…</p>
         <button type="button"
                 class="secondary outline retry-button"
                 hx-get="/partials/drl-panel/{{ activity.id }}"
@@ -147,7 +173,7 @@
            hx-trigger="load"
            hx-swap="innerHTML"
            hx-target="#partial-slot-for-me">
-        <p>Đang tải thông tin phù hợp...</p>
+        <p>Đang tải mức phù hợp…</p>
         <button type="button"
                 class="secondary outline retry-button"
                 hx-get="/partials/for-me/{{ activity.id }}"
@@ -157,25 +183,13 @@
         </button>
       </div>
     </section>
+    </details>
   </section>
   {% endif %}
   <div class="cq-detail-facts">
-  <!-- Summary section -->
-  <section class="activity-section activity-summary-section" aria-label="Mô tả hoạt động">
-    <h2>Mô tả hoạt động</h2>
-    {% if activity.summary %}
-      <p class="activity-summary-text">{{ activity.summary }}</p>
-    {% else %}
-      <p class="activity-summary-text text-muted">Chưa rõ</p>
-    {% endif %}
-    <div class="field-provenance">
-      <small>Nguồn mô tả: {{ field_source(field_sources.get('summary') if field_sources is defined else none) }}</small>
-    </div>
-  </section>
-
   <!-- Facts definition list -->
-  <section class="activity-section activity-facts-section" aria-label="Thông tin chi tiết">
-    <h2>Thông tin chi tiết</h2>
+  <details class="activity-section activity-facts-section">
+    <summary>Thông tin chi tiết</summary>
     <dl class="activity-facts-list">
       <!-- Organizer -->
       <div class="fact-item">
@@ -461,7 +475,7 @@
         </dd>
       </div>
     </dl>
-  </section>
+  </details>
 
   <!-- Sessions detail section -->
   <section class="activity-section activity-sessions-section" aria-label="Các buổi hoạt động">

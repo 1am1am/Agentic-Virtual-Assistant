@@ -6,11 +6,7 @@
 {% block title %}Đăng nhập - CampusQuest{% endblock %}
 {% block content %}
 <main class="container auth-page">
-  <div class="cq-auth-layout">
-  <div class="cq-auth-lead">
-    <p>Hoạt động sinh viên HCMUS</p>
-    <strong>Lên lịch tham gia và theo dõi Điểm Rèn Luyện.</strong>
-  </div>
+  <div class="cq-auth-layout cq-auth-layout--login">
   <section class="cq-panel" aria-labelledby="auth-title">
   <h1 id="auth-title">Đăng nhập</h1>
   {% if notice_vi %}<p role="status">{{ notice_vi }}</p>{% endif %}
@@ -33,6 +29,10 @@
   <p><a href="/forgot-password">Quên mật khẩu?</a></p>
   <p>Chưa có tài khoản? <a href="/register{% if next %}?next={{ next|urlencode }}{% endif %}">Đăng ký</a></p>
   </section>
+  <div class="cq-auth-lead">
+    <strong>Tìm hoạt động hợp lịch</strong>
+    <p>Theo dõi đăng ký và Điểm Rèn Luyện.</p>
+  </div>
   </div>
 </main>
 {% endblock %}
