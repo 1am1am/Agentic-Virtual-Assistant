@@ -40,6 +40,18 @@ khiến Facebook đăng xuất phiên.
 
 Mỗi dòng trong `pages.txt` là một link, có thể kèm số bài: `https://www.facebook.com/abc | 30`.
 
+Admin sửa danh sách fanpage trên trang `/admin/crawler` của app (thêm, xóa). App ghi thẳng vào tệp mà
+crawler đọc: khi chạy app từ repo là `workers/facebook_crawler/pages.txt`; trên VPS là
+`workers/facebook_crawler/docker-data/pages.txt` (app gắn thư mục `docker-data` qua
+`docker-compose.prod.yml`, crawler gắn tệp qua `docker-compose.vps.yml`). Trên VPS tạo tệp đó một lần,
+trước khi khởi động lại app và trước lần chạy crawler tiếp theo:
+
+```bash
+cd ~/campusquest/workers/facebook_crawler
+cp pages.txt docker-data/pages.txt
+sudo chown 1000:1000 docker-data docker-data/pages.txt
+```
+
 Thử trọn vòng trên máy, không cần app:
 
 ```bash

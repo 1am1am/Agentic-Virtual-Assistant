@@ -103,6 +103,9 @@ class Settings(BaseSettings):
     discord_feed_activated_at: datetime | None = None
     # Plan 4B: HMAC key of POST /internal/ingest/facebook. Empty = the endpoint is not mounted.
     ingest_webhook_secret: SecretStr = SecretStr("")
+    # Fanpage list of the Facebook crawler, edited on /admin/crawler. Empty = the repository copy
+    # workers/facebook_crawler/pages.txt (VPS: the file shared with the crawler container).
+    crawler_pages_file: str = ""
     auth_smtp_host: str = ""
     auth_smtp_port: int = Field(default=587, ge=1, le=65535)
     auth_smtp_mode: Literal["starttls", "tls", "plain"] = "starttls"

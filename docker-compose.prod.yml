@@ -59,7 +59,13 @@ services:
       migrate:
         condition: service_completed_successfully
     env_file: *app-env-file
-    environment: *app-environment
+    environment:
+      <<: *app-environment
+      # Fanpage list of the Facebook crawler, edited on /admin/crawler (same file the crawler reads).
+      CRAWLER_PAGES_FILE: /crawler-data/pages.txt
+    volumes:
+      # Create workers/facebook_crawler/docker-data/pages.txt once (README of the crawler, "VPS").
+      - ./workers/facebook_crawler/docker-data:/crawler-data
     expose:
       - "8000"
     healthcheck:

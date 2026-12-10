@@ -9,6 +9,10 @@ services:
     networks:
       - default
       - campusquest-prod
+    volumes:
+      # Danh sach fanpage do admin sua tren /admin/crawler (app ghi vao cung tep nay), thay cho pages.txt
+      # trong repo. Tao mot lan: cp pages.txt docker-data/pages.txt && chown 1000:1000 docker-data/pages.txt
+      - ./docker-data/pages.txt:/app/pages.txt:ro
     # Gioi han tai nguyen de Chromium khong lam app production cham hay bi tat vi het RAM
     mem_limit: 1536m
     cpus: "1.0"
