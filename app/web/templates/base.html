@@ -51,11 +51,11 @@
   <meta name="htmx-config" content='{{ htmx_config|tojson }}'>
   <title>{% block title %}CampusQuest{% endblock %}</title>
   <meta name="description" content="CampusQuest: tìm hoạt động hợp lịch, theo dõi Điểm Rèn Luyện và xác nhận thông báo cho sinh viên HCMUS.">
-  <link rel="stylesheet" href="/static/vendor/pico.min.css">
-  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="{{ asset_url('/static/vendor/pico.min.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('/static/css/app.css') }}">
   {% block head %}{% endblock %}
-  <script src="/static/vendor/htmx.min.js" defer></script>
-  <script src="/static/js/app.js" defer></script>
+  <script src="{{ asset_url('/static/vendor/htmx.min.js') }}" defer></script>
+  <script src="{{ asset_url('/static/js/app.js') }}" defer></script>
 </head>
 <body hx-headers='{{ {"X-CSRF-Token": csrf_token|default("")}|tojson }}'>
   <a class="skip-link" href="#content">Bỏ qua điều hướng</a>

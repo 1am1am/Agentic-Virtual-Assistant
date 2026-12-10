@@ -1,7 +1,7 @@
 {# ĐRL Dashboard (/dashboard) | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
 {% block title %}Bảng điểm ĐRL — CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/personal.css') }}">{% endblock %}
 {% block content %}
   <main class="container cq-dashboard cq-personal">
     <div class="cq-drl-head">

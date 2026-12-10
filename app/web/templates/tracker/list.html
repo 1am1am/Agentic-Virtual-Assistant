@@ -2,7 +2,7 @@
    Context: groups ([(status, label, [ParticipationDTO])]), activities (id -> ActivityDTO), evidence (pid -> items),
    status_labels, role_labels, show_add_to_calendar. #}
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="/static/css/m8.css"><link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/m8.css') }}"><link rel="stylesheet" href="{{ asset_url('/static/css/personal.css') }}">{% endblock %}
 {% block title %}Theo dõi hoạt động{% endblock %}
 {% block content %}
 <main class="container">

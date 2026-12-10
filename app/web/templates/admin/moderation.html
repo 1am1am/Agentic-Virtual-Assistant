@@ -3,7 +3,7 @@
 {% from "components/badge.html" import confidence_badge %}
 {% from "components/pagination.html" import pagination %}
 {% block title %}Hàng đợi duyệt bài - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/admin.css?v=moderation-review-facts2">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/admin.css') }}">{% endblock %}
 
 {% macro when_text(act) -%}
   {%- if act.start_at -%}
@@ -515,4 +515,4 @@
 })();
 </script>
 {% endblock %}
-{% block scripts %}<script src="/static/js/admin-dialog.js" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ asset_url('/static/js/admin-dialog.js') }}" defer></script>{% endblock %}

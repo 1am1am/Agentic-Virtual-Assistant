@@ -19,6 +19,8 @@ For HTMX, ``base.html`` (T1.7) puts the header on ``<body>``:
 ``<body hx-headers='{{ {"X-CSRF-Token": csrf_token}|tojson }}'>``.
 """
 
+import hashlib
+from functools import lru_cache
 from pathlib import Path
 
 from starlette.requests import Request
@@ -28,6 +30,33 @@ from app.core.deps import get_app_settings
 from app.core.security import CSRF_FIELD_NAME, SessionData, csrf_token, read_session
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[1] / "web" / "templates"
+STATIC_DIR = Path(__file__).resolve().parents[1] / "web" / "static"
+
+
+@lru_cache(maxsize=256)
+def _static_file_hash(rel_path: str, mtime_ns: int) -> str:
+    del mtime_ns
+    return hashlib.sha256((STATIC_DIR / rel_path).read_bytes()).hexdigest()[:10]
+
+
+def asset_url(path: str) -> str:
+    """Append a content-hash ``?v=`` query param to ``/static/...`` URLs for cache-busting."""
+    if not isinstance(path, str) or not path.startswith("/static/"):
+        return path
+    rel = path.removeprefix("/static/").split("?", 1)[0].split("#", 1)[0]
+    if not rel:
+        return path
+    static_root = STATIC_DIR.resolve()
+    target = (STATIC_DIR / rel).resolve()
+    try:
+        target.relative_to(static_root)
+    except ValueError:
+        return path
+    if not target.is_file():
+        return path
+    version = _static_file_hash(rel, target.stat().st_mtime_ns)
+    sep = "&" if "?" in path else "?"
+    return f"{path}{sep}v={version}"
 
 
 def _session_of(request: Request) -> SessionData | None:
@@ -104,3 +133,4 @@ templates = Jinja2Templates(
     directory=TEMPLATES_DIR, context_processors=[csrf_context, layout_context]
 )
 templates.env.globals.setdefault("regulation_footer", _no_regulation)
+templates.env.globals["asset_url"] = asset_url

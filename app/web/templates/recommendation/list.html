@@ -1,8 +1,8 @@
 {# /recommendations | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
 {% block title %}Gợi ý cho bạn - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/discovery.css">{% endblock %}
-{% block scripts %}<script src="/static/js/recommendations.js" defer></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/discovery.css') }}">{% endblock %}
+{% block scripts %}<script src="{{ asset_url('/static/js/recommendations.js') }}" defer></script>{% endblock %}
 {% block content %}
 <main class="container cq-discovery-recommendations">
   <div class="cq-discovery-recommendations-head">

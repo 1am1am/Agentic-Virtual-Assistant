@@ -2,7 +2,7 @@
    Context: steps, step. The form itself is M5's /partials/score-form (loaded by HTMX); until M5 ships it
    the placeholder below stays. The "Tiếp tục" button listens to scoresSaved (IO §14.2). #}
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="/static/css/m8.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/m8.css') }}">{% endblock %}
 {% block title %}Làm quen — Điểm rèn luyện{% endblock %}
 {% block content %}
 <main class="container">

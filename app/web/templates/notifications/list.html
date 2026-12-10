@@ -1,6 +1,6 @@
 {# /notifications | Owner: M4 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/personal.css') }}">{% endblock %}
 {% block title %}Thông báo — CampusQuest{% endblock %}
 
 {% macro notifications_main() %}

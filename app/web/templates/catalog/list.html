@@ -7,7 +7,7 @@
 {% from "components/activity_card.html" import activity_card %}
 {% from "components/icon.html" import nav_icon %}
 
-{% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/catalog.css') }}">{% endblock %}
 {% block title %}Danh mục hoạt động - CampusQuest{% endblock %}
 
 {% block content %}

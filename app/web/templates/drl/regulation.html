@@ -1,7 +1,7 @@
 {# /regulation with test banner | Owner: M4 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
 {% from "components/icon.html" import icon, nav_icon %}
-{% block head %}<link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/personal.css') }}">{% endblock %}
 {% block title %}Quy chế Điểm Rèn Luyện — CampusQuest{% endblock %}
 {% block content %}
   <main class="container cq-personal cq-reg-page cq-reg-final">

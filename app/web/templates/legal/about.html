@@ -2,7 +2,7 @@
 {% extends "base.html" %}
 {% set show_regulation_footer = false %}
 {% block title %}Về CampusQuest - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/discovery.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/discovery.css') }}">{% endblock %}
 {% block content %}
 <main class="container cq-discovery-about">
   <section class="cq-discovery-about-hero" aria-labelledby="about-heading">

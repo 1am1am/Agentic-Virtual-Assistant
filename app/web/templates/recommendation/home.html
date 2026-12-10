@@ -1,7 +1,7 @@
 {# Student home (/) | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
 {% block title %}Trang chủ - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/discovery.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/discovery.css') }}">{% endblock %}
 {% block content %}
 <main class="container cq-discovery-home">
   <h1>Dành cho bạn</h1>

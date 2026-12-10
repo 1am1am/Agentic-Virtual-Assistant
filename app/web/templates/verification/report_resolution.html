@@ -3,7 +3,7 @@
 {% from "components/icon.html" import icon %}
 
 {% block title %}Xử lý báo sai thông tin - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/operations.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/operations.css') }}">{% endblock %}
 
 {% block content %}
 <main class="container operation-workspace report-resolution-page" data-task-id="{{ task.id }}">

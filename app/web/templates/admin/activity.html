@@ -6,7 +6,7 @@
 {% if error %}<p id="{{ id }}-error" class="cq-field-error" role="alert">{{ error }}</p>{% endif %}
 {% endmacro %}
 {% block title %}{{ activity.title }} - Quản trị - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/admin.css') }}">{% endblock %}
 {% block content %}
 <main class="container cq-admin-workspace" aria-labelledby="manage-activity-title">
   <header class="cq-page-head">
@@ -194,4 +194,4 @@
   </section>
 </main>
 {% endblock %}
-{% block scripts %}<script src="/static/js/admin-dialog.js" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ asset_url('/static/js/admin-dialog.js') }}" defer></script>{% endblock %}

@@ -202,7 +202,7 @@ def test_an_error_page_is_served_on_the_layout_without_a_regulation_lookup(
     monkeypatch.setitem(templates.env.globals, "regulation_footer", lambda: calls.append(1))
     response = client.get("/no-such-page")
     assert response.status_code == 404
-    assert 'href="/static/css/app.css"' in response.text
+    assert 'href="/static/css/app.css?v=' in response.text
     assert "Mã yêu cầu" in response.text
     assert calls == []  # the lookup is skipped on error pages
     assert 'aria-label="Điều hướng chính"' not in response.text  # anonymous: no navigation
@@ -217,3 +217,29 @@ def test_the_static_files_of_the_layout_are_served(monkeypatch: pytest.MonkeyPat
     assert css.status_code == 200 and ".site-nav" in css.text
     js = client.get("/static/js/app.js")
     assert js.status_code == 200 and "htmx:sendError" in js.text
+
+
+def test_asset_url_and_cache_control_headers(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core.templating import asset_url
+
+    versioned = asset_url("/static/css/app.css")
+    assert versioned.startswith("/static/css/app.css?v=")
+    assert len(versioned.split("?v=")[1]) == 10
+    assert asset_url("/static/does-not-exist.css") == "/static/does-not-exist.css"
+    assert asset_url("/static/../main.py") == "/static/../main.py"
+
+    monkeypatch.setattr(main_module, "ping_db", lambda: True)
+    client = TestClient(
+        create_app(Settings(_env_file=None, secret_key=KEY)), follow_redirects=False
+    )
+    html_resp = client.get("/about")
+    assert html_resp.status_code == 200
+    assert html_resp.headers["cache-control"] == "no-cache, must-revalidate"
+
+    immutable_css = client.get(versioned)
+    assert immutable_css.status_code == 200
+    assert immutable_css.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+    unversioned_css = client.get("/static/css/app.css")
+    assert unversioned_css.status_code == 200
+    assert unversioned_css.headers["cache-control"] == "no-cache, must-revalidate"

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Liên kết Discord - CampusQuest{% endblock %}
 {% from "components/flash.html" import flash %}
-{% block head %}<link rel="stylesheet" href="/static/css/settings.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/settings.css') }}">{% endblock %}
 {% block content %}
 <main class="container cq-page-narrow cq-settings cq-discord" aria-labelledby="discord-title">
   <header class="cq-settings-heading">

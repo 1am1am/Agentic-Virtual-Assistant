@@ -2,7 +2,7 @@
 {% from "components/icon.html" import icon %}
 
 {% block title %}Nguồn mới - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/sources.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/sources.css') }}">{% endblock %}
 
 {% block content %}
 {% macro source_card(link, state, dom_id, csrf_field_name, csrf_token, done=False) %}

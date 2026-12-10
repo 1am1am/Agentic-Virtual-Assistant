@@ -2,7 +2,7 @@
 {% from "components/badge.html" import status_badge, confidence_badge %}
 {% from "components/pagination.html" import pagination %}
 {% block title %}Hoạt động và báo sai - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/admin.css') }}">{% endblock %}
 {% block content %}
 <div class="admin-shell">
 {% include "admin/_rail.html" %}

@@ -9,7 +9,7 @@
 {% from "components/icon.html" import icon, nav_icon %}
 {% from "components/badge.html" import basis_badge, postponed_badge, status_badge %}
 
-{% block head %}<link rel="stylesheet" href="/static/css/catalog.css?v=provenance-legend">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/catalog.css') }}">{% endblock %}
 {% block title %}{{ activity.title }} - CampusQuest{% endblock %}
 
 {% block content %}
