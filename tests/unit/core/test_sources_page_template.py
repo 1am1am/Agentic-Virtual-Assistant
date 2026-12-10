@@ -266,7 +266,7 @@ def test_the_check_time_is_shown_in_vietnam_time() -> None:
 
 def test_the_page_links_its_own_stylesheet_and_that_file_exists() -> None:
     html = render([])
-    assert '<link rel="stylesheet" href="/static/css/sources.css">' in html
+    assert '<link rel="stylesheet" href="/static/css/sources.css?v=' in html
     assert (STATIC_CSS / "sources.css").is_file()
 
 
