@@ -160,6 +160,7 @@ def test_moderation_filters_and_compact_view(monkeypatch):
         "load_moderation_policy",
         lambda: ModerationPolicy(mode="admin_review"),
     )
+    monkeypatch.setattr(moderation_web.drl_service, "get_current_evaluations", lambda db, ids: {})
     monkeypatch.setattr(
         moderation_service,
         "list_activity_media_ids",
@@ -257,6 +258,7 @@ def test_bulk_approve_and_bulk_reject(monkeypatch):
         lambda: ModerationPolicy(mode="admin_review"),
     )
     monkeypatch.setattr(moderation_service, "list_activity_media_ids", lambda db, ids: {})
+    monkeypatch.setattr(moderation_web.drl_service, "get_current_evaluations", lambda db, ids: {})
 
     client = _make_client(admin=True)
     page = client.get("/admin/moderation")
