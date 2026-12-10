@@ -4,11 +4,12 @@
 
 {% block content %}. #}
 {% extends "base.html" %}
-{% from "components/field_source_label.html" import field_source %}
+{% from "components/field_source_label.html" import common_source, source_legend, source_mark %}
+{% set common = common_source(field_sources if field_sources is defined else none) | trim %}
 {% from "components/icon.html" import icon, nav_icon %}
 {% from "components/badge.html" import basis_badge, postponed_badge, status_badge %}
 
-{% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/catalog.css?v=provenance-legend">{% endblock %}
 {% block title %}{{ activity.title }} - CampusQuest{% endblock %}
 
 {% block content %}
@@ -24,7 +25,7 @@
 
   <!-- Header with title, status and overall basis -->
   <header class="activity-header">
-    <h1 class="activity-title">{{ activity.title }}</h1>
+    <h1 class="activity-title">{{ activity.title }} {{ source_mark(field_sources.get('title') if field_sources is defined else none, common) }}</h1>
   </header>
 
   <div class="cq-detail-layout">
@@ -45,9 +46,6 @@
       {% if activity.schedule_postponed | default(false) %}
         {{ postponed_badge() }}
       {% endif %}
-      <span class="status-field-source">
-        {{ field_source(field_sources.get('status') if field_sources is defined else none) }}
-      </span>
     </div>
 
     <ul class="cq-detail-meta-list" aria-label="Tóm tắt lịch và địa điểm">
@@ -91,15 +89,13 @@
 
     <!-- Summary section -->
     <section class="activity-section activity-summary-section" aria-label="Mô tả hoạt động">
-      <h2>Mô tả hoạt động</h2>
+      <h2>Mô tả hoạt động {{ source_mark(field_sources.get('summary') if field_sources is defined else none, common) }}</h2>
       {% if activity.summary %}
         <p class="activity-summary-text">{{ activity.summary }}</p>
       {% else %}
         <p class="activity-summary-text text-muted">Chưa rõ</p>
       {% endif %}
-      <div class="field-provenance">
-        <small>Nguồn thông tin tiêu đề: {{ field_source(field_sources.get('title') if field_sources is defined else none) }} · Nguồn mô tả: {{ field_source(field_sources.get('summary') if field_sources is defined else none) }}</small>
-      </div>
+      {{ source_legend(common) }}
     </section>
 
   </div>
@@ -207,7 +203,7 @@
         <dt class="fact-term">Đơn vị tổ chức</dt>
         <dd class="fact-desc">
           <span>{{ activity.organizer if activity.organizer else 'Chưa rõ' }}</span>
-          <span class="field-provenance">{{ field_source(field_sources.get('organizer') if field_sources is defined else none) }}</span>
+          <span class="field-provenance">{{ source_mark(field_sources.get('organizer') if field_sources is defined else none, common) }}</span>
         </dd>
       </div>
 
@@ -227,7 +223,7 @@
               <span>Chưa rõ</span>
             {% endif %}
           </div>
-          <span class="field-provenance">{{ field_source(field_sources.get('format') if field_sources is defined else none) }}</span>
+          <span class="field-provenance">{{ source_mark(field_sources.get('format') if field_sources is defined else none, common) }}</span>
         </dd>
       </div>
 
@@ -252,7 +248,7 @@
               <span>Chưa rõ</span>
             {% endif %}
           </div>
-          <span class="field-provenance">{{ field_source(field_sources.get('location') if field_sources is defined else none) }}</span>
+          <span class="field-provenance">{{ source_mark(field_sources.get('location') if field_sources is defined else none, common) }}</span>
         </dd>
       </div>
 
@@ -279,7 +275,7 @@
               <span>Chưa rõ</span>
             {% endif %}
           </div>
-          <span class="field-provenance">{{ field_source(field_sources.get('start') if field_sources is defined else none) }}</span>
+          <span class="field-provenance">{{ source_mark(field_sources.get('start') if field_sources is defined else none, common) }}</span>
         </dd>
       </div>
 
@@ -299,7 +295,7 @@
               <span>Chưa rõ</span>
             {% endif %}
           </div>
-          <span class="field-provenance">{{ field_source(field_sources.get('end') if field_sources is defined else none) }}</span>
+          <span class="field-provenance">{{ source_mark(field_sources.get('end') if field_sources is defined else none, common) }}</span>
         </dd>
       </div>
 
@@ -314,7 +310,7 @@
               <span>Chưa rõ</span>
             {% endif %}
           </div>
-          <span class="field-provenance">{{ field_source(field_sources.get('registration_deadline') if field_sources is defined else none) }}</span>
+          <span class="field-provenance">{{ source_mark(field_sources.get('registration_deadline') if field_sources is defined else none, common) }}</span>
         </dd>
       </div>
 
@@ -331,7 +327,7 @@
               <span>Chưa rõ</span>
             {% endif %}
           </div>
-          <span class="field-provenance">{{ field_source(field_sources.get('registration_url') if field_sources is defined else none) }}</span>
+          <span class="field-provenance">{{ source_mark(field_sources.get('registration_url') if field_sources is defined else none, common) }}</span>
         </dd>
       </div>
 
@@ -361,7 +357,7 @@
               <span>Chưa rõ</span>
             {% endif %}
           </div>
-          <span class="field-provenance">{{ field_source(field_sources.get('roles_offered') if field_sources is defined else none) }}</span>
+          <span class="field-provenance">{{ source_mark(field_sources.get('roles_offered') if field_sources is defined else none, common) }}</span>
         </dd>
       </div>
 
@@ -377,7 +373,7 @@
             {% else %}Chưa rõ
             {% endif %}
           </div>
-          <span class="field-provenance">{{ field_source(field_sources.get('attendance_requirement') if field_sources is defined else none) }}</span>
+          <span class="field-provenance">{{ source_mark(field_sources.get('attendance_requirement') if field_sources is defined else none, common) }}</span>
         </dd>
       </div>
 
@@ -407,7 +403,7 @@
               <p>Điều kiện khác: {{ activity.eligibility.other_conditions }}</p>
             {% endif %}
           </div>
-          <span class="field-provenance">{{ field_source(field_sources.get('eligibility') if field_sources is defined else none) }}</span>
+          <span class="field-provenance">{{ source_mark(field_sources.get('eligibility') if field_sources is defined else none, common) }}</span>
         </dd>
       </div>
 
@@ -422,7 +418,7 @@
               <span>Chưa rõ</span>
             {% endif %}
           </div>
-          <span class="field-provenance">{{ field_source(field_sources.get('required_evidence') if field_sources is defined else none) }}</span>
+          <span class="field-provenance">{{ source_mark(field_sources.get('required_evidence') if field_sources is defined else none, common) }}</span>
         </dd>
       </div>
 
@@ -442,7 +438,7 @@
               <span>Chưa rõ</span>
             {% endif %}
           </div>
-          <span class="field-provenance">{{ field_source(field_sources.get('tags') if field_sources is defined else none) }}</span>
+          <span class="field-provenance">{{ source_mark(field_sources.get('tags') if field_sources is defined else none, common) }}</span>
         </dd>
       </div>
 
@@ -482,7 +478,7 @@
               <span>Chưa rõ</span>
             {% endif %}
           </div>
-          <span class="field-provenance">{{ field_source(field_sources.get('explicit_drl') if field_sources is defined else none) }}</span>
+          <span class="field-provenance">{{ source_mark(field_sources.get('explicit_drl') if field_sources is defined else none, common) }}</span>
         </dd>
       </div>
     </dl>
@@ -490,7 +486,7 @@
 
   <!-- Sessions detail section -->
   <section class="activity-section activity-sessions-section" aria-label="Các buổi hoạt động">
-    <h2>Các buổi hoạt động</h2>
+    <h2>Các buổi hoạt động {{ source_mark(field_sources.get('sessions') if field_sources is defined else none, common) }}</h2>
     {% if activity.sessions %}
       <ol class="sessions-list">
         {% for session in activity.sessions %}
@@ -529,9 +525,6 @@
     {% else %}
       <p class="text-muted">Chưa có thông tin các buổi hoạt động.</p>
     {% endif %}
-    <div class="field-provenance">
-      <small>Nguồn thông tin các buổi: {{ field_source(field_sources.get('sessions') if field_sources is defined else none) }}</small>
-    </div>
   </section>
 
   <!-- Sources & Links section -->

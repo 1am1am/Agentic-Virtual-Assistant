@@ -636,3 +636,35 @@ def test_product_templates_static_security_guards() -> None:
         assert "onclick" not in content.lower(), f"Inline event handler detected in {tmpl_name}"
         assert "onload" not in content.lower(), f"Inline event handler detected in {tmpl_name}"
         assert "onerror" not in content.lower(), f"Inline event handler detected in {tmpl_name}"
+
+
+def _render_compact(env: Environment, sources: dict[str, Any], field: str) -> tuple[str, str]:
+    """Render (legend, mark of ``field``) the way pages do: one common source per page."""
+    template = env.from_string(
+        '{% from "components/field_source_label.html" import common_source, source_legend,'
+        " source_mark %}{% set common = common_source(sources) | trim %}"
+        "{{ source_legend(common) }}|{{ source_mark(sources.get(field), common) }}"
+    )
+    legend, mark = template.render(sources=sources, field=field).split("|")
+    return legend, mark
+
+
+def test_compact_provenance_marks_only_the_fields_that_differ(
+    jinja_env_and_spy: tuple[Environment, FilterCallSpy],
+) -> None:
+    """One legend per page; only a field whose source differs from the common one is marked."""
+    env, _ = jinja_env_and_spy
+    mostly_ai = {"title": ValueSource.AI, "summary": ValueSource.AI, "start": ValueSource.USER}
+    legend, plain = _render_compact(env, mostly_ai, "title")
+    assert "AI trích xuất" in legend and plain == ""
+    _, confirmed = _render_compact(env, mostly_ai, "start")
+    assert "✓" in confirmed and "Người dùng xác nhận" in confirmed
+
+    mostly_user = {"title": "user", "summary": "user", "location": "ai"}
+    legend, plain = _render_compact(env, mostly_user, "title")
+    assert legend.count("Người dùng xác nhận") == 1 and plain == ""
+    _, extracted = _render_compact(env, mostly_user, "location")
+    assert "AI trích xuất" in extracted
+
+    _, missing = _render_compact(env, mostly_ai, "registration_url")
+    assert "Chưa rõ" in missing  # a missing source is never guessed as AI
