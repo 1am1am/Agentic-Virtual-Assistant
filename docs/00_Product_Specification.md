@@ -533,7 +533,7 @@ Normalize text → hash (reuse if seen with the same prompt version) → prompt 
 | Excerpt not found verbatim | Discard excerpt; field uncertain |
 | Unknown tag / unmappable campus or faculty | Drop tag / keep as free text |
 
-**Confidence** (computed): `high` = title, start date and format present, no blocking warnings, year written; `medium` = one of start time/location/format missing or year inferred; `low` = start date missing, ≥ 2 warnings, or contradictions.
+**Confidence** (computed): `high` = title, start date and format present, no blocking warnings, year written; `medium` = one of start time/location/format missing or year inferred; `low` = start date missing, ≥ 2 warnings, or contradictions about the title or schedule (a contradiction about a detail such as the registration link counts as one warning).
 **needs_user_confirmation = true** if confidence is not `high`, or any field is uncertain, or explicit points exceed a category max, or the duplicate decision is `possible`. The submitter answers a VerificationTask before publishing.
 
 ### 6.6.4 Duplicate detection
