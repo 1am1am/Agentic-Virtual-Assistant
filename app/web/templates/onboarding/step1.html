@@ -1,24 +1,28 @@
 {# Onboarding step 1: profile | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
    Context: steps, step, profile, faculties, campuses, formats, tags, errors. Skippable. #}
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="/static/css/m8.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/m8.css"><link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
 {% block title %}Làm quen — Hồ sơ{% endblock %}
 {% block content %}
 <main class="container">
-<div class="cq-page-narrow cq-onboarding">
-<h1>Chào mừng bạn đến CampusQuest</h1>
-{% include "onboarding/_progress.html" %}
-<p>Cho chúng tôi biết một chút về bạn để gợi ý hoạt động phù hợp. Bạn có thể bỏ qua và sửa sau ở trang Hồ sơ.</p>
-{% if errors %}<p class="cq-error" role="alert">Hồ sơ chưa hợp lệ. Vui lòng kiểm tra các ô được đánh dấu.</p>{% endif %}
-<form method="post" action="/onboarding/1">
-  {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-  {% set terms = None %}
-  {% include "profile/_profile_fields.html" %}
-  <div class="grid">
-    <button type="submit" name="action" value="next">Lưu và tiếp tục</button>
-    <button type="submit" name="action" value="skip" class="secondary" formnovalidate>Bỏ qua</button>
+  <div class="cq-onboarding cq-onboarding--profile cq-personal">
+    <h1>Hồ sơ sinh viên</h1>
+    <p class="cq-onboarding-step">Bước {{ step }} / {{ steps|length }}</p>
+    <div class="cq-onboarding-progress" role="progressbar" aria-label="Các bước làm quen"
+         aria-valuemin="0" aria-valuemax="{{ steps|length }}" aria-valuenow="{{ step }}">
+      {% for s in steps %}<span{% if s.number <= step %} class="is-complete"{% endif %}></span>{% endfor %}
+    </div>
+    <form method="post" action="/onboarding/1">
+      <h2>Thông tin sinh viên</h2>
+      {% if errors %}<p class="cq-error" role="alert">Hồ sơ chưa hợp lệ. Vui lòng kiểm tra các ô được đánh dấu.</p>{% endif %}
+      {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+      {% set terms = None %}
+      {% include "profile/_profile_fields.html" %}
+      <div class="cq-onboarding-actions">
+        <button type="submit" name="action" value="next">Tiếp tục</button>
+        <button type="submit" name="action" value="skip" class="secondary outline" formnovalidate>Bỏ qua</button>
+      </div>
+    </form>
   </div>
-</form>
-</div>
 </main>
 {% endblock %}

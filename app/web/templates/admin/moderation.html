@@ -6,7 +6,7 @@
 {% block head %}<link rel="stylesheet" href="/static/css/admin.css?v=moderation-layout">{% endblock %}
 
 {% macro reject_button(act, compact=false) %}
-  <button type="button" class="secondary outline{% if compact %} cq-btn-compact{% endif %}" aria-haspopup="dialog" aria-controls="reject-{{ act.id }}" data-admin-dialog="reject-{{ act.id }}">Từ chối bài</button>
+  <button type="button" class="cq-admin-reject-btn{% if compact %} cq-btn-compact{% endif %}" aria-haspopup="dialog" aria-controls="reject-{{ act.id }}" data-admin-dialog="reject-{{ act.id }}">Từ chối bài</button>
 {% endmacro %}
 
 {% macro reject_dialog(act) %}
@@ -55,6 +55,8 @@
 {% endmacro %}
 
 {% block content %}
+<div class="admin-shell">
+{% include "admin/_rail.html" %}
 <main class="container cq-admin-workspace" aria-labelledby="queue-title">
   <header class="cq-page-head">
     <a class="cq-admin-back" href="/admin">Khu vực quản trị</a>
@@ -379,6 +381,7 @@
   {% endfor %}
   {% endif %}
 </main>
+</div>
 
 <script>
 (function () {

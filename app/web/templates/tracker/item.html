@@ -4,29 +4,49 @@
    Only the allowed transitions are shown (M08 §11). "Đã tham gia" ≠ "Đã xác nhận". #}
 {% from "components/conflict_badge.html" import conflict_badge %}
 <article id="p-{{ p.id }}" class="cq-participation" data-participation-status="{{ p.status }}">
-  <header class="cq-agenda__row">
-    <div class="cq-when">
-      {% if p.activity.start_at %}
-        {% set parts = (p.activity.start_at | vn_datetime(has_time=p.activity.start_has_time)).split(' · ') %}
-        <span class="cq-when__date">{{ parts[0] }}</span>
-        {% if p.activity.start_has_time and parts | length > 1 %}<span class="cq-when__time">{{ parts[1] }}</span>{% else %}<span class="cq-when__time is-unknown">Chưa rõ giờ</span>{% endif %}
-      {% else %}
-        <span class="cq-when__time is-unknown">Chưa rõ lịch</span>
-      {% endif %}
-    </div>
-    <div class="cq-agenda__body">
-    <a class="activity-title" href="/activities/{{ p.activity.id }}"><strong>{{ p.activity.title }}</strong></a>
-    {% if p.activity.status == "cancelled" %}<div><span class="badge badge-status-cancelled">Hoạt động đã bị hủy</span></div>{% endif %}
-    <p class="cq-participation__status">Trạng thái: <strong>{{ status_labels[p.status] }}</strong>{% if p.role != "participant" %} · Vai trò: {{ role_labels[p.role] }}{% endif %}
-    {% if p.has_evidence %} · <span>Có minh chứng</span>{% endif %}</p>
-    </div>
-  </header>
+  {% set is_expanded = expanded|default(true) or error %}
+  {% set date_text = p.activity.start_at | vn_datetime(has_time=p.activity.start_has_time) if p.activity.start_at else "Chưa rõ giờ" %}
+  {% set end_text = (p.activity.end_at | vn_datetime(has_time=true)).split(' · ') | last if p.activity.start_has_time and p.activity.end_at else none %}
+  {% set location = activity.location_text if activity and activity.location_text else none %}
+  {% set safe_quick = not activity or (not activity.sessions and not activity.roles_offered) %}
+  {% set quick = "registered" if "registered" in p.allowed_transitions and safe_quick else none %}
+  <details class="cq-tracker-item"{% if is_expanded %} open{% endif %}>
+    <summary class="cq-tracker-summary">
+      <span class="cq-personal-icon"><img src="/static/figma/personal/calendar.svg" alt=""></span>
+      <span class="cq-tracker-summary-copy">
+        <strong>{{ p.activity.title }}</strong>
+        <small>{{ date_text }}{% if location %} · {{ location }}{% endif %}</small>
+      </span>
+      <img class="cq-personal-chevron" src="/static/figma/personal/right.svg" alt="">
+    </summary>
+    <div class="cq-tracker-body">
+      <p class="cq-participation__status"><strong>{{ status_labels[p.status] }}</strong>{% if p.role != "participant" %} · Vai trò: {{ role_labels[p.role] }}{% endif %}
+      {% if p.has_evidence %} · <span>Có minh chứng</span>{% endif %}</p>
+      <ul class="cq-tracker-meta">
+        <li><img src="/static/figma/personal/calendar.svg" alt=""> {{ date_text }}{% if end_text %}–{{ end_text }}{% endif %}</li>
+        {% if location or p.activity.organizer %}
+          <li><img src="/static/figma/personal/pin.svg" alt=""> {{ [location, p.activity.organizer] | reject("none") | join(" · ") }}</li>
+        {% endif %}
+      </ul>
+      {% if p.activity.status == "cancelled" %}<p><span class="badge badge-status-cancelled">Hoạt động đã bị hủy</span></p>{% endif %}
+      <div class="cq-tracker-quick">
+        {% if quick %}
+          <form method="post" action="/tracker/{{ p.id }}/transition"
+                hx-post="/tracker/{{ p.id }}/transition" hx-target="#p-{{ p.id }}" hx-swap="outerHTML" hx-disabled-elt="find button">
+            {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+            <button type="submit" name="to_status" value="{{ quick }}">{{ status_labels[quick] }}</button>
+          </form>
+        {% endif %}
+        <a href="/activities/{{ p.activity.id }}" class="secondary outline" role="button">Xem chi tiết</a>
+      </div>
 
   {% if error %}<p class="cq-error" role="alert">{{ error }}</p>{% endif %}
   {{ conflict_badge(p.conflict) }}
   {% if p.note %}<p><small>Ghi chú: {{ p.note }}</small></p>{% endif %}
 
   {% if p.allowed_transitions or p.status in ("planned", "registered") %}
+  <details{% if error %} open{% endif %}>
+    <summary>Cập nhật tham gia</summary>
   <form method="post" action="/tracker/{{ p.id }}/transition"
         hx-post="/tracker/{{ p.id }}/transition" hx-target="#p-{{ p.id }}" hx-swap="outerHTML" hx-disabled-elt="find button">
     {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
@@ -64,13 +84,14 @@
         <button type="submit" name="to_status" value="{{ p.status }}" class="secondary outline">Lưu buổi và vai trò</button>
       {% endif %}
       {% set ns = namespace(primary_done=false) %}
-      {% for t in p.allowed_transitions %}
+      {% for t in p.allowed_transitions if t != quick %}
         {% set negative = t in ("withdrawn", "missed", "not_awarded") %}
         <button type="submit" name="to_status" value="{{ t }}"{% if negative %} class="secondary outline"{% elif ns.primary_done %} class="outline"{% endif %}>{{ status_labels[t] }}</button>
         {% if not negative %}{% set ns.primary_done = true %}{% endif %}
       {% endfor %}
     </div>
   </form>
+  </details>
   {% endif %}
 
   {% if show_add_to_calendar and p.status in ("planned", "registered", "attended") %}
@@ -100,4 +121,6 @@
     </form>
   </details>
   {% endif %}
+    </div>
+  </details>
 </article>

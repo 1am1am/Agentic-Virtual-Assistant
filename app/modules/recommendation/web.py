@@ -7,15 +7,15 @@ Module doc: docs/modules/M07_Recommendation_and_Google_Calendar.md
 
 from __future__ import annotations
 
-import logging
+import unicodedata
 from datetime import date, timedelta
+from urllib.parse import urlencode
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
-import app.modules.calendar.service as calendar_service
 import app.modules.drl.regulation as drl_regulation
 import app.modules.drl.service as drl_service
 import app.modules.profile.service as profile_service
@@ -32,9 +32,8 @@ from app.core.errors import NotFoundError, ValidationError
 from app.core.templating import templates
 from app.core.urls import safe_next
 from app.modules.recommendation import service
-from app.web.filters import register_filters, tag_label
+from app.web.filters import campus_label, register_filters
 
-logger = logging.getLogger(__name__)
 public_router = APIRouter(tags=["recommendation"])
 router = APIRouter(tags=["recommendation"])
 register_filters(templates.env)
@@ -49,6 +48,42 @@ _FORMAT_LABELS = [
     (ActivityFormat.ONLINE.value, "Trực tuyến"),
     (ActivityFormat.HYBRID.value, "Kết hợp"),
 ]
+
+
+_TOPICS = {
+    "academic": (
+        "Học thuật",
+        {
+            ActivityTag.ACADEMIC_SEMINAR,
+            ActivityTag.COMPETITION_ACADEMIC,
+            ActivityTag.WORKSHOP_SKILLS,
+        },
+    ),
+    "volunteer": (
+        "Tình nguyện",
+        {
+            ActivityTag.VOLUNTEER,
+            ActivityTag.COMMUNITY_SERVICE,
+            ActivityTag.BLOOD_DONATION,
+        },
+    ),
+}
+_CAMPUS_CODES = ("nvc", "linh_trung", "online", "other")
+_PERIODS = {"week": ("7 ngày tới", 7), "month": ("30 ngày tới", 30)}
+
+
+def _search_text(value: str) -> str:
+    """Case-fold and remove Vietnamese diacritics for recommendation search."""
+    decomposed = unicodedata.normalize("NFD", value.casefold().replace("đ", "d"))
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def _recommendation_url(request: Request, *, topic: str | None) -> str:
+    """Change only the selected topic, preserving current query filters."""
+    query = [(key, value) for key, value in request.query_params.multi_items() if key != "topic"]
+    if topic:
+        query.append(("topic", topic))
+    return f"/recommendations?{urlencode(query)}" if query else "/recommendations"
 
 
 def _is_htmx(request: Request) -> bool:
@@ -155,22 +190,26 @@ def home_page(
     summary = _safe_summary(db, user.id, term.id)
     rec_list = service.get_recommendations(db, user.id, RecommendationFilters(limit=5))
     upcoming = _upcoming_tracked(db, user.id)
-    connection = calendar_service.get_connection(db, user.id)
+    next_activity = next(
+        (p.activity for p in upcoming if p.activity.start_at and not p.activity.schedule_postponed),
+        None,
+    ) or next(
+        (
+            item.activity
+            for item in rec_list.items
+            if item.activity.start_at and not item.activity.schedule_postponed
+        ),
+        None,
+    )
 
     return templates.TemplateResponse(
         request,
         "recommendation/home.html",
         {
             "user": user,
-            "profile": profile,
+            "term": term,
             "summary": summary,
-            "recommendations": rec_list,
-            "upcoming_tracked": upcoming,
-            "calendar_connection": connection,
-            "profile_incomplete": _profile_incomplete(profile),
-            "user_interest_tags": [
-                t.value if hasattr(t, "value") else str(t) for t in profile.interest_tags
-            ],
+            "next_activity": next_activity,
         },
     )
 
@@ -183,6 +222,10 @@ def recommendations_page(
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
     formats: list[str] = Query(default=[]),
+    q: str = Query(default="", max_length=150),
+    topic: str = Query(default=""),
+    period: str = Query(default=""),
+    campus: str = Query(default=""),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
@@ -201,14 +244,54 @@ def recommendations_page(
     elif parsed_from is not None and parsed_to is not None and parsed_from > parsed_to:
         filter_error_vi = "Ngày bắt đầu không được sau ngày kết thúc."
 
+    selected_topic = topic if topic in _TOPICS else ""
+    selected_campus = campus if campus in _CAMPUS_CODES else ""
+    selected_period = period if period in _PERIODS else ""
+    search = _search_text(q.strip())
+    topic_tags = _TOPICS[selected_topic][1] if selected_topic else set()
+    filtered_by_card = bool(search or selected_campus or topic_tags)
+
+    start, end = (parsed_from, parsed_to) if filter_error_vi is None else (None, None)
+    if selected_period:
+        today = timeutil.to_local(timeutil.now()).date()
+        period_end = today + timedelta(days=_PERIODS[selected_period][1] - 1)
+        start = max(start, today) if start else today
+        end = min(end, period_end) if end else period_end
+
     filters = RecommendationFilters(
         category_codes=selected_categories,
-        date_from=parsed_from if filter_error_vi is None else None,
-        date_to=parsed_to if filter_error_vi is None else None,
+        date_from=start,
+        date_to=end,
         formats=parsed_formats,
+        limit=-1 if filtered_by_card else 20,
     )
     profile = profile_service.get_profile(db, user.id)
     rec_list = service.get_recommendations(db, user.id, filters)
+    items = rec_list.items if start is None or end is None or start <= end else []
+    if filtered_by_card:
+        items = [
+            item
+            for item in items
+            if (not topic_tags or topic_tags.intersection(item.activity.tags))
+            and (not selected_campus or item.activity.campus_code == selected_campus)
+            and (
+                not search
+                or search
+                in _search_text(
+                    " ".join(
+                        filter(
+                            None,
+                            (
+                                item.activity.title,
+                                item.activity.organizer,
+                                item.activity.summary,
+                            ),
+                        )
+                    )
+                )
+            )
+        ][:20]
+
     categories = _category_names(db)
 
     return templates.TemplateResponse(
@@ -216,6 +299,21 @@ def recommendations_page(
         "recommendation/list.html",
         {
             "recommendations": rec_list,
+            "items": items,
+            "search_query": q.strip(),
+            "selected_topic": selected_topic,
+            "selected_period": selected_period,
+            "selected_campus": selected_campus,
+            "topic_links": [
+                (value, label, _recommendation_url(request, topic=value))
+                for value, label in [
+                    ("", "Dành cho bạn"),
+                    *((code, topic_data[0]) for code, topic_data in _TOPICS.items()),
+                ]
+            ],
+            "period_options": [(value, data[0]) for value, data in _PERIODS.items()],
+            "campus_options": [(code, campus_label(code)) for code in _CAMPUS_CODES],
+            "return_to": _recommendation_url(request, topic=selected_topic),
             "profile": profile,
             "profile_incomplete": _profile_incomplete(profile),
             "categories": categories,
@@ -226,7 +324,6 @@ def recommendations_page(
             "date_to": date_to or "",
             "filter_error_vi": filter_error_vi,
             "user_interest_tags": [t.value for t in profile.interest_tags],
-            "tag_labels": {t.value: tag_label(t.value) for t in ActivityTag},
         },
     )
 

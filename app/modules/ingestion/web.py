@@ -366,6 +366,7 @@ def list_my_submissions_page(
             {
                 "raw_id": row.id,
                 "input_type_label": _INPUT_TYPE_LABELS_VI.get(row.input_type, row.input_type),
+                "raw_status": row.status,
                 "raw_status_label": _RAW_STATUS_LABELS_VI.get(row.status, row.status),
                 "created_at": row.created_at,
                 "url": row.url,

@@ -146,6 +146,8 @@
     </div>
   {% endif %}
 
+  {% if caller is defined %}{{ caller() }}{% endif %}
+
   {% if render_cta %}
   <div class="activity-card__footer">
     <a href="/activities/{{ activity.id }}" role="button" class="activity-card__cta">Xem chi tiết</a>

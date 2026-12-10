@@ -190,9 +190,9 @@ def test_user_menu_has_a_post_logout_form_with_the_csrf_field() -> None:
     assert labels == [
         "Gửi thông báo hoạt động",
         "Bài tôi đã gửi",
-        "Hoạt động cần kiểm tra",
-        "Hồ sơ",
         "Tài khoản",
+        "Hồ sơ",
+        "Hoạt động cần kiểm tra",
         "Quy định ĐRL",
     ]
     assert menu.find("a", href="/submit").get_text(strip=True) == "Gửi thông báo hoạt động"
@@ -266,8 +266,8 @@ def test_footer_links_privacy_and_terms_for_anonymous_and_logged_in_users(
         footer = soup(render(**context)).find("footer")
         links = {a["href"]: a.get_text(strip=True) for a in footer.find_all("a")}
         assert links["/about"] == "Về CampusQuest"
-        assert links["/privacy"] == "Chính sách quyền riêng tư"
-        assert links["/terms"] == "Điều khoản sử dụng"
+        assert links["/privacy"] == "Quyền riêng tư"
+        assert links["/terms"] == "Điều khoản"
 
 
 def test_about_page_renders_for_guests_without_touching_regulation(

@@ -4,26 +4,18 @@
 {% endif %}
 <div class="cq-cal-shell" data-canonical-url="{{ canonical_url }}">
   <div class="cq-cal-toolbar">
-    <h2 class="cq-cal-month-title">{{ grid.bounds.month_label_vi }}</h2>
+    <h2 class="cq-cal-month-title">{{ grid.bounds.month_label_vi|replace(" / ", ", ") }}</h2>
     <nav class="cq-cal-nav" aria-label="Điều hướng tháng">
-      <a href="{{ prev_url }}"
-         role="button"
-         class="secondary outline"
-         hx-get="{{ prev_url }}"
-         hx-target="#calendar-grid-region"
-         hx-swap="innerHTML">← Tháng trước</a>
-      <a href="{{ today_url }}"
-         role="button"
-         class="secondary outline"
-         hx-get="{{ today_url }}"
-         hx-target="#calendar-grid-region"
-         hx-swap="innerHTML">Tháng này</a>
-      <a href="{{ next_url }}"
-         role="button"
-         class="secondary outline"
-         hx-get="{{ next_url }}"
-         hx-target="#calendar-grid-region"
-         hx-swap="innerHTML">Tháng sau →</a>
+      <a href="{{ today_url }}" role="button" class="secondary outline cq-cal-today"
+         hx-get="{{ today_url }}" hx-target="#calendar-grid-region" hx-swap="innerHTML">Hôm nay</a>
+      <a href="{{ prev_url }}" role="button" class="secondary outline" aria-label="Tháng trước"
+         hx-get="{{ prev_url }}" hx-target="#calendar-grid-region" hx-swap="innerHTML">
+        <img class="cq-cal-prev" src="/static/figma/personal/right.svg" alt="">
+      </a>
+      <a href="{{ next_url }}" role="button" class="secondary outline" aria-label="Tháng sau"
+         hx-get="{{ next_url }}" hx-target="#calendar-grid-region" hx-swap="innerHTML">
+        <img src="/static/figma/personal/right.svg" alt="">
+      </a>
     </nav>
   </div>
 
@@ -36,13 +28,6 @@
   {% if truncated_limit %}
     <div class="flash flash-warning" role="status">
       <span class="flash-text">Hiển thị {{ truncated_limit }} hoạt động đầu tiên của lớp "{{ all_layer_label }}".</span>
-    </div>
-  {% endif %}
-
-  {% if not grid.has_any_events %}
-    <div class="empty-state cq-cal-empty-banner" role="status">
-      <strong class="empty-state-title">Chưa có sự kiện nào trong {{ grid.bounds.month_label_vi }}</strong>
-      <p class="empty-state-hint">Thử bật thêm lớp hiển thị ở trên hoặc chuyển sang tháng khác.</p>
     </div>
   {% endif %}
 
@@ -59,14 +44,44 @@
         {% for cell in week %}
           <div class="cq-cal-cell{% if not cell.in_month %} is-outside-month{% endif %}{% if cell.is_today %} is-today{% elif cell.date < grid.today %} is-past{% endif %}{% if cell.pills.total_count == 0 %} is-empty-day{% endif %}{% if cell.span_lanes > 0 %} cq-cal-cell--lanes-{{ cell.span_lanes }}{% endif %}"
                data-date="{{ cell.day_iso }}">
-            <div class="cq-cal-cell__head">
-              <span class="cq-cal-day-weekday">{{ cell.weekday_full_vi }}, </span>
-              <span class="cq-cal-day-num">{{ cell.day_num }}</span>
-              <span class="cq-cal-day-month-mobile">/{{ "%02d"|format(cell.date.month) }}</span>
-              {% if cell.is_today %}
-                <span class="cq-cal-today-tag">Hôm nay</span>
-              {% endif %}
-            </div>
+            {% if cell.in_month %}
+              <button type="button" class="cq-cal-day-choice"
+                      aria-label="{{ cell.weekday_full_vi }}, {{ cell.date | vn_date }}"
+                      {% if cell.is_today %}aria-current="date"{% endif %}
+                      aria-pressed="false"
+                      data-calendar-day="{{ cell.day_iso }}">
+                <span class="cq-cal-day-num">{{ cell.day_num }}</span>
+                {% if cell.pills.total_count %}
+                  <span class="cq-cal-date-dot{% if cell.pills.visible[0].kind == 'busy' %} is-busy{% endif %}" aria-hidden="true"></span>
+                  <span class="visually-hidden">{{ cell.pills.total_count }} mục</span>
+                {% endif %}
+              </button>
+              <template data-calendar-day-details="{{ cell.day_iso }}">
+                <h2>{{ cell.weekday_full_vi }}, {{ cell.day_num }} tháng {{ cell.date.month }}</h2>
+                {% for item in cell.pills.visible %}
+                  <div class="cq-cal-selection-item">
+                    <p>{{ item.time_range_label }}</p>
+                    <strong>{{ item.title }}</strong>
+                    {% if item.kind == "activity" %}
+                      <a href="/activities/{{ item.activity_id }}"
+                         hx-get="{{ item.modal_url }}"
+                         hx-target="#calendar-modal-body"
+                         hx-swap="innerHTML"
+                         role="button" class="secondary outline">Xem hoạt động</a>
+                    {% else %}
+                      <button type="button" class="secondary outline" hx-get="{{ item.modal_url }}"
+                              hx-target="#calendar-modal-body" hx-swap="innerHTML">Xem lịch bận</button>
+                    {% endif %}
+                  </div>
+                {% else %}
+                  <p>Không có hoạt động hay lịch bận nào trong ngày này.</p>
+                {% endfor %}
+                {% if cell.pills.overflow_count > 0 %}
+                  <button type="button" class="secondary outline" hx-get="{{ cell.day_url }}"
+                          hx-target="#calendar-modal-body" hx-swap="innerHTML">Xem tất cả {{ cell.pills.total_count }} mục</button>
+                {% endif %}
+              </template>
+            {% endif %}
 
             {% if cell.pills.visible %}
               <ul class="cq-cal-cell__pills">
@@ -101,8 +116,6 @@
                   </li>
                 {% endfor %}
               </ul>
-            {% elif cell.is_today %}
-              <p class="cq-cal-mobile-empty">Không có lịch</p>
             {% endif %}
 
             {% if cell.pills.overflow_count > 0 or cell.pills.compact_overflow_count > 0 %}
@@ -139,3 +152,7 @@
     {% endfor %}
   </div>
 </div>
+<template data-calendar-today-mobile>
+  <a href="{{ today_url }}" role="button" class="secondary outline"
+     hx-get="{{ today_url }}" hx-target="#calendar-grid-region" hx-swap="innerHTML">Hôm nay</a>
+</template>

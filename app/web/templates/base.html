@@ -59,11 +59,11 @@
 </head>
 <body hx-headers='{{ {"X-CSRF-Token": csrf_token|default("")}|tojson }}'>
   <a class="skip-link" href="#content">Bỏ qua điều hướng</a>
-  <header class="site-header{% if authed %} site-header--authed{% endif %}">
+  <header class="site-header{% if authed and path != '/about' %} site-header--authed{% endif %}{% if path == '/about' %} site-header--about{% endif %}">
     <div class="site-shell container">
       <div class="site-bar">
         {% if authed %}
-        <button type="button" class="site-menu-toggle" aria-controls="site-nav" aria-expanded="false" aria-label="Mở menu điều hướng">
+        <button type="button" class="site-menu-toggle" aria-controls="site-drawer" aria-expanded="false" aria-label="Mở menu điều hướng">
           {{ nav_icon("menu") }}
         </button>
         {% endif %}
@@ -80,7 +80,7 @@
               <span class="visually-hidden">Tài khoản</span>
             </summary>
             <ul class="site-user-menu">
-              <li class="site-user-head" role="presentation">
+              <li class="site-user-head">
                 <span class="cq-avatar cq-avatar--menu" aria-hidden="true">
                   {%- if avatar_initials -%}{{ avatar_initials }}{%- else -%}{{ nav_icon("user") }}{%- endif -%}
                 </span>
@@ -88,42 +88,43 @@
                   <strong>{{ nav_user_name if nav_user_name else "Tài khoản" }}</strong>
                   <small>Sinh viên HCMUS</small>
                 </span>
+                <button type="button" class="outline site-user-close" aria-label="Đóng menu tài khoản">{{ icon("x") }}</button>
               </li>
               <li class="site-user-featured">
                 <a href="/submit"{% if path == "/submit" or path.startswith("/submit/") %} aria-current="page"{% endif %}>
                   {{ nav_icon("send") }}
-                  <span>Gửi thông báo hoạt động</span>
+                  <span>Gửi thông báo hoạt động</span>{{ nav_icon("right") }}
                 </a>
               </li>
               <li>
                 <a href="/submissions"{% if path == "/submissions" or path.startswith("/submissions/") %} aria-current="page"{% endif %}>
-                  {{ nav_icon("file") }}
-                  <span>Bài tôi đã gửi</span>
+                  {{ nav_icon("folder") }}
+                  <span>Bài tôi đã gửi</span>{{ nav_icon("right") }}
+                </a>
+              </li>
+              <li class="site-user-sep" role="separator"></li>
+              <li>
+                <a href="/account"{% if path == "/account" or path.startswith("/account/") %} aria-current="page"{% endif %}>
+                  {{ nav_icon("user") }}
+                  <span>Tài khoản</span>{{ nav_icon("right") }}
+                </a>
+              </li>
+              <li>
+                <a href="/profile"{% if path == "/profile" or path.startswith("/profile/") %} aria-current="page"{% endif %}>
+                  {{ nav_icon("user") }}
+                  <span>Hồ sơ</span>{{ nav_icon("right") }}
                 </a>
               </li>
               <li>
                 <a href="/tasks"{% if path == "/tasks" or path.startswith("/tasks/") %} aria-current="page"{% endif %}>
                   {{ icon("check") }}
-                  <span>Hoạt động cần kiểm tra</span>
-                </a>
-              </li>
-              <li class="site-user-sep" role="separator"></li>
-              <li>
-                <a href="/profile"{% if path == "/profile" or path.startswith("/profile/") %} aria-current="page"{% endif %}>
-                  {{ nav_icon("user") }}
-                  <span>Hồ sơ</span>
-                </a>
-              </li>
-              <li>
-                <a href="/account"{% if path == "/account" or path.startswith("/account/") %} aria-current="page"{% endif %}>
-                  {{ nav_icon("settings") }}
-                  <span>Tài khoản</span>
+                  <span>Hoạt động cần kiểm tra</span>{{ nav_icon("right") }}
                 </a>
               </li>
               <li>
                 <a href="/regulation"{% if path == "/regulation" or path.startswith("/regulation/") %} aria-current="page"{% endif %}>
-                  {{ nav_icon("book") }}
-                  <span>Quy định ĐRL</span>
+                  {{ icon("info") }}
+                  <span>Quy định ĐRL</span>{{ nav_icon("right") }}
                 </a>
               </li>
               {% if is_admin|default(false) %}
@@ -143,8 +144,9 @@
               </li>
             </ul>
           </details>
+          <button type="button" class="site-user-scrim" aria-label="Đóng menu tài khoản" hidden tabindex="-1"></button>
         </div>
-        {% elif path == "/activities" or path.startswith("/activities/") %}
+        {% elif path == "/about" or path == "/activities" or path.startswith("/activities/") %}
         {# Guests may browse the catalogue (2026-12-08): offer the way in. #}
         <div class="site-tools">
           <a href="/login?next={{ path|urlencode }}" role="button" class="outline">Đăng nhập</a>
@@ -152,20 +154,27 @@
         {% endif %}
       </div>
       {% if authed %}
-      <nav id="site-nav" class="site-nav" aria-label="Điều hướng chính">
-        <ul>
-          {% for label, prefixes, icon_kind in nav_items %}
-          {% set ns = namespace(on=false) %}
-          {% for prefix in prefixes %}{% if path == prefix or path.startswith(prefix ~ "/") %}{% set ns.on = true %}{% endif %}{% endfor %}
-          <li>
-            <a href="{{ prefixes[0] }}"{% if ns.on %} aria-current="page"{% endif %}>
-              {% if icon_kind in ("check", "calendar", "pin", "clock") %}{{ icon(icon_kind) }}{% else %}{{ nav_icon(icon_kind) }}{% endif %}
-              <span>{{ label }}</span>
-            </a>
-          </li>
-          {% endfor %}
-        </ul>
-      </nav>
+      <div id="site-drawer" class="site-drawer">
+        <a class="site-drawer-brand" href="/"><span class="cq-brand-mark">{{ brand_mark() }}</span>CampusQuest</a>
+        <nav id="site-nav" class="site-nav" aria-label="Điều hướng chính">
+          <ul>
+            {% for label, prefixes, icon_kind in nav_items %}
+            {% set ns = namespace(on=false) %}
+            {% for prefix in prefixes %}{% if path == prefix or path.startswith(prefix ~ "/") %}{% set ns.on = true %}{% endif %}{% endfor %}
+            <li>
+              <a href="{{ prefixes[0] }}"{% if ns.on %} aria-current="page"{% endif %}>
+                {% if icon_kind in ("check", "calendar", "pin", "clock") %}{{ icon(icon_kind) }}{% else %}{{ nav_icon(icon_kind) }}{% endif %}
+                <span>{{ label }}</span>
+              </a>
+            </li>
+            {% endfor %}
+          </ul>
+        </nav>
+        <div class="site-drawer-footer">
+          <a href="/about"{% if path == '/about' %} aria-current="page"{% endif %}>{{ icon('info') }} <span>Về CampusQuest</span></a>
+          <small>Trường ĐH Khoa học Tự nhiên</small>
+        </div>
+      </div>
       {% endif %}
     </div>
   </header>
@@ -182,16 +191,18 @@
        data-dismiss-label="Đóng"
        data-write-hint="Thao tác gửi dữ liệu chưa được xác nhận. Kiểm tra trang rồi gửi lại nếu cần."
        data-slot-error="Không tải được phần này.">{{ flash(flash_messages|default([])) }}</div>
+  <div class="site-stage">
   <div id="content" tabindex="-1">{% block content %}{% endblock %}</div>
   <footer class="site-footer container">
     <p>CampusQuest · HCMUS</p>
-    <p class="site-footer-links"><a href="/about">Về CampusQuest</a> · <a href="/privacy">Chính sách quyền riêng tư</a> · <a href="/terms">Điều khoản sử dụng</a></p>
+    <p class="site-footer-links"><a href="/about">Về CampusQuest</a><a href="/privacy" aria-label="Chính sách quyền riêng tư">Quyền riêng tư</a><a href="/terms" aria-label="Điều khoản sử dụng">Điều khoản</a></p>
     {% if authed and regulation is not none %}
-    <p>Quy định ĐRL đang áp dụng: {{ regulation.name }} <small>({{ regulation.code }})</small></p>
+    <p class="visually-hidden">Quy định ĐRL đang áp dụng: {{ regulation.name }} <small>({{ regulation.code }})</small></p>
     {% elif authed and show_regulation_footer|default(true) %}
-    <p>Chưa có quy định ĐRL đang áp dụng.</p>
+    <p class="visually-hidden">Chưa có quy định ĐRL đang áp dụng.</p>
     {% endif %}
   </footer>
+  </div>
   {% block scripts %}{% endblock %}
 </body>
 </html>

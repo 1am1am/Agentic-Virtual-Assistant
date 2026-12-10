@@ -64,7 +64,15 @@ def _user_initials(display_name: str | None) -> str:
         local = cleaned.split("@", 1)[0]
         letters = "".join(ch for ch in local if ch.isalnum())
         return letters[:2].upper()
-    parts = [part for part in cleaned.split() if part]
+    parts = [
+        "".join(ch for ch in part if ch.isalnum())
+        for part in cleaned.split()
+        if not (part.startswith("(") and part.endswith(")"))
+    ]
+    parts = [part for part in parts if part]
+    if not parts:
+        letters = "".join(ch for ch in cleaned if ch.isalnum())
+        return letters[:2].upper()
     if len(parts) >= 2:
         return (parts[-2][0] + parts[-1][0]).upper()
     return parts[0][:2].upper()

@@ -5,6 +5,7 @@
 {% block content %}. #}
 {% extends "base.html" %}
 {% from "components/activity_card.html" import activity_card %}
+{% from "components/icon.html" import nav_icon %}
 
 {% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
 {% block title %}Danh mục hoạt động - CampusQuest{% endblock %}
@@ -13,25 +14,96 @@
 <main class="container catalog-page">
   <header class="catalog-header">
     <h1>Khám phá hoạt động</h1>
-    <p class="catalog-subtitle">Tìm hoạt động theo lịch và cơ sở.</p>
+    <p class="catalog-subtitle">Tìm hoạt động của Trường và Khoa, theo dõi giờ diễn ra và hạn đăng ký.</p>
   </header>
 
   <div class="catalog-layout">
-  <!-- Filter section (collapsible on mobile) -->
   <section class="catalog-filters-section" aria-label="Bộ lọc tìm kiếm">
-    <form method="get" action="/activities" class="catalog-filter-form" id="catalog-filter-form">
-      <div class="catalog-quickbar">
-        <nav class="catalog-tag-tabs" aria-label="Loại hoạt động">
-          {% for label, url, active in quick_tag_filters %}
-            <a class="catalog-tag-tab" href="{{ url }}"{% if active %} aria-current="page"{% endif %}>{{ label }}</a>
-          {% endfor %}
-        </nav>
+    <form method="get" action="/activities" class="catalog-quickbar">
+      <nav class="catalog-tag-tabs" aria-label="Loại hoạt động">
+        {% for label, url, active in quick_tag_filters %}
+          <a class="catalog-tag-tab" href="{{ url }}"{% if active %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+      <div class="catalog-quick-controls">
         <div class="catalog-search">
+          <button type="submit" class="outline" aria-label="Tìm hoạt động">{{ nav_icon('search') }}</button>
           <label for="filter-text" class="visually-hidden">Tìm hoạt động</label>
           <input type="search" id="filter-text" name="text" value="{{ query.text or '' }}" placeholder="Tìm hoạt động">
-          <button type="submit">Tìm</button>
+        </div>
+        <label for="catalog-period" class="visually-hidden">Thời gian</label>
+        <select id="catalog-period" name="period" data-submit-filter>
+          <option value="all"{% if catalog_period == 'all' %} selected{% endif %}>Mọi thời gian</option>
+          <option value="week"{% if catalog_period == 'week' %} selected{% endif %}>7 ngày tới</option>
+          <option value="month"{% if catalog_period == 'month' %} selected{% endif %}>30 ngày tới</option>
+          {% if catalog_period == 'custom' %}<option value="custom" selected>Khoảng ngày đã chọn</option>{% endif %}
+        </select>
+        <label for="catalog-campus" class="visually-hidden">Cơ sở</label>
+        <select id="catalog-campus" name="campus" data-submit-filter>
+          <option value="">Tất cả cơ sở</option>
+          {% if catalog_campus == 'multiple' %}<option value="multiple" selected>Nhiều cơ sở</option>{% endif %}
+          {% for code, label in campus_options %}
+            <option value="{{ code }}"{% if catalog_campus == code %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% for name, value in quick_preserve %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    </form>
+  </section>
+
+  {% if not invalid_date_range %}
+  <section class="catalog-results-section" aria-label="Danh sách kết quả">
+    <div class="catalog-results-meta">
+      <h2 id="catalog-results-title">{{ 'Kết quả hoạt động' if query.include_past or status_filter == 'cancelled' else 'Sắp diễn ra' }}</h2>
+      <p class="results-count">Tổng cộng: <strong>{{ total }}</strong> hoạt động{% if total > 0 %} {% if is_stale_page %}(Trang {{ page }}/{{ total_pages }} - không khả dụng){% else %}(Trang {{ page }}/{{ total_pages }}){% endif %}{% endif %}</p>
+    </div>
+
+    {% if items %}
+      <div class="activity-cards-list">
+        {% for activity in items %}
+          {{ activity_card(activity) }}
+        {% endfor %}
+      </div>
+
+      {% if total_pages > 1 %}
+      <nav class="pagination-nav" aria-label="Phân trang">
+        {% if has_previous %}
+          <a href="{{ previous_url }}" class="pagination-link pagination-prev" aria-label="Trang trước">« Trang trước</a>
+        {% else %}
+          <span class="pagination-link pagination-prev disabled" aria-disabled="true">« Trang trước</span>
+        {% endif %}
+        <span class="pagination-current" aria-current="page">Trang {{ page }} / {{ total_pages }}</span>
+        {% if has_next %}
+          <a href="{{ next_url }}" class="pagination-link pagination-next" aria-label="Trang sau">Trang sau »</a>
+        {% else %}
+          <span class="pagination-link pagination-next disabled" aria-disabled="true">Trang sau »</span>
+        {% endif %}
+      </nav>
+      {% endif %}
+
+    {% elif is_stale_page %}
+      <div class="empty-state stale-page-state">
+        <h3>Trang không khả dụng</h3>
+        <p>Trang {{ page }} không tồn tại hoặc đã thay đổi (kết quả tìm kiếm có {{ total_pages }} trang với tổng cộng {{ total }} hoạt động).</p>
+        <div class="empty-state-actions">
+          <a href="{{ recovery_url }}" role="button" class="primary">Quay về trang 1</a>
+          <a href="/activities" role="button" class="secondary outline">Đặt lại bộ lọc</a>
         </div>
       </div>
+
+    {% else %}
+      <div class="empty-state">
+        <h3>Không tìm thấy hoạt động</h3>
+        <p>Không có hoạt động nào phù hợp với bộ lọc hiện tại của bạn.</p>
+        <a href="/activities" role="button" class="secondary">Đặt lại bộ lọc</a>
+      </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section class="catalog-more-filters" aria-label="Bộ lọc chi tiết và hoạt động đã diễn ra">
+    <form method="get" action="/activities" class="catalog-filter-form" id="catalog-filter-form">
+      <input type="hidden" name="text" value="{{ query.text or '' }}">
       <details class="catalog-filters-details"{% if advanced_filters_active %} open{% endif %}>
         <summary>Bộ lọc</summary>
 
@@ -160,76 +232,16 @@
         </div>
       </details>
     </form>
-  </section>
-
-  <!-- Results section -->
-  {% if not invalid_date_range %}
-  <section class="catalog-results-section" aria-label="Danh sách kết quả">
-    <div class="catalog-results-meta">
-      <p class="results-count">
-        Tổng cộng: <strong>{{ total }}</strong> hoạt động
-        {% if total > 0 %}
-          {% if is_stale_page %}
-            (Trang {{ page }}/{{ total_pages }} - không khả dụng)
-          {% else %}
-            (Trang {{ page }}/{{ total_pages }})
-          {% endif %}
-        {% endif %}
-      </p>
-      <p>
+    {% if not invalid_date_range %}
+      <p class="catalog-past-row">
         {% if query.include_past %}
-          Gồm hoạt động đã diễn ra · <a href="{{ past_toggle_url }}">Ẩn hoạt động đã diễn ra</a>
+          Gồm hoạt động đã diễn ra · <a class="catalog-past-toggle" href="{{ past_toggle_url }}">Ẩn hoạt động đã diễn ra</a>
         {% else %}
-          Đang ẩn hoạt động đã diễn ra · <a href="{{ past_toggle_url }}">Xem cả hoạt động đã diễn ra</a>
+          Đang ẩn hoạt động đã diễn ra · <a class="catalog-past-toggle" href="{{ past_toggle_url }}">Xem cả hoạt động đã diễn ra</a>
         {% endif %}
       </p>
-    </div>
-
-    {% if items %}
-      <div class="activity-cards-list cq-agenda">
-        {% for activity in items %}
-          {{ activity_card(activity) }}
-        {% endfor %}
-      </div>
-
-      <!-- Pagination nav -->
-      {% if total_pages > 1 %}
-      <nav class="pagination-nav" aria-label="Phân trang">
-        {% if has_previous %}
-          <a href="{{ previous_url }}" class="pagination-link pagination-prev" aria-label="Trang trước">« Trang trước</a>
-        {% else %}
-          <span class="pagination-link pagination-prev disabled" aria-disabled="true">« Trang trước</span>
-        {% endif %}
-
-        <span class="pagination-current" aria-current="page">Trang {{ page }} / {{ total_pages }}</span>
-
-        {% if has_next %}
-          <a href="{{ next_url }}" class="pagination-link pagination-next" aria-label="Trang sau">Trang sau »</a>
-        {% else %}
-          <span class="pagination-link pagination-next disabled" aria-disabled="true">Trang sau »</span>
-        {% endif %}
-      </nav>
-      {% endif %}
-
-    {% elif is_stale_page %}
-      <div class="empty-state stale-page-state">
-        <h3>Trang không khả dụng</h3>
-        <p>Trang {{ page }} không tồn tại hoặc đã thay đổi (kết quả tìm kiếm có {{ total_pages }} trang với tổng cộng {{ total }} hoạt động).</p>
-        <div class="empty-state-actions">
-          <a href="{{ recovery_url }}" role="button" class="primary">Quay về trang 1</a>
-          <a href="/activities" role="button" class="secondary outline">Đặt lại bộ lọc</a>
-        </div>
-      </div>
-
-    {% else %}
-      <div class="empty-state">
-        <h3>Không tìm thấy hoạt động</h3>
-        <p>Không có hoạt động nào phù hợp với bộ lọc hiện tại của bạn.</p>
-        <a href="/activities" role="button" class="secondary">Đặt lại bộ lọc</a>
-      </div>
     {% endif %}
   </section>
-  {% endif %}
   </div>
 </main>
 {% endblock %}

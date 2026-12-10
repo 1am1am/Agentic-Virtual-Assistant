@@ -1,33 +1,33 @@
 {# /calendar month view | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (Plan 5) #}
 {% extends "base.html" %}
-{% from "components/icon.html" import icon %}
 {% block title %}Lịch hoạt động - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/calendar.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/calendar.css"><link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
 {% block content %}
-<main class="container calendar-page">
+<main class="container calendar-page cq-personal cq-calendar-final">
   <header class="cq-page-head cq-cal-page-head">
     <div>
       <h1>Lịch hoạt động</h1>
-      <p>Xem hoạt động và lịch bận.</p>
-    </div>
-    <div class="cq-cal-settings-wrap">
-      <a href="/calendar/settings" role="button" class="outline cq-cal-settings-link">
-        {{ icon("calendar") }}
-        <span>Google Calendar</span>
-        {% if not calendar_configured %}
-          <span class="badge badge-status-unknown">Chưa cấu hình</span>
-        {% elif connection is none %}
-          <span class="badge badge-outline">Chưa kết nối</span>
-        {% elif connection.status == "expired" %}
-          <span class="badge badge-status-pending">Đã hết hạn</span>
-        {% else %}
-          <span class="badge badge-status-published">Đã kết nối</span>
-        {% endif %}
-      </a>
+      <p>Hoạt động đã lưu và lịch bận.</p>
     </div>
   </header>
 
-  <section class="cq-panel cq-cal-controls" aria-label="Bộ lọc lớp hiển thị">
+  <div class="cq-cal-final-layout">
+    <section id="calendar-grid-region" aria-label="Lịch tháng" aria-live="polite" tabindex="-1">
+    {% include "calendar/_grid.html" %}
+    </section>
+    <aside class="cq-cal-final-aside" aria-label="Lịch trong ngày">
+      <section id="calendar-day-selection" class="cq-personal-card" aria-live="polite"></section>
+      <a href="/calendar/settings" class="cq-personal-link" aria-label="Google Calendar{% if not calendar_configured %}, chưa cấu hình{% elif connection is none %}, chưa kết nối{% elif connection.status == 'expired' %}, đã hết hạn{% else %}, đã kết nối{% endif %}">
+        <span class="cq-personal-icon"><img src="/static/figma/personal/calendar.svg" alt=""></span>
+        <span><strong>Google Calendar</strong><small>Kiểm tra trùng lịch</small></span>
+        <img class="cq-personal-chevron" src="/static/figma/personal/right.svg" alt="">
+      </a>
+      <div id="calendar-mobile-today"></div>
+
+
+      <details class="cq-cal-enhanced-filters">
+        <summary>Lớp hiển thị trên lịch</summary>
+        <section class="cq-panel cq-cal-controls" aria-label="Bộ lọc lớp hiển thị">
     <form id="calendar-filter-form"
           class="cq-cal-filter-form"
           method="get"
@@ -58,11 +58,11 @@
       <li><span class="cq-cal-legend-swatch cq-cal-pill--c5" aria-hidden="true"></span>C5 Đoàn thể</li>
       <li><span class="cq-cal-legend-swatch cq-cal-pill--busy" aria-hidden="true"></span>Lịch bận</li>
     </ul>
-  </section>
+        </section>
+      </details>
 
-  <section id="calendar-grid-region" aria-label="Lịch tháng" aria-live="polite" tabindex="-1">
-    {% include "calendar/_grid.html" %}
-  </section>
+    </aside>
+  </div>
 
   <div id="calendar-modal" class="cq-cal-modal" hidden>
     <div class="cq-cal-modal__backdrop" data-modal-close></div>

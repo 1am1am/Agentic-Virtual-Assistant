@@ -36,6 +36,8 @@
 
 {% block title %}Kiểm tra và xác nhận hoạt động - CampusQuest{% endblock %}
 
+{% block head %}<link rel="stylesheet" href="/static/css/operations.css">{% endblock %}
+
 {% block content %}
 {% set submitted = form_values|default({}) %}
 {% set checked_fields = submitted.get('confirmed_fields', []) %}
@@ -44,15 +46,15 @@
 {% set step = confirm_step|default('duplicate' if (is_dup_task and view.candidate) else 'review') %}
 {% set diffs = comparison_diffs|default({}) %}
 {% set has_any_diff = diffs.values()|selectattr('has_diff')|list|length > 0 %}
-<main class="container confirmation-page" data-activity-id="{{ view.activity.id }}" data-confirm-step="{{ step }}">
-  <header class="cq-page-head">
+<main class="container operation-workspace confirmation-page" data-activity-id="{{ view.activity.id }}" data-confirm-step="{{ step }}">
+  <a class="operation-back" href="/tasks"><img src="/static/img/operations/right.svg" alt="">Cần kiểm tra</a>
+  <header class="operation-heading">
     {% if step == 'duplicate' and view.candidate %}
       <h1>Kiểm tra hoạt động nghi trùng</h1>
-      <p>Hệ thống nghi ngờ thông báo vừa gửi trùng với một hoạt động đã có. Hãy đối chiếu hai bản, chọn <strong>Cùng hoạt động</strong> hoặc <strong>Khác hoạt động</strong>, rồi bấm <strong>Tiếp tục</strong>.</p>
     {% else %}
-      <h1>Kiểm tra và xác nhận thông tin hoạt động</h1>
-      <p>AI đã trích xuất bản nháp bên dưới. Đối chiếu với thông báo gốc, sửa nếu cần, rồi tích <strong>Đúng</strong> ở các mục <span class="badge badge-uncertain">Cần kiểm tra</span>.</p>
+      <h1><span class="operation-desktop">Kiểm tra và xác nhận thông tin</span><span class="operation-mobile">Kiểm tra thông tin</span></h1>
     {% endif %}
+    <p>{{ view.activity.title }}{% if view.activity.organizer %} · {{ view.activity.organizer }}{% endif %}{% if view.activity.campus_code %} · {{ view.activity.campus_code | campus_label }}{% endif %}</p>
   </header>
 
   {% if error_message_vi is defined and error_message_vi %}
@@ -62,24 +64,9 @@
   {% endif %}
 
   <div class="confirmation-split-grid">
-    <aside class="confirmation-source-column" aria-label="Nội dung thông báo gốc">
-      <details class="source-panel cq-panel" open>
-        <summary><strong>Thông báo gốc</strong></summary>
-        {% if view.source_url %}
-          <p class="source-url-line">
-            Nguồn: <a href="{{ view.source_url }}" target="_blank" rel="noopener noreferrer nofollow">{{ view.source_url }}</a>
-          </p>
-        {% endif %}
-        {% if view.source_text %}
-          <pre class="source-raw-text">{{ view.source_text }}</pre>
-        {% else %}
-          <p class="text-muted">Không có văn bản gốc đính kèm.</p>
-        {% endif %}
-      </details>
-    </aside>
 
     <section class="confirmation-form-column" aria-label="Thông tin xác nhận">
-      <form method="post" action="/confirm/{{ view.activity.id }}" class="confirmation-main-form">
+      <form method="post" action="/confirm/{{ view.activity.id }}" class="confirmation-main-form operation-card">
         <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
         <input type="hidden" name="is_activity" value="true">
         {% if is_dup_task and view.candidate %}
@@ -88,7 +75,8 @@
 
         {% if view.candidate and (step == 'duplicate' or not is_dup_task) %}
           <article class="duplicate-comparison-box" role="region" aria-label="Kiểm tra trùng lặp">
-            <h2>Phát hiện hoạt động có thể trùng lặp</h2>
+            <div class="operation-warning"><img src="/static/img/operations/alert.svg" alt=""><div><strong>Phát hiện hoạt động có thể trùng</strong><p>So sánh hai thông báo trước khi chọn cách xử lý.</p></div></div>
+            <h2>Tên và thời gian</h2>
             {% if has_any_diff %}{{ diff_legend() }}{% endif %}
             <div class="duplicate-side-by-side">
               <div class="candidate-card">
@@ -115,15 +103,15 @@
             {% if diffs.get('summary') %}
               {{ diff_full_text_details(diffs['summary'], 'Hoạt động đã có', 'Thông báo vừa gửi') }}
             {% endif %}
-            <fieldset{% if errors.get('duplicate_choice') %} aria-describedby="confirm-duplicate-error" aria-invalid="true"{% endif %}>
+            <fieldset class="cq-duplicate-choices"{{ described('confirm-duplicate', false, errors.get('duplicate_choice')) }}>
               <legend><strong>Hai thông báo này có phải cùng một hoạt động không? *</strong></legend>
               <label class="cq-choice">
-                <input type="radio" name="duplicate_choice" value="same" required{% if submitted.get("duplicate_choice") == "same" %} checked{% endif %}>
-                <span>Cùng hoạt động với "{{ view.candidate.title }}" (Gộp vào hoạt động đã có)</span>
+                <input type="radio" name="duplicate_choice" value="same"{% if submitted.get('duplicate_choice') == 'same' %} checked{% endif %} required>
+                <span><strong>Cùng hoạt động</strong><small>Gộp vào hoạt động đã có</small></span>
               </label>
               <label class="cq-choice">
-                <input type="radio" name="duplicate_choice" value="different" required{% if submitted.get("duplicate_choice") == "different" %} checked{% endif %}>
-                <span>Khác hoạt động (Tạo hoạt động riêng)</span>
+                <input type="radio" name="duplicate_choice" value="different"{% if submitted.get('duplicate_choice') == 'different' %} checked{% endif %} required>
+                <span><strong>Khác hoạt động</strong><small>Tạo hoạt động riêng</small></span>
               </label>
               {{ field_error('confirm-duplicate', errors.get('duplicate_choice')) }}
             </fieldset>
@@ -139,9 +127,15 @@
             <input type="hidden" name="duplicate_choice" value="different">
           {% endif %}
 
-          <article class="extracted-fields-panel">
-            <h2>Các mục thông tin đã trích xuất</h2>
+          {% if uncertain_map %}
+          <div class="operation-warning">
+            <img src="/static/img/operations/alert.svg" alt="">
+            <div><strong>Có {{ uncertain_map|length }} mục cần bạn kiểm tra</strong><p>Đối chiếu với nội dung gốc trước khi xác nhận.</p></div>
+          </div>
+          {% endif %}
+          <section class="extracted-fields-panel" aria-label="Các mục thông tin đã trích xuất">
 
+            {% set field_title %}
             {% set title_uf = uncertain_map.get('title') if uncertain_map is defined else none %}
             <div class="form-field-box {% if title_uf %}field-uncertain-highlight{% endif %}">
               <label for="confirm-title">
@@ -156,7 +150,9 @@
                 <span>Đúng</span>
               </label>
             </div>
+            {% endset %}
 
+            {% set field_organizer %}
             {% set org_uf = uncertain_map.get('organizer') if uncertain_map is defined else none %}
             <div class="form-field-box {% if org_uf %}field-uncertain-highlight{% endif %}">
               <label for="confirm-organizer">
@@ -171,7 +167,9 @@
                 <span>Đúng</span>
               </label>
             </div>
+            {% endset %}
 
+            {% set field_start %}
             {% set start_uf = uncertain_map.get('start') if uncertain_map is defined else none %}
             <div class="form-field-box {% if start_uf %}field-uncertain-highlight{% endif %}">
               <label for="confirm-start">
@@ -187,7 +185,9 @@
                 <span>Đúng</span>
               </label>
             </div>
+            {% endset %}
 
+            {% set field_end %}
             {% set end_uf = uncertain_map.get('end') if uncertain_map is defined else none %}
             <div class="form-field-box {% if end_uf %}field-uncertain-highlight{% endif %}">
               <label for="confirm-end">
@@ -202,7 +202,9 @@
                 <span>Đúng</span>
               </label>
             </div>
+            {% endset %}
 
+            {% set field_location %}
             {% set loc_uf = uncertain_map.get('location') if uncertain_map is defined else none %}
             <div class="form-field-box {% if loc_uf %}field-uncertain-highlight{% endif %}">
               <label for="confirm-location">
@@ -219,7 +221,9 @@
                 <span>Đúng</span>
               </label>
             </div>
+            {% endset %}
 
+            {% set field_format %}
             {% set fmt_uf = uncertain_map.get('format') if uncertain_map is defined else none %}
             <div class="form-field-box {% if fmt_uf %}field-uncertain-highlight{% endif %}">
               <label for="confirm-format">
@@ -240,10 +244,37 @@
                 <span>Đúng</span>
               </label>
             </div>
+            {% endset %}
+
+            {% set field_registration_deadline %}
+              {% set deadline_uf = uncertain_map.get('registration_deadline') if uncertain_map is defined else none %}
+              <div class="form-field-box{% if deadline_uf %} field-uncertain-highlight{% endif %}">
+                <label for="confirm-deadline"><strong>Thời hạn đăng ký</strong></label>
+                {% if deadline_uf %}{{ reason('confirm-deadline', deadline_uf) }}{% endif %}
+                <input type="text" id="confirm-deadline" name="registration_deadline" inputmode="numeric"
+                  placeholder="YYYY-MM-DDTHH:MM" value="{{ submitted.get('registration_deadline', view.activity.registration_deadline | vn_input_datetime) }}"{{ described('confirm-deadline', deadline_uf, errors.get('registration_deadline')) }}>
+                {{ field_error('confirm-deadline', errors.get('registration_deadline')) }}
+                <label class="confirm-check">
+                  <input type="checkbox" name="confirmed_fields" value="registration_deadline"{% if 'registration_deadline' in checked_fields %} checked{% endif %}>
+                  <span>Đúng</span>
+                </label>
+              </div>
+            {% endset %}
+
+            {% set editable_fields = {'registration_deadline': field_registration_deadline, 'title': field_title, 'organizer': field_organizer, 'start': field_start, 'end': field_end, 'location': field_location, 'format': field_format} %}
+            {% for key, field in editable_fields.items() if key in uncertain_map|default({}) %}
+              {{ field }}
+            {% endfor %}
+            <details class="confirmation-other-fields" id="confirm-details"{% if errors or not uncertain_map %} open{% endif %}>
+              <summary>Mở form sửa hoạt động</summary>
+              {% for key, field in editable_fields.items() if key not in uncertain_map|default({}) %}
+                {{ field }}
+              {% endfor %}
+            </details>
 
             {% if uncertain_map is defined %}
               {% for f_key, uf_item in uncertain_map.items() %}
-                {% if f_key not in ('title', 'organizer', 'start', 'end', 'location', 'format') %}
+                {% if f_key not in editable_fields %}
                   <div class="form-field-box field-uncertain-highlight">
                     <div class="uncertain-reason">{{ icon("alert") }}<span><strong>Cần kiểm tra ({{ field_labels.get(f_key, "Thông tin hoạt động") if field_labels is defined else "Thông tin hoạt động" }}):</strong> {{ uf_item.message_vi }}</span></div>
                     {{ field_error('confirm-' ~ f_key, errors.get(f_key)) }}
@@ -255,28 +286,55 @@
                 {% endif %}
               {% endfor %}
             {% endif %}
-          </article>
+          </section>
         {% endif %}
 
         <footer class="confirmation-actions-footer">
           {% if step == 'duplicate' and view.candidate %}
             <button type="submit" class="btn-primary">Tiếp tục</button>
           {% else %}
-            <button type="submit" class="btn-primary">Xác nhận và công bố (Đúng / Sửa)</button>
+            <button type="submit" class="btn-primary">Xác nhận thông tin</button>
           {% endif %}
         </footer>
       </form>
 
-      <section class="reject-draft-box" aria-label="Loại bỏ bản nháp">
-        <h3>Không phải hoạt động?</h3>
+      <details class="reject-draft-box" aria-label="Loại bỏ bản nháp">
+        <summary>Không phải hoạt động?</summary>
         <p>Thao tác này tách riêng với lựa chọn ở trên và sẽ loại bỏ bản nháp khỏi danh mục.</p>
         <form method="post" action="/confirm/{{ view.activity.id }}" class="reject-draft-form">
           <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
           <input type="hidden" name="is_activity" value="false">
           <button type="submit" class="secondary outline">Không phải hoạt động</button>
         </form>
-      </section>
+      </details>
     </section>
+    <aside class="confirmation-source-column" aria-label="Nội dung thông báo gốc">
+      <details class="operation-card operation-aside" open>
+        <summary><strong>Thông báo gốc</strong></summary>
+        {% if view.source_url %}
+          <p class="source-url-line">
+            Nguồn: <a href="{{ view.source_url }}" target="_blank" rel="noopener noreferrer nofollow">{{ view.source_url }}</a>
+          </p>
+        {% endif %}
+        {% if view.source_text %}
+          <pre class="source-raw-text">{{ view.source_text }}</pre>
+        {% else %}
+          <p class="text-muted">Không có văn bản gốc đính kèm.</p>
+        {% endif %}
+        {% if step != 'duplicate' %}
+          <a class="operation-text-link" href="#confirm-details" onclick="document.getElementById('confirm-details').open = true">Mở form sửa hoạt động</a>
+          {% if view.candidate and is_dup_task %}<a class="operation-text-link" href="/confirm/{{ view.activity.id }}">Xem trường hợp nghi trùng</a>{% endif %}
+        {% endif %}
+      </details>
+      {% if step == 'duplicate' and view.candidate %}
+      <section class="operation-card operation-aside">
+        <h2>Hoạt động đã có</h2>
+        <p>{{ view.candidate.title }}</p>
+        <a href="/activities/{{ view.candidate.id }}" role="button" class="outline">Xem hoạt động đã có</a>
+      </section>
+      {% endif %}
+    </aside>
+
   </div>
 </main>
 {% endblock %}

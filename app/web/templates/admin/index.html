@@ -3,6 +3,8 @@
 {% block title %}Quản trị - CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
 {% block content %}
+<div class="admin-shell">
+{% include "admin/_rail.html" %}
 <main class="container cq-admin-home" aria-labelledby="admin-title">
   <header class="cq-page-head">
     <h1 id="admin-title">Khu vực quản trị</h1>
@@ -85,4 +87,5 @@
 
   <div id="admin-analytics-region" hx-get="/admin/analytics" hx-trigger="load" aria-live="polite"></div>
 </main>
+</div>
 {% endblock %}

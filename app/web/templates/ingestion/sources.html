@@ -1,46 +1,16 @@
-{# /sources: newest article links of public HCMUS pages (ING-03 options C and B) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md, DESIGN.md | Status: compact feed list with optional thumbnail, semantic visual tile & quick filter; processed links include published, sent, or hidden by the app. Styles: static/css/sources.css. Exactly ONE post form lives in this file: the macro below, used in a loop. #}
 {% extends "base.html" %}
-{% from "components/empty_state.html" import empty_state %}
-{% from "components/icon.html" import icon, nav_icon %}
+{% from "components/icon.html" import icon %}
 
 {% block title %}Nguồn mới - CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/sources.css">{% endblock %}
 
 {% block content %}
 {% macro source_card(link, state, dom_id, csrf_field_name, csrf_token, done=False) %}
-{% set lower_title = link.title | lower %}
-{% if "học bổng" in lower_title or "quỹ" in lower_title %}
-  {% set kind_cls = "scholarship" %}
-  {% set kind_icon = "check" %}
-  {% set kind_label = "Học bổng" %}
-{% elif "tham quan" in lower_title or "phỏng vấn" in lower_title or "việc làm" in lower_title or "công ty" in lower_title or "tuyển" in lower_title %}
-  {% set kind_cls = "career" %}
-  {% set kind_icon = "pin" %}
-  {% set kind_label = "Nghề nghiệp" %}
-{% elif "hội thảo" in lower_title or "talkshow" in lower_title or "workshop" in lower_title or "chương trình" in lower_title or "sự kiện" in lower_title or "hiến máu" in lower_title or "cuộc thi" in lower_title %}
-  {% set kind_cls = "event" %}
-  {% set kind_icon = "calendar" %}
-  {% set kind_label = "Sự kiện" %}
-{% else %}
-  {% set kind_cls = "notice" %}
-  {% set kind_icon = "bell" %}
-  {% set kind_label = "Thông báo" %}
-{% endif %}
-<li class="source-card{% if done %} source-card--done{% endif %}" data-source-title="{{ lower_title }}">
-  {% if link.image_url %}
-    <a class="source-card__media" href="{{ link.url }}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
-      <img class="source-card__backdrop" src="{{ link.image_url }}" alt="" aria-hidden="true" loading="lazy" onerror="this.style.display='none'">
-      <img class="source-card__thumb" src="{{ link.image_url }}" alt="" loading="lazy" onerror="this.parentElement.style.display='none'">
-    </a>
-  {% else %}
-    <span class="source-card__tile source-card__tile--{{ kind_cls }}" aria-hidden="true">
-      {{ icon(kind_icon) }}
-    </span>
+<li class="source-card{% if done %} source-card--done{% endif %}" data-source-title="{{ link.title | lower }}">
+  {% if link.image_url and not done %}
+    <img class="source-card__thumb" src="{{ link.image_url }}" alt="" loading="lazy" onerror="this.hidden=true">
   {% endif %}
   <div class="source-card__body">
-    <div class="source-card__kicker">
-      <span class="source-card__tag source-card__tag--{{ kind_cls }}">{{ kind_label }}</span>
-    </div>
     <h3 class="source-card__title">
       <a id="{{ dom_id }}" href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
     </h3>
@@ -51,11 +21,10 @@
   {% if done %}
     {% if state.hidden %}
     <span class="source-done__state source-done__state--hidden">
-      {{ icon("info") }}Đã ẩn: {{ (state.reason_vi or "không đăng")|replace("Không tự đăng: ", "") }}
+      Đã ẩn: {{ (state.reason_vi or "không đăng")|replace("Không tự đăng: ", "") }}
     </span>
     {% else %}
-    <span class="source-done__state">
-      {{ icon("check") }}
+    <span class="source-done__state{% if state.kind == 'auto_published' %} source-done__state--published{% endif %}">
       {% if state.kind == "auto_published" %}<a href="/activities/{{ state.activity_id }}">Đã tự đăng</a>{% else %}Đã có người gửi{% endif %}
     </span>
     {% endif %}
@@ -70,42 +39,25 @@
 {% endmacro %}
 <main class="container sources-page">
   <header>
-    <h1>Thông báo mới từ trang của Trường và Khoa</h1>
-    <p>Cập nhật nguồn lúc {{ run_hours_vi }} hằng ngày.</p>
-    <p>
-      {% if auto_publish %}
-        Bài mới được hệ thống tự trích xuất và tự đăng khi AI đủ tự tin. Bài không phải hoạt động, đã diễn ra
-        hoặc AI chưa đủ tin cậy sẽ không được đăng và được ẩn vào mục "Đã xử lý". Với các bài còn lại, bấm
-        "Gửi thông báo này" để gửi; bạn sẽ là người kiểm tra các thông tin AI chưa chắc chắn.
-      {% else %}
-        Bấm "Gửi thông báo này" để hệ thống trích xuất hoạt động; bạn sẽ là người kiểm tra các thông
-        tin AI chưa chắc chắn trước khi hoạt động được đăng.
-      {% endif %}
-    </p>
+    <h1>Nguồn thông báo</h1>
+    <p>Xem bài đăng công khai từ Trường và Khoa. Gửi bài còn thiếu để CampusQuest trích xuất thông tin.</p>
+    <span class="visually-hidden">Thông báo mới từ trang của Trường và Khoa. Cập nhật nguồn lúc {{ run_hours_vi }} hằng ngày.{% if auto_publish %} Bài mới được hệ thống tự trích xuất và tự đăng khi AI đủ tự tin.{% endif %}</span>
   </header>
 
   {% if not snapshots %}
-    {{ empty_state("Chưa đọc được trang nguồn nào", "Danh sách sẽ có sau lần kiểm tra đầu tiên (vài phút sau khi mở ứng dụng).") }}
+    <section class="empty-state source-empty-card" aria-live="polite">
+      <span class="source-tray__icon">{{ icon("clock") }}</span>
+      <h2>Đang kiểm tra nguồn</h2>
+      <p>Chưa đọc được trang nguồn nào. Danh sách sẽ có sau lần kiểm tra đầu tiên.</p>
+      <a href="/submit" role="button" class="outline">Gửi thông báo thủ công</a>
+    </section>
   {% else %}
-    <div class="source-manual-bar">
-      <span>Không thấy bài bạn cần (hoặc bài từ Facebook / Zalo)?</span>
-      <a href="/submit" class="source-manual-link">{{ nav_icon("send") }}<span>Gửi thông báo hoạt động thủ công</span></a>
+    <div class="source-tabs" role="group" aria-label="Lọc theo trạng thái nguồn">
+      <button type="button" class="source-tab outline is-active" data-source-tab="all" aria-pressed="true">Tất cả</button>
+      <button type="button" class="source-tab outline" data-source-tab="todo" aria-pressed="false">Có bài mới</button>
+      <button type="button" class="source-tab outline" data-source-tab="done" aria-pressed="false">Đã xử lý</button>
     </div>
-    <div class="cq-panel source-filter-bar" role="region" aria-label="Lọc nhanh bài viết từ nguồn">
-      <div class="source-tabs" role="tablist" aria-label="Lọc theo trạng thái nguồn">
-        <button type="button" class="source-tab is-active" data-source-tab="all" role="tab" aria-selected="true">Tất cả</button>
-        <button type="button" class="source-tab" data-source-tab="todo" role="tab" aria-selected="false">Có bài mới</button>
-        <button type="button" class="source-tab" data-source-tab="done" role="tab" aria-selected="false">Đã xử lý</button>
-      </div>
-      <div class="source-filter-controls">
-        <input id="sources-search-input" type="search" placeholder="Tìm nhanh theo tiêu đề (ví dụ: hội thảo, học bổng, hiến máu...)" aria-label="Tìm nhanh theo tiêu đề">
-        <label class="source-filter-check">
-          <input id="sources-hide-lists" type="checkbox">
-          <span>Ẩn thông báo "Danh sách..."</span>
-        </label>
-      </div>
-    </div>
-    <div id="sources-filter-status" class="cq-muted" role="status"></div>
+    <p id="sources-filter-status" class="cq-muted" role="status"></p>
   {% endif %}
 
   {% for snap in snapshots %}
@@ -124,20 +76,34 @@
     <section class="cq-tray source-tray" aria-labelledby="source-{{ snap.code }}" data-todo="{{ ns.todo }}" data-done="{{ ns.done }}">
       <div class="cq-tray__head">
         <div class="source-tray__title-wrap">
-          <h2 id="source-{{ snap.code }}">{{ snap.name }}</h2>
-          {% if snap.error_vi %}
-            <span class="badge badge-warning">Lỗi đọc nguồn</span>
-          {% elif ns.todo > 0 %}
-            <span class="badge badge-drl-gain">Có {{ ns.todo }} bài mới</span>
-          {% else %}
-            <span class="badge badge-status-published">Đã xử lý hết</span>
-          {% endif %}
+          <span class="source-tray__icon"><img src="/static/img/operations/folder.svg" alt=""></span>
+          <div>
+            <h2 id="source-{{ snap.code }}">{{ snap.name }}</h2>
+            <p class="source-tray__checked" title="Kiểm tra lúc {{ snap.checked_at|vn_datetime }}">Kiểm tra <time datetime="{{ snap.checked_at.isoformat() }}">{{ snap.checked_at|vn_datetime }}</time></p>
+          </div>
         </div>
-        <a href="{{ snap.listing_url }}" target="_blank" rel="noopener noreferrer" class="source-tray__ext">Mở trang nguồn {{ nav_icon("external") }}</a>
+        <div class="source-tray__status">
+          {% if snap.error_vi %}
+            <span class="source-state source-state--error">Lỗi đọc nguồn</span>
+          {% elif ns.todo %}
+            <span class="source-state source-state--new">Có bài mới</span>
+          {% elif ns.done %}
+            <span class="source-state source-state--done">Đã xử lý hết</span>
+          {% endif %}
+          <a href="{{ snap.listing_url }}" target="_blank" rel="noopener noreferrer" class="source-tray__ext">Mở nguồn <img src="/static/img/operations/external.svg" alt=""></a>
+        </div>
       </div>
-      <p class="cq-tray__note">Kiểm tra lúc <time datetime="{{ snap.checked_at.isoformat() }}">{{ snap.checked_at|vn_datetime }}</time> · {{ ns.todo }} bài chưa gửi</p>
       {% if snap.error_vi %}
-        <div class="source-error-banner" role="status">{{ icon("alert") }}<span>{{ snap.error_vi }}</span></div>
+        <div class="source-error-banner" role="status">
+          <span class="source-tray__icon"><img src="/static/img/operations/alert.svg" alt=""></span>
+          <p class="source-error-title"><strong>Chưa đọc được nguồn</strong></p>
+          <p>{{ snap.error_vi }} Bạn vẫn có thể mở bài từ trang gốc.</p>
+        </div>
+      {% elif not snap.links %}
+        <div class="source-empty-card">
+          <h3>Chưa có bài mới</h3>
+          <p>Quay lại sau lần kiểm tra tiếp theo.</p>
+        </div>
       {% endif %}
 
       {% if ns.todo %}
@@ -155,12 +121,12 @@
           </div>
         {% endif %}
       {% elif ns.done %}
-        <p class="cq-tray__note">Tất cả bài mới của nguồn này đã được xử lý.</p>
+        <span class="visually-hidden">Tất cả bài mới của nguồn này đã được xử lý.</span>
       {% endif %}
 
       {% if ns.done %}
         <details class="source-done-details"{% if not ns.todo %} open{% endif %}>
-          <summary class="source-done__title"><span>Đã xử lý</span> <span>({{ ns.done }})</span></summary>
+          <summary class="source-done__title"><span><span>Đã xử lý</span> ({{ ns.done }})</span><img src="/static/img/operations/right.svg" alt=""><img src="/static/img/operations/down.svg" alt=""></summary>
           <ul class="source-done">
             {% for link in snap.links %}
               {% set state = states.get(link.url) %}
@@ -173,6 +139,17 @@
       {% endif %}
     </section>
   {% endfor %}
+
+  {% if snapshots %}
+  <details class="source-tools">
+    <summary>Tìm và lọc bài viết</summary>
+    <div class="source-filter-controls">
+      <input id="sources-search-input" type="search" placeholder="Tìm theo tiêu đề" aria-label="Tìm theo tiêu đề">
+      <label class="source-filter-check"><input id="sources-hide-lists" type="checkbox">Ẩn thông báo “Danh sách...”</label>
+      <a href="/submit">Gửi thông báo thủ công</a>
+    </div>
+  </details>
+  {% endif %}
 </main>
 
 <script>
@@ -286,7 +263,7 @@
       tabButtons.forEach(function (b) {
         var on = b === btn;
         b.classList.toggle('is-active', on);
-        b.setAttribute('aria-selected', on ? 'true' : 'false');
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
       applyFilter();
     });
