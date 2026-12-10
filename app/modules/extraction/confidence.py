@@ -6,19 +6,23 @@ Private to this module: other modules must not import it (the public entry will 
 Module doc: docs/modules/M02_AI_Extraction.md §7 step 4.9; spec §6.6.3.
 
 Spec §6.6.3, made precise:
-- low: no title, no start date, contradictory values, two or more counted warnings, or two or more
-  of the "medium" gaps below;
+- low: no title, no start date, contradictory values about what or when the activity is (title,
+  start, end, sessions, status, or the whole activity), two or more counted warnings, or two or
+  more of the "medium" gaps below;
 - medium: exactly one gap: start time missing, location missing (when the activity is not
   online-only), format missing, or year inferred;
 - high: none of the above and no counted warning.
 "Counted" warnings are quality problems; bookkeeping warnings (year inferred is already a gap,
 dropped tags, truncated text, unmapped faculty, too many activities) are not counted.
+A contradiction about a detail (organizer, location, registration link or deadline, attendance,
+ĐRL claim, ...) is one counted warning, not an automatic low: the activity is still clear enough
+for a person to check, and an unconfirmed registration link alone must not drop it (2026-12-10).
 """
 
 from dataclasses import dataclass
 
 from app.contracts.common import FieldWarning
-from app.contracts.enums import ActivityFormat, ConfidenceLevel, WarningCode
+from app.contracts.enums import ActivityField, ActivityFormat, ConfidenceLevel, WarningCode
 
 NOT_COUNTED: frozenset[WarningCode] = frozenset(
     {
@@ -27,6 +31,19 @@ NOT_COUNTED: frozenset[WarningCode] = frozenset(
         WarningCode.TEXT_TRUNCATED,
         WarningCode.FACULTY_UNMAPPED,
         WarningCode.TOO_MANY_ACTIVITIES,
+    }
+)
+
+
+# A contradiction on these fields (or on the whole activity, field None) makes the activity low.
+CORE_FIELDS: frozenset[ActivityField | None] = frozenset(
+    {
+        None,
+        ActivityField.TITLE,
+        ActivityField.START,
+        ActivityField.END,
+        ActivityField.SESSIONS,
+        ActivityField.STATUS,
     }
 )
 
@@ -73,7 +90,9 @@ def confidence_level(facts: ActivityFacts, warnings: list[FieldWarning]) -> Conf
     'low'
     """
     counted = [w for w in warnings if w.code not in NOT_COUNTED]
-    contradictory = any(w.code == WarningCode.CONTRADICTORY_VALUES for w in warnings)
+    contradictory = any(
+        w.code == WarningCode.CONTRADICTORY_VALUES and w.field in CORE_FIELDS for w in warnings
+    )
     missing_gaps = gaps(facts)
     if not facts.has_title or not facts.start_date_known or contradictory:
         return ConfidenceLevel.LOW
