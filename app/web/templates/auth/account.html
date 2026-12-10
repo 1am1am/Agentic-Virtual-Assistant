@@ -7,7 +7,7 @@
 <main class="container cq-settings" aria-labelledby="account-title">
   <header class="cq-settings-heading">
     <h1 id="account-title">Tài khoản</h1>
-    <p>Quản lý thông tin đăng nhập, mật khẩu và các kết nối của bạn.</p>
+
   </header>
   {% if notice_vi %}{{ flash([{"level": "success", "text": notice_vi}]) }}{% endif %}
 
@@ -91,7 +91,7 @@
     <div class="cq-settings-row">
       <div>
         <h3>Hồ sơ sinh viên</h3>
-        <p>Cập nhật ngành học, sở thích và lịch bận để nhận gợi ý phù hợp.</p>
+        <p>Thông tin cá nhân và lịch bận.</p>
       </div>
       <a href="/profile" role="button" class="secondary outline">Cập nhật hồ sơ</a>
     </div>
@@ -99,7 +99,7 @@
     <div class="cq-settings-row">
       <div>
         <h3>Discord</h3>
-        <p>Tham gia máy chủ CampusQuest hoặc chọn nhận thông báo và nhắc lịch qua DM.</p>
+        <p>Nhận lời nhắc qua Discord.</p>
       </div>
       <a href="/settings/discord" role="button" class="secondary outline">Cài đặt Discord</a>
     </div>

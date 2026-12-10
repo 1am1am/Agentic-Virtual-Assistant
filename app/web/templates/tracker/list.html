@@ -7,10 +7,19 @@
 {% block content %}
 <main class="container">
 <div class="tracker-page">
-<h1>Hoạt động bạn đang theo dõi</h1>
-<p class="cq-muted"><small>“Đã tham gia” là bạn tự ghi nhận; điểm chỉ “Đã xác nhận” khi bạn nhập kết quả chính thức.</small></p>
+<header class="cq-page-head">
+  <h1>Theo dõi</h1>
+  <p>Quản lý đăng ký, tham gia và minh chứng.</p>
+</header>
 {% set any_items = groups | map(attribute=2) | map("length") | sum %}
-{% if not any_items %}
+{% if any_items %}
+  <div class="cq-tracker-filters" data-tracker-filters role="group" aria-label="Lọc hoạt động theo dõi" hidden>
+    <button type="button" class="secondary outline" data-tracker-filter="all" aria-pressed="true">Tất cả</button>
+    <button type="button" class="secondary outline" data-tracker-filter="active" aria-pressed="false">Đang theo dõi</button>
+    <button type="button" class="secondary outline" data-tracker-filter="attended" aria-pressed="false">Đã tham gia</button>
+  </div>
+  <p class="empty-state" data-tracker-empty role="status" hidden>Chưa có hoạt động trong nhóm này.</p>
+{% else %}
   <div class="empty-state">
     <strong class="empty-state-title">Bạn chưa theo dõi hoạt động nào</strong>
     <p class="empty-state-hint">Mở một hoạt động và chọn “Theo dõi hoạt động”.</p>
@@ -20,9 +29,9 @@
     </div>
   </div>
 {% endif %}
-{% for status, label, items in groups if items %}
-  <section>
-    <h2>{{ label }} ({{ items | length }})</h2>
+{% for status, label, items in groups %}
+  <section data-tracker-group="{{ status }}"{% if not items %} hidden{% endif %}>
+    <h2>{{ label }} (<span data-tracker-count>{{ items | length }}</span>)</h2>
     {% for p in items %}
       {% set activity = activities.get(p.activity.id) %}
       {% set evidence_items = evidence.get(p.id, []) %}

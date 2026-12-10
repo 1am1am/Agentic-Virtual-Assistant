@@ -7,7 +7,7 @@
     <header>
       <h1>Thông báo</h1>
       <p>
-        Bạn có <strong>{{ unread_count }}</strong> thông báo chưa đọc.
+        <strong>{{ unread_count }}</strong> chưa đọc
       </p>
       <nav aria-label="Bộ lọc thông báo">
         <ul>
@@ -15,9 +15,9 @@
           <li><a href="/notifications?unread_only=true"{% if unread_only %} aria-current="page"{% endif %}>Chưa đọc</a></li>
         </ul>
         {% if unread_count > 0 %}
-          <form method="post" action="/notifications/read-all" hx-post="/notifications/read-all" hx-target="#notifications-page" hx-swap="outerHTML">
+          <form method="post" action="/notifications/read-all" hx-post="/notifications/read-all" hx-target="#notifications-page" hx-swap="outerHTML" hx-disabled-elt="find button">
             <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-            <button type="submit">Đánh dấu tất cả đã đọc</button>
+            <button type="submit">Đọc tất cả</button>
           </form>
         {% endif %}
       </nav>
@@ -43,7 +43,7 @@
                 <a href="{{ item.link }}">Xem chi tiết</a>
               {% endif %}
               {% if not item.read %}
-                <form method="post" action="/notifications/{{ item.id }}/read" hx-post="/notifications/{{ item.id }}/read" hx-target="#notifications-page" hx-swap="outerHTML">
+                <form method="post" action="/notifications/{{ item.id }}/read" hx-post="/notifications/{{ item.id }}/read" hx-target="#notifications-page" hx-swap="outerHTML" hx-disabled-elt="find button">
                   <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
                   <button type="submit">Đánh dấu đã đọc</button>
                 </form>
@@ -56,10 +56,10 @@
       <article role="status" class="empty-state">
         {% if unread_only %}
           <h2>Không có thông báo chưa đọc</h2>
-          <p>Bạn đã đọc hết các thông báo hiện có. Bạn có thể xem lại <a href="/notifications">tất cả thông báo</a> hoặc khám phá thêm hoạt động mới.</p>
+          <p>Xem lại <a href="/notifications">tất cả thông báo</a>.</p>
         {% else %}
           <h2>Chưa có thông báo nào</h2>
-          <p>Khi bạn theo dõi hoạt động hoặc gửi thông báo cần xác nhận, lời nhắc và cập nhật sẽ xuất hiện tại đây.</p>
+          <p>Lời nhắc và cập nhật sẽ xuất hiện tại đây.</p>
         {% endif %}
       </article>
     {% endif %}

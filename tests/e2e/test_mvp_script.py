@@ -1380,7 +1380,9 @@ def test_step8_attended_estimate_then_official_result_confirms(
     assert move(ParticipationStatus.ATTENDED).status_code == 200
     assert totals() == (0, (2, 2), (2, 2), 0)  # attended: an estimate, never "confirmed"
     dashboard = client.get("/dashboard").text
-    assert "Đã xác nhận" in dashboard and "Dự kiến (gồm hoạt động đã tham gia)" in dashboard
+    assert (
+        "Đã xác nhận" in dashboard and 'aria-description="Gồm hoạt động đã tham gia"' in dashboard
+    )
 
     no_points = move(ParticipationStatus.CONFIRMED)
     assert no_points.status_code == 422  # the official result is required

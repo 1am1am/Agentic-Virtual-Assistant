@@ -7,16 +7,6 @@
 {% if activity.start_at is not none and not (activity.schedule_postponed | default(false)) %}
   {% set start_str = (activity.start_at | vn_datetime) if activity.start_has_time else (activity.start_at | vn_date) %}
 {% endif %}
-{% set tile_day = none %}
-{% set tile_month = none %}
-{% if start_str %}
-  {% set date_token = start_str.split(', ')[-1].split(' ')[0] %}
-  {% set dparts = date_token.split('/') %}
-  {% if dparts | length >= 2 %}
-    {% set tile_day = dparts[0] %}
-    {% set tile_month = "TH" ~ dparts[1] %}
-  {% endif %}
-{% endif %}
 <article class="activity-card" data-activity-id="{{ activity.id }}">
   <div class="activity-card__top">
     <div class="activity-meta-badges">
@@ -55,14 +45,6 @@
   </div>
 
   <div class="activity-card__hero">
-    <div class="activity-date-tile{% if activity.schedule_postponed | default(false) %} activity-date-tile--warn{% elif not tile_day %} activity-date-tile--muted{% endif %}" aria-hidden="true">
-      {% if tile_day and tile_month %}
-        <span class="activity-date-tile__month">{{ tile_month }}</span>
-        <span class="activity-date-tile__day">{{ tile_day }}</span>
-      {% else %}
-        {{ icon("calendar") }}
-      {% endif %}
-    </div>
     <header class="activity-card__head">
       <h3 class="activity-title">
         <a href="/activities/{{ activity.id }}">{{ activity.title }}</a>

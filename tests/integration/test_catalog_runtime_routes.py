@@ -63,7 +63,7 @@ def test_catalogue_wiring_saves_an_activity_and_protects_pending(
     assert "Hoạt động cần xác nhận" not in guest_list.text
     guest_detail = guest.get(f"/activities/{published.activity_id}")
     assert guest_detail.status_code == 200 and "Phòng A" in guest_detail.text
-    assert "Đăng nhập để dùng thêm tính năng" in guest_detail.text
+    assert "Đăng nhập để theo dõi và kiểm tra trùng lịch." in guest_detail.text
     assert "/partials/feedback/" not in guest_detail.text
     assert "/partials/track-button/" not in guest_detail.text
     assert guest.get(f"/activities/{pending_id}").status_code == 404

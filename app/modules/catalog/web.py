@@ -268,9 +268,49 @@ def build_catalog_list_context(
     selected_categories = set(str(c) for c in query.category_codes)
     selected_bases = {b.value if hasattr(b, "value") else str(b) for b in query.bases}
 
+    quick_tag_groups = [
+        ("Tất cả", []),
+        (
+            "Học thuật",
+            [
+                ActivityTag.ACADEMIC_SEMINAR,
+                ActivityTag.WORKSHOP_SKILLS,
+                ActivityTag.COMPETITION_ACADEMIC,
+            ],
+        ),
+        ("Tình nguyện", [ActivityTag.VOLUNTEER, ActivityTag.COMMUNITY_SERVICE]),
+    ]
+    quick_tag_filters = [
+        (
+            label,
+            build_pagination_url(
+                query.model_copy(update={"tags": tags}), 1, status_filter=status_filter
+            ),
+            set(tags) == selected_tags,
+        )
+        for label, tags in quick_tag_groups
+    ]
+
+    advanced_filters_active = bool(
+        invalid_date_range
+        or query.date_from
+        or query.date_to
+        or selected_formats
+        or selected_campuses
+        or selected_categories
+        or selected_bases
+        or (selected_tags and not any(active for _, _, active in quick_tag_filters))
+        or query.registration_open_only
+        or query.include_past
+        or query.include_cancelled
+        or status_filter == "cancelled"
+    )
+
     return {
         "page_data": page_data,
         "query": query,
+        "quick_tag_filters": quick_tag_filters,
+        "advanced_filters_active": advanced_filters_active,
         "invalid_date_range": invalid_date_range,
         "status_filter": status_filter or ("all" if query.include_cancelled else "published"),
         "items": list(page_data.items),

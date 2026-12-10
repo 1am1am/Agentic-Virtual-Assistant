@@ -1,20 +1,40 @@
-{# Track button (hx-get /partials/track-button/{id}) | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
-   Context: activity_id, participation (ParticipationDTO | None), status_labels, error (str | None).
-   Reloads itself on the participationChanged HX-Trigger (IO §14.2). #}
+{# M8 participation control. GET shows the current state, POST confirms the save in the same slot. #}
+{% from "components/icon.html" import icon %}
 <div id="track-button-{{ activity_id }}" class="cq-track-button"
      hx-get="/partials/track-button/{{ activity_id }}"
      hx-trigger="participationChanged from:body"
+     hx-sync="this:drop"
      hx-swap="outerHTML">
-  {% if error %}
-    <p class="cq-error" role="alert">{{ error }}</p>
-  {% elif participation %}
-    <p>Đang theo dõi: <strong>{{ status_labels[participation.status] }}</strong>
-       · <a href="/tracker#p-{{ participation.id }}">Xem trong trang Theo dõi</a></p>
-  {% else %}
-    <form method="post" action="/tracker/track/{{ activity_id }}"
-          hx-post="/tracker/track/{{ activity_id }}" hx-target="#track-button-{{ activity_id }}" hx-swap="outerHTML">
-      {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-      <button type="submit">Theo dõi hoạt động</button>
+  {% if participation %}
+    <a class="cq-track-selected" href="/tracker#p-{{ participation.id }}" aria-label="Xem trong trang Theo dõi">
+      {{ icon("check") }} <span>Đang theo dõi</span>
+    </a>
+  {% elif not error %}
+    <form id="track-form-{{ activity_id }}" data-track-form method="post" action="/tracker/track/{{ activity_id }}"
+          hx-post="/tracker/track/{{ activity_id }}" hx-target="#track-button-{{ activity_id }}"
+          hx-disabled-elt="find button" hx-swap="outerHTML">
+      <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+      <button class="secondary outline" type="submit" aria-label="Theo dõi hoạt động">Theo dõi</button>
     </form>
+  {% endif %}
+  <div class="cq-track-feedback"{% if error %} data-track-state="error"{% elif just_tracked|default(false) %} data-track-state="success"{% endif %}>
+    <div class="cq-track-message{% if error %} cq-error{% endif %}" data-track-feedback role="{{ 'alert' if error else 'status' }}" aria-live="polite"{% if error %} tabindex="-1"{% endif %}>
+      {%- if error -%}{{ icon("alert") }} <span>{{ error }}</span>
+      {%- elif participation -%}
+        {%- if just_tracked|default(false) -%}{{ icon("check") }} <span>Đã thêm vào Theo dõi</span>
+        {%- else -%}<span>{{ status_labels[participation.status] }}</span>
+        {%- endif -%}
+      {%- else -%}
+        <span data-track-loading hidden>{{ icon("clock") }} Đang xử lý…</span>
+        <span data-track-error hidden>{{ icon("alert") }} <span data-track-error-text>Mất kết nối</span></span>
+      {%- endif -%}
+    </div>
+    {% if not participation and not error %}
+      <button class="secondary outline" type="submit" form="track-form-{{ activity_id }}"
+              name="retry" value="1" data-track-retry hidden>Thử lại</button>
+    {% endif %}
+  </div>
+  {% if participation and just_tracked|default(false) %}
+    <span class="visually-hidden">{{ status_labels[participation.status] }}</span>
   {% endif %}
 </div>

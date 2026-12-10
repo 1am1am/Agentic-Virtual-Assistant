@@ -93,7 +93,26 @@
     return true;
   }
 
+  const trackRequests = new WeakMap();
+
+  function trackFeedback(control, state, errorText) {
+    const feedback = control.querySelector(".cq-track-feedback");
+    const retry = feedback.querySelector("[data-track-retry]");
+    feedback.dataset.trackState = state;
+    feedback.querySelector("[data-track-loading]").hidden = state !== "pending";
+    feedback.querySelector("[data-track-error]").hidden = state !== "error";
+    retry.hidden = state !== "error";
+    if (errorText) feedback.querySelector("[data-track-error-text]").textContent = errorText;
+    if (state === "error" && document.activeElement === body) retry.focus({ preventScroll: true });
+  }
+
   body.addEventListener("htmx:beforeRequest", ({ detail }) => {
+    const track = detail.elt.closest("form[data-track-form]");
+    if (track) {
+      const control = track.closest(".cq-track-button");
+      trackRequests.set(detail.xhr, control);
+      trackFeedback(control, "pending");
+    }
     if (loadingSlot(detail)) detail.target.setAttribute("aria-busy", "true");
     if (!detail.elt.matches('form[action="/recommendations/hide"]')) return;
     const item = detail.elt.closest(".recommendation-item");
@@ -103,7 +122,11 @@
 
   body.addEventListener("htmx:beforeSwap", ({ detail }) => {
     if (detail.xhr.status < 400) return;
-    if (detail.target?.id === "notification-bell") {
+    const track = trackRequests.get(detail.xhr);
+    if (track && ![404, 409, 422].includes(detail.xhr.status)) {
+      detail.shouldSwap = false;
+      trackFeedback(track, "error", "Chưa lưu được");
+    } else if (detail.target?.id === "notification-bell") {
       detail.shouldSwap = false;
       report("bellError", detail);
     } else if (showSlotError(detail)) {
@@ -129,7 +152,11 @@
   }
 
   body.addEventListener("htmx:afterSettle", event => {
-    if (event.detail.xhr.status === 422) focusError(event.target);
+    const { xhr } = event.detail;
+    if (trackRequests.has(xhr) && document.activeElement === body) {
+      event.target.querySelector(".cq-track-selected, [data-track-feedback][role=alert]")?.focus({ preventScroll: true });
+    }
+    if (xhr.status === 422) focusError(event.target);
   });
 
   if (performance.getEntriesByType("navigation")[0]?.responseStatus === 422) {
@@ -139,7 +166,9 @@
   for (const [event, key] of [["htmx:sendError", "networkError"], ["htmx:timeout", "timeout"]]) {
     body.addEventListener(event, ({ detail }) => {
       detail.target?.removeAttribute("aria-busy");
-      if (!showSlotError(detail)) report(key, detail);
+      const track = trackRequests.get(detail.xhr);
+      if (track) trackFeedback(track, "error", key === "timeout" ? "Hết thời gian chờ" : "Mất kết nối");
+      else if (!showSlotError(detail)) report(key, detail);
     });
   }
 
@@ -159,6 +188,47 @@
     submitted = new WeakSet();
     document.querySelectorAll('form[aria-busy="true"]').forEach(form => form.removeAttribute("aria-busy"));
   });
+
+  const tracker = document.querySelector(".tracker-page");
+  const trackerFilters = tracker?.querySelector("[data-tracker-filters]");
+  if (trackerFilters) {
+    const groups = new Map(Array.from(tracker.querySelectorAll("[data-tracker-group]"),
+      group => [group.dataset.trackerGroup, group]));
+    const statuses = {
+      active: new Set(["interested", "planned", "registered"]),
+      attended: new Set(["attended", "confirmed", "not_awarded"])
+    };
+    let filter = "all";
+
+    function renderTrackerGroups() {
+      let visible = 0;
+      for (const item of tracker.querySelectorAll("[data-participation-status]")) {
+        const group = groups.get(item.dataset.participationStatus);
+        if (group && item.parentElement !== group) group.append(item);
+      }
+      for (const [status, group] of groups) {
+        const count = group.querySelectorAll("[data-participation-status]").length;
+        group.querySelector("[data-tracker-count]").textContent = count;
+        group.hidden = !count || (filter !== "all" && !statuses[filter].has(status));
+        if (!group.hidden) visible += count;
+      }
+      tracker.querySelector("[data-tracker-empty]").hidden = visible > 0;
+    }
+
+    trackerFilters.hidden = false;
+    trackerFilters.addEventListener("click", event => {
+      const item = event.target.closest("[data-tracker-filter]");
+      if (!item) return;
+      filter = item.dataset.trackerFilter;
+      for (const button of trackerFilters.querySelectorAll("button")) {
+        button.setAttribute("aria-pressed", String(button === item));
+      }
+      renderTrackerGroups();
+    });
+    tracker.addEventListener("htmx:afterSettle", event => {
+      if (event.detail.xhr.status < 400) renderTrackerGroups();
+    });
+  }
 
   const menuToggle = document.querySelector(".site-menu-toggle");
   const siteNav = document.getElementById("site-nav");

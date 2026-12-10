@@ -25,12 +25,12 @@
 {%- set nav_user_name = user_display_name|default("") -%}
 {%- set regulation = regulation_footer() if (regulation_footer is defined and show_regulation_footer|default(true)) else none -%}
 {%- set nav_items = [
-  ("Hoạt động", ["/activities"], "grid"),
-  ("Gợi ý", ["/recommendations"], "sparkles"),
+  ("Hoạt động", ["/activities"], "calendar"),
+  ("Gợi ý", ["/recommendations"], "pin"),
   ("Nguồn", ["/sources"], "folder"),
   ("Theo dõi", ["/tracker"], "check"),
-  ("ĐRL của tôi", ["/dashboard"], "award"),
-  ("Lịch", ["/calendar"], "calendar"),
+  ("ĐRL của tôi", ["/dashboard"], "user"),
+  ("Lịch", ["/calendar"], "clock"),
 ] -%}
 {%- set htmx_config = {
   "allowScriptTags": false,
@@ -159,7 +159,7 @@
           {% for prefix in prefixes %}{% if path == prefix or path.startswith(prefix ~ "/") %}{% set ns.on = true %}{% endif %}{% endfor %}
           <li>
             <a href="{{ prefixes[0] }}"{% if ns.on %} aria-current="page"{% endif %}>
-              {% if icon_kind in ("check", "calendar") %}{{ icon(icon_kind) }}{% else %}{{ nav_icon(icon_kind) }}{% endif %}
+              {% if icon_kind in ("check", "calendar", "pin", "clock") %}{{ icon(icon_kind) }}{% else %}{{ nav_icon(icon_kind) }}{% endif %}
               <span>{{ label }}</span>
             </a>
           </li>

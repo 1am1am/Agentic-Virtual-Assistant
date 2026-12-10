@@ -8,12 +8,12 @@
   <header class="cq-page-head cq-cal-page-head">
     <div>
       <h1>Lịch hoạt động</h1>
-      <p>Xem lịch hoạt động ĐRL theo tháng cùng lịch bận cá nhân và gợi ý phù hợp.</p>
+      <p>Xem hoạt động và lịch bận.</p>
     </div>
     <div class="cq-cal-settings-wrap">
       <a href="/calendar/settings" role="button" class="outline cq-cal-settings-link">
         {{ icon("calendar") }}
-        <span>Cài đặt Google Calendar</span>
+        <span>Google Calendar</span>
         {% if not calendar_configured %}
           <span class="badge badge-status-unknown">Chưa cấu hình</span>
         {% elif connection is none %}

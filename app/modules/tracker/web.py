@@ -21,7 +21,7 @@ from app.contracts.enums import EvidenceKind, ParticipantRole, ParticipationStat
 from app.contracts.tracker import ParticipationDTO, TransitionRequest
 from app.core import timeutil
 from app.core.deps import get_db, require_user
-from app.core.errors import AppError, ValidationError
+from app.core.errors import AppError, InvalidTransitionError, NotFoundError, ValidationError
 from app.core.templating import templates
 from app.modules.calendar import service as calendar_service
 from app.modules.tracker import evidence, integrations, service, state_machine
@@ -136,14 +136,21 @@ def track(
     """POST /tracker/track/{activity_id} — theo dõi (idempotent); HTMX trả lại nút theo dõi."""
     try:
         participation = service.track(db, user.id, activity_id)
-    except ValidationError as exc:
+    except (InvalidTransitionError, NotFoundError, ValidationError) as exc:
         db.rollback()
+        if not _is_htmx(request) and not isinstance(exc, ValidationError):
+            raise
         context = {"activity_id": activity_id, "participation": None, "error": exc.message_vi}
-        return _render(request, "components/track_button.html", context, status=422)
+        return _render(request, "components/track_button.html", context, status=exc.status)
     _push_calendar_soon(background_tasks, user.id)
     if not _is_htmx(request):
         return RedirectResponse("/tracker", status_code=303)
-    context = {"activity_id": activity_id, "participation": participation, "error": None}
+    context = {
+        "activity_id": activity_id,
+        "participation": participation,
+        "error": None,
+        "just_tracked": True,
+    }
     return _render(request, "components/track_button.html", context, trigger=TRIGGER)
 
 
