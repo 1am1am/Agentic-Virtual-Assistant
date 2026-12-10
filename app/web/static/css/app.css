@@ -419,9 +419,10 @@ details.site-user[open] > ul.site-user-menu { display: flex; }
   .site-header--authed .site-drawer { display: contents; }
   .site-header--authed .site-nav {
     display: block; position: static; grid-column: 2; grid-row: 1;
-    padding: 0; background: transparent; box-shadow: none; justify-self: center;
+    margin: 0; padding: 0; background: transparent; box-shadow: none; justify-self: center;
     inline-size: auto; block-size: auto; overflow: visible;
   }
+  .site-header--authed .site-drawer .site-drawer-brand + .site-nav { margin-block-start: 0; }
   .site-header--authed .site-drawer :is(.site-drawer-brand, .site-drawer-footer) { display: none; }
   .site-header--authed .site-nav ul { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--cq-s1); margin: 0; }
   .site-header--authed .site-nav a { inline-size: auto; padding: var(--cq-s2) var(--cq-s3); font-size: var(--cq-text-xs); }

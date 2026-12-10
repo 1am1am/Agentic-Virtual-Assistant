@@ -584,8 +584,8 @@ def test_catalog_list_template_with_items_and_pagination(jinja_env: jinja2.Envir
 
     assert "Hoạt động Một" in rendered
     assert "Hoạt động Hai" in rendered
-    assert "Tổng cộng: <strong>35</strong> hoạt động" in rendered
-    assert "Trang 1/2" in rendered
+    assert '<p class="results-count">35 hoạt động</p>' in rendered
+    assert "Trang 1 / 2" in rendered
     assert 'aria-label="Phân trang"' in rendered
     assert 'aria-label="Trang sau"' in rendered
     assert "page=2" in rendered

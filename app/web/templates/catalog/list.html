@@ -55,13 +55,13 @@
   <section class="catalog-results-section" aria-label="Danh sách kết quả">
     <div class="catalog-results-meta">
       <h2 id="catalog-results-title">{{ 'Kết quả hoạt động' if query.include_past or status_filter == 'cancelled' else 'Sắp diễn ra' }}</h2>
-      <p class="results-count">Tổng cộng: <strong>{{ total }}</strong> hoạt động{% if total > 0 %} {% if is_stale_page %}(Trang {{ page }}/{{ total_pages }} - không khả dụng){% else %}(Trang {{ page }}/{{ total_pages }}){% endif %}{% endif %}</p>
+      <p class="results-count">{{ total }} hoạt động</p>
     </div>
 
     {% if items %}
       <div class="activity-cards-list">
         {% for activity in items %}
-          {{ activity_card(activity) }}
+          {{ activity_card(activity, compact=true) }}
         {% endfor %}
       </div>
 

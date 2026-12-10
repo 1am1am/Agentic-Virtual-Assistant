@@ -102,16 +102,6 @@
       </div>
     </section>
 
-    {% if safe_canonical_url %}
-    <a class="cq-detail-source-card" href="{{ safe_canonical_url }}" target="_blank" rel="noopener noreferrer nofollow">
-      <span class="cq-detail-source-card__icon">{{ nav_icon("external") }}</span>
-      <span class="cq-detail-source-card__copy">
-        <strong>Nguồn bài viết</strong>
-        <small>Xem thông báo từ đơn vị tổ chức</small>
-      </span>
-      {{ nav_icon("right") }}
-    </a>
-    {% endif %}
   </div>
 
   {% if guest|default(false) %}
@@ -126,31 +116,6 @@
   {% else %}
   <section class="activity-partial-slots cq-detail-actions cq-panel" aria-labelledby="activity-actions-title">
     <h2 id="activity-actions-title">Tham gia hoạt động</h2>
-    {% if activity.registration_deadline %}
-      <p class="cq-detail-deadline">{{ icon("clock") }} <span>Hạn đăng ký · {{ activity.registration_deadline | vn_datetime }}</span></p>
-    {% endif %}
-    {% if st == "published" and safe_registration_url %}
-      <a class="cq-register-link" href="{{ safe_registration_url }}" role="button"
-         target="_blank" rel="noopener noreferrer nofollow">Mở đăng ký</a>
-    {% endif %}
-    {% if st == "published" %}
-    <section id="partial-slot-track-button" class="partial-slot" aria-label="Theo dõi hoạt động" aria-live="polite">
-      <div class="slot-loading"
-           hx-get="/partials/track-button/{{ activity.id }}"
-           hx-trigger="load"
-           hx-swap="innerHTML"
-           hx-target="#partial-slot-track-button">
-        <p>Đang tải…</p>
-        <button type="button"
-                class="secondary outline retry-button"
-                hx-get="/partials/track-button/{{ activity.id }}"
-                hx-target="#partial-slot-track-button"
-                hx-swap="innerHTML">
-          Thử lại
-        </button>
-      </div>
-    </section>
-    {% endif %}
     <section id="partial-slot-conflict" class="partial-slot" aria-label="Kiểm tra trùng lịch" aria-live="polite">
       <div class="slot-loading"
            hx-get="/partials/conflict/{{ activity.id }}"
@@ -167,6 +132,23 @@
         </button>
       </div>
     </section>
+    {% if activity.registration_deadline %}
+      <p class="cq-detail-deadline">{{ icon("clock") }} <span>Hạn đăng ký · {{ activity.registration_deadline | vn_datetime }}</span></p>
+    {% endif %}
+    {% if st == "published" and safe_registration_url %}
+      <a class="cq-register-link" href="{{ safe_registration_url }}" role="button"
+         target="_blank" rel="noopener noreferrer nofollow">Mở nguồn đăng ký</a>
+    {% endif %}
+    {% if st == "published" %}
+    <section id="partial-slot-track-button" class="partial-slot" aria-label="Theo dõi hoạt động" aria-live="polite">
+      <div class="slot-loading" hx-get="/partials/track-button/{{ activity.id }}" hx-trigger="load"
+           hx-swap="innerHTML" hx-target="#partial-slot-track-button">
+        <p>Đang tải…</p>
+        <button type="button" class="secondary outline retry-button" hx-get="/partials/track-button/{{ activity.id }}"
+                hx-target="#partial-slot-track-button" hx-swap="innerHTML">Thử lại</button>
+      </div>
+    </section>
+    {% endif %}
     <details class="cq-detail-more">
       <summary>Điểm rèn luyện và mức phù hợp</summary>
     <section id="partial-slot-drl-panel" class="partial-slot" aria-label="Điểm rèn luyện dự kiến" aria-live="polite">
@@ -204,10 +186,21 @@
     </details>
   </section>
   {% endif %}
-  <div class="cq-detail-facts">
+  {% if safe_canonical_url %}
+  <a class="cq-detail-source-card" href="{{ safe_canonical_url }}" target="_blank" rel="noopener noreferrer nofollow">
+    <span class="cq-detail-source-card__icon">{{ nav_icon("external") }}</span>
+    <span class="cq-detail-source-card__copy">
+      <strong>Nguồn bài viết</strong>
+      <small>Xem thông báo từ đơn vị tổ chức</small>
+    </span>
+    {{ nav_icon("right") }}
+  </a>
+  {% endif %}
+  <details class="cq-detail-facts">
+  <summary>Thông tin chi tiết và nguồn</summary>
   <!-- Facts definition list -->
   <details class="activity-section activity-facts-section">
-    <summary>Thông tin chi tiết</summary>
+    <summary>Thông tin chung</summary>
     <dl class="activity-facts-list">
       <!-- Organizer -->
       <div class="fact-item">
@@ -567,10 +560,11 @@
     {% endif %}
   </section>
 
-  </div>
+  </details>
   <!-- Independent HTMX Partial Slots -->
   {% if not guest|default(false) %}
-  <section class="activity-partial-slots cq-detail-secondary" aria-label="Phản hồi và lịch sử chỉnh sửa">
+  <details class="activity-partial-slots cq-detail-secondary">
+    <summary>Phản hồi và lịch sử chỉnh sửa</summary>
     <section id="partial-slot-feedback" class="partial-slot" aria-label="Báo cáo thông tin sai" aria-live="polite">
       <div class="slot-loading"
            hx-get="/partials/feedback/{{ activity.id }}"
@@ -614,7 +608,7 @@
       </div>
       {% endif %}
     </section>
-  </section>
+  </details>
   {% endif %}
   </div>
 </main>
