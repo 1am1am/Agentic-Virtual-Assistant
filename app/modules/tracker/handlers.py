@@ -124,7 +124,8 @@ def handle_activity_cancelled(db: Session, event: ActivityCancelled) -> int:
     Cam kết: participation KHÔNG bị đổi trạng thái (user tự rút lui, M08 §8); nhắc nhở chưa gửi
              của mọi người đang theo dõi bị hủy.
     Lỗi: không ném lỗi khi hoạt động không còn xem được.
-    Tác dụng: notify và đối soát với lịch nhắc rỗng (M4).
+    Tác dụng: notify và đối soát với lịch nhắc rỗng (M4); sự kiện Google Calendar của người
+             planned/registered được giữ và đánh dấu "[Đã hủy]" (không còn nhắc), người khác bị xóa.
     """
     try:
         activity = integrations.get_activity(db, event.activity_id, viewer_user_id=None)
@@ -151,15 +152,18 @@ def handle_activity_cancelled(db: Session, event: ActivityCancelled) -> int:
                 message,
                 payload=payload,
             )
-    trackers = db.scalars(
-        select(Participation.user_id)
+    trackers = db.execute(
+        select(Participation.user_id, Participation.status)
         .where(Participation.activity_id == event.activity_id)
         .order_by(Participation.id)
         .with_for_update()
-    )
-    for user_id in trackers:
+    ).all()
+    for user_id, status in trackers:
         integrations.reconcile_reminders(db, user_id, event.activity_id, [])
-        integrations.remove_calendar_events(db, user_id, event.activity_id)
+        if activity is None or PS(status) not in service.CALENDAR_ACTIVE:
+            integrations.remove_calendar_events(db, user_id, event.activity_id)
+    if activity is not None:  # planned/registered keep the event, marked "[Đã hủy]" (M7)
+        service.resync_calendar_for_activity(db, activity)
     return len(recipients)
 
 

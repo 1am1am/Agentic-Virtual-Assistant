@@ -146,11 +146,15 @@ CALENDAR_REMOVE = frozenset({PS.INTERESTED, PS.WITHDRAWN})
 
 
 def _apply_calendar(db: Session, row: Participation, activity: ActivityDTO) -> None:
-    """Write the desired Google Calendar state of this participation (queue only, no API call)."""
+    """Write the desired Google Calendar state of this participation (queue only, no API call).
+
+    Planned/registered rows follow the activity, including its cancellation (M7 keeps the event and
+    marks it cancelled); other statuses remove the events.
+    """
     status = PS(row.status)
-    if activity.status == ActivityStatus.CANCELLED or status in CALENDAR_REMOVE:
+    if status in CALENDAR_REMOVE:
         integrations.remove_calendar_events(db, row.user_id, row.activity_id)
-    elif status in CALENDAR_ACTIVE:
+    elif status in CALENDAR_ACTIVE:  # a cancelled activity stays, marked "[Đã hủy]" by M7
         integrations.reconcile_calendar_events(db, row.user_id, activity, _selected(row) or None)
 
 

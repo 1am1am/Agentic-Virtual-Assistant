@@ -17,14 +17,14 @@ import pytest
 from sqlalchemy import String, Text, select
 
 from app.contracts.common import Interval
-from app.contracts.enums import ActivityField, IntervalKind, ParticipationStatus
+from app.contracts.enums import ActivityField, ActivityStatus, IntervalKind, ParticipationStatus
 from app.contracts.events import ActivityCancelled, ActivityMerged
 from app.contracts.tracker import TransitionRequest
 from app.models.calendar import CalendarBusyInterval, CalendarConnection, CalendarEventLink
 from app.modules.calendar import event_sync, google_client
 from app.modules.calendar import service as calendar_service
 from app.modules.tracker import handlers, integrations, reminders, service
-from tests.m8_support import vn
+from tests.m8_support import register, vn
 from tests.unit.tracker.test_calendar_sync import (  # noqa: F401  (fixture re-export)
     _activity,
     _changed,
@@ -65,7 +65,10 @@ def test_the_whole_auto_sync_journey(env, db, clock, fake) -> None:
     integrations.FAKE_OUTBOX.clear()
     handlers.handle_activity_changed(db, _changed(moved, [ActivityField.START], significant=True))
     _push(db, clock)
-    assert _event(fake, cal_id, db, user)["start"]["dateTime"] == "2026-11-28T07:00:00Z"
+    moved_body = _event(fake, cal_id, db, user)
+    assert moved_body["start"]["dateTime"] == "2026-11-28T07:00:00Z"
+    assert moved_body["summary"] == "[Đổi giờ] Ngày hội việc làm"
+    assert "Giờ: 08:00 28/11/2026 → 14:00 28/11/2026" in moved_body["description"].splitlines()[0]
     assert any(reminders.CALENDAR_AUTO_HINT_VI in n.message_vi for n in integrations.FAKE_OUTBOX)
 
     # 4. postponed (note), then a new date (note gone)
@@ -74,7 +77,7 @@ def test_the_whole_auto_sync_journey(env, db, clock, fake) -> None:
         db, _changed(postponed, [ActivityField.START], significant=True)
     )
     _push(db, clock)
-    assert _event(fake, cal_id, db, user)["description"].startswith(event_sync.POSTPONED_NOTE_VI)
+    assert event_sync.POSTPONED_NOTE_VI in _event(fake, cal_id, db, user)["description"]
     fresh = _activity(
         "Ngày hội việc làm", id=act.id, start_at=vn(2026, 12, 2, 9), end_at=vn(2026, 12, 2, 11)
     )
@@ -118,11 +121,15 @@ def test_the_whole_auto_sync_journey(env, db, clock, fake) -> None:
     _push(db, clock)
     live = [e for e in fake.events.values() if e["summary"].endswith("Hội thảo khởi nghiệp")]
     assert [e["status"] for e in live] == ["confirmed"]
+    register(second.model_copy(update={"status": ActivityStatus.CANCELLED}))
     handlers.handle_activity_cancelled(
         db, ActivityCancelled(activity_id=second.id, revision_id=uuid.uuid4(), actor_user_id=None)
     )
     _push(db, clock)
-    assert [e["status"] for e in live] == ["cancelled"]
+    live = [e for e in fake.events.values() if e["summary"].endswith("Hội thảo khởi nghiệp")]
+    assert [e["status"] for e in live] == ["confirmed"]  # kept on the calendar, marked cancelled
+    assert live[0]["summary"] == "[Đã hủy] Hội thảo khởi nghiệp"
+    assert live[0]["reminders"]["overrides"] == []
 
     # 8. a registered activity is merged into another one
     old, kept = _activity("Bản cũ"), _activity("Bản giữ lại")
