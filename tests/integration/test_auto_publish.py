@@ -313,7 +313,8 @@ def test_sources_page_links_published_ones_hides_low_confidence_and_keeps_the_se
     html = login_as("sv.auto@example.com").get("/sources").text
     assert "Bài mới được hệ thống tự trích xuất và tự đăng khi AI đủ tự tin" in html
     assert f'<a href="/activities/{high_id}">Đã tự đăng</a>' in html
-    assert "Đã ẩn: AI chưa đủ tự tin (mức thấp)." in html
+    # Hidden links (low confidence) are not listed at all (2026-12-10).
+    assert "Đã ẩn" not in html
     # Blocked and not-yet-read links keep the normal send form; published and low ones do not.
     assert html.count('action="/submit/url"') == 2
     assert f'name="url" value="{HIGH_URL}"' not in html

@@ -32,6 +32,8 @@ ACTIVITY_ID = UUID("11111111-2222-3333-4444-555555555555")
 OPEN_URL = "https://www.fit.hcmus.edu.vn/tin-tuc/d/hoi-thao-ai"
 SKIPPED_URL = "https://www.fit.hcmus.edu.vn/tin-tuc/d/cuoc-thi-lap-trinh"
 SENT_URL = "https://www.fit.hcmus.edu.vn/tin-tuc/d/tham-quan-vng"
+APPROVED_URL = "https://www.fit.hcmus.edu.vn/tin-tuc/d/talkshow"
+APPROVED_ID = UUID("66666666-7777-8888-9999-000000000000")
 PUBLISHED_URL = "https://www.fit.hcmus.edu.vn/tin-tuc/d/hien-mau"
 SKIP_REASON = "Không tự đăng: AI chưa đủ tự tin (mức thấp)."
 CHECKED_AT = datetime(2026, 11, 26, 3, 0, tzinfo=UTC)
@@ -83,20 +85,23 @@ def soup(html: str) -> BeautifulSoup:
 
 
 def mixed_page() -> str:
-    """One source with an open link, a skipped one, a sent one and an auto-published one."""
+    """One source: an open link, a skipped one, a sent one not approved yet, a sent one an admin
+    approved and an auto-published one."""
     return render(
         [
             snapshot(
                 SourceLink(OPEN_URL, "Hội thảo AI ngày 3/12"),
                 SourceLink(SKIPPED_URL, "Cuộc thi lập trình sinh viên"),
                 SourceLink(SENT_URL, "Tham quan công ty VNG"),
-                SourceLink(PUBLISHED_URL, "Ngày hội hiến máu"),
+                SourceLink(APPROVED_URL, "Talkshow nghề nghiệp", "https://img.example/talk.jpg"),
+                SourceLink(PUBLISHED_URL, "Ngày hội hiến máu", "https://img.example/mau.jpg"),
             )
         ],
         {
             SKIPPED_URL: LinkState("auto_skipped", reason_vi=SKIP_REASON),
             SENT_URL: LinkState("sent"),
-            PUBLISHED_URL: LinkState("auto_published", activity_id=ACTIVITY_ID),
+            APPROVED_URL: LinkState("sent", activity_id=APPROVED_ID, published=True),
+            PUBLISHED_URL: LinkState("auto_published", activity_id=ACTIVITY_ID, published=True),
         },
     )
 
@@ -154,14 +159,22 @@ def test_the_reason_shows_only_for_a_link_the_app_read_but_did_not_publish() -> 
     assert reason.find("svg") is not None  # an icon with the text, never colour alone
 
 
-def test_processed_links_have_no_card_and_no_form_but_are_listed_with_their_state() -> None:
+def test_only_published_links_are_listed_as_processed_with_their_image_and_no_form() -> None:
+    """Approved or published only (2026-12-10): a sent link waiting for review is not listed."""
     page = soup(mixed_page())
     done = page.select("ul.source-done > li")
-    assert [li.find("a")["href"] for li in done] == [SENT_URL, PUBLISHED_URL]
+    assert [li.select_one("h3 a")["href"] for li in done] == [APPROVED_URL, PUBLISHED_URL]
     assert all(li.find("form") is None for li in done)
+    assert [li.img["src"] for li in done] == [
+        "https://img.example/talk.jpg",
+        "https://img.example/mau.jpg",
+    ]
     text = page.select_one("ul.source-done").get_text(" ", strip=True)
-    assert "Đã có người gửi" in text and "Đã tự đăng" in text
+    assert "Đã duyệt" in text and "Đã tự đăng" in text
+    assert "Đã có người gửi" not in text
     assert page.find(string="Đã xử lý") is not None
+    assert f'<a href="/activities/{APPROVED_ID}">Đã duyệt</a>' in mixed_page()
+    assert SENT_URL not in mixed_page()
 
 
 def test_the_published_link_markup_is_the_one_the_integration_test_reads() -> None:
@@ -193,7 +206,8 @@ def test_a_source_that_could_not_be_read_shows_its_reason_and_no_card_grid() -> 
 
 def test_a_source_with_only_processed_links_says_so_instead_of_an_empty_grid() -> None:
     html = render(
-        [snapshot(SourceLink(SENT_URL, "Tham quan công ty VNG"))], {SENT_URL: LinkState("sent")}
+        [snapshot(SourceLink(SENT_URL, "Tham quan công ty VNG"))],
+        {SENT_URL: LinkState("sent", activity_id=APPROVED_ID, published=True)},
     )
     page = soup(html)
     assert cards(page) == []
@@ -298,8 +312,9 @@ def test_the_send_button_is_compact_but_never_below_the_shared_tap_height() -> N
     assert tap is not None and float(tap.group(1)) >= 2.5  # 2.5rem = 40 px
 
 
-def test_a_hidden_link_has_no_card_and_is_listed_as_hidden_with_its_reason() -> None:
-    """Not an activity, past event or low confidence (2026-12-08): no send form, reason in words."""
+def test_a_hidden_link_has_no_card_and_is_not_listed() -> None:
+    """Not an activity, past event or low confidence: no send form (2026-12-08) and, since
+    2026-12-10, not in the processed list either (only approved or published links are)."""
     html = render(
         [
             snapshot(
@@ -312,9 +327,6 @@ def test_a_hidden_link_has_no_card_and_is_listed_as_hidden_with_its_reason() -> 
     page = soup(html)
     assert [c.select_one("h3 a")["href"] for c in cards(page)] == [OPEN_URL]
     assert html.count('action="/submit/url"') == 1
-    hidden = page.select("ul.source-done > li")
-    assert len(hidden) == 1
-    assert hidden[0].a["href"] == SKIPPED_URL
-    state = hidden[0].select_one(".source-done__state--hidden")
-    assert state is not None
-    assert state.get_text(" ", strip=True) == "Đã ẩn: AI chưa đủ tự tin (mức thấp)."
+    assert page.select_one("ul.source-done") is None
+    assert SKIPPED_URL not in html
+    assert "Đã ẩn" not in html

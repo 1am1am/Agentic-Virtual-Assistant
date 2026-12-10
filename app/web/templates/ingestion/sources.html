@@ -7,7 +7,7 @@
 {% block content %}
 {% macro source_card(link, state, dom_id, csrf_field_name, csrf_token, done=False) %}
 <li class="source-card{% if done %} source-card--done{% endif %}" data-source-title="{{ link.title | lower }}">
-  {% if link.image_url and not done %}
+  {% if link.image_url %}
     <img class="source-card__thumb" src="{{ link.image_url }}" alt="" loading="lazy" onerror="this.hidden=true">
   {% endif %}
   <div class="source-card__body">
@@ -19,15 +19,9 @@
     {% endif %}
   </div>
   {% if done %}
-    {% if state.hidden %}
-    <span class="source-done__state source-done__state--hidden">
-      Đã ẩn: {{ (state.reason_vi or "không đăng")|replace("Không tự đăng: ", "") }}
+    <span class="source-done__state source-done__state--published">
+      <a href="/activities/{{ state.activity_id }}">{% if state.kind == "auto_published" %}Đã tự đăng{% else %}Đã duyệt{% endif %}</a>
     </span>
-    {% else %}
-    <span class="source-done__state{% if state.kind == 'auto_published' %} source-done__state--published{% endif %}">
-      {% if state.kind == "auto_published" %}<a href="/activities/{{ state.activity_id }}">Đã tự đăng</a>{% else %}Đã có người gửi{% endif %}
-    </span>
-    {% endif %}
   {% else %}
   <form method="post" action="/submit/url" class="source-card__form">
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
@@ -61,14 +55,16 @@
   {% endif %}
 
   {% for snap in snapshots %}
-    {#- Count first: a link is "done" when the app published it, a student sent it, or the app hid it (not an activity,
-        past event, low confidence: state.hidden); every other link is still open. -#}
+    {#- Count first. Open: nobody sent it, the app did not publish it and did not hide it (not an activity,
+        past event, low confidence: state.hidden). Processed (listed): its activity is published now, by the
+        app or after an admin approved what a student sent. Any other link (hidden, or sent and not approved
+        yet) is not listed (2026-12-10). -#}
     {% set ns = namespace(todo=0, done=0) %}
     {% for link in snap.links %}
       {% set state = states.get(link.url) %}
-      {% if state and (state.kind in ("auto_published", "sent") or state.hidden) %}
+      {% if state and state.published %}
         {% set ns.done = ns.done + 1 %}
-      {% else %}
+      {% elif not (state and (state.kind in ("auto_published", "sent") or state.hidden)) %}
         {% set ns.todo = ns.todo + 1 %}
       {% endif %}
     {% endfor %}
@@ -130,7 +126,7 @@
           <ul class="source-done">
             {% for link in snap.links %}
               {% set state = states.get(link.url) %}
-              {% if state and (state.kind in ("auto_published", "sent") or state.hidden) %}
+              {% if state and state.published %}
                 {{ source_card(link, state, "source-" ~ snap.code ~ "-done-" ~ loop.index, csrf_field_name, csrf_token, done=True) }}
               {% endif %}
             {% endfor %}

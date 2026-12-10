@@ -84,8 +84,10 @@ def test_sources_list_links_mark_sent_ones_and_escape_titles(
     html = page.text
     assert "Thông báo mới từ trang của Trường và Khoa" in html
     assert "Cập nhật nguồn lúc 7:00, 13:00 và 19:00 hằng ngày." in html
-    # Already submitted by someone: marked, no second "send" form; who sent it is never shown.
-    assert "Đã có người gửi" in html
+    # Already submitted by someone and not approved yet: no second "send" form and not listed
+    # as processed (only approved or published links are, 2026-12-10); who sent it is never shown.
+    assert f'name="url" value="{SENT}"' not in html
+    assert "Đã có người gửi" not in html
     assert "sv.sender" not in html
     assert html.count('action="/submit/url"') == 1
     assert f'name="url" value="{NEW}"' in html

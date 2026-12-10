@@ -127,8 +127,10 @@
 }
 .source-done-details summary::after, .source-done-details summary::-webkit-details-marker,
 .source-done-details:not([open]) img[src$="/down.svg"], .source-done-details[open] summary img[src$="/right.svg"] { display: none; }
-.source-done { gap: 0; border-block-start: 1px solid var(--cq-rule); }
-.source-card--done { gap: 8px; min-height: 46px; border: 0; padding: 6px 0; }
+/* processed links: smaller cards with the article image, the state instead of the send button */
+.source-done { gap: 8px; padding-block: 12px; border-block-start: 1px solid var(--cq-rule); }
+.source-card--done { gap: 12px; min-height: 0; padding: 10px 12px; }
+.source-card--done .source-card__thumb { inline-size: 72px; block-size: 48px; }
 .source-card--done .source-card__title { font-size: 14px; line-height: 20px; font-weight: 500; }
 .source-done__state a { color: inherit; text-decoration: none; }
 .source-done__state a:hover { text-decoration: underline; }
