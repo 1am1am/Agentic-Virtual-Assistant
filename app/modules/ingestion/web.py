@@ -7,6 +7,7 @@ Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
@@ -58,6 +59,7 @@ from app.modules.ingestion.facebook import MAX_BODY_BYTES as _MAX_PUSH_BYTES
 from app.modules.ingestion.facebook import SIGNATURE_HEADER as _SIGNATURE_HEADER
 from app.modules.ingestion.facebook import verify_signature as _verify_push_signature
 from app.modules.ingestion.sources import (
+    LinkState,
     latest_snapshots,
     link_states,
     load_sources_config,
@@ -600,11 +602,34 @@ def get_sources_page(
         "ingestion/sources.html",
         {
             "snapshots": snapshots,
-            "states": link_states(db, urls),
+            "states": _with_published_flags(db, link_states(db, urls)),
             "run_hours_vi": run_hours_vi(config.run_at_hours),
             "auto_publish": config.auto_publish.enabled,
         },
     )
+
+
+def _with_published_flags(db: Session, states: dict[str, LinkState]) -> dict[str, LinkState]:
+    """[read] `states` with `published` set when the link's activity is published now.
+
+    A link sent by a student counts once an admin approved its activity; a link the app published
+    itself counts while its activity is still published (not rejected or cancelled since). Each
+    activity is read once.
+    """
+    published: dict[UUID, bool] = {}
+    result: dict[str, LinkState] = {}
+    for url, state in states.items():
+        activity_id = state.activity_id
+        if activity_id is not None and activity_id not in published:
+            try:
+                activity = _catalog_service.get_activity_for_admin(db, activity_id)
+            except NotFoundError:
+                published[activity_id] = False  # deleted since
+            else:
+                published[activity_id] = activity.status == ActivityStatus.PUBLISHED
+        is_published = activity_id is not None and published[activity_id]
+        result[url] = replace(state, published=is_published) if is_published else state
+    return result
 
 
 # --- Plan 4B: POST /internal/ingest/facebook -------------------------------------------------------
