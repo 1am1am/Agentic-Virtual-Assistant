@@ -33,8 +33,17 @@ from app.core.errors import (
 )
 from app.db import get_session_factory
 from app.models.calendar import CalendarBusyInterval, CalendarConnection, CalendarEventLink
-from app.modules.calendar import _tokens, event_sync, google_client, ics, links, oauth
+from app.modules.calendar import (
+    _tokens,
+    event_sync,
+    google_client,
+    ics,
+    links,
+    oauth,
+    reminder_rules,
+)
 from app.modules.calendar.event_sync import EventSyncStatus
+from app.modules.calendar.reminder_rules import DEFAULT_RULES, ReminderRule
 
 logger = logging.getLogger(__name__)
 
@@ -446,6 +455,37 @@ def event_sync_user_ids(db: Session, user_ids: Sequence[UUID]) -> set[UUID]:
 def is_event_sync_active(db: Session, user_id: UUID) -> bool:
     """[service][read] True when this student's automatic sync is on and working."""
     return user_id in event_sync_user_ids(db, [user_id])
+
+
+def get_reminder_rules(db: Session, user_id: UUID) -> tuple[ReminderRule, ...]:
+    """[service][read] The student's reminder rules; the defaults when none were saved or not connected."""
+    row = db.get(CalendarConnection, user_id)
+    return reminder_rules.load_rules(row.reminder_rules if row is not None else None)
+
+
+def is_default_reminder_rules(db: Session, user_id: UUID) -> bool:
+    """[service][read] True when the student still uses the default reminders."""
+    return get_reminder_rules(db, user_id) == DEFAULT_RULES
+
+
+def set_reminder_rules(db: Session, user_id: UUID, rules: Sequence[ReminderRule] | None) -> None:
+    """[service][write] Save the reminder rules (``None`` = back to default). No Google call, no commit.
+
+    Raises NotFoundError when not connected, ValidationError for 0 or more than 5 rules or duplicates.
+    The caller re-queues the upcoming events (``reconcile_activity_events``) afterwards.
+    """
+    row = _require_connection(db, user_id)
+    if rules is None:
+        row.reminder_rules = None
+        db.flush()
+        return
+    chosen = tuple(rules)
+    if not 1 <= len(chosen) <= reminder_rules.MAX_RULES:
+        raise ValidationError(f"Chọn từ 1 đến {reminder_rules.MAX_RULES} mốc nhắc.")
+    if len(set(chosen)) != len(chosen):
+        raise ValidationError("Các mốc nhắc bị trùng nhau.")
+    row.reminder_rules = reminder_rules.dump_rules(chosen)
+    db.flush()
 
 
 def reconcile_activity_events(
