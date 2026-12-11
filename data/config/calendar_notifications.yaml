@@ -1,9 +1,0 @@
-# Change e-mail of the CampusQuest Google calendar (owner M7, written by M1).
-# When a tracked event changes time or place, or is cancelled, the push adds the student's own
-# Google address as attendee and asks Google to send updates. Read once by event_sync.py.
-#
-# send_updates is Google's `sendUpdates` parameter: "all", "externalOnly" or "none".
-# Set enabled to false to go back to silent patches (the note on the event card stays).
-change_email:
-  enabled: true
-  send_updates: all

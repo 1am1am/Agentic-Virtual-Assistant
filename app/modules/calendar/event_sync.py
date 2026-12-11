@@ -1,15 +1,8 @@
 """Automatic sync of tracked activities into the CampusQuest calendar the app created (Plan 6).
 
-Owner: M7 (written by M8) | Layer: L2 | Status: implemented (Plan 6 F3; change e-mail option 1)
+Owner: M7 (written by M8) | Layer: L2 | Status: implemented (Plan 6 F3)
 Three parts: pure event building, reconcile (writes the wanted state, never calls Google), and the
 push loop (calls Google, opens its own session). Private to this module; service.py is the entry.
-
-Change e-mail (option 1): when a pushed event changes time or place, or is cancelled, the patch
-adds the student's own Google address as attendee and asks Google to send updates (``sendUpdates``).
-The body carries a one-shot private flag (``cq_notify``) from ``reconcile`` to the push; it is
-removed before sending and after the push, and ``content_hash`` ignores it. The address is read from
-Google at push time, never stored, never logged. If Google refuses the attendee, the plain patch
-is sent instead.
 Module doc: docs/modules/M07_Recommendation_and_Google_Calendar.md
 """
 
@@ -22,11 +15,9 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
-from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-import yaml
 from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.orm import Session
 
@@ -63,12 +54,6 @@ CHANGED_PLACE_TAG_VI = "Đổi địa điểm"
 UNKNOWN_VALUE_VI = "chưa rõ"
 NOTICE_KEY = "cq_notice"
 NOTICE_TAG_KEY = "cq_notice_tag"
-NOTIFY_KEY = "cq_notify"  # one-shot flag: e-mail this change once (never sent to Google)
-CANCELLED_KEY = "cq_cancelled"
-CONFIG_PATH = (
-    Path(__file__).resolve().parents[3] / "data" / "config" / "calendar_notifications.yaml"
-)
-_SEND_UPDATES_VALUES = frozenset({"all", "externalOnly", "none"})
 MAX_ATTEMPTS = 8
 BATCH_PER_USER = 50
 MAX_BACKOFF = timedelta(hours=6)
@@ -93,30 +78,6 @@ class EventSyncStatus:
     user_deleted_count: int
     last_pushed_at: datetime | None
     error_code: str | None
-
-
-@dataclass(frozen=True)
-class ChangeEmailConfig:
-    """Settings of the change e-mail (data/config/calendar_notifications.yaml)."""
-
-    enabled: bool
-    send_updates: str  # Google ``sendUpdates``: "all", "externalOnly" or "none"
-
-
-def load_change_email_config(path: Path = CONFIG_PATH) -> ChangeEmailConfig:
-    """Read the change e-mail settings; a missing file or a bad value gives the safe default.
-
-    Example: no file → ``ChangeEmailConfig(enabled=True, send_updates="all")``.
-    """
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    section = (data or {}).get("change_email") or {}
-    send_updates = str(section.get("send_updates", "all"))
-    if send_updates not in _SEND_UPDATES_VALUES:
-        send_updates = "all"
-    return ChangeEmailConfig(enabled=bool(section.get("enabled", True)), send_updates=send_updates)
-
-
-CHANGE_EMAIL = load_change_email_config()
 
 
 # --------------------------------------------------------------------------- pure part
@@ -224,25 +185,6 @@ def _private(body: dict[str, Any]) -> dict[str, str]:
     return body.setdefault("extendedProperties", {}).setdefault("private", {})
 
 
-def wants_email(body: dict[str, Any] | None) -> bool:
-    """True when the body carries the one-shot flag "e-mail this change"."""
-    if not body:
-        return False
-    return body.get("extendedProperties", {}).get("private", {}).get(NOTIFY_KEY) == "1"
-
-
-def strip_notify(body: dict[str, Any]) -> dict[str, Any]:
-    """Copy of ``body`` without the one-shot flag (this is what Google receives)."""
-    clean = json.loads(json.dumps(body))
-    clean.get("extendedProperties", {}).get("private", {}).pop(NOTIFY_KEY, None)
-    return clean
-
-
-def with_attendee(body: dict[str, Any], email: str) -> dict[str, Any]:
-    """Copy of ``body`` with the student's own address as attendee (so Google can e-mail it)."""
-    return {**body, "attendees": [{"email": email}]}
-
-
 def _decorate(body: dict[str, Any], tag: str, note: str) -> None:
     body["summary"] = f"[{tag}] {body['summary']}"
     body["description"] = f"{note}\n{body['description']}"
@@ -257,7 +199,7 @@ def mark_cancelled(body: dict[str, Any]) -> dict[str, Any]:
     _decorate(marked, CANCELLED_TAG_VI, CANCELLED_NOTE_VI)
     marked["reminders"] = {"useDefault": False, "overrides": []}
     marked["transparency"] = "transparent"
-    _private(marked)[CANCELLED_KEY] = "1"
+    _private(marked)["cq_cancelled"] = "1"
     return marked
 
 
@@ -266,9 +208,6 @@ def with_change_notice(
 ) -> dict[str, Any]:
     """Add an update note when the time or place differs from the event already stored.
 
-    A new difference also sets the one-shot flag ``cq_notify`` (e-mail once); a later re-sync keeps
-    the flag only while the earlier body was not pushed yet.
-
     ``previous`` is the body stored for the same event (``None`` for a new event). A new difference
     replaces the note; with no difference the earlier note is kept, so later re-syncs (title fixes,
     reminders) do not erase it. The note holds only public activity data.
@@ -276,7 +215,9 @@ def with_change_notice(
     Example: start 08:00 → 09:00 gives the title ``"[Đổi giờ] …"`` and a first description line
     ``"🔔 Cập nhật 10/12 14:30 — Giờ: 08:00 12/12/2026 → 09:00 12/12/2026"``.
     """
-    if not previous or previous.get("extendedProperties", {}).get("private", {}).get(CANCELLED_KEY):
+    if not previous or previous.get("extendedProperties", {}).get("private", {}).get(
+        "cq_cancelled"
+    ):
         return body
     old_private = previous.get("extendedProperties", {}).get("private", {})
     tags: list[str] = []
@@ -301,8 +242,6 @@ def with_change_notice(
     private = _private(noted)
     private[NOTICE_KEY] = note
     private[NOTICE_TAG_KEY] = tag
-    if parts or old_private.get(NOTIFY_KEY) == "1":  # new change, or one not yet e-mailed
-        private[NOTIFY_KEY] = "1"
     return noted
 
 
@@ -329,8 +268,8 @@ def desired_events(
 
 
 def content_hash(body: dict[str, Any]) -> str:
-    """sha256 of the canonical JSON of ``body``; the one-shot e-mail flag does not count."""
-    raw = json.dumps(strip_notify(body), sort_keys=True, ensure_ascii=False)
+    """sha256 of the canonical JSON of ``body``."""
+    raw = json.dumps(body, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
@@ -344,14 +283,6 @@ def _set_pending_upsert(link: CalendarEventLink, *, restore: bool = False) -> No
     link.last_error = None
     if restore:
         link.restore = True
-
-
-def _cancellation_needs_email(link: CalendarEventLink) -> bool:
-    """True for the first cancellation of an event Google already has, or one not yet e-mailed."""
-    if link.pushed_hash is None or link.state == STATE_USER_DELETED:
-        return False
-    old = ((link.body or {}).get("extendedProperties") or {}).get("private") or {}
-    return not old.get(CANCELLED_KEY) or old.get(NOTIFY_KEY) == "1"
 
 
 def reconcile(
@@ -387,8 +318,6 @@ def reconcile(
             if link is None:  # never create an event for an activity that is already cancelled
                 continue
             body = mark_cancelled(body)
-            if _cancellation_needs_email(link):
-                _private(body)[NOTIFY_KEY] = "1"
         elif link is not None and link.pushed_hash is not None:
             body = with_change_notice(body, link.body, changed_at)
         digest = content_hash(body)
@@ -501,8 +430,6 @@ def build_status(db: Session, conn: CalendarConnection) -> EventSyncStatus:
 
 
 def _finish_ok(link: CalendarEventLink) -> None:
-    if wants_email(link.body) and link.body is not None:
-        link.body = strip_notify(link.body)  # the flag is spent (sent, or not possible)
     link.pushed_hash = link.content_hash
     link.state = STATE_SYNCED
     link.restore = False
@@ -519,65 +446,12 @@ def _mark_user_deleted(link: CalendarEventLink) -> None:
     link.last_error = None
 
 
-def _needs_email(link: CalendarEventLink) -> bool:
-    """True when pushing this row is a patch of a live event that carries the e-mail flag."""
-    return (
-        link.state == STATE_PENDING_UPSERT
-        and link.pushed_hash is not None
-        and not link.restore
-        and wants_email(link.body)
-    )
-
-
-def _lookup_attendee_email(
-    client: google_client.GoogleCalendarClient, token: str, rows: Sequence[CalendarEventLink]
-) -> str | None:
-    """The student's Google address, asked only when a row needs it. Never stored or logged."""
-    if not CHANGE_EMAIL.enabled or CHANGE_EMAIL.send_updates == "none":
-        return None
-    if not any(_needs_email(link) for link in rows):
-        return None
-    try:
-        return client.primary_calendar_email(token)
-    except (CalendarUnavailableError, CalendarNotConfiguredError) as exc:
-        logger.warning("change e-mail address lookup failed: %s", type(exc).__name__)
-        return None
-
-
-def _patch_with_notice(
-    client: google_client.GoogleCalendarClient,
-    token: str,
-    calendar_id: str,
-    event_id: str,
-    body: dict[str, Any],
-    attendee_email: str | None,
-) -> str:
-    """Patch the event; when an address is given, ask Google to e-mail the change to it.
-
-    If Google refuses the attendee (for example the scope does not allow it), the same patch is
-    sent without it, so a change is never lost because of the e-mail.
-    """
-    if attendee_email and CHANGE_EMAIL.enabled:
-        try:
-            return client.patch_event(
-                token,
-                calendar_id,
-                event_id,
-                with_attendee(body, attendee_email),
-                send_updates=CHANGE_EMAIL.send_updates,
-            )
-        except CalendarUnavailableError as exc:
-            logger.warning("change e-mail refused, patching without it: %s", type(exc).__name__)
-    return client.patch_event(token, calendar_id, event_id, body)
-
-
 def _push_link(
     client: google_client.GoogleCalendarClient,
     token: str,
     calendar_id: str,
     link: CalendarEventLink,
     db: Session,
-    attendee_email: str | None = None,
 ) -> None:
     event_id = link.google_event_id
     if link.state == STATE_PENDING_DELETE:
@@ -594,23 +468,15 @@ def _push_link(
     if link.pushed_hash is not None and link.pushed_hash == link.content_hash and not link.restore:
         _finish_ok(link)
         return
-    outgoing = strip_notify(body)
     if link.pushed_hash is None or link.restore:
         try:
-            client.insert_event(token, calendar_id, event_id, outgoing)
+            client.insert_event(token, calendar_id, event_id, body)
         except google_client.CalendarEventConflictError:
-            client.patch_event(token, calendar_id, event_id, {**outgoing, "status": "confirmed"})
+            client.patch_event(token, calendar_id, event_id, {**body, "status": "confirmed"})
         _finish_ok(link)
         return
     try:
-        status = _patch_with_notice(
-            client,
-            token,
-            calendar_id,
-            event_id,
-            outgoing,
-            attendee_email if wants_email(body) else None,
-        )
+        status = client.patch_event(token, calendar_id, event_id, body)
     except google_client.CalendarEventGoneError:
         _mark_user_deleted(link)
         return
@@ -671,18 +537,12 @@ def _push_user(db: Session, user_id: UUID, now: datetime, budget: int) -> int:
         .with_for_update(skip_locked=True)
     ).all()
 
-    try:
-        attendee_email = _lookup_attendee_email(client, tokens.access_token, rows)
-    except CalendarAuthExpiredError:
-        _tokens.mark_expired(db, conn)
-        return 0
-
     processed = 0
     succeeded = 0
     for link in rows:
         processed += 1
         try:
-            _push_link(client, tokens.access_token, calendar_id, link, db, attendee_email)
+            _push_link(client, tokens.access_token, calendar_id, link, db)
             succeeded += 1
         except CalendarAuthExpiredError:
             _tokens.mark_expired(db, conn)

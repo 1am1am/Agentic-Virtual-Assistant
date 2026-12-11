@@ -1,6 +1,6 @@
 """GoogleCalendarClient protocol, RealGoogleClient, FakeGoogleClient. The ONLY place that calls Google APIs.
 
-Owner: M7 | Layer: L2 | Status: implemented (T7.6; Plan 6; change e-mail)
+Owner: M7 | Layer: L2 | Status: implemented (T7.6)
 Private to this module: other modules must not import it.
 Module doc: docs/modules/M07_Recommendation_and_Google_Calendar.md
 """
@@ -46,7 +46,6 @@ _AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 _TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
 _REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke"
 _CALENDAR_API_BASE = "https://www.googleapis.com/calendar/v3"
-FAKE_PRIMARY_EMAIL = "sinh.vien.test@example.test"  # FakeGoogleClient.primary_calendar_email
 
 _RETRYABLE_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
 _RETRY_DELAYS = (0.5, 1.5)
@@ -103,18 +102,10 @@ class GoogleCalendarClient(Protocol):
     ) -> None: ...
 
     def patch_event(
-        self,
-        access_token: str,
-        calendar_id: str,
-        event_id: str,
-        body: dict[str, Any],
-        *,
-        send_updates: str | None = None,
+        self, access_token: str, calendar_id: str, event_id: str, body: dict[str, Any]
     ) -> str: ...
 
     def delete_event(self, access_token: str, calendar_id: str, event_id: str) -> None: ...
-
-    def primary_calendar_email(self, access_token: str) -> str | None: ...
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -180,7 +171,6 @@ class FakeGoogleClient:
         self.calendars: dict[str, str] = {}
         self.events: dict[tuple[str, str], dict[str, Any]] = {}
         self.calls: list[tuple[str, str]] = []
-        self.update_modes: list[tuple[str, str | None]] = []  # (event_id, sendUpdates) per patch
         self._calendar_counter = 0
 
     def _load_fixture(self) -> dict[str, Any]:
@@ -328,26 +318,15 @@ class FakeGoogleClient:
         self.events[(calendar_id, event_id)] = {**body, "status": "confirmed"}
 
     def patch_event(
-        self,
-        access_token: str,
-        calendar_id: str,
-        event_id: str,
-        body: dict[str, Any],
-        *,
-        send_updates: str | None = None,
+        self, access_token: str, calendar_id: str, event_id: str, body: dict[str, Any]
     ) -> str:
         self._check_token(access_token)
         self.calls.append(("patch_event", event_id))
-        self.update_modes.append((event_id, send_updates))
         existing = self.events.get((calendar_id, event_id))
         if existing is None:
             raise CalendarEventGoneError()
         existing.update(body)
         return str(existing["status"])
-
-    def primary_calendar_email(self, access_token: str) -> str | None:
-        self._check_token(access_token)
-        return FAKE_PRIMARY_EMAIL
 
     def delete_event(self, access_token: str, calendar_id: str, event_id: str) -> None:
         self._check_token(access_token)
@@ -701,19 +680,12 @@ class RealGoogleClient:
         self._check_event_response(response)
 
     def patch_event(
-        self,
-        access_token: str,
-        calendar_id: str,
-        event_id: str,
-        body: dict[str, Any],
-        *,
-        send_updates: str | None = None,
+        self, access_token: str, calendar_id: str, event_id: str, body: dict[str, Any]
     ) -> str:
         response = self._request(
             "PATCH",
             f"{_CALENDAR_API_BASE}/calendars/{quote(calendar_id, safe='')}/events/{event_id}",
             headers={"Authorization": f"Bearer {access_token}"},
-            params={"sendUpdates": send_updates} if send_updates else None,
             json_body=body,
         )
         if response.status_code in (404, 410):
@@ -723,28 +695,6 @@ class RealGoogleClient:
             return str(response.json().get("status", "confirmed"))
         except (ValueError, AttributeError):
             return "confirmed"
-
-    def primary_calendar_email(self, access_token: str) -> str | None:
-        """The student's Google account address (the id of the primary calendar), or ``None``.
-
-        ``None`` when the scope for the calendar list was not granted (403/404) or the id is not
-        an address. The address goes only into the attendee list of an event; it is never stored.
-        """
-        response = self._request(
-            "GET",
-            f"{_CALENDAR_API_BASE}/users/me/calendarList/primary",
-            headers={"Authorization": f"Bearer {access_token}"},
-        )
-        if response.status_code in (403, 404):
-            return None
-        self._check_event_response(response)
-        try:
-            calendar_id = response.json().get("id")
-        except (ValueError, AttributeError):
-            return None
-        if isinstance(calendar_id, str) and "@" in calendar_id:
-            return calendar_id
-        return None
 
     def delete_event(self, access_token: str, calendar_id: str, event_id: str) -> None:
         response = self._request(
