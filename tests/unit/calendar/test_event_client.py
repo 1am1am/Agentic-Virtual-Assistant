@@ -131,6 +131,7 @@ def _fake() -> google_client.FakeGoogleClient:
     client.calendars = {}
     client.events = {}
     client.calls = []
+    client.update_modes = []
     client._calendar_counter = 0
     return client
 
@@ -161,3 +162,63 @@ def test_fake_errors_and_calendar_delete() -> None:
     fake.insert_event("tok", cal, EVENT_ID, {})
     fake.delete_calendar("tok", cal)
     assert fake.calendars == {} and fake.events == {}
+
+
+@respx.mock
+def test_patch_event_sends_the_send_updates_parameter_only_when_asked() -> None:
+    route = respx.patch(f"{API}/calendars/{CAL_Q}/events/{EVENT_ID}").respond(
+        200, json={"status": "confirmed"}
+    )
+    _real().patch_event(TOKEN, CAL, EVENT_ID, {"summary": "A"}, send_updates="all")
+    assert _query(str(route.calls[0].request.url)) == {"sendUpdates": ["all"]}
+    _real().patch_event(TOKEN, CAL, EVENT_ID, {"summary": "A"})
+    assert _query(str(route.calls[1].request.url)) == {}
+
+
+@respx.mock
+def test_primary_calendar_email_reads_the_primary_calendar_id() -> None:
+    url = f"{API}/users/me/calendarList/primary"
+    respx.get(url).respond(200, json={"id": "sinh.vien@gmail.com", "summary": "x"})
+    assert _real().primary_calendar_email(TOKEN) == "sinh.vien@gmail.com"
+
+
+@respx.mock
+@pytest.mark.parametrize("status", [403, 404])
+def test_primary_calendar_email_is_none_without_the_scope(status: int) -> None:
+    respx.get(f"{API}/users/me/calendarList/primary").respond(status, json={})
+    assert _real().primary_calendar_email(TOKEN) is None
+
+
+@respx.mock
+def test_primary_calendar_email_is_none_when_the_id_is_not_an_address() -> None:
+    respx.get(f"{API}/users/me/calendarList/primary").respond(200, json={"id": "primary"})
+    assert _real().primary_calendar_email(TOKEN) is None
+
+
+@respx.mock
+def test_primary_calendar_email_maps_401_and_5xx() -> None:
+    url = f"{API}/users/me/calendarList/primary"
+    respx.get(url).respond(401)
+    with pytest.raises(CalendarAuthExpiredError):
+        _real().primary_calendar_email(TOKEN)
+    respx.get(url).respond(500, json={})
+    with pytest.raises(CalendarUnavailableError):
+        _real().primary_calendar_email(TOKEN)
+
+
+def test_fake_records_send_updates_and_keeps_attendees() -> None:
+    fake = _fake()
+    cal = fake.create_calendar("tok", "CampusQuest", "Asia/Ho_Chi_Minh")
+    fake.insert_event("tok", cal, EVENT_ID, {"summary": "A"})
+    attendees = [{"email": "sinh.vien@example.test"}]
+    fake.patch_event("tok", cal, EVENT_ID, {"attendees": attendees}, send_updates="all")
+    fake.patch_event("tok", cal, EVENT_ID, {"summary": "B"})
+    assert fake.update_modes == [(EVENT_ID, "all"), (EVENT_ID, None)]
+    assert fake.events[(cal, EVENT_ID)]["attendees"] == attendees
+
+
+def test_fake_primary_calendar_email_and_expired_token() -> None:
+    fake = _fake()
+    assert fake.primary_calendar_email("tok") == google_client.FAKE_PRIMARY_EMAIL
+    with pytest.raises(CalendarAuthExpiredError):
+        fake.primary_calendar_email("expired")

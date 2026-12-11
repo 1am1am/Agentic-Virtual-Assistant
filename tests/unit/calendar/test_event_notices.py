@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from app.modules.calendar import event_sync
@@ -103,3 +104,67 @@ def test_un_cancelled_event_does_not_carry_the_cancel_mark() -> None:
     marked = event_sync.mark_cancelled(_body())
     body = _body()
     assert event_sync.with_change_notice(body, marked, CHANGED_AT) is body
+
+
+# ------------------------------------------------------------------ change e-mail flag (option 1)
+
+
+def test_time_change_flags_the_body_for_one_email() -> None:
+    new = event_sync.with_change_notice(_body(start_at=vn(2026, 12, 12, 9, 0)), _body(), CHANGED_AT)
+    assert event_sync.wants_email(new)
+
+
+def test_new_event_and_plain_resync_are_not_flagged() -> None:
+    assert not event_sync.wants_email(_body())
+    assert not event_sync.wants_email(event_sync.with_change_notice(_body(), _body(), CHANGED_AT))
+
+
+def test_flag_survives_a_resync_until_it_is_pushed() -> None:
+    noted = event_sync.with_change_notice(_body(location_text="Hội trường F"), _body(), CHANGED_AT)
+    later = datetime(2026, 12, 11, 1, 0, tzinfo=UTC)
+    again = event_sync.with_change_notice(_body(location_text="Hội trường F"), noted, later)
+    assert event_sync.wants_email(again)
+
+
+def test_a_spent_flag_is_not_set_again_by_a_title_fix() -> None:
+    noted = event_sync.with_change_notice(_body(location_text="Hội trường F"), _body(), CHANGED_AT)
+    spent = event_sync.strip_notify(noted)  # what is stored after the push
+    later = datetime(2026, 12, 11, 1, 0, tzinfo=UTC)
+    fixed = event_sync.with_change_notice(
+        _body(location_text="Hội trường F", title="Hiến máu nhân đạo 2026"), spent, later
+    )
+    assert not event_sync.wants_email(fixed)
+    assert event_sync.NOTICE_KEY in fixed["extendedProperties"]["private"]  # the note stays
+
+
+def test_flag_does_not_change_the_hash_and_is_removed_for_google() -> None:
+    noted = event_sync.with_change_notice(_body(location_text="Hội trường F"), _body(), CHANGED_AT)
+    clean = event_sync.strip_notify(noted)
+    assert not event_sync.wants_email(clean)
+    assert event_sync.wants_email(noted)  # the original is untouched
+    assert event_sync.content_hash(noted) == event_sync.content_hash(clean)
+    assert event_sync.NOTIFY_KEY not in str(clean)
+
+
+def test_with_attendee_adds_only_the_address_and_does_not_mutate() -> None:
+    body = _body()
+    sent = event_sync.with_attendee(body, "sinh.vien@example.test")
+    assert sent["attendees"] == [{"email": "sinh.vien@example.test"}]
+    assert "attendees" not in body
+
+
+def test_change_email_config_defaults_and_validation(tmp_path: Path) -> None:
+    default = event_sync.ChangeEmailConfig(enabled=True, send_updates="all")
+    assert event_sync.load_change_email_config(tmp_path / "missing.yaml") == default
+    assert event_sync.load_change_email_config() == default  # the shipped data/config file
+    path = tmp_path / "c.yaml"
+    path.write_text(
+        "change_email:\n  enabled: false\n  send_updates: externalOnly\n", encoding="utf-8"
+    )
+    assert event_sync.load_change_email_config(path) == event_sync.ChangeEmailConfig(
+        enabled=False, send_updates="externalOnly"
+    )
+    path.write_text("change_email:\n  send_updates: bogus\n", encoding="utf-8")
+    assert event_sync.load_change_email_config(path).send_updates == "all"
+    path.write_text("", encoding="utf-8")
+    assert event_sync.load_change_email_config(path) == default
