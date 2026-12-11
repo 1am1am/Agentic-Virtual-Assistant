@@ -32,13 +32,14 @@ def _minutes(body: dict[str, Any]) -> list[int]:
     return [item["minutes"] for item in body["reminders"]["overrides"]]
 
 
-def test_timed_event_reminds_one_day_and_one_hour_before() -> None:
-    assert _minutes(_body()) == [1440, 60]
+def test_timed_event_gets_the_four_default_reminders() -> None:
+    # 1 week, 1 day, 06:30 the same day (event at 08:00 -> 90 min), 1 hour
+    assert _minutes(_body()) == [10080, 1440, 90, 60]
 
 
-def test_all_day_event_reminds_at_nine_the_day_before() -> None:
+def test_all_day_event_reminds_a_week_and_a_day_ahead_at_nine() -> None:
     body = _body(start_at=vn(2026, 12, 12), start_has_time=False, end_at=None)
-    assert _minutes(body) == [900]  # 00:00 minus 15 h = 09:00 the day before
+    assert _minutes(body) == [9540, 900]  # 09:00 seven days / one day before
 
 
 def test_registration_deadline_is_written_on_the_card() -> None:
