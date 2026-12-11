@@ -14,7 +14,7 @@ import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -33,7 +33,8 @@ from app.core.errors import (
 from app.core.timeutil import to_local
 from app.db import get_session_factory
 from app.models.calendar import CalendarConnection, CalendarEventLink
-from app.modules.calendar import _tokens, google_client, links, oauth
+from app.modules.calendar import _tokens, google_client, links, oauth, reminder_rules
+from app.modules.calendar.reminder_rules import DEFAULT_RULES, ReminderRule
 
 logger = logging.getLogger(__name__)
 
@@ -51,10 +52,6 @@ CANCELLED_TAG_VI = "Đã hủy"
 CHANGED_TIME_TAG_VI = "Đổi giờ"
 CHANGED_PLACE_TAG_VI = "Đổi địa điểm"
 UNKNOWN_VALUE_VI = "chưa rõ"
-# Popup reminders ("Thông báo" on the Google event card). Timed events: 1 day and 1 hour before.
-# All-day events start at 00:00, so 900 minutes before is 09:00 on the day before.
-TIMED_REMINDER_MINUTES = (1440, 60)
-ALL_DAY_REMINDER_MINUTES = (900,)
 NOTICE_KEY = "cq_notice"
 NOTICE_TAG_KEY = "cq_notice_tag"
 MAX_ATTEMPTS = 8
@@ -107,10 +104,15 @@ def _iso_utc(value: datetime) -> str:
     return links.as_utc(value).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def build_event_body(activity: ActivityDTO, session: SessionDTO | None) -> dict[str, Any] | None:
+def build_event_body(
+    activity: ActivityDTO,
+    session: SessionDTO | None,
+    rules: Sequence[ReminderRule] = DEFAULT_RULES,
+) -> dict[str, Any] | None:
     """Google event body for one activity (or one session); ``None`` when there is no start date.
 
-    Only public activity data goes in: never a student's note, role or evidence.
+    Only public activity data goes in: never a student's note, role or evidence. ``rules`` are the
+    student's reminder rules (Plan 7); they only change ``reminders.overrides``.
     """
     schedule: ActivityDTO | SessionDTO = session if session is not None else activity
     if schedule.start_at is None:
@@ -128,8 +130,10 @@ def build_event_body(activity: ActivityDTO, session: SessionDTO | None) -> dict[
         start_utc, end_utc, end_assumed = resolved
         start = {"dateTime": _iso_utc(start_utc), "timeZone": TIME_ZONE}
         end = {"dateTime": _iso_utc(end_utc), "timeZone": TIME_ZONE}
+        start_local = to_local(start_utc)
     else:
         first_day = to_local(links.as_utc(schedule.start_at)).date()
+        start_local = datetime.combine(first_day, time(0), tzinfo=timeutil.LOCAL_TZ)
         last_day = to_local(links.as_utc(schedule.end_at)).date() if schedule.end_at else first_day
         start = {"date": first_day.isoformat()}
         end = {"date": (max(first_day, last_day) + timedelta(days=1)).isoformat()}
@@ -139,7 +143,9 @@ def build_event_body(activity: ActivityDTO, session: SessionDTO | None) -> dict[
         deadline = to_local(links.as_utc(activity.registration_deadline))
         details = f"Hạn đăng ký: {deadline:%H:%M %d/%m/%Y}\n{details}"
     description = f"{POSTPONED_NOTE_VI}\n{details}" if activity.schedule_postponed else details
-    minutes = TIMED_REMINDER_MINUTES if schedule.start_has_time else ALL_DAY_REMINDER_MINUTES
+    minutes = reminder_rules.to_override_minutes(
+        list(rules), start_local=start_local, all_day=not schedule.start_has_time
+    )
     body: dict[str, Any] = {
         "summary": links.event_title(activity, session),
         "description": description,
@@ -240,7 +246,9 @@ def with_change_notice(
 
 
 def desired_events(
-    activity: ActivityDTO, session_ids: Sequence[UUID] | None
+    activity: ActivityDTO,
+    session_ids: Sequence[UUID] | None,
+    rules: Sequence[ReminderRule] = DEFAULT_RULES,
 ) -> dict[str, dict[str, Any]]:
     """Map ``session_key -> body`` of the events the student should have for this activity."""
     wanted: dict[str, dict[str, Any]] = {}
@@ -249,11 +257,11 @@ def desired_events(
         for session in activity.sessions:
             if chosen and session.id not in chosen:
                 continue
-            body = build_event_body(activity, session)
+            body = build_event_body(activity, session, rules)
             if body is not None:
                 wanted[session_key_for(session)] = body
         return wanted
-    body = build_event_body(activity, None)
+    body = build_event_body(activity, None, rules)
     if body is not None:
         wanted[NO_SESSION_KEY] = body
     return wanted
