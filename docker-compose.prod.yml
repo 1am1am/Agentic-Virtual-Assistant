@@ -23,6 +23,9 @@ x-app-environment: &app-environment
   # Derived from DOMAIN, so the base URL and the Google OAuth redirect URI cannot drift apart.
   PUBLIC_BASE_URL: https://${DOMAIN}
   GOOGLE_OAUTH_REDIRECT_URI: https://${DOMAIN}/calendar/oauth/callback
+  # Fanpage list of the Facebook crawler, edited on /admin/crawler (same file the crawler reads;
+  # mounted on `app` below). Unused by `migrate`, which shares this environment on purpose.
+  CRAWLER_PAGES_FILE: /crawler-data/pages.txt
 
 services:
   db:
@@ -59,10 +62,7 @@ services:
       migrate:
         condition: service_completed_successfully
     env_file: *app-env-file
-    environment:
-      <<: *app-environment
-      # Fanpage list of the Facebook crawler, edited on /admin/crawler (same file the crawler reads).
-      CRAWLER_PAGES_FILE: /crawler-data/pages.txt
+    environment: *app-environment
     volumes:
       # Create workers/facebook_crawler/docker-data/pages.txt once (README of the crawler, "VPS").
       - ./workers/facebook_crawler/docker-data:/crawler-data
