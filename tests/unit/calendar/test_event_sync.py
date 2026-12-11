@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -189,6 +190,138 @@ def test_full_loop_push_change_and_idle(cal_env, db, fake, cal_clock) -> None:
     before = len(fake.calls)
     assert _push(cal_clock) == 0
     assert len(fake.calls) == before
+
+
+# ------------------------------------------------------------------ change e-mail (option 1)
+
+
+def _pushed_event(cal_env, db, cal_clock):
+    """A student with one event already at Google. Returns ``(uid, cal_id, activity, event_id)``."""
+    uid = _enabled_user(cal_env, db)
+    cal_id = db.get(CalendarConnection, uid).app_calendar_id
+    activity = _timed()
+    event_sync.reconcile(db, uid, activity, None)
+    db.commit()
+    _push(cal_clock)
+    [link] = _links(db, uid)
+    return uid, cal_id, activity, link.google_event_id
+
+
+def _moved(activity, **over: Any):
+    data: dict[str, Any] = {
+        "id": activity.id,
+        "start_at": vn(2026, 11, 20, 14),
+        "end_at": vn(2026, 11, 20, 16),
+    }
+    data.update(over)
+    return _timed(**data)
+
+
+def _change(db, uid, activity) -> None:
+    event_sync.reconcile(db, uid, activity, None)
+    db.commit()
+
+
+def test_new_event_is_inserted_without_an_email(cal_env, db, fake, cal_clock) -> None:
+    uid, cal_id, _, event_id = _pushed_event(cal_env, db, cal_clock)
+    assert fake.update_modes == []
+    assert "attendees" not in fake.events[(cal_id, event_id)]
+
+
+def test_time_change_is_emailed_once_through_the_attendee(cal_env, db, fake, cal_clock) -> None:
+    uid, cal_id, activity, event_id = _pushed_event(cal_env, db, cal_clock)
+    _change(db, uid, _moved(activity))
+    _push(cal_clock)
+    assert fake.update_modes == [(event_id, "all")]
+    event = fake.events[(cal_id, event_id)]
+    assert event["attendees"] == [{"email": google_client.FAKE_PRIMARY_EMAIL}]
+    assert event_sync.NOTIFY_KEY not in json.dumps(event)  # the flag never reaches Google
+    [link] = _links(db, uid)
+    assert link.state == event_sync.STATE_SYNCED
+    assert not event_sync.wants_email(link.body)
+    # the address is never stored, only sent
+    assert "attendees" not in link.body
+    assert google_client.FAKE_PRIMARY_EMAIL not in json.dumps(link.body)
+    before = len(fake.calls)
+    _change(db, uid, _moved(activity))
+    assert _push(cal_clock) == 0 and len(fake.calls) == before
+
+
+def test_title_fix_after_the_email_is_pushed_silently(cal_env, db, fake, cal_clock) -> None:
+    uid, _, activity, event_id = _pushed_event(cal_env, db, cal_clock)
+    _change(db, uid, _moved(activity))
+    _push(cal_clock)
+    _change(db, uid, _moved(activity, title="Tên mới"))
+    _push(cal_clock)
+    assert fake.update_modes == [(event_id, "all"), (event_id, None)]
+
+
+def test_flag_survives_a_resync_before_the_push_and_sends_one_email(
+    cal_env, db, fake, cal_clock
+) -> None:
+    uid, cal_id, activity, event_id = _pushed_event(cal_env, db, cal_clock)
+    _change(db, uid, _moved(activity))  # not pushed yet
+    _change(db, uid, _moved(activity, title="Tên mới"))  # another re-sync, no new time change
+    _push(cal_clock)
+    assert fake.update_modes == [(event_id, "all")]
+    assert "Tên mới" in fake.events[(cal_id, event_id)]["summary"]
+
+
+def test_cancellation_is_emailed_once(cal_env, db, fake, cal_clock) -> None:
+    uid, cal_id, activity, event_id = _pushed_event(cal_env, db, cal_clock)
+    cancelled = _timed(id=activity.id, status="cancelled")
+    _change(db, uid, cancelled)
+    _push(cal_clock)
+    assert fake.update_modes == [(event_id, "all")]
+    assert fake.events[(cal_id, event_id)]["summary"].startswith("[Đã hủy] ")
+    _change(db, uid, cancelled)
+    assert _push(cal_clock) == 0
+    assert len(fake.update_modes) == 1
+
+
+def test_switched_off_config_patches_silently(cal_env, db, fake, cal_clock, monkeypatch) -> None:
+    monkeypatch.setattr(
+        event_sync, "CHANGE_EMAIL", event_sync.ChangeEmailConfig(enabled=False, send_updates="all")
+    )
+    uid, cal_id, activity, event_id = _pushed_event(cal_env, db, cal_clock)
+    _change(db, uid, _moved(activity))
+    _push(cal_clock)
+    assert fake.update_modes == [(event_id, None)]
+    assert "attendees" not in fake.events[(cal_id, event_id)]
+    assert _links(db, uid)[0].state == event_sync.STATE_SYNCED
+
+
+class _RefusesAttendee(google_client.FakeGoogleClient):
+    """Google answers an error as soon as the patch asks to send updates."""
+
+    def patch_event(self, access_token, calendar_id, event_id, body, *, send_updates=None):
+        if send_updates is not None:
+            raise CalendarUnavailableError()
+        return super().patch_event(access_token, calendar_id, event_id, body)
+
+
+class _NoAddress(google_client.FakeGoogleClient):
+    def primary_calendar_email(self, access_token: str) -> str | None:
+        return None
+
+
+@pytest.mark.parametrize("client_class", [_RefusesAttendee, _NoAddress])
+def test_change_is_never_lost_when_the_email_is_not_possible(
+    client_class, cal_env, db, cal_clock, monkeypatch
+) -> None:
+    client = client_class()
+    google_client.set_client(client)
+    monkeypatch.setattr(event_sync, "get_session_factory", lambda: cal_env.factory)
+    uid, cal_id, activity, event_id = _pushed_event(cal_env, db, cal_clock)
+    _change(db, uid, _moved(activity))
+    _push(cal_clock)
+    event = client.events[(cal_id, event_id)]
+    assert event["start"]["dateTime"] == "2026-11-20T07:00:00Z"
+    assert "attendees" not in event
+    assert client.update_modes == [(event_id, None)]
+    [link] = _links(db, uid)
+    assert link.state == event_sync.STATE_SYNCED and link.attempts == 0
+    assert not event_sync.wants_email(link.body)
 
 
 def test_user_deleted_event_is_not_recreated_until_the_state_cycles(
