@@ -147,3 +147,21 @@
     inline-size: 100%;
   }
 }
+
+/* Calendar reminder rows (Plan 7): show the inputs that match the chosen kind, no script needed. */
+.cq-reminder-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cq-s2);
+  margin-block-end: var(--cq-s3);
+}
+
+.cq-reminder-row :is(select, input) { inline-size: auto; margin: 0; }
+
+.cq-reminder-before, .cq-reminder-at { display: none; align-items: center; gap: var(--cq-s2); }
+
+.cq-reminder-row:has(select[name="kind"] option[value="before"]:checked) .cq-reminder-before,
+.cq-reminder-row:has(select[name="kind"] option[value="at"]:checked) .cq-reminder-at {
+  display: inline-flex;
+}

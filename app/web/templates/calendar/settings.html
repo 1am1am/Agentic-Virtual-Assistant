@@ -1,6 +1,7 @@
 {# /calendar/settings | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (T7.6, Plan 5) #}
 {% extends "base.html" %}
 {% block title %}Cài đặt Google Calendar - CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/settings.css') }}">{% endblock %}
 {% block content %}
 <main class="container">
 <div class="cq-page-narrow">
@@ -88,6 +89,7 @@
 
   {% if connection is not none %}
     {% include "calendar/_event_sync_card.html" %}
+    {% include "calendar/_reminder_card.html" %}
   {% endif %}
 
   {% if connection is not none and not is_expired %}

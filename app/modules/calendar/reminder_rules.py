@@ -161,3 +161,129 @@ def describe_vi(rule: ReminderRule) -> str:
     if rule.days_before == 1:
         return f"{clock} hôm trước"
     return f"{clock}, {rule.days_before} ngày trước"
+
+
+# ---- settings form (Plan 7 F3) -------------------------------------------------------------
+
+FORM_ROWS = MAX_RULES
+UNIT_MINUTES: dict[str, int] = {"minute": 1, "hour": 60, "day": 1440, "week": 10080}
+UNIT_LABELS_VI: tuple[tuple[str, str], ...] = (
+    ("minute", "phút"),
+    ("hour", "giờ"),
+    ("day", "ngày"),
+    ("week", "tuần"),
+)
+_TOO_FAR = "Xa nhất 4 tuần trước hoạt động."
+
+
+class ReminderRuleError(Exception):
+    """The settings form is not valid. ``field_errors`` maps a row index to a Vietnamese message."""
+
+    def __init__(self, field_errors: dict[int, str]) -> None:
+        super().__init__("invalid reminder rules")
+        self.field_errors = field_errors
+
+
+def _pad(values: list[str]) -> list[str]:
+    return [*values, *([""] * FORM_ROWS)][:FORM_ROWS]
+
+
+def _parse_row(kind: str, amount: str, unit: str, days: str, at_text: str) -> ReminderRule:
+    if kind == KIND_BEFORE:
+        try:
+            count = int(amount.strip())
+        except ValueError:
+            raise ValueError("Số không hợp lệ.") from None
+        if count < 0 or unit not in UNIT_MINUTES:
+            raise ValueError("Số không hợp lệ.")
+        minutes = count * UNIT_MINUTES[unit]
+        if minutes > MAX_MINUTES:
+            raise ValueError(_TOO_FAR)
+        return ReminderRule(KIND_BEFORE, minutes=minutes)
+    try:
+        day_count = int(days.strip())
+    except ValueError:
+        raise ValueError("Số không hợp lệ.") from None
+    if day_count < 0:
+        raise ValueError("Số không hợp lệ.")
+    if day_count > MAX_DAYS_BEFORE:
+        raise ValueError(_TOO_FAR)
+    try:
+        hour_text, minute_text = at_text.strip().split(":")
+        at_time = time(int(hour_text), int(minute_text))
+    except ValueError:
+        raise ValueError("Giờ không hợp lệ.") from None
+    return ReminderRule(KIND_AT, days_before=day_count, at_time=at_time)
+
+
+def parse_form(
+    kinds: list[str],
+    amounts: list[str],
+    units: list[str],
+    days: list[str],
+    times: list[str],
+) -> tuple[ReminderRule, ...]:
+    """Rules from the form rows. A row whose kind is empty is unused. Raises ReminderRuleError."""
+    columns = [_pad(list(col)) for col in (kinds, amounts, units, days, times)]
+    errors: dict[int, str] = {}
+    rules: list[ReminderRule] = []
+    for index, (kind, amount, unit, day, at_text) in enumerate(zip(*columns, strict=True)):
+        kind = kind.strip()
+        if kind not in (KIND_BEFORE, KIND_AT):
+            continue
+        try:
+            rule = _parse_row(kind, amount, unit.strip(), day, at_text)
+        except ValueError as exc:
+            errors[index] = str(exc)
+            continue
+        if rule in rules:
+            errors[index] = "Mốc này trùng với mốc phía trên."
+            continue
+        rules.append(rule)
+    if not errors and not rules:
+        errors[0] = "Chọn ít nhất 1 mốc nhắc, hoặc bấm Khôi phục mặc định."
+    if errors:
+        raise ReminderRuleError(errors)
+    return tuple(rules)
+
+
+def _blank_row() -> dict[str, str]:
+    return {"kind": "", "amount": "", "unit": "hour", "days_before": "0", "at_time": "08:00"}
+
+
+def to_form_rows(rules: tuple[ReminderRule, ...] | list[ReminderRule]) -> list[dict[str, str]]:
+    """Exactly 5 rows for the form; minutes are shown in the largest unit that divides them."""
+    rows: list[dict[str, str]] = []
+    for rule in rules[:FORM_ROWS]:
+        row = _blank_row()
+        row["kind"] = rule.kind
+        if rule.kind == KIND_BEFORE:
+            minutes = rule.minutes or 0
+            unit = "minute"
+            for name in ("week", "day", "hour"):
+                if minutes and minutes % UNIT_MINUTES[name] == 0:
+                    unit = name
+                    break
+            row["unit"] = unit
+            row["amount"] = str(minutes // UNIT_MINUTES[unit])
+        elif rule.at_time is not None:
+            row["days_before"] = str(rule.days_before or 0)
+            row["at_time"] = rule.at_time.strftime("%H:%M")
+        rows.append(row)
+    rows.extend(_blank_row() for _ in range(FORM_ROWS - len(rows)))
+    return rows
+
+
+def form_rows_from_input(
+    kinds: list[str],
+    amounts: list[str],
+    units: list[str],
+    days: list[str],
+    times: list[str],
+) -> list[dict[str, str]]:
+    """Echo the submitted values back to the form (used when validation fails)."""
+    columns = [_pad(list(col)) for col in (kinds, amounts, units, days, times)]
+    return [
+        {"kind": k, "amount": a, "unit": u or "hour", "days_before": d, "at_time": t}
+        for k, a, u, d, t in zip(*columns, strict=True)
+    ]

@@ -115,3 +115,50 @@ def test_describe_vi() -> None:
     assert rr.describe_vi(at(0, 6, 30)) == "06:30 cùng ngày"
     assert rr.describe_vi(at(1, 20)) == "20:00 hôm trước"
     assert rr.describe_vi(at(3, 8)) == "08:00, 3 ngày trước"
+
+
+# ---- settings form (Plan 7 F3) -------------------------------------------------------------
+
+
+def _form(rows: list[tuple[str, str, str, str, str]]):
+    cols = list(zip(*rows, strict=True)) if rows else [(), (), (), (), ()]
+    return rr.parse_form(*[list(c) for c in cols])
+
+
+def test_parse_form_reads_before_and_at_rows_and_skips_unused_ones() -> None:
+    rules = _form(
+        [
+            ("before", "2", "day", "", ""),
+            ("at", "", "hour", "1", "20:00"),
+            ("", "", "hour", "0", "08:00"),
+        ]
+    )
+    assert rules == (
+        ReminderRule("before", minutes=2880),
+        ReminderRule("at", days_before=1, at_time=time(20, 0)),
+    )
+
+
+def test_parse_form_rejects_more_than_four_weeks_bad_time_empty_and_duplicates() -> None:
+    with pytest.raises(rr.ReminderRuleError) as far:
+        _form([("before", "5", "week", "", "")])
+    assert far.value.field_errors == {0: "Xa nhất 4 tuần trước hoạt động."}
+    with pytest.raises(rr.ReminderRuleError) as bad:
+        _form([("at", "", "hour", "1", "25:99")])
+    assert bad.value.field_errors == {0: "Giờ không hợp lệ."}
+    with pytest.raises(rr.ReminderRuleError) as empty:
+        _form([("", "", "hour", "0", "08:00")])
+    assert 0 in empty.value.field_errors
+    with pytest.raises(rr.ReminderRuleError) as dup:
+        _form([("before", "1", "day", "", ""), ("before", "24", "hour", "", "")])
+    assert dup.value.field_errors == {1: "Mốc này trùng với mốc phía trên."}
+
+
+def test_to_form_rows_always_has_five_rows_and_uses_the_largest_unit() -> None:
+    rows = rr.to_form_rows(DEFAULT_RULES)
+    assert len(rows) == 5
+    assert (rows[0]["amount"], rows[0]["unit"]) == ("1", "week")
+    assert (rows[1]["amount"], rows[1]["unit"]) == ("1", "day")
+    assert (rows[2]["kind"], rows[2]["at_time"]) == ("at", "06:30")
+    assert (rows[3]["amount"], rows[3]["unit"]) == ("1", "hour")
+    assert rows[4]["kind"] == ""

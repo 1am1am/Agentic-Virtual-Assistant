@@ -502,3 +502,142 @@ def test_event_sync_routes_need_csrf_and_are_per_user(web_setup) -> None:
     page = client.get("/calendar/settings")
     assert "Chưa kết nối" in page.text  # Bob sees nothing of Alice's sync
     assert isinstance(client, _TC)
+
+
+# ---- reminder settings card (Plan 7 F3) ----------------------------------------------------
+
+
+def _reminder_form(*rows: tuple[str, str, str, str, str]) -> dict[str, list[str]]:
+    return {
+        key: [row[i] for row in rows]
+        for i, key in enumerate(("kind", "amount", "unit", "days_before", "at_time"))
+    }
+
+
+_ONE_DAY = ("before", "1", "day", "0", "08:00")
+_UNUSED = ("", "", "hour", "0", "08:00")
+
+
+def _stored_rules(env: CalEnv, user_id):
+    from sqlalchemy import select
+
+    from app.models.calendar import CalendarConnection
+
+    session = env.session()
+    try:
+        return session.scalar(
+            select(CalendarConnection.reminder_rules).where(CalendarConnection.user_id == user_id)
+        )
+    finally:
+        session.close()
+
+
+def test_reminder_card_is_hidden_without_a_connection_and_shows_defaults_after(sync_web) -> None:
+    client, *_ = sync_web
+    assert "Nhắc lịch" not in client.get("/calendar/settings").text
+    _connect(client)
+    page = client.get("/calendar/settings")
+    assert (
+        "Nhắc lịch" in page.text and "1 tuần trước" in page.text and "06:30 cùng ngày" in page.text
+    )
+    assert "<script" not in page.text.split('id="reminders"', 1)[1].split("</section>", 1)[0]
+    assert "Khôi phục mặc định" not in page.text  # already default
+
+
+def test_saving_valid_reminders_stores_them_and_says_sync_is_off(sync_web) -> None:
+    client, users, env, backfills, pushes = sync_web
+    _connect(client)
+    resp = client.post("/calendar/reminders", data=_reminder_form(_ONE_DAY, _UNUSED))
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/calendar/settings?notice=reminders_saved_sync_off"
+    assert _stored_rules(env, users.alice.id) == [{"kind": "before", "minutes": 1440}]
+    assert backfills == [] and pushes == []
+    page = client.get("/calendar/settings")
+    assert "Khôi phục mặc định" in page.text
+
+
+def test_saving_the_default_set_stores_null(sync_web) -> None:
+    client, users, env, *_ = sync_web
+    _connect(client)
+    client.post("/calendar/reminders", data=_reminder_form(_ONE_DAY))
+    defaults = (
+        ("before", "1", "week", "0", "08:00"),
+        ("before", "1", "day", "0", "08:00"),
+        ("at", "", "hour", "0", "06:30"),
+        ("before", "1", "hour", "0", "08:00"),
+    )
+    client.post("/calendar/reminders", data=_reminder_form(*defaults))
+    assert _stored_rules(env, users.alice.id) is None
+
+
+def test_five_weeks_is_refused_with_a_message_and_keeps_the_input(sync_web) -> None:
+    client, users, env, *_ = sync_web
+    _connect(client)
+    resp = client.post(
+        "/calendar/reminders", data=_reminder_form(("before", "5", "week", "0", "08:00"))
+    )
+    assert resp.status_code == 400
+    assert "Xa nhất 4 tuần trước hoạt động." in resp.text
+    assert 'value="5"' in resp.text
+    assert _stored_rules(env, users.alice.id) is None
+
+
+def test_saving_no_reminder_at_all_is_refused(sync_web) -> None:
+    client, *_ = sync_web
+    _connect(client)
+    resp = client.post("/calendar/reminders", data=_reminder_form(_UNUSED, _UNUSED))
+    assert resp.status_code == 400
+    assert "Chọn ít nhất 1 mốc nhắc" in resp.text
+
+
+def test_duplicate_rows_are_refused(sync_web) -> None:
+    client, *_ = sync_web
+    _connect(client)
+    resp = client.post(
+        "/calendar/reminders",
+        data=_reminder_form(_ONE_DAY, ("before", "24", "hour", "0", "08:00")),
+    )
+    assert resp.status_code == 400
+    assert "Mốc này trùng với mốc phía trên." in resp.text
+
+
+def test_saving_with_sync_on_requeues_and_pushes(sync_web) -> None:
+    client, users, _, backfills, pushes = sync_web
+    _connect(client)
+    _follow(client, client.post("/calendar/event-sync/enable"))
+    backfills.clear()
+    pushes.clear()
+    resp = client.post("/calendar/reminders", data=_reminder_form(_ONE_DAY))
+    assert resp.headers["location"] == "/calendar/settings?notice=reminders_saved"
+    assert backfills == [users.alice.id] and pushes == [users.alice.id]
+
+
+def test_reset_goes_back_to_the_defaults(sync_web) -> None:
+    client, users, env, backfills, _ = sync_web
+    _connect(client)
+    _follow(client, client.post("/calendar/event-sync/enable"))
+    client.post("/calendar/reminders", data=_reminder_form(_ONE_DAY))
+    backfills.clear()
+    resp = client.post("/calendar/reminders/reset")
+    assert resp.headers["location"] == "/calendar/settings?notice=reminders_reset"
+    assert _stored_rules(env, users.alice.id) is None
+    assert backfills == [users.alice.id]
+
+
+def test_reminder_routes_without_a_connection_ask_to_connect_first(sync_web) -> None:
+    client, *_ = sync_web
+    for path in ("/calendar/reminders", "/calendar/reminders/reset"):
+        resp = client.post(path, data=_reminder_form(_ONE_DAY))
+        assert resp.headers["location"] == "/calendar/settings?notice=connect_first"
+
+
+def test_reminder_routes_need_csrf_and_a_login(web_setup) -> None:
+    client, users, env = web_setup
+    app = client.app
+    del app.dependency_overrides[csrf_protect]
+    for path in ("/calendar/reminders", "/calendar/reminders/reset"):
+        assert client.post(path).status_code in (303, 401, 403, 422)
+    app.dependency_overrides[csrf_protect] = lambda: None
+    del app.dependency_overrides[require_user]
+    for path in ("/calendar/reminders", "/calendar/reminders/reset"):
+        assert client.post(path).status_code in (303, 401, 403)
