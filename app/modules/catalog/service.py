@@ -2477,8 +2477,12 @@ def _apply_notice(
         set_cancelled(db, None, target.id, raw_id)
         status = ActivityStatus.CANCELLED
         fields = [ActivityField.STATUS]
-    elif not conflict and kind == NoticeKind.POSTPONED and activity.start_at is not None:
-        if activity.sessions or db.scalar(
+    elif not conflict and kind == NoticeKind.POSTPONED:
+        if activity.start_at is None:
+            revision = set_postponed(db, None, target.id, raw_id)
+            if revision is not None:
+                fields = [change.field for change in revision.changes]
+        elif activity.sessions or db.scalar(
             select(func.count())
             .select_from(runtime.models.ActivitySession)
             .where(runtime.models.ActivitySession.activity_id == target.id)
@@ -2659,7 +2663,12 @@ def upsert_from_extraction(
         if get_settings().text_embeddings_provider == "gemini"
         else None
     )
-    incoming, features, rows, scored, unique_url = _rank_upsert_candidates(
+    batch_raw_id = (
+        raw_announcement_id
+        if batch_activity_count is not None and batch_activity_count > 1
+        else None
+    )
+    incoming, features, rows, scored, unique_url, siblings = _rank_upsert_candidates(
         db,
         runtime,
         upsert_io,
@@ -2670,6 +2679,7 @@ def upsert_from_extraction(
         timestamp,
         fallback_on_missing_embedding=True,
         batch_activity_count=batch_activity_count,
+        batch_raw_id=batch_raw_id,
     )
     best = (
         min(scored, key=lambda item: (_DECISION_PRIORITY[item[2]], -item[1].total, item[0]))
@@ -2693,6 +2703,8 @@ def upsert_from_extraction(
                 canonical_url,
                 raw_announcement_id,
                 timestamp,
+                incoming=incoming,
+                batch_raw_id=batch_raw_id,
                 submitter_user_id=submitter_user_id,
                 similarity=best[1],
             )
@@ -2704,7 +2716,9 @@ def upsert_from_extraction(
         if selected_identity["status"] == ActivityStatus.PENDING_CONFIRMATION:
             if submitter_user_id is None or selected_identity["created_by"] != submitter_user_id:
                 raise RuntimeError("SAME update target changed; retry integration is pending")
-            if not (canonical_url and canonical_url == selected.canonical_url):
+            if selected.activity_id not in siblings and not (
+                canonical_url and canonical_url == selected.canonical_url
+            ):
                 downgrade_pending_same = True
         if not downgrade_pending_same:
             return _upsert_published_scalar_same(
@@ -2720,6 +2734,7 @@ def upsert_from_extraction(
                 timestamp,
                 submitter_user_id=submitter_user_id,
                 url_shortcut_eligible=unique_url,
+                batch_raw_id=batch_raw_id,
             )
     if not downgrade_pending_same:
         # Privacy guard (Plan 4A): never show another user's PENDING_REVIEW activity as POSSIBLE.
@@ -2836,7 +2851,7 @@ def create_manual_activity(
         if use_embeddings
         else None
     )
-    _, _, rows, scored, _ = _rank_upsert_candidates(
+    _, _, rows, scored, _, _ = _rank_upsert_candidates(
         db,
         runtime,
         upsert_io,
@@ -2919,6 +2934,34 @@ def create_manual_activity(
     return outcome
 
 
+def _only_batch_source_ids(
+    db: Session, models: _CatalogModelsBundle, activity_ids: set[UUID], raw_id: UUID | None
+) -> set[UUID]:
+    """Find candidates whose only source link is to this multi-activity announcement."""
+    if raw_id is None or not activity_ids:
+        return set()
+    link = models.ActivitySourceLink
+    return set(
+        db.scalars(
+            select(link.activity_id)
+            .where(link.activity_id.in_(activity_ids))
+            .group_by(link.activity_id)
+            .having(func.bool_and(link.raw_announcement_id == raw_id))
+        )
+    )
+
+
+def _same_extracted_identity(
+    incoming: DedupFeatures, title: str, start_at: datetime | None, end_at: datetime | None
+) -> bool:
+    """Distinguish repeated items from separate stages in one announcement."""
+    return (
+        incoming.title.strip().lower() == title.strip().lower()
+        and incoming.start_at == start_at
+        and incoming.end_at == end_at
+    )
+
+
 def _rank_upsert_candidates(
     db: Session,
     runtime: _CatalogReadRuntime,
@@ -2931,12 +2974,14 @@ def _rank_upsert_candidates(
     *,
     fallback_on_missing_embedding: bool,
     batch_activity_count: int | None = None,
+    batch_raw_id: UUID | None = None,
 ) -> tuple[
     DedupFeatures,
     list[DedupFeatures],
     list[Any],
     list[tuple[UUID, SimilarityBreakdown, DuplicateDecision]],
     bool,
+    set[UUID],
 ]:
     """Rank visible candidates under the same-key transaction lock.
 
@@ -3033,6 +3078,7 @@ def _rank_upsert_candidates(
         )
         == 1
     )
+    siblings = _only_batch_source_ids(db, runtime.models, identities, batch_raw_id)
     scored = []
     for feature in features:
         feature = feature.model_copy(update={"session_starts": starts[feature.activity_id]})
@@ -3055,8 +3101,16 @@ def _rank_upsert_candidates(
                 dates_disjoint=dates_disjoint,
                 thresholds=upsert_io.config.thresholds,
             )
+        if feature.activity_id in siblings and (
+            decision != DuplicateDecision.SAME
+            or not _same_extracted_identity(
+                incoming, feature.title, feature.start_at, feature.end_at
+            )
+        ):
+            # Similar activities listed in one announcement can be distinct stages.
+            decision = DuplicateDecision.DIFFERENT
         scored.append((feature.activity_id, breakdown, decision))
-    return incoming, features, rows, scored, unique_url
+    return incoming, features, rows, scored, unique_url, siblings
 
 
 def _upsert_published_scalar_same(
@@ -3073,6 +3127,7 @@ def _upsert_published_scalar_same(
     submitter_user_id: UUID | None = None,
     *,
     url_shortcut_eligible: bool = False,
+    batch_raw_id: UUID | None = None,
 ) -> UpsertOutcome:
     """Lock/re-score the selected target and stage a validated SAME AI plan.
 
@@ -3106,10 +3161,15 @@ def _upsert_published_scalar_same(
         or (identity["created_by"] is not None and not isinstance(identity["created_by"], UUID))
     ):
         raise RuntimeError("SAME update target changed; retry integration is pending")
+    is_sibling = target_id in _only_batch_source_ids(db, models, {target_id}, batch_raw_id)
+    if is_sibling and not _same_extracted_identity(
+        incoming, parent.title, parent.start_at, parent.end_at
+    ):
+        raise RuntimeError("SAME update target changed; retry integration is pending")
     if identity["status"] == ActivityStatus.PENDING_CONFIRMATION:
         if submitter_user_id is None or identity["created_by"] != submitter_user_id:
             raise RuntimeError("SAME update target changed; retry integration is pending")
-        if not (canonical_url and canonical_url == parent.canonical_url):
+        if not is_sibling and not (canonical_url and canonical_url == parent.canonical_url):
             raise RuntimeError("SAME update integration is pending: pending target lifecycle")
     if identity["status"] == ActivityStatus.PENDING_REVIEW:
         # Cross-source or repeat SAME match on a PENDING_REVIEW activity: record the new source link
@@ -3658,6 +3718,8 @@ def _upsert_pending_review_same(
     raw_id: UUID,
     timestamp: datetime,
     *,
+    incoming: DedupFeatures,
+    batch_raw_id: UUID | None,
     submitter_user_id: UUID | None,
     similarity: SimilarityBreakdown,
 ) -> UpsertOutcome:
@@ -3672,6 +3734,10 @@ def _upsert_pending_review_same(
     ).one_or_none()
     if parent is None:
         _raise_activity_not_found(runtime)
+    if target_id in _only_batch_source_ids(db, models, {target_id}, batch_raw_id) and (
+        not _same_extracted_identity(incoming, parent.title, parent.start_at, parent.end_at)
+    ):
+        raise RuntimeError("SAME update target changed; retry integration is pending")
     if ActivityStatus(parent.status) != ActivityStatus.PENDING_REVIEW:
         return UpsertOutcome(
             decision=DuplicateDecision.SAME,
