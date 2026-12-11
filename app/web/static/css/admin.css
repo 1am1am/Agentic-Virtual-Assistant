@@ -744,3 +744,20 @@
 @media (min-width: 52rem) {
   .cq-admin-drl-fields { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); align-items: end; }
 }
+
+/* /admin/crawler: the crawler's fanpage list */
+.cq-admin-fanpages { display: grid; gap: var(--cq-s3); margin-block-start: var(--cq-s6); }
+.cq-admin-fanpages h2, .cq-admin-fanpages p { margin: 0; }
+.cq-admin-fanpages__row { display: flex; flex-wrap: wrap; gap: var(--cq-s2); }
+.cq-admin-fanpages__row input { flex: 1 1 18rem; margin: 0; }
+.cq-admin-fanpages__row button { inline-size: auto; margin: 0; }
+.cq-admin-fanpages__ok { color: var(--cq-success-ink); }
+.cq-admin-fanpages__error { color: var(--cq-danger-ink); }
+.cq-admin-fanpages__list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; border-block-start: 1px solid var(--cq-rule); }
+.cq-admin-fanpages__list li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--cq-s2) var(--cq-s3);
+  margin: 0; padding-block: var(--cq-s2); border-block-end: 1px solid var(--cq-rule);
+}
+.cq-admin-fanpages__list li a { flex: 1 1 auto; overflow-wrap: anywhere; }
+.cq-admin-fanpages__list form { margin: 0; }
+.cq-admin-fanpages__list button { inline-size: auto; margin: 0; padding-block: .25rem; }
