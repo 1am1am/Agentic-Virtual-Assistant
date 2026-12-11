@@ -1,0 +1,49 @@
+{# Mốc nhắc lịch | Owner: M7 (M8 viết) | Plan 7 F3 | Chỉ hiện khi đã kết nối. Không <script>: ẩn/hiện ô nhập bằng CSS :has(). #}
+{% set csrf %}<input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">{% endset %}
+<section class="cq-panel cq-reminders" id="reminders">
+  <h2>Nhắc lịch</h2>
+  <p>Google Calendar sẽ nhắc bạn về các hoạt động trong lịch CampusQuest vào những mốc sau{% if reminder_is_default %} (mặc định){% endif %}:</p>
+  <ul>
+    {% for label in reminder_rules %}<li>{{ label }}</li>{% endfor %}
+  </ul>
+  <details class="cq-confirm"{% if reminder_open %} open{% endif %}>
+    <summary role="button" class="secondary outline">Chỉnh mốc nhắc</summary>
+    <form method="post" action="/calendar/reminders">
+      {{ csrf|safe }}
+      <p class="cq-muted"><small>Tối đa 5 mốc, xa nhất 4 tuần trước hoạt động. Để trống dòng nào thì dòng đó không dùng.</small></p>
+      {% for row in reminder_rows %}
+      <fieldset class="cq-reminder-row">
+        <legend>Mốc {{ loop.index }}</legend>
+        <select name="kind" aria-label="Kiểu mốc {{ loop.index }}">
+          <option value=""{% if not row.kind %} selected{% endif %}>Không dùng</option>
+          <option value="before"{% if row.kind == "before" %} selected{% endif %}>Trước giờ bắt đầu</option>
+          <option value="at"{% if row.kind == "at" %} selected{% endif %}>Vào giờ cố định</option>
+        </select>
+        <span class="cq-reminder-before">
+          <input type="number" name="amount" min="0" value="{{ row.amount }}" aria-label="Số lượng, mốc {{ loop.index }}">
+          <select name="unit" aria-label="Đơn vị, mốc {{ loop.index }}">
+            {% for code, text in reminder_units %}<option value="{{ code }}"{% if row.unit == code %} selected{% endif %}>{{ text }}</option>{% endfor %}
+          </select>
+          <span>trước</span>
+        </span>
+        <span class="cq-reminder-at">
+          <input type="number" name="days_before" min="0" max="27" value="{{ row.days_before }}" aria-label="Số ngày trước, mốc {{ loop.index }}">
+          <span>ngày trước, lúc</span>
+          <input type="time" name="at_time" value="{{ row.at_time }}" aria-label="Giờ nhắc, mốc {{ loop.index }}">
+        </span>
+        {% if reminder_errors.get(loop.index0) %}
+          <p class="flash flash-error" role="alert"><span class="flash-text">{{ reminder_errors[loop.index0] }}</span></p>
+        {% endif %}
+      </fieldset>
+      {% endfor %}
+      <p class="cq-muted"><small>Với hoạt động cả ngày, mốc "trước X" tính tròn ngày và nhắc lúc 09:00; mốc dưới 1 ngày bị bỏ qua.</small></p>
+      <button type="submit">Lưu mốc nhắc</button>
+    </form>
+  </details>
+  {% if not reminder_is_default %}
+  <form method="post" action="/calendar/reminders/reset">
+    {{ csrf|safe }}
+    <button type="submit" class="secondary outline">Khôi phục mặc định</button>
+  </form>
+  {% endif %}
+</section>

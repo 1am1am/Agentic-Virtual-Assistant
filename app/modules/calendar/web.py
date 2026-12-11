@@ -35,7 +35,7 @@ from app.core.errors import (
 from app.core.middleware import request_id_of
 from app.core.templating import templates
 from app.core.urls import activity_url, safe_next
-from app.modules.calendar import links, month_view, oauth, service
+from app.modules.calendar import links, month_view, oauth, reminder_rules, service
 from app.modules.catalog import service as catalog_service
 from app.modules.drl import service as drl_service
 from app.modules.profile import service as profile_service
@@ -125,6 +125,15 @@ _FLASH_BY_NOTICE: dict[str, dict[str, str]] = {
         "level": "error",
         "text": "Hãy chọn ít nhất một lịch Google hợp lệ.",
     },
+    "reminders_saved": {
+        "level": "success",
+        "text": "Đã lưu mốc nhắc. Các sự kiện sắp tới trong lịch CampusQuest sẽ được cập nhật trong ít phút.",
+    },
+    "reminders_saved_sync_off": {
+        "level": "success",
+        "text": "Đã lưu mốc nhắc. Mốc này sẽ dùng khi bạn bật tự đồng bộ.",
+    },
+    "reminders_reset": {"level": "info", "text": "Đã khôi phục mốc nhắc mặc định."},
 }
 
 
@@ -533,6 +542,49 @@ def calendar_busy_modal(
     )
 
 
+def _settings_response(
+    request: Request,
+    db: Session,
+    user: CurrentUser,
+    *,
+    connection: object,
+    calendars: list[CalendarInfo] | None = None,
+    calendar_list_error: str | None = None,
+    notice: str | None = None,
+    reminder_rows: list[dict[str, str]] | None = None,
+    reminder_errors: dict[int, str] | None = None,
+    status_code: int = 200,
+) -> HTMLResponse:
+    """Render /calendar/settings; also used to re-render the page when the reminder form fails."""
+    preview = _preview_context(db, user.id)
+    flash_messages: list[dict[str, str]] = []
+    if notice and notice in _FLASH_BY_NOTICE:
+        flash_messages.append(_FLASH_BY_NOTICE[notice])
+
+    rules = service.get_reminder_rules(db, user.id)
+    context: dict[str, object] = {
+        "configured": service.is_configured(),
+        "connection": connection,
+        "calendars": calendars or [],
+        "calendar_list_error": calendar_list_error,
+        "intervals": preview["intervals"],
+        "is_expired": preview["is_expired"],
+        "error_message": None,
+        "flash_messages": flash_messages,
+        "calendar_mode": get_app_settings(request).google_calendar_mode,
+        "event_sync": service.get_event_sync_status(db, user.id) if connection else None,
+        "reminder_rules": [reminder_rules.describe_vi(rule) for rule in rules],
+        "reminder_is_default": service.is_default_reminder_rules(db, user.id),
+        "reminder_rows": reminder_rows or reminder_rules.to_form_rows(rules),
+        "reminder_errors": reminder_errors or {},
+        "reminder_open": bool(reminder_errors),
+        "reminder_units": reminder_rules.UNIT_LABELS_VI,
+    }
+    return templates.TemplateResponse(
+        request, "calendar/settings.html", context, status_code=status_code
+    )
+
+
 @router.get("/calendar/settings", response_class=HTMLResponse)
 def calendar_settings(
     request: Request,
@@ -541,7 +593,6 @@ def calendar_settings(
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """GET /calendar/settings — trạng thái kết nối, chọn lịch, cập nhật và xem khoảng bận đã nhập."""
-    configured = service.is_configured()
     connection = service.get_connection(db, user.id)
     calendars: list[CalendarInfo] = []
     calendar_list_error: str | None = None
@@ -560,24 +611,15 @@ def calendar_settings(
         else:
             calendars = [CalendarInfo(id="primary", name="Lịch chính", primary=True)]
 
-    preview = _preview_context(db, user.id)
-    flash_messages: list[dict[str, str]] = []
-    if notice and notice in _FLASH_BY_NOTICE:
-        flash_messages.append(_FLASH_BY_NOTICE[notice])
-
-    context: dict[str, object] = {
-        "configured": configured,
-        "connection": connection,
-        "calendars": calendars,
-        "calendar_list_error": calendar_list_error,
-        "intervals": preview["intervals"],
-        "is_expired": preview["is_expired"],
-        "error_message": None,
-        "flash_messages": flash_messages,
-        "calendar_mode": get_app_settings(request).google_calendar_mode,
-        "event_sync": service.get_event_sync_status(db, user.id) if connection else None,
-    }
-    return templates.TemplateResponse(request, "calendar/settings.html", context)
+    return _settings_response(
+        request,
+        db,
+        user,
+        connection=connection,
+        calendars=calendars,
+        calendar_list_error=calendar_list_error,
+        notice=notice,
+    )
 
 
 def _oauth_redirect(
@@ -848,6 +890,67 @@ def calendar_event_sync_retry(
     db.commit()
     background_tasks.add_task(service.push_pending_events, timeutil.now(), user_id=user.id)
     return RedirectResponse(f"{_SETTINGS_PATH}?notice=event_sync_retry", status_code=303)
+
+
+@router.post("/calendar/reminders", response_model=None)
+def calendar_reminders_save(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    kind: list[str] = Form([]),
+    amount: list[str] = Form([]),
+    unit: list[str] = Form([]),
+    days_before: list[str] = Form([]),
+    at_time: list[str] = Form([]),
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """POST /calendar/reminders — lưu mốc nhắc riêng và cập nhật các sự kiện sắp tới."""
+    connection = service.get_connection(db, user.id)
+    if connection is None:
+        return RedirectResponse(f"{_SETTINGS_PATH}?notice=connect_first", status_code=303)
+    try:
+        rules = reminder_rules.parse_form(kind, amount, unit, days_before, at_time)
+    except reminder_rules.ReminderRuleError as exc:
+        return _settings_response(
+            request,
+            db,
+            user,
+            connection=connection,
+            reminder_rows=reminder_rules.form_rows_from_input(
+                kind, amount, unit, days_before, at_time
+            ),
+            reminder_errors=exc.field_errors,
+            status_code=400,
+        )
+    return _store_reminders(db, background_tasks, user.id, rules, "reminders_saved")
+
+
+@router.post("/calendar/reminders/reset", response_model=None)
+def calendar_reminders_reset(
+    background_tasks: BackgroundTasks,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """POST /calendar/reminders/reset — quay về 4 mốc nhắc mặc định."""
+    if service.get_connection(db, user.id) is None:
+        return RedirectResponse(f"{_SETTINGS_PATH}?notice=connect_first", status_code=303)
+    return _store_reminders(db, background_tasks, user.id, None, "reminders_reset")
+
+
+def _store_reminders(
+    db: Session,
+    background_tasks: BackgroundTasks,
+    user_id: UUID,
+    rules: tuple[reminder_rules.ReminderRule, ...] | None,
+    notice: str,
+) -> Response:
+    service.set_reminder_rules(db, user_id, rules)
+    db.commit()
+    if service.is_event_sync_active(db, user_id):
+        _backfill_and_push(db, background_tasks, user_id)
+    elif notice == "reminders_saved":
+        notice = "reminders_saved_sync_off"
+    return RedirectResponse(f"{_SETTINGS_PATH}?notice={notice}", status_code=303)
 
 
 @router.get("/partials/add-to-calendar/{participation_id}", response_class=HTMLResponse)

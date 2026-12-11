@@ -366,7 +366,8 @@ def reconcile(
     if conn is None or not conn.event_sync_enabled:
         return
     cancelled = activity.status == ActivityStatus.CANCELLED
-    desired = desired_events(activity, session_ids)
+    rules = reminder_rules.load_rules(conn.reminder_rules)
+    desired = desired_events(activity, session_ids, rules)
     existing = {
         link.session_key: link
         for link in db.scalars(
