@@ -221,3 +221,96 @@ def test_logs_never_carry_tokens_or_event_bodies(env, db, clock, snoop, caplog) 
     assert "Tiêu đề rất riêng tư" not in text
     assert SECRET_TITLE not in text
     assert "fake-refresh" not in text and "fake-access" not in text
+
+
+# ---- Plan 7: reminders ---------------------------------------------------------------------
+
+
+def _overrides(fake_client, cal_id, db, user) -> list[int]:
+    body = _event(fake_client, cal_id, db, user)
+    assert body["reminders"]["useDefault"] is False
+    return [o["minutes"] for o in body["reminders"]["overrides"]]
+
+
+def _change_rules(db, clock, user, rules) -> None:
+    """What the settings route does: save, re-queue the plan, push."""
+    calendar_service.set_reminder_rules(db, user, rules)
+    db.commit()
+    service.resync_calendar_events(db, user)
+    _push(db, clock)
+
+
+def test_reminder_journey_default_custom_reset_and_cancelled(env, db, clock, fake) -> None:
+    from datetime import time
+
+    from app.modules.calendar.reminder_rules import KIND_AT, KIND_BEFORE, ReminderRule
+
+    user = env.user()
+    cal_id = _enable(env, db, user)
+    act = _activity("Hội thảo kỹ năng")  # 08:00 on 2026-11-28
+    _to(db, user, act, PS.PLANNED)
+    _push(db, clock)
+    assert _overrides(fake, cal_id, db, user) == [10080, 1440, 90, 60]  # the 4 defaults
+
+    custom = [
+        ReminderRule(KIND_BEFORE, minutes=2880),
+        ReminderRule(KIND_AT, days_before=1, at_time=time(20, 0)),
+    ]
+    _change_rules(db, clock, user, custom)
+    assert _overrides(fake, cal_id, db, user) == [2880, 720]  # 2 days; 20:00 the evening before
+    assert not _event(fake, cal_id, db, user)["summary"].startswith("[Đổi giờ]")
+
+    _change_rules(db, clock, user, None)  # reset
+    assert _overrides(fake, cal_id, db, user) == [10080, 1440, 90, 60]
+
+    _change_rules(db, clock, user, custom)
+    register(act.model_copy(update={"status": ActivityStatus.CANCELLED}))
+    handlers.handle_activity_cancelled(
+        db, ActivityCancelled(activity_id=act.id, revision_id=uuid.uuid4(), actor_user_id=None)
+    )
+    _push(db, clock)
+    body = _event(fake, cal_id, db, user)
+    assert body["summary"].startswith("[Đã hủy]")
+    assert body["reminders"]["overrides"] == []  # a cancelled activity never reminds
+
+
+def test_reminder_rules_apply_to_all_day_events_and_vanish_on_disconnect(
+    env, db, clock, fake
+) -> None:
+    from datetime import time
+
+    from app.modules.calendar.reminder_rules import KIND_AT, KIND_BEFORE, ReminderRule
+
+    user = env.user()
+    cal_id = _enable(env, db, user)
+    act = _activity("Ngày hội cả ngày", start_has_time=False, end_at=None)
+    _to(db, user, act, PS.PLANNED)
+    _push(db, clock)
+    assert _overrides(fake, cal_id, db, user) == [9540, 900]
+
+    _change_rules(
+        db,
+        clock,
+        user,
+        [
+            ReminderRule(KIND_BEFORE, minutes=60),
+            ReminderRule(KIND_AT, days_before=0, at_time=time(7)),
+        ],
+    )
+    assert _overrides(fake, cal_id, db, user) == [900]  # both rules drop out: the fallback applies
+
+    calendar_service.disconnect(db, user)
+    db.commit()
+    assert calendar_service.get_reminder_rules(db, user) == calendar_service.DEFAULT_RULES
+
+
+def test_event_reminders_hold_nothing_but_popups_with_minutes(env, db, clock, fake) -> None:
+    user = env.user()
+    cal_id = _enable(env, db, user)
+    _to(db, user, _activity("Buổi riêng tư"), PS.PLANNED)
+    _push(db, clock)
+    body = _event(fake, cal_id, db, user)
+    assert set(body["reminders"]) == {"useDefault", "overrides"}
+    for item in body["reminders"]["overrides"]:
+        assert set(item) == {"method", "minutes"}
+        assert item["method"] == "popup" and isinstance(item["minutes"], int)
