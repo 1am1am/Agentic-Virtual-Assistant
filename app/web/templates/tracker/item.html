@@ -3,47 +3,23 @@
    role_labels, error, show_add_to_calendar, evidence_items.
    Only the allowed transitions are shown (M08 §11). "Đã tham gia" ≠ "Đã xác nhận". #}
 {% from "components/conflict_badge.html" import conflict_badge %}
-<article id="p-{{ p.id }}" class="cq-participation" data-participation-status="{{ p.status }}">
-  {% set is_expanded = expanded|default(true) or error %}
-  {% set date_text = p.activity.start_at | vn_datetime(p.activity.end_at, has_time=p.activity.start_has_time) if p.activity.start_at else "Chưa rõ giờ" %}
-  {% set location = activity.location_text if activity and activity.location_text else none %}
-  {% set safe_quick = not activity or (not activity.sessions and not activity.roles_offered) %}
-  {% set quick = "registered" if "registered" in p.allowed_transitions and safe_quick else none %}
-  <details class="cq-tracker-item"{% if is_expanded %} open{% endif %}>
-    <summary class="cq-tracker-summary">
-      <span class="cq-tracker-summary-copy">
-        <strong>{{ p.activity.title }}</strong>
-        <span class="cq-tracker-meta">
-          <span>{{ date_text }}</span>
-          {% if location %}<span>{{ location }}</span>{% endif %}
-        </span>
-      </span>
-      <span class="cq-participation__status">{{ status_labels[p.status] }}</span>
-      <img class="cq-personal-chevron" src="/static/figma/personal/right.svg" alt="">
-    </summary>
-    <div class="cq-tracker-body">
-      {% if p.activity.organizer %}<p>Đơn vị tổ chức · {{ p.activity.organizer }}</p>{% endif %}
+{% from "components/activity_card.html" import activity_card %}
+<div id="p-{{ p.id }}" class="cq-participation" data-participation-status="{{ p.status }}">
+  {% call activity_card(activity or p.activity, compact=true, show_cta=false, gallery=gallery|default(none),
+                        venue=activity.location_text if activity else none, show_bookmark=p.status == 'interested', participation=p, authed=true,
+                        csrf_token=csrf_token|default('')) %}
+  {% if p.conflict.status in ("conflict", "partial") %}{{ conflict_badge(p.conflict) }}{% endif %}
+  <div class="cq-tracker-body">
       {% if p.role != "participant" %}<p>Vai trò · {{ role_labels[p.role] }}</p>{% endif %}
       {% if p.has_evidence %}<p>Có minh chứng</p>{% endif %}
       {% if p.activity.status == "cancelled" %}<p><span class="badge badge-status-cancelled">Hoạt động đã bị hủy</span></p>{% endif %}
-      {{ conflict_badge(p.conflict) }}
-      <div class="cq-tracker-quick">
-        {% if quick %}
-          <form method="post" action="/tracker/{{ p.id }}/transition"
-                hx-post="/tracker/{{ p.id }}/transition" hx-target="#p-{{ p.id }}" hx-swap="outerHTML" hx-disabled-elt="find button">
-            {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-            <button type="submit" name="to_status" value="{{ quick }}">{{ status_labels[quick] }}</button>
-          </form>
-        {% endif %}
-        <a href="/activities/{{ p.activity.id }}" class="secondary outline" role="button">Xem chi tiết</a>
-      </div>
-
   {% if error %}<p class="cq-error" role="alert">{{ error }}</p>{% endif %}
   {% if p.note %}<p><small>Ghi chú: {{ p.note }}</small></p>{% endif %}
 
   {% if p.allowed_transitions or p.status in ("planned", "registered") %}
   <details{% if error %} open{% endif %}>
-    <summary>Cập nhật tham gia</summary>
+    <summary><span class="cq-participation__status">{{ status_labels[p.status] }}</span> · Cập nhật</summary>
+    {% if p.activity.organizer %}<p>{{ p.activity.organizer }}</p>{% endif %}
   <form method="post" action="/tracker/{{ p.id }}/transition"
         hx-post="/tracker/{{ p.id }}/transition" hx-target="#p-{{ p.id }}" hx-swap="outerHTML" hx-disabled-elt="find button">
     {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
@@ -81,7 +57,7 @@
         <button type="submit" name="to_status" value="{{ p.status }}" class="secondary outline">Lưu buổi và vai trò</button>
       {% endif %}
       {% set ns = namespace(primary_done=false) %}
-      {% for t in p.allowed_transitions if t != quick %}
+      {% for t in p.allowed_transitions if not (t == "withdrawn" and p.status == "interested") %}
         {% set negative = t in ("withdrawn", "missed", "not_awarded") %}
         <button type="submit" name="to_status" value="{{ t }}"{% if negative %} class="secondary outline"{% elif ns.primary_done %} class="outline"{% endif %}>{{ status_labels[t] }}</button>
         {% if not negative %}{% set ns.primary_done = true %}{% endif %}
@@ -89,6 +65,8 @@
     </div>
   </form>
   </details>
+  {% else %}
+    <span class="cq-participation__status">{{ status_labels[p.status] }}</span>
   {% endif %}
 
   {% if show_add_to_calendar and p.status in ("planned", "registered", "attended") %}
@@ -119,5 +97,5 @@
   </details>
   {% endif %}
     </div>
-  </details>
-</article>
+  {% endcall %}
+</div>

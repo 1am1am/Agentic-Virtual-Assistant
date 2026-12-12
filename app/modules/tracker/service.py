@@ -170,11 +170,36 @@ def _after_change(
 # --- public API ---------------------------------------------------------------------------------
 
 
+def is_removed_bookmark(p: ParticipationDTO) -> bool:
+    """Only a withdrawn quick save can be restored without changing a participation plan."""
+    return p.status == PS.WITHDRAWN and _was_interested(p.status_history)
+
+
+def _was_interested(history: list[StatusHistoryEntry]) -> bool:
+    return len(history) >= 2 and history[-2].status == PS.INTERESTED
+
+
+def remove_bookmark(db: Session, user_id: UUID, activity_id: UUID) -> None:
+    """Withdraw only a quick save, even if another tab changed the plan."""
+    row = db.scalars(
+        select(Participation)
+        .where(Participation.user_id == user_id, Participation.activity_id == activity_id)
+        .with_for_update()
+    ).first()
+    if row is None or row.status == PS.WITHDRAWN:
+        return
+    if row.status != PS.INTERESTED:
+        raise InvalidTransitionError(
+            "Bạn đã cập nhật tham gia. Hãy quản lý hoạt động trong mục Theo dõi."
+        )
+    transition(db, user_id, row.id, TransitionRequest(to_status=PS.WITHDRAWN))
+
+
 def track(db: Session, user_id: UUID, activity_id: UUID) -> ParticipationDTO:
     """[service][write] Theo dõi một hoạt động → trạng thái "interested" (idempotent).
 
     Đầu vào: db, user_id, activity_id.
-    Đầu ra: ParticipationDTO (đã có → trả lại dòng cũ, không đổi trạng thái).
+    Đầu ra: ParticipationDTO. Giữ lịch sử và các trạng thái tham gia.
     Cam kết: một participation / (user, activity) (INV-4); term = học kỳ chứa ngày bắt đầu,
              chưa rõ ngày → resolve_term(user); gọi drl.sync_participation_scores, lên lịch nhắc
              hạn đăng ký, publish UserContextChanged(reason="participation").
@@ -184,11 +209,21 @@ def track(db: Session, user_id: UUID, activity_id: UUID) -> ParticipationDTO:
     activity = integrations.get_activity(db, activity_id, viewer_user_id=user_id)
     now = timeutil.now()
     existing = db.scalars(
-        select(Participation).where(
-            Participation.user_id == user_id, Participation.activity_id == activity_id
-        )
+        select(Participation)
+        .where(Participation.user_id == user_id, Participation.activity_id == activity_id)
+        .with_for_update()
     ).first()
     if existing is not None:
+        if existing.status == PS.WITHDRAWN and _was_interested(_history(existing)):
+            if activity.status != ActivityStatus.PUBLISHED:
+                raise InvalidTransitionError(
+                    "Chỉ theo dõi được hoạt động đã công bố và chưa bị hủy."
+                )
+            existing.status = PS.INTERESTED.value
+            existing.updated_at = now
+            _append_history(existing, PS.INTERESTED, now)
+            db.flush()
+            _after_change(db, existing, activity, None)
         return _to_dto(db, existing, activity, now)
     if activity.status != ActivityStatus.PUBLISHED:
         raise InvalidTransitionError("Chỉ theo dõi được hoạt động đã công bố và chưa bị hủy.")

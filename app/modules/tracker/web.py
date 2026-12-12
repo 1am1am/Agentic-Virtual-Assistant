@@ -112,7 +112,9 @@ def tracker_page(
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """GET /tracker — hoạt động đang theo dõi, nhóm theo trạng thái, chỉ hiện thao tác hợp lệ."""
-    items = service.list_participations(db, user.id)
+    items = [
+        p for p in service.list_participations(db, user.id) if not service.is_removed_bookmark(p)
+    ]
     activities = {a.id: a for a in integrations.get_activities(db, [p.activity.id for p in items])}
     groups = [
         (s.value, STATUS_LABELS[s.value], [p for p in items if p.status == s]) for s in GROUPS
@@ -131,8 +133,9 @@ def track(
     background_tasks: BackgroundTasks,
     activity_id: UUID,
     variant: str | None = Query(default=None),
+    remove: bool = Form(default=False),
     user: CurrentUser = Depends(require_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> Response:
     """POST /tracker/track/{activity_id} — theo dõi (idempotent); HTMX trả lại nút theo dõi."""
     template = (
@@ -141,7 +144,11 @@ def track(
         else "components/track_button.html"
     )
     try:
-        participation = service.track(db, user.id, activity_id)
+        if remove:
+            service.remove_bookmark(db, user.id, activity_id)
+            participation = None
+        else:
+            participation = service.track(db, user.id, activity_id)
     except (InvalidTransitionError, NotFoundError, ValidationError) as exc:
         db.rollback()
         if not _is_htmx(request) and not isinstance(exc, ValidationError):
@@ -159,7 +166,8 @@ def track(
         "activity_id": activity_id,
         "participation": participation,
         "error": None,
-        "just_tracked": True,
+        "just_tracked": participation is not None,
+        "just_removed": participation is None,
     }
     return _render(request, template, context, trigger=TRIGGER)
 
@@ -270,7 +278,9 @@ def track_button_partial(
     """GET /partials/track-button/{activity_id} — nút "Theo dõi" hoặc trạng thái hiện tại."""
     context: dict[str, object] = {"activity_id": activity_id, "participation": None, "error": None}
     try:
-        context["participation"] = service.get_participation_for_activity(db, user.id, activity_id)
+        item = service.get_participation_for_activity(db, user.id, activity_id)
+        if item and not service.is_removed_bookmark(item):
+            context["participation"] = item
     except Exception:  # IO-63: a failing partial renders its own error state
         logger.exception("track button partial failed")
         context["error"] = "Không tải được phần này."

@@ -9,8 +9,26 @@
 {% block content %}
   <main class="container cq-dashboard cq-personal">
     <div class="cq-drl-head" id="score-overview">
-      <div>
+      <div class="cq-drl-head-copy">
         <h1>Bảng điểm Rèn luyện</h1>
+        <div class="cq-drl-subrow">
+          <form method="post" action="/dashboard/term" class="cq-term-selector" aria-label="Chọn học kỳ và năm học">
+            <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+            <label for="drl-semester-select" class="visually-hidden">Học kỳ</label>
+            <select id="drl-semester-select" name="semester" data-term-autosubmit>
+              {% for code, label in semester_options %}
+                <option value="{{ code }}"{% if selected_semester|default('HK1') == code %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <label for="drl-year-select" class="visually-hidden">Năm học</label>
+            <select id="drl-year-select" name="academic_year" data-term-autosubmit>
+              {% for yr in academic_year_options %}
+                <option value="{{ yr }}"{% if selected_academic_year == yr %} selected{% endif %}>{{ yr }}</option>
+              {% endfor %}
+            </select>
+            <noscript><button type="submit" class="outline">Xem</button></noscript>
+          </form>
+        </div>
       </div>
       {% if summary %}
       <div class="cq-drl-head-actions">
@@ -71,7 +89,7 @@
                   data-expected="{{ cat.expected_max }}"
                   data-potential="{{ cat.potential_max }}">
                 <div class="cq-drl-hbar-row">
-                  <strong>{{ cat.code }} · {{ short_category(cat) }}</strong>
+                  <strong>{{ short_category(cat) }}</strong>
                   <span data-drl-hbar-pts>{{ cat.current | points }} / {{ cat.max_points | points }} đ</span>
                 </div>
                 <div class="cq-drl-hbar-track" aria-hidden="true">
@@ -86,21 +104,14 @@
 
       <details class="cq-panel cq-drl-table-details">
         <summary id="drl-category-title">Hoạt động đóng góp và bảng điểm</summary>
-        <div class="cq-category-head">
-          <div class="cq-progress-legend" aria-label="Chú thích thanh tiến độ">
-            <span><i class="cq-legend-key is-confirmed" aria-hidden="true"></i>Đã xác nhận</span>
-            <span><i class="cq-legend-key is-expected" aria-hidden="true"></i>Dự kiến</span>
-            <span><i class="cq-legend-key is-potential" aria-hidden="true"></i>Tiềm năng</span>
-            <span><i class="cq-legend-key is-remaining" aria-hidden="true"></i>Còn trống tới trần</span>
-          </div>
-        </div>
+        <p class="cq-ledger-note">Điểm hiện có gồm cả điểm tự nhập. Cột “Đã xác nhận” chỉ tính điểm bạn đã xác nhận.</p>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Bảng chi tiết theo tiêu chí ĐRL">
         <table class="cq-drl-category-table" data-active-tier="current">
           <thead>
             <tr>
               <th>Tiêu chí</th>
+              <th data-tier-col="current" class="is-tier-col-active">Hiện có</th>
               <th data-tier-col="confirmed">Đã xác nhận</th>
-              <th data-tier-col="current" class="is-tier-col-active">Hiện tại</th>
               <th data-tier-col="expected">Dự kiến</th>
               <th data-tier-col="potential">Tiềm năng</th>
               <th>Còn trống</th>
@@ -119,24 +130,15 @@
               <tr>
                 <th scope="row">
                   {{ short_category(cat) }}
-                  {% if cat.max_points > 0 %}
-                    <div class="cq-progress-layers" aria-hidden="true">
-                      <meter class="cq-progress-potential" min="0" max="{{ cat.max_points }}" value="{{ [cat.potential_max, cat.max_points] | min }}"></meter>
-                      <meter class="cq-progress-expected" min="0" max="{{ cat.max_points }}" value="{{ [cat.expected_min, cat.max_points] | min }}"></meter>
-                      <meter class="cq-progress-confirmed" min="0" max="{{ cat.max_points }}" value="{{ [cat.confirmed, cat.max_points] | min }}"></meter>
-                    </div>
-                  {% endif %}
                   {% if contributors %}
                     <button type="button" class="cq-cat-toggle" data-cat-toggle="{{ cat.code }}" aria-expanded="false">
                       <span data-cat-summary>{{ contributors | length }} hoạt động / nguồn đóng góp</span>
                       <span class="cq-cat-toggle-chevron" aria-hidden="true">▾</span>
                     </button>
-                  {% else %}
-                    <p class="cq-cat-contrib-empty">Chưa có hoạt động đóng góp.</p>
                   {% endif %}
                 </th>
-                <td data-tier-col="confirmed">{{ cat.confirmed | points }}</td>
                 <td data-tier-col="current" class="is-tier-col-active">{{ cat.current | points }}</td>
+                <td data-tier-col="confirmed">{{ cat.confirmed | points }}</td>
                 <td data-tier-col="expected">{{ cat.expected_min | points }}{% if cat.expected_max != cat.expected_min %}–{{ cat.expected_max | points }}{% endif %}</td>
                 <td data-tier-col="potential">{{ cat.potential_min | points }}{% if cat.potential_max != cat.potential_min %}–{{ cat.potential_max | points }}{% endif %}</td>
                 <td>{{ [cat.max_points - cat.potential_max, 0] | max | points }}</td>
@@ -163,8 +165,8 @@
                       <span>{{ entry.note or "Nhập thủ công" }}</span>
                     {% endif %}
                   </th>
-                  <td data-tier-col="confirmed" class="cq-score-pts">{{ row.points_label if in_confirmed else "—" }}</td>
                   <td data-tier-col="current" class="cq-score-pts is-tier-col-active">{{ row.points_label if in_current else "—" }}</td>
+                  <td data-tier-col="confirmed" class="cq-score-pts">{{ row.points_label if in_confirmed else "—" }}</td>
                   <td data-tier-col="expected" class="cq-score-pts">{{ row.points_label if in_expected else "—" }}</td>
                   <td data-tier-col="potential" class="cq-score-pts">{{ row.points_label }}</td>
                   <td></td>
@@ -183,6 +185,19 @@
 
   <script>
   (function () {
+    document.querySelectorAll('[data-term-autosubmit]').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        sel.form.requestSubmit();
+      });
+    });
+
+    document.body.addEventListener('scoresSaved', function () {
+      window.location.reload();
+    });
+    document.body.addEventListener('targetSaved', function () {
+      window.location.reload();
+    });
+
     var TIER_LABELS = {
       confirmed: 'Đã xác nhận',
       current: 'Hiện có',

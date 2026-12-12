@@ -324,6 +324,11 @@ def recommendations_page(
             "date_to": date_to or "",
             "filter_error_vi": filter_error_vi,
             "user_interest_tags": [t.value for t in profile.interest_tags],
+            "bookmarks": {
+                p.activity.id: p
+                for p in tracker_service.list_participations(db, user.id)
+                if not tracker_service.is_removed_bookmark(p)
+            },
         },
     )
 

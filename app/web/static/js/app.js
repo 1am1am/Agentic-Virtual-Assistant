@@ -162,7 +162,7 @@
   body.addEventListener("htmx:afterSettle", event => {
     const { xhr } = event.detail;
     if (trackRequests.has(xhr) && document.activeElement === body) {
-      event.target.querySelector(".cq-track-selected, [data-track-feedback][role=alert]")?.focus({ preventScroll: true });
+      event.target.querySelector(".cq-track-selected, [data-track-form] button, [data-track-feedback][role=alert]")?.focus({ preventScroll: true });
     }
     if (xhr.status === 422) focusError(event.target);
   });
@@ -196,6 +196,41 @@
     submitted = new WeakSet();
     document.querySelectorAll('form[aria-busy="true"]').forEach(form => form.removeAttribute("aria-busy"));
   });
+
+  // Open the selected form in place. Links still navigate to the form without JS.
+  const tools = document.querySelector(".cq-score-tools");
+  if (tools) {
+    const actions = document.querySelectorAll('.cq-drl-head-actions a[href^="#edit-"]');
+    function showEditor(id) {
+      for (const action of actions) {
+        const form = document.querySelector(action.hash);
+        const expanded = form.id === id;
+        form.classList.toggle("is-open", expanded);
+        action.setAttribute("aria-expanded", String(expanded));
+        action.setAttribute("aria-controls", form.id);
+      }
+      if (id) tools.dataset.editor = id;
+      else delete tools.dataset.editor;
+    }
+    showEditor();
+    for (const link of [...actions, tools.querySelector(".cq-score-close")]) {
+      link.addEventListener("click", event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const previous = tools.dataset.editor;
+        const id = link.hash.slice(1);
+        if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+        if (id === "score-overview" || id === previous) {
+          showEditor();
+          document.querySelector('[href="#' + previous + '"]')?.focus({preventScroll: true});
+        } else {
+          showEditor(id);
+          document.getElementById(id).focus({preventScroll: true});
+        }
+      });
+    }
+    window.addEventListener("hashchange", () => showEditor());
+  }
 
   const tracker = document.querySelector(".tracker-page");
   const trackerFilters = tracker?.querySelector("[data-tracker-filters]");
@@ -347,9 +382,31 @@
     if (!siteDrawer?.contains(event.target) && !menuToggle?.contains(event.target)) setDrawer(false);
   });
 
-  // A quick save replaces the form with a direct link to the tracked event.
+  // Back/forward may restore a gallery from before a change on the detail page.
+  let storage;
+  try { storage = window.sessionStorage; } catch { /* Storage may be disabled. */ }
+  let lastChange = storage?.getItem("cq-tracker-change");
+  body.addEventListener("participationChanged", () => {
+    lastChange = String(Date.now());
+    try { storage?.setItem("cq-tracker-change", lastChange); } catch { storage = null; }
+  });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted && (!storage || lastChange !== storage.getItem("cq-tracker-change")) &&
+        document.querySelector(".cq-bookmark-wrap, .cq-track-button, .tracker-page, .calendar-page")) {
+      location.reload();
+    }
+  });
+
   body.addEventListener("htmx:afterSwap", ({ detail }) => {
-    if (detail.target?.matches(".cq-bookmark-wrap") && document.activeElement === body) {
+    if (!detail.target?.matches(".cq-bookmark-wrap")) return;
+    const bookmark = document.getElementById(detail.target.id);
+    const card = bookmark?.closest(".cq-participation");
+    if (card && bookmark.querySelector("button")) {
+      const removed = !bookmark.querySelector(".is-tracked");
+      card.querySelector(".cq-tracker-body").hidden = removed;
+      card.classList.toggle("is-removed", removed);
+    }
+    if (document.activeElement === body) {
       document.getElementById(detail.target.id)?.querySelector(".cq-bookmark-btn, [role=alert]")?.focus({ preventScroll: true });
     }
   });

@@ -192,7 +192,7 @@
           {{ activity_card(activity, show_cta=false, compact=true, cover_index=loop.index0, gallery=gallery,
                            authed=is_authenticated|default(false), csrf_token=csrf_token|default(''),
                            csrf_field_name=csrf_field_name|default('csrf_token'),
-                           is_tracked=(activity.id in (tracked_activity_ids|default([])))) }}
+                           participation=(bookmarks|default({})).get(activity.id)) }}
         {% endfor %}
       </div>
 

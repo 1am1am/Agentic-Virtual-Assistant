@@ -80,8 +80,23 @@
 .cq-detail-description > details { margin: 0; border-top: 1px solid var(--cq-rule); }
 .cq-detail-description > details > summary, .cq-detail-more > summary {
   padding-block: var(--cq-s4); margin: 0;
-  color: var(--cq-action-deep); font-weight: 600; font-size: var(--cq-text-sm);
+  color: var(--cq-ink); font-weight: 600; font-size: var(--cq-text-md);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--cq-s3);
 }
+.cq-detail-description > details > summary::after, .cq-detail-more > summary::after {
+  content: "+"; background: none; color: var(--cq-ink); line-height: 1;
+  font-size: 1.375rem; font-weight: 400; width: auto; height: auto; transform: none;
+}
+.cq-detail-description > details[open] > summary::after, .cq-detail-more[open] > summary::after {
+  content: "−";
+}
+.cq-detail-description > details[open] > summary, .cq-detail-description > details > summary:hover {
+  color: var(--cq-action-deep);
+}
+.cq-detail-description > details[open] { padding-bottom: var(--cq-s4); }
+.cq-detail-description > .cq-detail-secondary { border-bottom: 1px solid var(--cq-rule); }
+.cq-detail-description .cq-detail-facts > .activity-section { border: 0; padding-top: var(--cq-s4); }
+.cq-detail-description .cq-detail-facts :is(h2, summary, small) { color: var(--cq-muted); font-size: var(--cq-text-sm); }
 .cq-detail-description .activity-summary-section { padding: 0 0 var(--cq-s5); border: none; }
 .cq-detail-description h2 { font-size: 1.125rem; }
 .cq-detail-side .cq-conflict-note { font-size: var(--cq-text-xs); color: var(--cq-muted); }
@@ -200,7 +215,7 @@
 .cq-detail-more > .partial-slot { margin-block-start: var(--cq-s3); }
 
 /* The two galleries share the same filters and activity layout. */
-main.container.catalog-page {
+main.container.catalog-page, main.container:has(> .tracker-page) {
   width: min(calc(100% - 2 * var(--cq-gallery-gutter)), var(--cq-gallery-width));
   max-inline-size: var(--cq-gallery-width);
   padding-block-start: var(--cq-s4);

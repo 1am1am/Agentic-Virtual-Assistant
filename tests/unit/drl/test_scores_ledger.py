@@ -220,8 +220,13 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
 
     client = TestClient(test_app)
 
+    monkeypatch.setattr(web.profile_service, "get_term_by_id", lambda db, term_id: None)
+    monkeypatch.setattr(web.profile_service, "list_academic_years", lambda db, year: ["2026-2027"])
     dash = client.get(f"/dashboard?term_id={tid}")
     assert dash.status_code == 200
+    assert 'action="/dashboard/term"' in dash.text
+    assert 'class="cq-progress-legend"' not in dash.text
+    assert 'data-tier-col="current" class="is-tier-col-active"' in dash.text
     assert "Đã xác nhận" in dash.text
     assert "Tự nhập" in dash.text
     assert "Tiềm năng" in dash.text

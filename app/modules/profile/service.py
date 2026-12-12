@@ -14,12 +14,14 @@ timetable text (timetable.py), never profiles, slots or calendar data (IO-57).
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import UUID
 
 import yaml
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.contracts.activity import ActivityDTO
@@ -188,6 +190,90 @@ def get_term_for(db: Session, when: datetime | None) -> TermDTO:
         return get_current_term(db)
     term = _term_covering(db, timeutil.to_local(when).date())
     return _term_dto(term) if term is not None else get_current_term(db)
+
+
+_TERM_CODE_RE = re.compile(r"^(\d{4})-(\d{4})-(HK[123])$")
+_ACADEMIC_YEAR_RE = re.compile(r"^(\d{4})-(\d{4})$")
+
+
+def parse_term_code(code: str, fallback_day: date | None = None) -> tuple[str, str]:
+    """Read the semester and academic year, including terms with a custom code."""
+    match = _TERM_CODE_RE.fullmatch(code.strip())
+    if not match:
+        day = fallback_day or timeutil.to_local(timeutil.now()).date()
+        code = _default_term_for(day)[0]
+    year, semester = code.rsplit("-", 1)
+    return semester, year
+
+
+def get_term_by_id(db: Session, term_id: UUID) -> TermDTO | None:
+    """Return ``TermDTO`` for ``term_id`` or ``None`` if absent."""
+    row = db.get(Term, term_id)
+    return _term_dto(row) if row is not None else None
+
+
+def _period_day(semester: str, academic_year: str) -> date:
+    """Validate the period and return a date within the standard HCMUS semester."""
+    sem = semester.strip().upper()
+    if sem not in {"HK1", "HK2", "HK3"}:
+        raise ValidationError(
+            message_vi="Học kỳ không hợp lệ (chọn HK1, HK2 hoặc HK3).",
+            details={"semester": semester},
+        )
+    ym = _ACADEMIC_YEAR_RE.match(academic_year.strip())
+    if not ym:
+        raise ValidationError(
+            message_vi="Năm học không hợp lệ (định dạng YYYY-YYYY).",
+            details={"academic_year": academic_year},
+        )
+    start_year, end_year = int(ym.group(1)), int(ym.group(2))
+    if end_year != start_year + 1 or start_year < 2000 or start_year > 2100:
+        raise ValidationError(
+            message_vi="Năm học phải là hai năm liên tiếp (ví dụ 2026-2027).",
+            details={"academic_year": academic_year},
+        )
+
+    return {
+        "HK1": date(start_year, 10, 1),
+        "HK2": date(end_year, 3, 1),
+        "HK3": date(end_year, 8, 1),
+    }[sem]
+
+
+def find_term_by_period(db: Session, semester: str, academic_year: str) -> TermDTO | None:
+    """Look up existing semesters, including imported terms with custom codes."""
+    day = _period_day(semester, academic_year)
+    code = _default_term_for(day)[0]
+    existing = db.scalars(select(Term).where(Term.code == code)).first()
+    if existing:
+        return _term_dto(existing)
+    covering = _term_covering(db, day)
+    if covering and parse_term_code(covering.code, covering.start_date) == parse_term_code(code):
+        return _term_dto(covering)
+    return None
+
+
+def get_or_create_term_by_period(db: Session, semester: str, academic_year: str) -> TermDTO:
+    """Reuse a ledger period or create a non-current semester after an explicit selection."""
+    existing = find_term_by_period(db, semester, academic_year)
+    if existing:
+        return existing
+    code, name, start, end = _default_term_for(_period_day(semester, academic_year))
+    # Concurrent selections share a period without changing anyone's current semester.
+    db.execute(
+        insert(Term)
+        .values(code=code, name=name, start_date=start, end_date=end, is_current=False)
+        .on_conflict_do_nothing(index_elements=[Term.code])
+    )
+    return _term_dto(db.scalars(select(Term).where(Term.code == code)).one())
+
+
+def list_academic_years(db: Session, base_year: int) -> list[str]:
+    """Return sorted academic year strings around ``base_year`` plus any seeded term years."""
+    years = {f"{y}-{y + 1}" for y in range(base_year - 5, base_year + 2)}
+    for term in db.scalars(select(Term)).all():
+        years.add(parse_term_code(term.code, term.start_date)[1])
+    return sorted(years)
 
 
 def resolve_term(db: Session, user_id: UUID) -> TermDTO:

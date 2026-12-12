@@ -2,14 +2,14 @@
    Context: groups ([(status, label, [ParticipationDTO])]), activities (id -> ActivityDTO), evidence (pid -> items),
    status_labels, role_labels, show_add_to_calendar. #}
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="/static/css/m8.css?v={{ asset_versions['m8.css'] if asset_versions is defined else 'dev' }}"><link rel="stylesheet" href="/static/css/personal.css?v={{ asset_versions['personal.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/catalog.css?v={{ asset_versions['catalog.css'] if asset_versions is defined else 'dev' }}"><link rel="stylesheet" href="/static/css/m8.css?v={{ asset_versions['m8.css'] if asset_versions is defined else 'dev' }}"><link rel="stylesheet" href="/static/css/personal.css?v={{ asset_versions['personal.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block title %}Theo dõi hoạt động{% endblock %}
 {% block content %}
 <main class="container">
-<div class="tracker-page cq-personal">
+<div class="tracker-page cq-personal catalog-page">
 <header class="cq-page-head">
   <h1>Theo dõi</h1>
-  <p>Cập nhật trạng thái tham gia và lưu minh chứng của bạn.</p>
+
 </header>
 {% set any_items = groups | map(attribute=2) | map("length") | sum %}
 {% if any_items %}
@@ -29,7 +29,9 @@
     </div>
   </div>
 {% endif %}
-{% set visible = namespace(first=true) %}
+<div class="catalog-results-section">
+<div class="activity-cards-list">
+{% set gallery = namespace(recent=[]) %}
 {% for status, label, items in groups %}
   <section data-tracker-group="{{ status }}"{% if not items %} hidden{% endif %}>
     <h2 class="visually-hidden">{{ label }} (<span data-tracker-count>{{ items | length }}</span>)</h2>
@@ -37,12 +39,12 @@
       {% set activity = activities.get(p.activity.id) %}
       {% set evidence_items = evidence.get(p.id, []) %}
       {% set error = None %}
-      {% set expanded = visible.first %}
       {% include "tracker/item.html" %}
-      {% set visible.first = false %}
     {% endfor %}
   </section>
 {% endfor %}
+</div>
+</div>
 </div>
 </main>
 {% endblock %}

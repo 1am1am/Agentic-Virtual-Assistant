@@ -202,11 +202,17 @@
   <details class="cq-detail-facts">
   <summary>Chi tiết và nguồn thông tin</summary>
   <div class="cq-detail-provenance">
+    {% set sources = field_sources|default({}) %}
+    {% if sources.get('status') and sources.get('title') == sources.get('summary') == sources.get('status') %}
+      <small>Trạng thái, tiêu đề và mô tả · {{ field_source(sources.get('title')) }}</small>
+      {% if activity.status and activity.status != "published" %}{{ status_badge(activity.status) }}{% endif %}
+    {% else %}
     <div class="activity-status-bar">
       {% if activity.status %}{{ status_badge(activity.status) }}{% endif %}
       {{ field_source(field_sources.get('status') if field_sources is defined else none) }}
     </div>
     <small>Nguồn thông tin tiêu đề: {{ field_source(field_sources.get('title') if field_sources is defined else none) }} · Nguồn mô tả: {{ field_source(field_sources.get('summary') if field_sources is defined else none) }}</small>
+    {% endif %}
   </div>
   <!-- Facts definition list -->
   <details class="activity-section activity-facts-section">
@@ -496,12 +502,12 @@
         </dd>
       </div>
     </dl>
+    {% if not activity.sessions %}<small>Chưa có thông tin các buổi hoạt động.</small>{% endif %}
   </details>
 
-  <!-- Sessions detail section -->
+  {% if activity.sessions %}
   <section class="activity-section activity-sessions-section" aria-label="Các buổi hoạt động">
     <h2>Các buổi hoạt động</h2>
-    {% if activity.sessions %}
       <ol class="sessions-list">
         {% for session in activity.sessions %}
           <li class="session-item">
@@ -529,15 +535,13 @@
           </li>
         {% endfor %}
       </ol>
-    {% else %}
-      <p class="text-muted">Chưa có thông tin các buổi hoạt động.</p>
-    {% endif %}
     <div class="field-provenance">
       <small>Nguồn thông tin các buổi: {{ field_source(field_sources.get('sessions') if field_sources is defined else none) }}</small>
     </div>
   </section>
 
-  <!-- Sources & Links section -->
+  {% endif %}
+  {% if source_link_items or activity.canonical_url %}
   <section class="activity-section activity-sources-section" aria-label="Nguồn bài viết và liên kết">
     <h2>Nguồn bài viết &amp; Liên kết</h2>
     {% if source_link_items %}
@@ -558,10 +562,9 @@
       {% else %}
         <p><span class="unsafe-url-text">{{ activity.canonical_url }}</span></p>
       {% endif %}
-    {% else %}
-      <p class="text-muted">Không có thông tin nguồn bài viết.</p>
     {% endif %}
   </section>
+  {% endif %}
 
   </details>
   <!-- Independent HTMX Partial Slots -->

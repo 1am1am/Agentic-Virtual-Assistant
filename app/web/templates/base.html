@@ -97,43 +97,20 @@
                 </span>
                 <button type="button" class="outline site-user-close" aria-label="Đóng menu tài khoản">{{ icon("x") }}</button>
               </li>
-              <li class="site-user-featured">
-                <a href="/submit"{% if path == "/submit" or path.startswith("/submit/") %} aria-current="page"{% endif %}>
-                  {{ nav_icon("send") }}
-                  <span>Gửi hoạt động</span>
-                </a>
-              </li>
+              <li><a href="/profile"{% if path == "/profile" or path.startswith("/profile/") %} aria-current="page"{% endif %}><span>Hồ sơ</span></a></li>
+              <li><a href="/dashboard"{% if path == "/dashboard" or path.startswith("/dashboard/") %} aria-current="page"{% endif %}><span>Điểm rèn luyện</span></a></li>
               <li>
-                <a href="/submissions"{% if path == "/submissions" or path.startswith("/submissions/") %} aria-current="page"{% endif %}>
-                  <span>Bài đã gửi</span>
-                </a>
+                <details class="site-posts"{% if path.split('/')[1] in ('submit', 'submissions', 'tasks') %} open{% endif %}>
+                  <summary>Bài viết của tôi</summary>
+                  <ul>
+                    <li><a href="/submit"{% if path == "/submit" or path.startswith("/submit/") %} aria-current="page"{% endif %}><span>Gửi hoạt động</span></a></li>
+                    <li><a href="/submissions"{% if path == "/submissions" or path.startswith("/submissions/") %} aria-current="page"{% endif %}><span>Bài đã gửi</span></a></li>
+                    <li><a href="/tasks"{% if path == "/tasks" or path.startswith("/tasks/") %} aria-current="page"{% endif %}><span>Cần kiểm tra</span></a></li>
+                  </ul>
+                </details>
               </li>
-              <li class="site-user-sep" role="separator"></li>
-              <li>
-                <a href="/account"{% if path == "/account" or path.startswith("/account/") %} aria-current="page"{% endif %}>
-                  <span>Tài khoản</span>
-                </a>
-              </li>
-              <li>
-                <a href="/profile"{% if path == "/profile" or path.startswith("/profile/") %} aria-current="page"{% endif %}>
-                  <span>Hồ sơ</span>
-                </a>
-              </li>
-              <li>
-                <a href="/tasks"{% if path == "/tasks" or path.startswith("/tasks/") %} aria-current="page"{% endif %}>
-                  <span>Cần kiểm tra</span>
-                </a>
-              </li>
-              <li>
-                <a href="/dashboard"{% if path == "/dashboard" or path.startswith("/dashboard/") %} aria-current="page"{% endif %}>
-                  <span>Điểm rèn luyện</span>
-                </a>
-              </li>
-              <li>
-                <a href="/regulation"{% if path == "/regulation" or path.startswith("/regulation/") %} aria-current="page"{% endif %}>
-                  <span>Quy định điểm rèn luyện</span>
-                </a>
-              </li>
+              <li><a href="/account"{% if path == "/account" or path.startswith("/account/") %} aria-current="page"{% endif %}><span>Tài khoản</span></a></li>
+              <li><a href="/regulation"{% if path == "/regulation" or path.startswith("/regulation/") %} aria-current="page"{% endif %}><span>Quy định điểm rèn luyện</span></a></li>
               {% if is_admin|default(false) %}
               <li>
                 <a href="/admin"{% if path == "/admin" or path.startswith("/admin/") %} aria-current="location"{% endif %}>

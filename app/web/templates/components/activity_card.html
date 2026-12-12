@@ -42,7 +42,7 @@
   <img src="{{ cover_paths[cover] }}" alt="" width="720" height="480"{% if index > 3 %} loading="lazy"{% endif %}>
 {% endmacro %}
 
-{% macro activity_card(activity, extras=None, show_cta=None, compact=false, cover_index=0, gallery=none, authed=false, csrf_token='', csrf_field_name='csrf_token', is_tracked=false) %}
+{% macro activity_card(activity, extras=None, show_cta=None, compact=false, cover_index=0, gallery=none, authed=false, csrf_token='', csrf_field_name='csrf_token', participation=none, show_bookmark=true, venue=none) %}
 {% set render_cta = (extras is none) if show_cta is none else show_cta %}
 {% set start_str = none %}
 {% if activity.start_at is not none and not (activity.schedule_postponed | default(false)) %}
@@ -79,15 +79,15 @@
           <span>Chưa rõ thời gian</span>
         {% endif %}
       </div>
-      {% if activity.status == "published" %}
-        {% with activity_id=activity.id, participation=none, is_authenticated=authed %}
+      {% if show_bookmark and activity.status == "published" %}
+        {% with activity_id=activity.id, is_authenticated=authed %}
           {% include "components/bookmark_button.html" %}
         {% endwith %}
       {% endif %}
     </div>
     <p class="activity-card__place">
       <span class="visually-hidden">Địa điểm</span>
-      {{ (activity.campus_code | campus_label) if activity.campus_code else 'Chưa rõ địa điểm' }}
+      {{ venue or ((activity.campus_code | campus_label) if activity.campus_code else 'Chưa rõ địa điểm') }}
     </p>
     {% if activity.registration_deadline is not none %}
       <p class="activity-card__deadline">Hạn đăng ký {{ (activity.registration_deadline | vn_datetime).split(', ', 1)[-1] }}</p>

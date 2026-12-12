@@ -3,13 +3,11 @@
 {% set activity = rec.activity %}
 {% set interest_matches = activity.tags | select("in", user_interest_tags) | list %}
 {% call activity_card(activity, show_cta=false, compact=true, cover_index=cover_index, gallery=gallery,
-                      authed=is_authenticated|default(false), csrf_token=csrf_token|default(''),
+                      participation=(bookmarks|default({})).get(activity.id), authed=is_authenticated|default(false), csrf_token=csrf_token|default(''),
                       csrf_field_name=csrf_field_name|default('csrf_token')) %}
   <div class="cq-discovery-card-score">
     {% if rec.useful_gain.max > 0 %}
-      <span class="badge cq-discovery-gain">
-        +{{ rec.useful_gain.min | points }}{% if rec.useful_gain.max != rec.useful_gain.min %}–{{ rec.useful_gain.max | points }}{% endif %} ĐRL · Ước tính
-      </span>
+      <span class="cq-discovery-gain" title="Điểm rèn luyện ước tính">+{{ rec.useful_gain.min | points }}{% if rec.useful_gain.max != rec.useful_gain.min %}–{{ rec.useful_gain.max | points }}{% endif %} điểm</span>
     {% endif %}
     {% if rec.conflict.status == "conflict" or rec.conflict.status == "partial" %}
       <span class="badge cq-discovery-card-warning">
@@ -23,8 +21,9 @@
   </div>
 
   <details class="cq-discovery-reasons"{% if reasons_open %} open{% endif %}>
-    <summary>Lý do và tùy chọn<img src="/static/icons/discovery/down.svg" width="15" height="15" alt=""></summary>
+    <summary><span>Lý do và tùy chọn</span><img src="/static/icons/discovery/down.svg" width="15" height="15" alt=""></summary>
     <div class="cq-discovery-reasons-copy">
+      {% if rec.useful_gain.max > 0 %}<p>Điểm cộng là ước tính.</p>{% endif %}
       {% for warning in rec.warnings_vi %}<p class="cq-discovery-warning-copy">{{ warning }}</p>{% endfor %}
       {% for reason in rec.reasons_vi %}<p>{{ reason }}</p>{% endfor %}
     </div>

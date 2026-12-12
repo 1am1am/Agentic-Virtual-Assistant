@@ -10,7 +10,7 @@ from datetime import timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 import app.modules.catalog.service as catalog_service
@@ -21,8 +21,9 @@ import app.modules.tracker.service as tracker_service
 from app.contracts.common import CurrentUser
 from app.contracts.drl import CategoryDTO, RegulationDTO, RuleDTO, ScoreEntryDTO, ScoreSummary
 from app.contracts.enums import ActivityField, ScoreSource, ScoreStage, TermScope, ValueSource
+from app.core import timeutil
 from app.core.deps import get_db, require_admin, require_user
-from app.core.errors import AppError
+from app.core.errors import AppError, ValidationError
 from app.core.templating import templates
 from app.modules.drl.evaluation import get_current_evaluation
 from app.modules.drl.scores import (
@@ -34,6 +35,12 @@ from app.modules.drl.scores import (
     set_target,
     update_score_entry,
 )
+
+_SEMESTER_OPTIONS: list[tuple[str, str]] = [
+    ("HK1", "Học kỳ 1"),
+    ("HK2", "Học kỳ 2"),
+    ("HK3", "Học kỳ hè"),
+]
 
 router = APIRouter(tags=["drl"])
 
@@ -246,19 +253,51 @@ def drl_panel_partial(
     )
 
 
+@router.post("/dashboard/term")
+def select_dashboard_term(
+    semester: str = Form(...),
+    academic_year: str = Form(...),
+    _user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db, scope="function"),
+) -> RedirectResponse:
+    """Open a score ledger without changing the active semester for other pages."""
+    today = timeutil.to_local(timeutil.now()).date()
+    if academic_year not in profile_service.list_academic_years(db, today.year):
+        raise ValidationError("Hãy chọn một năm học trong danh sách.")
+    term = profile_service.get_or_create_term_by_period(db, semester, academic_year)
+    return RedirectResponse(f"/dashboard?term_id={term.id}", status_code=303)
+
+
 @router.get("/dashboard", response_class=HTMLResponse)
 def drl_dashboard(
     request: Request,
+    semester: str | None = Query(default=None),
+    academic_year: str | None = Query(default=None),
     term_id: UUID | None = Query(default=None),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Render the student's ĐRL score dashboard for a term (PRO-02, PRO-03, TRK-02)."""
-    resolved_term_id = _resolve_term_id(db, term_id)
+    error_vi: str | None = None
+    if term_id is None and semester and academic_year:
+        term_dto = profile_service.find_term_by_period(db, semester, academic_year)
+        if not term_dto:
+            raise ValidationError("Chưa có bảng điểm cho học kỳ này.")
+        resolved_term_id = term_dto.id
+    else:
+        resolved_term_id = _resolve_term_id(db, term_id)
+        term_dto = profile_service.get_term_by_id(db, resolved_term_id)
+
+    today = timeutil.to_local(timeutil.now()).date()
+    selected_semester, selected_academic_year = profile_service.parse_term_code(
+        getattr(term_dto, "code", "") or "",
+        fallback_day=term_dto.start_date if term_dto else today,
+    )
+    academic_year_options = profile_service.list_academic_years(db, today.year)
+
     reg = _get_active_regulation(db)
     summary: ScoreSummary | None = None
     entries: list[ScoreEntryDTO] = []
-    error_vi: str | None = None
 
     if reg is None:
         error_vi = "Chưa có quy định ĐRL được kích hoạt."
@@ -275,6 +314,10 @@ def drl_dashboard(
         {
             "user": user,
             "term_id": resolved_term_id,
+            "selected_semester": selected_semester,
+            "selected_academic_year": selected_academic_year,
+            "semester_options": _SEMESTER_OPTIONS,
+            "academic_year_options": academic_year_options,
             "regulation": reg,
             "summary": summary,
             "entries": entries,
@@ -314,7 +357,7 @@ def create_score_entry(
     source_type: ScoreSource = Form(ScoreSource.SELF_REPORTED),
     note: str | None = Form(default=None),
     user: CurrentUser = Depends(require_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> HTMLResponse:
     """Add a self-reported or official score entry and trigger HTMX refresh."""
     try:
@@ -350,7 +393,7 @@ def edit_score_entry(
     points: float = Form(...),
     note: str | None = Form(default=None),
     user: CurrentUser = Depends(require_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> HTMLResponse:
     """Update an existing score entry and trigger HTMX refresh."""
     try:
@@ -375,7 +418,7 @@ def remove_score_entry(
     entry_id: UUID,
     term_id: UUID = Form(...),
     user: CurrentUser = Depends(require_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> HTMLResponse:
     """Delete a score entry and trigger HTMX refresh."""
     try:
@@ -400,7 +443,7 @@ def update_target(
     term_id: UUID = Form(...),
     target_total: float = Form(...),
     user: CurrentUser = Depends(require_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> HTMLResponse:
     """Save the student's ĐRL target for the term and trigger HTMX refresh."""
     try:

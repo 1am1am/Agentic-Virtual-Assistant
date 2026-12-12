@@ -155,7 +155,7 @@ main.cq-discovery-home .cq-discovery-home-head {
 /* Recommendation-specific explanations under the shared activity preview. */
 .cq-discovery-card-score { display: flex; flex-wrap: wrap; gap: var(--cq-s1) var(--cq-s3); }
 .cq-discovery-card-score .badge { padding: 0; font-size: var(--cq-text-xs); border: 0; background: transparent; }
-.cq-discovery-gain { color: var(--cq-success); }
+.cq-discovery-gain { color: var(--cq-action); font-size: var(--cq-text-sm); font-weight: 600; }
 .cq-discovery-card-warning { color: var(--cq-warning-ink); }
 .cq-discovery-reasons { margin: 0; }
 .cq-discovery-reasons summary {
@@ -168,7 +168,7 @@ main.cq-discovery-home .cq-discovery-home-head {
   font-size: var(--cq-text-xs);
   font-weight: 500;
 }
-.cq-discovery-reasons summary:hover { text-decoration: underline; text-underline-offset: .22em; }
+.cq-discovery-reasons summary:hover { color: var(--cq-action); }
 .cq-discovery-reasons summary::after { content: none; }
 .cq-discovery-reasons summary::-webkit-details-marker { display: none; }
 .cq-discovery-reasons summary img { transition: transform 180ms var(--cq-ease); }

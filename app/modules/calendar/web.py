@@ -375,6 +375,8 @@ def calendar_activity_modal(
         selected_session = matched[0]
 
     participation = tracker_service.get_participation_for_activity(db, user.id, activity_id)
+    if participation and tracker_service.is_removed_bookmark(participation):
+        participation = None
     evaluation = drl_service.get_current_evaluations(db, [activity_id]).get(activity_id)
     selected_ids = (
         [selected_session.id]

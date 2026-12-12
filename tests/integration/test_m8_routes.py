@@ -236,19 +236,31 @@ def test_tracking_feedback_is_inline_and_only_confirmed_after_post(setup) -> Non
     existing = client.get(f"/partials/track-button/{activity.id}")
     assert "Đang theo dõi" in existing.text
     assert "Đã thêm vào Theo dõi" not in existing.text
-    assert "data-track-form" not in existing.text
+    assert 'aria-label="Bỏ theo dõi"' in existing.text
 
 
-def test_gallery_bookmark_returns_a_link_or_an_inline_conflict(setup) -> None:
+def test_gallery_bookmark_is_reversible_or_shows_an_inline_conflict(setup) -> None:
     client, _, _ = setup
     activity = register(make_activity())
     saved = client.post(f"/tracker/track/{activity.id}?variant=bookmark", headers=HX)
     assert saved.status_code == 200
     assert saved.headers["HX-Trigger"] == "participationChanged"
     assert f'id="bookmark-btn-{activity.id}"' in saved.text
-    assert 'href="/tracker#p-' in saved.text
+    assert 'aria-label="Bỏ theo dõi"' in saved.text
     assert "Đã thêm vào Theo dõi" in saved.text
-    assert "<form" not in saved.text
+    pid = client.get("/tracker").text.split('id="p-')[1].split('"')[0]
+    path = f"/tracker/track/{activity.id}?variant=bookmark"
+    for _ in range(2):
+        removed = client.post(path, headers=HX, data={"remove": "true"})
+        assert removed.status_code == 200
+        assert 'aria-label="Theo dõi nhanh hoạt động"' in removed.text
+        assert "Bạn chưa theo dõi hoạt động nào" in client.get("/tracker").text
+        assert "Đang theo dõi" not in client.get(f"/partials/track-button/{activity.id}").text
+    assert "Đã thêm vào Theo dõi" in client.post(path, headers=HX).text
+    assert f'id="p-{pid}"' in client.get("/tracker").text
+    client.post(f"/tracker/{pid}/transition", headers=HX, data={"to_status": "planned"})
+    assert client.post(path, headers=HX, data={"remove": "true"}).status_code == 409
+    assert "Dự định tham gia" in client.get("/tracker").text
 
     cancelled = register(make_activity(status="cancelled"))
     failed = client.post(f"/tracker/track/{cancelled.id}?variant=bookmark", headers=HX)

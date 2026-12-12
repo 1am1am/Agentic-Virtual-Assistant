@@ -482,10 +482,14 @@ def catalog_list(
         invalid_date_range=invalid_date_range,
         today=today,
     )
-    context["tracked_activity_ids"] = (
-        {p.activity.id for p in tracker_service.list_participations(db, _user.id)}
+    context["bookmarks"] = (
+        {
+            p.activity.id: p
+            for p in tracker_service.list_participations(db, _user.id)
+            if not tracker_service.is_removed_bookmark(p)
+        }
         if _user is not None
-        else set()
+        else {}
     )
     return templates.TemplateResponse(
         request, "catalog/list.html", context, status_code=422 if invalid_date_range else 200

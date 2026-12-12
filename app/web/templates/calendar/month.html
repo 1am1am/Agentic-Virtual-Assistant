@@ -25,8 +25,8 @@
       <div id="calendar-mobile-today"></div>
 
 
-      <details class="cq-cal-enhanced-filters">
-        <summary>Chọn nội dung hiển thị</summary>
+      <details class="cq-cal-enhanced-filters" open>
+        <summary>Hiển thị trên lịch</summary>
         <section class="cq-panel cq-cal-controls" aria-label="Lọc nội dung lịch">
     <form id="calendar-filter-form"
           class="cq-cal-filter-form"
@@ -35,6 +35,7 @@
           hx-get="/calendar"
           hx-target="#calendar-grid-region"
           hx-swap="innerHTML"
+          hx-sync="this:replace"
           hx-trigger="change">
       <input type="hidden" id="calendar-month-input" name="month" value="{{ grid.bounds.current_month }}">
       <input type="hidden" name="layers_submitted" value="1">
@@ -42,22 +43,13 @@
         {% for code, label in layer_options %}
           <label class="cq-cal-filter-chip cq-cal-filter-chip--{{ code }}">
             <input type="checkbox" name="layers" value="{{ code }}"{% if code in active_layers %} checked{% endif %}>
-            <span class="cq-cal-layer-dot cq-cal-layer-dot--{{ code }}" aria-hidden="true"></span>
             <span>{{ label }}</span>
           </label>
         {% endfor %}
-        <button type="submit" class="secondary outline cq-cal-filter-submit">Áp dụng</button>
+        <noscript><button type="submit">Cập nhật lịch</button></noscript>
       </div>
     </form>
 
-    <ul class="cq-cal-legend" aria-label="Chú giải màu sắc">
-      <li><span class="cq-cal-legend-swatch cq-cal-pill--c1" aria-hidden="true"></span>C1 Nội quy</li>
-      <li><span class="cq-cal-legend-swatch cq-cal-pill--c2" aria-hidden="true"></span>C2 Học tập</li>
-      <li><span class="cq-cal-legend-swatch cq-cal-pill--c3" aria-hidden="true"></span>C3 Phong trào</li>
-      <li><span class="cq-cal-legend-swatch cq-cal-pill--c4" aria-hidden="true"></span>C4 Cộng đồng</li>
-      <li><span class="cq-cal-legend-swatch cq-cal-pill--c5" aria-hidden="true"></span>C5 Đoàn thể</li>
-      <li><span class="cq-cal-legend-swatch cq-cal-pill--busy" aria-hidden="true"></span>Lịch bận</li>
-    </ul>
         </section>
       </details>
 

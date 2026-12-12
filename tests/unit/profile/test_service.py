@@ -35,6 +35,24 @@ def test_current_term_is_created_once_when_not_seeded(env, db, clock) -> None:
     assert service.get_current_term(db).id == first.id
 
 
+def test_ledger_switch_preserves_current_term_and_reuses_history(db, clock) -> None:
+    current = service.get_current_term(db)
+    past = service.get_or_create_term_by_period(db, "HK2", "2025-2026")
+    summer = service.get_or_create_term_by_period(db, "HK3", "2025-2026")
+    assert service.get_or_create_term_by_period(db, "HK2", "2025-2026").id == past.id
+    assert service.get_current_term(db) == current
+    assert not past.is_current and not summer.is_current
+    assert past.end_date == date(2026, 6, 30)
+    assert summer.start_date == date(2026, 7, 1)
+    assert service.parse_term_code(past.code) == ("HK2", "2025-2026")
+    assert service.parse_term_code("custom", summer.start_date) == ("HK3", "2025-2026")
+    assert "2025-2026" in service.list_academic_years(db, 2035)
+    with pytest.raises(ValidationError):
+        service.get_or_create_term_by_period(db, "HK1", "2025-2027")
+    with pytest.raises(ValidationError):
+        service.get_or_create_term_by_period(db, "HK4", "2025-2026")
+
+
 def test_resolve_term_prefers_profile_choice(env, db, clock) -> None:
     user = env.user()
     other = Term(

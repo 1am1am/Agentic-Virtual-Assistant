@@ -190,13 +190,18 @@ def test_user_menu_has_a_post_logout_form_with_the_csrf_field() -> None:
     assert summary.find(class_="cq-avatar").get_text(strip=True) == "MA"
     labels = [a.get_text(strip=True) for a in menu.find_all("a")]
     assert labels == [
+        "Hồ sơ",
+        "Điểm rèn luyện",
         "Gửi hoạt động",
         "Bài đã gửi",
-        "Tài khoản",
-        "Hồ sơ",
         "Cần kiểm tra",
-        "Điểm rèn luyện",
+        "Tài khoản",
         "Quy định điểm rèn luyện",
+    ]
+    assert [a["href"] for a in menu.select("details.site-posts a")] == [
+        "/submit",
+        "/submissions",
+        "/tasks",
     ]
     assert menu.find("a", href="/submit").get_text(strip=True) == "Gửi hoạt động"
     assert menu.find("a", href="/account").get_text(strip=True) == "Tài khoản"
