@@ -78,8 +78,9 @@ def recent_activity_changes(
     *,
     since: datetime,
     until: datetime,
+    limit: int | None = 3,
 ) -> list[DeliveredNotification]:
-    """Return up to three latest delivered changes in the student's current plans."""
+    """Return the latest delivered change per requested activity for one owner."""
     if not activity_ids:
         return []
     newest_per_activity = (
@@ -106,6 +107,7 @@ def recent_activity_changes(
         .join(newest_per_activity, Notification.id == newest_per_activity.c.id)
         .where(newest_per_activity.c.position == 1)
         .order_by(Notification.delivered_at.desc(), Notification.id.desc())
-        .limit(3)
     )
+    if limit is not None:
+        stmt = stmt.limit(limit)
     return [DeliveredNotification(_to_dto(row), row.delivered_at) for row in db.scalars(stmt)]

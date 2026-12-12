@@ -594,3 +594,63 @@ def test_quick_week_with_fresh_then_expired_google_snapshot(
     stale = student.get(WEEK)
     assert "Chưa đủ dữ liệu" in stale.text
     assert "Hoạt động kiểm tra lịch Google" not in stale.text
+
+
+def test_today_prioritizes_unread_schedule_changes_for_the_owner(
+    onboard: Callable[[str], TestClient],
+    session_factory: sessionmaker[Session],
+) -> None:
+    a, b = onboard(A), onboard(B)
+    now = timeutil.now()
+    with session_factory.begin() as db:
+        activity = _activity(db, "Workshop vừa đổi giờ", _at(9))
+        aid = _uid(db, A)
+        _plan(db, aid, activity)
+        notice = _notification(aid, activity.id, "Workshop có lịch mới", now)
+        db.add(notice)
+        db.flush()
+        activity_id, notice_id = activity.id, notice.id
+
+    panel = BeautifulSoup(a.get("/").text, "html.parser").select_one("#assistant-result")
+    assert panel is not None and "Kế hoạch có thay đổi" in panel.text
+    assert panel.select_one(f'a[href="/tracker/review/{activity_id}"]') is not None
+    assert panel.select_one('a[href="/assistant/recent-changes"]') is not None
+    assert "Kế hoạch có thay đổi" not in b.get("/").text
+    today = a.get("/assistant/today", headers=HX)
+    assert today.status_code == 200 and "<html" not in today.text
+    with session_factory.begin() as db:
+        notice = db.get(Notification, notice_id)
+        assert notice.read_at is None
+        notice.read_at = now
+    assert "Kế hoạch có thay đổi" not in a.get("/assistant/today", headers=HX).text
+
+
+def test_assistant_followups_refine_and_restore_the_active_filters(
+    onboard: Callable[[str], TestClient],
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+) -> None:
+    a = onboard(A)
+    _busy(a, csrf_for, 12, 15)
+    with session_factory.begin() as db:
+        _activity(db, "Workshop thứ Ba", _at(8, 13))
+        _activity(db, "Workshop thứ Bảy", _at(12, 0))
+        _activity(db, "Workshop tuần sau", _at(14))
+    base = a.get(WEEK, headers=HX)
+    assert "Workshop thứ Ba" in base.text and "Workshop thứ Bảy" in base.text
+    follow = BeautifulSoup(base.text, "html.parser").find("a", string="Chỉ xem cuối tuần")["href"]
+    weekend = a.get(follow, headers=HX)
+    assert "Workshop thứ Bảy" in weekend.text and "Workshop thứ Ba" not in weekend.text
+    assert "Workshop tuần sau" not in weekend.text
+    assert "Cuối tuần" in weekend.text and "12/12/2026" in weekend.text
+    drl = BeautifulSoup(weekend.text, "html.parser").find("a", string="Ưu tiên ĐRL")["href"]
+    prioritized = a.get(drl)
+    assert prioritized.status_code == 200 and "<html" in prioritized.text
+    assert "Chưa tìm thấy hoạt động hợp lịch có ĐRL hữu ích" in prioritized.text
+    assert "Ưu tiên ĐRL" in prioritized.text
+    reset = BeautifulSoup(prioritized.text, "html.parser").find("a", string="Bỏ ưu tiên ĐRL")[
+        "href"
+    ]
+    assert "window=weekend" in reset
+    assert "Workshop thứ Bảy" in a.get(reset).text
+    assert a.get(f"{WEEK}?window=bad", headers=HX).status_code == 422

@@ -1,26 +1,14 @@
 {# Student home (/) | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
-{% from "recommendation/assistant_activity.html" import suggested_activity %}
 {% block title %}Trang chủ - CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/discovery.css') }}">{% endblock %}
+{% block scripts %}<script src="{{ asset_url('/static/js/assistant.js') }}" defer></script>{% endblock %}
 {% block content %}
 <main class="container cq-discovery-home">
   <h1>Dành cho bạn</h1>
 
   <div class="cq-discovery-home-grid">
-    <section class="cq-discovery-home-card cq-assistant-primary" aria-labelledby="home-assistant-title">
-      <h2 id="home-assistant-title">CampusQuest đề xuất</h2>
-      {% if suggestions.items %}
-        <p>{{ suggestions.schedule_source }}</p>
-        {{ suggested_activity(suggestions.items[0]) }}
-      {% elif not suggestions.schedule_source %}
-        <p>Chưa đủ dữ liệu để kiểm tra trùng lịch.</p>
-        <a href="/profile#busy-slots" role="button">Cập nhật lịch bận</a>
-      {% else %}
-        <p>Chưa tìm thấy đề xuất phù hợp trong 14 ngày tới.</p>
-        <a href="/recommendations">Xem thêm gợi ý</a>
-      {% endif %}
-    </section>
+    {% include "recommendation/assistant_questions.html" %}
     <section class="cq-discovery-home-card" aria-labelledby="home-upcoming-title">
       <h2 id="home-upcoming-title">Đã lên kế hoạch</h2>
       {% if next_plan %}
@@ -54,8 +42,6 @@
       {% endif %}
       <a href="/dashboard" role="button" class="outline cq-discovery-home-action">Mở bảng điểm</a>
     </section>
-
-    {% include "recommendation/assistant_questions.html" %}
 
     <div class="cq-discovery-home-links">
       <a href="/recommendations" class="cq-discovery-home-link">
