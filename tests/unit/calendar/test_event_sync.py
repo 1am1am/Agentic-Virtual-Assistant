@@ -415,3 +415,85 @@ def test_activity_url_uses_the_public_base_url(cal_env) -> None:
     activity_id = uuid.uuid4()
     base = get_settings().public_base_url.rstrip("/")
     assert event_sync.activity_url(activity_id) == f"{base}/activities/{activity_id}"
+
+
+# ------------------------------------------------------------------ per-activity label
+
+
+def _label(db, uid, activity) -> str:
+    return service.get_activity_sync_label(db, uid, activity.id)
+
+
+def _set_states(db, uid, *states: str) -> None:
+    for row, state in zip(_links(db, uid), states, strict=True):
+        row.state = state
+    db.commit()
+
+
+def test_label_is_off_when_not_connected(cal_env, db) -> None:
+    assert _label(db, cal_env.user(), _timed()) == "off"
+
+
+def test_label_is_none_without_links(cal_env, db, fake) -> None:
+    assert _label(db, _enabled_user(cal_env, db), _timed()) == "none"
+
+
+def test_label_follows_the_link_state(cal_env, db, fake, cal_clock) -> None:
+    uid = _enabled_user(cal_env, db)
+    activity = _timed()
+    event_sync.reconcile(db, uid, activity, None)
+    db.commit()
+    assert _label(db, uid, activity) == "pending"
+    _push(cal_clock)
+    assert _label(db, uid, activity) == "synced"
+    _set_states(db, uid, event_sync.STATE_USER_DELETED)
+    assert _label(db, uid, activity) == "user_deleted"
+    _set_states(db, uid, event_sync.STATE_PENDING_DELETE)
+    assert _label(db, uid, activity) == "none"
+
+
+def test_label_pending_wins_over_synced_with_two_sessions(cal_env, db, fake) -> None:
+    uid = _enabled_user(cal_env, db)
+    s1 = make_session(vn(2026, 11, 20, 9), vn(2026, 11, 20, 11))
+    s2 = make_session(vn(2026, 11, 21, 9), vn(2026, 11, 21, 11))
+    activity = make_activity(sessions=[s1, s2])
+    event_sync.reconcile(db, uid, activity, None)
+    db.commit()
+    _set_states(db, uid, event_sync.STATE_SYNCED, event_sync.STATE_PENDING_UPSERT)
+    assert _label(db, uid, activity) == "pending"
+
+
+def test_label_ignores_other_students(cal_env, db, fake) -> None:
+    other = _enabled_user(cal_env, db)
+    me = _enabled_user(cal_env, db)
+    activity = _timed()
+    event_sync.reconcile(db, other, activity, None)
+    db.commit()
+    assert _label(db, other, activity) == "pending"
+    assert _label(db, me, activity) == "none"
+
+
+def test_label_of_an_activity_cancelled_after_sync(cal_env, db, fake, cal_clock) -> None:
+    uid = _enabled_user(cal_env, db)
+    cal_id = db.get(CalendarConnection, uid).app_calendar_id
+    activity = _timed()
+    event_sync.reconcile(db, uid, activity, None)
+    db.commit()
+    _push(cal_clock)
+    cancelled = activity.model_copy(update={"status": "cancelled"})
+    event_sync.reconcile(db, uid, cancelled, None)
+    db.commit()
+    [link] = _links(db, uid)
+    assert _label(db, uid, cancelled) == "pending"
+    _push(cal_clock)
+    assert "[Đã hủy]" in fake.events[(cal_id, link.google_event_id)]["summary"]
+    assert _label(db, uid, cancelled) == "synced"
+
+
+def test_label_of_a_cancelled_activity_without_a_link(cal_env, db, fake) -> None:
+    uid = _enabled_user(cal_env, db)
+    cancelled = _timed(status="cancelled")
+    event_sync.reconcile(db, uid, cancelled, None)
+    db.commit()
+    assert _links(db, uid) == []
+    assert _label(db, uid, cancelled) == "none"

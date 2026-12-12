@@ -1,11 +1,19 @@
-{# 'Thêm vào Google Calendar' buttons | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (T7.7) #}
+{# 'Thêm vào Google Calendar' buttons | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (T7.7, Plan 7b) #}
 <div class="cq-add-to-calendar">
-  {% if auto_synced %}
-    <p class="cq-muted"><small>Đã tự đồng bộ vào lịch CampusQuest</small>{% for entry in entries %}{% if entry.link %} · <a href="{{ entry.ics_url }}">Tải .ics{% if entries|length > 1 %} ({{ entry.label }}){% endif %}</a>{% endif %}{% endfor %}</p>
+  {% if cancelled %}
+    {% if sync_label in ("synced", "pending") %}
+      <p class="cq-muted"><small>Sự kiện trong lịch CampusQuest đã được đánh dấu [Đã hủy] và tắt nhắc.</small></p>
+    {% else %}
+      <p class="cq-muted"><small>Hoạt động đã bị hủy nên không thêm vào lịch.</small></p>
+    {% endif %}
+  {% elif sync_label in ("synced", "pending") %}
+    <p class="cq-muted"><small>{% if sync_label == "synced" %}Đã tự đồng bộ vào lịch CampusQuest{% else %}Đang chờ đồng bộ vào lịch CampusQuest (thường trong vài phút).{% endif %}</small>{% for entry in entries %}{% if entry.link %} · <a href="{{ entry.ics_url }}">Tải .ics{% if entries|length > 1 %} ({{ entry.label }}){% endif %}</a>{% endif %}{% endfor %}</p>
   {% elif not has_any_link %}
+    {% if sync_label == "user_deleted" %}<p class="cq-muted"><small>Bạn đã xóa sự kiện này khỏi Google Calendar nên app không tạo lại.</small></p>{% endif %}
     <button type="button" class="secondary outline" disabled>Thêm vào Google Calendar</button>
     <p class="cq-muted"><small>Chưa rõ thời gian nên chưa thể thêm vào lịch.</small></p>
   {% else %}
+    {% if sync_label == "user_deleted" %}<p class="cq-muted"><small>Bạn đã xóa sự kiện này khỏi Google Calendar nên app không tạo lại.</small></p>{% endif %}
     <div class="cq-add-to-calendar-actions">
       {% for entry in entries %}
         {% if entry.link or entry.day_link %}

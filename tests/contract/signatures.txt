@@ -16,6 +16,7 @@ app.modules.calendar.service.disconnect(db: 'Session', user_id: 'UUID', *, delet
 app.modules.calendar.service.enable_event_sync(db: 'Session', user_id: 'UUID', *, _access_token: 'str | None' = None) -> 'None'
 app.modules.calendar.service.event_sync_user_ids(db: 'Session', user_ids: 'Sequence[UUID]') -> 'set[UUID]'
 app.modules.calendar.service.finish_oauth(db: 'Session', user_id: 'UUID', code: 'str', state: 'str', expected_state: 'str', code_verifier: 'str', purpose: 'str' = 'connect') -> 'CalendarConnectionDTO'
+app.modules.calendar.service.get_activity_sync_label(db: 'Session', user_id: 'UUID', activity_id: 'UUID') -> 'ActivitySyncLabel'
 app.modules.calendar.service.get_connection(db: 'Session', user_id: 'UUID') -> 'CalendarConnectionDTO | None'
 app.modules.calendar.service.get_event_sync_status(db: 'Session', user_id: 'UUID') -> 'EventSyncStatus | None'
 app.modules.calendar.service.get_reminder_rules(db: 'Session', user_id: 'UUID') -> 'tuple[ReminderRule, ...]'

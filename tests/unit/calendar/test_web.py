@@ -19,6 +19,7 @@ from app.core.deps import csrf_protect, get_db, require_user
 from app.core.errors import CalendarAuthExpiredError, CalendarUnavailableError
 from app.core.templating import templates
 from app.main import create_app
+from app.models.calendar import CalendarEventLink
 from app.modules.calendar import google_client
 from app.modules.calendar import web as calendar_web
 from tests.unit.calendar.conftest import CalEnv, make_activity, make_session, vn
@@ -450,15 +451,14 @@ def test_settings_card_shows_state_retry_and_never_leaks_ids_or_tokens(sync_web)
     assert retry.headers["location"] == "/calendar/settings?notice=event_sync_retry"
 
 
-def test_partial_hides_the_google_link_when_auto_sync_is_on(
-    sync_web, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    client, users, *_ = sync_web
+def _partial_html(client, users, env, monkeypatch, *, state=None, **over) -> str:
+    """Render the add-to-calendar partial for a fake participation; optionally seed one link."""
     act = make_activity(
         title="Workshop",
         start_at=vn(2026, 11, 28, 8),
         end_at=vn(2026, 11, 28, 10),
         start_has_time=True,
+        **over,
     )
     pid = uuid4()
     monkeypatch.setattr(
@@ -476,14 +476,101 @@ def test_partial_hides_the_google_link_when_auto_sync_is_on(
         )(),
     )
     monkeypatch.setattr(calendar_web.catalog_service, "get_activity", lambda db, aid, **kw: act)
-    manual = client.get(f"/partials/add-to-calendar/{pid}")
-    assert "calendar.google.com/calendar/render" in manual.text
+    if state is not None:
+        session = env.session()
+        session.add(
+            CalendarEventLink(
+                user_id=users.current.id,
+                activity_id=act.id,
+                session_key="-",
+                google_event_id="a" * 52,
+                state=state,
+            )
+        )
+        session.commit()
+        session.close()
+    return client.get(f"/partials/add-to-calendar/{pid}").text
 
+
+def _sync_on(client) -> None:
     _connect(client)
     _follow(client, client.post("/calendar/event-sync/enable"))
-    auto = client.get(f"/partials/add-to-calendar/{pid}")
-    assert "calendar.google.com/calendar/render" not in auto.text
-    assert "Đã tự đồng bộ" in auto.text
+
+
+def test_partial_offers_the_manual_buttons_when_sync_is_off_or_has_no_link(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    off = _partial_html(client, users, env, monkeypatch)
+    assert "calendar.google.com/calendar/render" in off
+    _sync_on(client)
+    none = _partial_html(client, users, env, monkeypatch)
+    assert "calendar.google.com/calendar/render" in none
+    assert "Đã tự đồng bộ" not in none
+
+
+def test_partial_says_synced_and_keeps_the_ics_link(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    _sync_on(client)
+    html = _partial_html(client, users, env, monkeypatch, state="synced")
+    assert "Đã tự đồng bộ vào lịch CampusQuest" in html
+    assert "Tải .ics" in html
+    assert "calendar.google.com/calendar/render" not in html
+
+
+def test_partial_says_pending_while_the_push_is_waiting(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    _sync_on(client)
+    html = _partial_html(client, users, env, monkeypatch, state="pending_upsert")
+    assert "Đang chờ đồng bộ" in html
+    assert "Đã tự đồng bộ" not in html
+    assert "Tải .ics" in html
+
+
+def test_partial_offers_the_button_again_after_the_student_deleted_the_event(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    _sync_on(client)
+    html = _partial_html(client, users, env, monkeypatch, state="user_deleted")
+    assert "Bạn đã xóa sự kiện này" in html
+    assert "calendar.google.com/calendar/render" in html
+
+
+def test_partial_for_a_cancelled_activity_without_an_event(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    _sync_on(client)
+    html = _partial_html(client, users, env, monkeypatch, status="cancelled")
+    assert "Hoạt động đã bị hủy nên không thêm vào lịch" in html
+    for text in ("Đã tự đồng bộ", "Tải .ics", "Thêm vào Google Calendar"):
+        assert text not in html
+
+
+def test_partial_for_a_cancelled_activity_with_a_synced_event(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    _sync_on(client)
+    html = _partial_html(client, users, env, monkeypatch, status="cancelled", state="synced")
+    assert "đã được đánh dấu [Đã hủy]" in html
+    assert "Tải .ics" not in html
+    assert "Đã tự đồng bộ" not in html
+
+
+def test_partial_for_a_cancelled_activity_when_sync_is_off(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    html = _partial_html(client, users, env, monkeypatch, status="cancelled")
+    assert "Hoạt động đã bị hủy" in html
+    assert "calendar.google.com" not in html
+    assert "Tải .ics" not in html
 
 
 def test_event_sync_routes_need_csrf_and_are_per_user(web_setup) -> None:

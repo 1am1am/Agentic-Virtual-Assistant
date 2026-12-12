@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
@@ -455,6 +456,21 @@ def event_sync_user_ids(db: Session, user_ids: Sequence[UUID]) -> set[UUID]:
 def is_event_sync_active(db: Session, user_id: UUID) -> bool:
     """[service][read] True when this student's automatic sync is on and working."""
     return user_id in event_sync_user_ids(db, [user_id])
+
+
+ActivitySyncLabel = Literal["off", "none", "pending", "synced", "user_deleted"]
+
+
+def get_activity_sync_label(db: Session, user_id: UUID, activity_id: UUID) -> ActivitySyncLabel:
+    """[service][read] How this activity stands in the student's CampusQuest calendar."""
+    states = event_sync.activity_link_states(db, user_id, activity_id)
+    if not states:
+        return "none" if is_event_sync_active(db, user_id) else "off"
+    if event_sync.STATE_PENDING_UPSERT in states:
+        return "pending"
+    if event_sync.STATE_SYNCED in states:
+        return "synced"
+    return "user_deleted"
 
 
 def get_reminder_rules(db: Session, user_id: UUID) -> tuple[ReminderRule, ...]:

@@ -20,7 +20,13 @@ from app.contracts.activity import ActivityDTO, ActivitySearchQuery, ActivitySum
 from app.contracts.calendar import CalendarInfo
 from app.contracts.common import CurrentUser, Interval
 from app.contracts.drl import EvaluationDTO
-from app.contracts.enums import CalendarStatus, DRLBasis, IntervalKind, ParticipationStatus
+from app.contracts.enums import (
+    ActivityStatus,
+    CalendarStatus,
+    DRLBasis,
+    IntervalKind,
+    ParticipationStatus,
+)
 from app.contracts.recommendation import RecommendationFilters, RecommendationItem
 from app.contracts.tracker import ParticipationDTO
 from app.core import timeutil
@@ -965,9 +971,13 @@ def add_to_calendar_partial(
     activity = catalog_service.get_activity(db, participation.activity.id, viewer_user_id=user.id)
     url = activity_url(activity.id)
 
+    cancelled = activity.status == ActivityStatus.CANCELLED
+    sync_label = service.get_activity_sync_label(db, user.id, activity.id)
     selected = set(participation.selected_session_ids)
     chosen: list[SessionDTO | None] = (
-        [session for session in activity.sessions if not selected or session.id in selected]
+        []
+        if cancelled
+        else [session for session in activity.sessions if not selected or session.id in selected]
         if activity.sessions
         else [None]
     )
@@ -993,7 +1003,8 @@ def add_to_calendar_partial(
             "activity": activity,
             "entries": entries,
             "has_any_link": has_any_link,
-            "auto_synced": service.is_event_sync_active(db, user.id),
+            "cancelled": cancelled,
+            "sync_label": sync_label,
         },
     )
 
