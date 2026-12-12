@@ -1,0 +1,15 @@
+<section class="cq-panel cq-assistant-questions" aria-labelledby="assistant-heading">
+  <h2 id="assistant-heading">Hỏi nhanh CampusQuest</h2>
+  <nav id="assistant-questions" aria-label="Câu hỏi thường gặp"
+       hx-target="#assistant-result" hx-indicator="#assistant-loading" hx-sync="#assistant-questions:replace">
+    <ul>
+      {% for key, label in assistant_questions.items() %}
+        <li><a href="/assistant/{{ key }}" hx-get="/assistant/{{ key }}">{{ label }}</a></li>
+      {% endfor %}
+    </ul>
+  </nav>
+  <p id="assistant-loading" class="htmx-indicator cq-assistant-loading" role="status">Đang lấy câu trả lời…</p>
+  <div id="assistant-result" aria-live="polite" aria-atomic="true">
+    {% if question is defined %}{% include "recommendation/assistant_answer.html" %}{% endif %}
+  </div>
+</section>

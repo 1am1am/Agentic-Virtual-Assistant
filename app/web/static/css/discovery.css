@@ -52,6 +52,28 @@
   line-height: 1.75rem;
 }
 
+.cq-assistant-primary {
+  grid-column: 1 / -1;
+  gap: var(--cq-s2);
+  background: var(--cq-tray-mint);
+}
+
+.cq-assistant-primary p,
+.cq-assistant-suggestion :is(h3, p) { margin: 0; overflow-wrap: anywhere; }
+
+.cq-assistant-suggestion { display: grid; gap: var(--cq-s2); align-items: start; }
+.cq-assistant-suggestion a[role="button"] { justify-self: start; }
+
+.cq-assistant-questions { grid-column: 1 / -1; min-inline-size: 0; overflow-wrap: anywhere; }
+.cq-assistant-questions nav ul { display: flex; flex-wrap: wrap; gap: var(--cq-s2); margin: 0; }
+.cq-assistant-questions nav li { padding: 0; }
+.cq-assistant-questions nav a { margin: 0; padding: var(--cq-s2); text-decoration: underline; }
+.cq-assistant-loading:not(.htmx-request) { display: none; }
+.cq-assistant-answer-list { display: grid; gap: var(--cq-s4); }
+.cq-assistant-answer-list h4 { margin: 0; }
+.cq-assistant-scores { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--cq-s2); }
+.cq-assistant-scores dd { margin: 0; font-variant-numeric: tabular-nums; }
+
 .cq-discovery-next-title {
   margin: 10px 0 0;
   color: var(--cq-ink);

@@ -139,6 +139,7 @@ def handle_activity_cancelled(db: Session, event: ActivityCancelled) -> int:
         payload = NotificationPayload(
             link=f"/activities/{activity.id}",
             revision_id=event.revision_id,
+            field=ActivityField.STATUS,
             activity_end_at=timing.activity_end(activity),
         )
         for user_id in recipients:

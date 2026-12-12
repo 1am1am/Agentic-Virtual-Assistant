@@ -37,6 +37,9 @@
             <h2>{{ item.title_vi }}</h2>
             <p>{{ item.message_vi }}</p>
             <footer>
+              {% if item.review_link %}
+                <a href="{{ item.review_link }}">Kiểm tra lại kế hoạch</a>
+              {% endif %}
               {% if item.link %}
                 <a href="{{ item.link }}">Xem chi tiết <img src="/static/figma/personal/right.svg" alt=""></a>
               {% endif %}

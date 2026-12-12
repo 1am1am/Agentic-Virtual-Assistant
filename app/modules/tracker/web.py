@@ -25,6 +25,7 @@ from app.core.errors import AppError, InvalidTransitionError, NotFoundError, Val
 from app.core.templating import templates
 from app.modules.calendar import service as calendar_service
 from app.modules.tracker import evidence, integrations, service, state_machine
+from app.modules.tracker.review import PlanReview
 from app.web.filters import register_filters
 
 logger = logging.getLogger(__name__)
@@ -123,6 +124,73 @@ def tracker_page(
         "evidence": {p.id: evidence.list_evidence(db, user.id, p.id) for p in items},
     }
     return _render(request, "tracker/list.html", context)
+
+
+def _render_review(
+    request: Request,
+    db: Session,
+    user: CurrentUser,
+    plan: PlanReview,
+    error: str | None = None,
+) -> HTMLResponse:
+    status = 409 if error else 200
+    end = max(
+        (slot.end_at or slot.start_at for slot in plan.selected if slot.start_at),
+        default=plan.activity.end_at or plan.activity.start_at,
+    )
+    response = _render(
+        request,
+        "tracker/review.html",
+        {
+            "user": user,
+            "plan": plan,
+            "error": error,
+            "google_current": end is not None
+            and calendar_service.busy_snapshot_covers(
+                calendar_service.get_connection(db, user.id),
+                timeutil.now(),
+                end,
+            ),
+        },
+        status=status,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+@router.get("/tracker/review/{activity_id}", response_class=HTMLResponse)
+def review_plan(
+    request: Request,
+    activity_id: UUID,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    return _render_review(request, db, user, service._review_plan(db, user.id, activity_id))
+
+
+@router.post("/tracker/review/{activity_id}", response_model=None)
+def confirm_review_session(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    activity_id: UUID,
+    session_id: UUID = Form(...),
+    version: str = Form(..., min_length=64, max_length=64),
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    try:
+        service._change_review_session(db, user.id, activity_id, session_id, version)
+    except InvalidTransitionError as exc:
+        db.rollback()
+        return _render_review(
+            request,
+            db,
+            user,
+            service._review_plan(db, user.id, activity_id),
+            exc.message_vi,
+        )
+    _push_calendar_soon(background_tasks, user.id)
+    return RedirectResponse(f"/tracker/review/{activity_id}", status_code=303)
 
 
 @router.post("/tracker/track/{activity_id}", response_model=None)
