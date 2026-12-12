@@ -20,6 +20,7 @@ from uuid import UUID, uuid4
 from pydantic import ValidationError as DTOValidationError
 from sqlalchemy import BigInteger, and_, bindparam, case, func, or_, select, text
 from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.dialects.postgresql import Insert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import InstanceState, Session, defer
 
@@ -50,7 +51,13 @@ from app.contracts.enums import (
     RevisionReason,
     ValueSource,
 )
-from app.contracts.events import ActivityMerged, ActivityPublished, DomainEvent
+from app.contracts.events import (
+    ActivityCancelled,
+    ActivityChanged,
+    ActivityMerged,
+    ActivityPublished,
+    DomainEvent,
+)
 from app.contracts.extraction import EligibilityConstraints, NormalizedActivity
 from app.core import timeutil
 from app.core.errors import InvalidStateError, NoticeTargetNotFoundError
@@ -1254,12 +1261,7 @@ def _apply_activity_changes(
         parent.updated_at = timestamp
     if clears_postponed and hasattr(parent, "schedule_postponed"):
         parent.schedule_postponed = False
-    _stage_revision(db, models, revision)
-    if models.server_defaults:
-        db.flush()
-        result = _revision_dto_from_row(revision)
-    io.publish(db, event)  # M1 queues/stamps; caller owns rollback on any propagated failure.
-    return result
+    return _record_schedule_revision(db, models, io, revision, result, event)
 
 
 def publish_activity(
@@ -1385,6 +1387,39 @@ def publish_activity(
     return result
 
 
+def _locked_schedule_target(
+    db: Session,
+    runtime: _CatalogReadRuntime,
+    io: _CatalogMutationIO,
+    requested_id: UUID,
+    actor_id: UUID | None,
+) -> Any:
+    """Lock a visible activity and require a published schedule before any write."""
+    assert io.invalid_state_error_factory is not None
+    models = runtime.models
+    stmt = (
+        _select_activity_by_id(models, requested_id, viewer_id=actor_id)
+        .options(defer(models.Activity.embedding))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    parent = db.scalars(stmt).one_or_none()
+    if parent is None:
+        _raise_activity_not_found(runtime)
+    identity = _snapshot_fields(parent, ("id", "created_by", "status"))
+    if identity["id"] != requested_id:
+        _raise_activity_not_found(runtime)
+    readable = _can_read_mutation_target(identity["status"], identity["created_by"], actor_id)
+    if not readable:
+        _raise_activity_not_found(runtime)
+    if identity["status"] != ActivityStatus.PUBLISHED:
+        error = io.invalid_state_error_factory()
+        if not isinstance(error, Exception):
+            raise TypeError("invalid_state_error_factory must return an exception")
+        raise error
+    return parent
+
+
 def set_cancelled(
     db: Session,
     actor_user_id: UUID | None,
@@ -1418,30 +1453,7 @@ def set_cancelled(
         _raise_edit_error(io, "Thông tin hủy hoạt động chưa hợp lệ.")
 
     models = runtime.models
-    stmt = (
-        _select_activity_by_id(models, requested_id, viewer_id=actor_id)
-        .options(defer(models.Activity.embedding))
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    parent = db.scalars(stmt).one_or_none()
-    if parent is None:
-        _raise_activity_not_found(runtime)
-    identity = _snapshot_fields(parent, ("id", "created_by", "status"))
-    if identity["id"] != requested_id:
-        _raise_activity_not_found(runtime)
-    readable = identity["status"] in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED) or (
-        identity["status"] == ActivityStatus.PENDING_CONFIRMATION
-        and actor_id is not None
-        and identity["created_by"] == actor_id
-    )
-    if not readable:
-        _raise_activity_not_found(runtime)
-    if identity["status"] != ActivityStatus.PUBLISHED:
-        error = io.invalid_state_error_factory()
-        if not isinstance(error, Exception):
-            raise TypeError("invalid_state_error_factory must return an exception")
-        raise error
+    parent = _locked_schedule_target(db, runtime, io, requested_id, actor_id)
 
     raw_sources = _snapshot_fields(parent, ("field_sources",))["field_sources"]
     if not isinstance(raw_sources, Mapping):
@@ -1489,12 +1501,7 @@ def set_cancelled(
     parent.updated_at = timestamp
     sources[ActivityField.STATUS.value] = val_source.value
     parent.field_sources = sources
-    _stage_revision(db, models, revision)
-    if models.server_defaults:
-        db.flush()
-        result = _revision_dto_from_row(revision)
-    io.publish(db, cancelled_event)
-    return result
+    return _record_schedule_revision(db, models, io, revision, result, cancelled_event)
 
 
 def set_postponed(
@@ -1533,30 +1540,7 @@ def set_postponed(
         _raise_edit_error(io, "Thông tin tạm hoãn hoạt động chưa hợp lệ.")
 
     models = runtime.models
-    stmt = (
-        _select_activity_by_id(models, requested_id, viewer_id=actor_id)
-        .options(defer(models.Activity.embedding))
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    parent = db.scalars(stmt).one_or_none()
-    if parent is None:
-        _raise_activity_not_found(runtime)
-    identity = _snapshot_fields(parent, ("id", "created_by", "status"))
-    if identity["id"] != requested_id:
-        _raise_activity_not_found(runtime)
-    readable = identity["status"] in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED) or (
-        identity["status"] == ActivityStatus.PENDING_CONFIRMATION
-        and actor_id is not None
-        and identity["created_by"] == actor_id
-    )
-    if not readable:
-        _raise_activity_not_found(runtime)
-    if identity["status"] != ActivityStatus.PUBLISHED:
-        error = io.invalid_state_error_factory()
-        if not isinstance(error, Exception):
-            raise TypeError("invalid_state_error_factory must return an exception")
-        raise error
+    parent = _locked_schedule_target(db, runtime, io, requested_id, actor_id)
 
     if _read_schedule_postponed(parent):
         return None
@@ -1608,13 +1592,7 @@ def set_postponed(
 
     parent.schedule_postponed = True
     parent.updated_at = timestamp
-    _stage_revision(db, models, revision)
-    if models.server_defaults:
-        db.flush()
-        result = _revision_dto_from_row(revision)
-        changed_event = _build_activity_changed(requested_id, result, actor_id)
-    io.publish(db, changed_event)
-    return result
+    return _record_schedule_revision(db, models, io, revision, result, changed_event)
 
 
 def reject_activity(
@@ -2169,6 +2147,52 @@ def _build_revision(
     return revision, result
 
 
+def _record_schedule_revision(
+    db: Session,
+    models: _CatalogModelsBundle,
+    io: _CatalogMutationIO,
+    revision: Any,
+    result: RevisionDTO,
+    event: ActivityChanged | ActivityCancelled,
+) -> RevisionDTO:
+    """Stage history and queue its event in the caller's transaction."""
+    _stage_revision(db, models, revision)
+    if models.server_defaults:
+        db.flush()
+        result = _revision_dto_from_row(revision)
+    io.publish(db, event)
+    return result
+
+
+def _source_refresh_statement(
+    models: _CatalogModelsBundle,
+    activity_id: UUID,
+    raw_id: UUID,
+    url: str | None,
+    timestamp: datetime,
+) -> Insert:
+    """Refresh one activity/source pair without duplicating that source link."""
+    source = models.ActivitySourceLink
+    return (
+        pg_insert(source)
+        .values(
+            id=uuid4(),
+            activity_id=activity_id,
+            raw_announcement_id=raw_id,
+            url=url,
+            **(
+                {}
+                if models.server_defaults
+                else {"first_seen_at": timestamp, "last_seen_at": timestamp}
+            ),
+        )
+        .on_conflict_do_update(
+            index_elements=[source.activity_id, source.raw_announcement_id],
+            set_={"last_seen_at": timestamp},
+        )
+    )
+
+
 def _resume_schedule_changes(
     existing: ActivityDTO,
     projected: ActivityDTO,
@@ -2252,12 +2276,14 @@ def _stage_content_edit(
     projected: ActivityDTO,
     changes: Sequence[FieldChange],
     timestamp: datetime,
+    *,
+    value_source: ValueSource = ValueSource.USER,
 ) -> None:
     """Stage an already validated edit; the caller owns commit and event queuing."""
     sources = dict(existing.field_sources)
     old_sessions = {session.id: session for session in session_rows}
     for change in changes:
-        sources[change.field] = ValueSource.USER
+        sources[change.field] = value_source
         if change.field == ActivityField.SESSIONS:
             kept = {session.id for session in projected.sessions}
             for session_id, row in old_sessions.items():
@@ -2626,6 +2652,7 @@ def _stage_notice_schedule(
         value_source=ValueSource.AI,
         source_raw_announcement_id=raw_id,
     )
+    event = _build_activity_changed(target.id, result, None)
     sources = dict(target.field_sources)
     for change in content_changes:
         for key, value in proposed[change.field].items():
@@ -2635,11 +2662,7 @@ def _stage_notice_schedule(
         target.schedule_postponed = False
     target.field_sources = sources
     target.updated_at = timestamp
-    _stage_revision(db, models, revision)
-    if models.server_defaults:
-        db.flush()
-        result = _revision_dto_from_row(revision)
-    io.publish(db, _build_activity_changed(target.id, result, None))
+    _record_schedule_revision(db, models, io, revision, result, event)
     return [change.field for change in changes]
 
 
@@ -3208,41 +3231,21 @@ def _upsert_published_scalar_same(
     if (
         identity["id"] != target_id
         or not isinstance(identity["id"], UUID)
-        or identity["status"]
-        not in (
-            ActivityStatus.PUBLISHED,
-            ActivityStatus.PENDING_CONFIRMATION,
-            ActivityStatus.PENDING_REVIEW,
+        or not _can_rank_dedup_candidate(
+            identity["status"], identity["created_by"], submitter_user_id
         )
         or (identity["created_by"] is not None and not isinstance(identity["created_by"], UUID))
     ):
         raise RuntimeError("SAME update target changed; retry integration is pending")
     is_sibling = _recheck_batch_match(db, models, parent, incoming, batch_raw_id)
-    if identity["status"] == ActivityStatus.PENDING_CONFIRMATION:
-        if submitter_user_id is None or identity["created_by"] != submitter_user_id:
-            raise RuntimeError("SAME update target changed; retry integration is pending")
-        if not is_sibling and not (canonical_url and canonical_url == parent.canonical_url):
-            raise RuntimeError("SAME update integration is pending: pending target lifecycle")
+    if identity["status"] == ActivityStatus.PENDING_CONFIRMATION and not (
+        is_sibling or (canonical_url and canonical_url == parent.canonical_url)
+    ):
+        raise RuntimeError("SAME update integration is pending: pending target lifecycle")
     if identity["status"] == ActivityStatus.PENDING_REVIEW:
         # Cross-source or repeat SAME match on a PENDING_REVIEW activity: record the new source link
         # for independent-source counting without leaking the pending row's fields as conflicts.
-        source = models.ActivitySourceLink
-        statement = pg_insert(source).values(
-            id=uuid4(),
-            activity_id=target_id,
-            raw_announcement_id=raw_id,
-            url=canonical_url,
-            **(
-                {}
-                if models.server_defaults
-                else {"first_seen_at": timestamp, "last_seen_at": timestamp}
-            ),
-        )
-        statement = statement.on_conflict_do_update(
-            index_elements=[source.activity_id, source.raw_announcement_id],
-            set_={"last_seen_at": timestamp},
-        )
-        db.execute(statement)
+        db.execute(_source_refresh_statement(models, target_id, raw_id, canonical_url, timestamp))
         parent.last_retrieved_at = timestamp
         db.flush()
         return UpsertOutcome(
@@ -3352,55 +3355,22 @@ def _upsert_published_scalar_same(
             else (bool(conflicts) or clean.is_cancellation_notice)
         ),
     )
-    source = models.ActivitySourceLink
-    statement = pg_insert(source).values(
-        id=uuid4(),
-        activity_id=target_id,
-        raw_announcement_id=raw_id,
-        url=canonical_url,
-        **(
-            {}
-            if models.server_defaults
-            else {"first_seen_at": timestamp, "last_seen_at": timestamp}
-        ),
-    )
-    statement = statement.on_conflict_do_update(
-        index_elements=[source.activity_id, source.raw_announcement_id],
-        set_={"last_seen_at": timestamp},
-    )
+    statement = _source_refresh_statement(models, target_id, raw_id, canonical_url, timestamp)
     # No content/source mutations until the full projection/history/outcome and
     # source statement are prepared. No public link_source clock/URL roundtrip.
     db.execute(statement)
-    child_by_id = {child.id: child for child in children}
-    for change in changes:
-        if change.field == ActivityField.SESSIONS:
-            kept = {session.id for session in projected.sessions}
-            for session_id, row in child_by_id.items():
-                if session_id not in kept:
-                    db.delete(row)
-            for position, session in enumerate(projected.sessions):
-                values = session.model_dump(mode="python")
-                row = child_by_id.get(session.id)
-                if row is None:
-                    db.add(
-                        models.ActivitySession(**values, activity_id=target_id, position=position)
-                    )
-                else:
-                    for column, value in values.items():
-                        if column != "id":
-                            setattr(row, column, value)
-                    row.position = position
-        else:
-            for column in FIELD_COLUMNS[change.field]:
-                value = getattr(projected, column)
-                setattr(
-                    parent, column, value if isinstance(value, datetime) else _to_json_value(value)
-                )
     if changes:
-        parent.field_sources = _to_json_value(projected.field_sources)
-        parent.updated_at = timestamp
-        if any(change.field in (ActivityField.TITLE, ActivityField.SUMMARY) for change in changes):
-            parent.embedding = None
+        _stage_content_edit(
+            db,
+            models,
+            parent,
+            children,
+            existing,
+            projected,
+            changes,
+            timestamp,
+            value_source=ValueSource.AI,
+        )
         _stage_revision(db, models, revision)
     if clears_postponed:
         parent.schedule_postponed = False
@@ -3820,24 +3790,7 @@ def _upsert_pending_review_same(
             needs_user_confirmation=False,
         )
 
-    source = models.ActivitySourceLink
-    statement = pg_insert(source).values(
-        id=uuid4(),
-        activity_id=target_id,
-        raw_announcement_id=raw_id,
-        url=canonical_url,
-        **(
-            {}
-            if models.server_defaults
-            else {"first_seen_at": timestamp, "last_seen_at": timestamp}
-        ),
-    )
-    db.execute(
-        statement.on_conflict_do_update(
-            index_elements=[source.activity_id, source.raw_announcement_id],
-            set_={"last_seen_at": timestamp},
-        )
-    )
+    db.execute(_source_refresh_statement(models, target_id, raw_id, canonical_url, timestamp))
     parent.last_retrieved_at = timestamp
     db.flush()
 
