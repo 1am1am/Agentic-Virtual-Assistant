@@ -26,6 +26,7 @@ from app.core.deps import get_db, require_user
 from app.core.errors import ValidationError
 from app.core.templating import templates
 from app.core.timeutil import LOCAL_TZ
+from app.core.urls import safe_next
 from app.modules.profile import integrations, onboarding, pages, schedule, service, timetable
 from app.web.filters import register_filters, tag_label, weekday_label
 
@@ -43,7 +44,6 @@ FORMAT_LABELS = [
     (ActivityFormat.HYBRID.value, "Kết hợp"),
 ]
 WEEKDAYS = [(n, weekday_label(n)) for n in range(7)]
-_SAFE_NEXT = ("/profile", "/onboarding?step=3", "/onboarding")
 
 
 def _names(vocab: str) -> dict[str, str]:
@@ -59,12 +59,6 @@ TAG_LABELS = [(t.value, tag_label(t.value)) for t in ActivityTag]
 
 def _is_htmx(request: Request) -> bool:
     return request.headers.get("HX-Request") == "true"
-
-
-def _safe_next(path: str | None, default: str) -> str:
-    # app.core.urls.safe_next (IO §14.3) does not list /profile, so the busy-slot forms keep this
-    # stricter local allowlist. TODO: Future update - M1 urls: use safe_next once /profile is allowed.
-    return path if path in _SAFE_NEXT else default
 
 
 def _render(
@@ -365,7 +359,7 @@ def add_busy_slot(
     db: Session = Depends(get_db),
 ) -> Response:
     """POST /profile/busy-slots — thêm lịch bận (HTMX: trả lại bảng lịch + busySlotsChanged)."""
-    next_path = _safe_next(next, "/profile")
+    next_path = safe_next(next, "/profile")
     try:
         slot = _parse_slot(kind, weekday, start_time, end_time, start_at, end_at, label)
         term = service.resolve_term(db, user.id)
@@ -389,7 +383,7 @@ def delete_busy_slot(
     db: Session = Depends(get_db),
 ) -> Response:
     """POST /profile/busy-slots/{id}/delete — xóa lịch bận của chính user (khác → 404)."""
-    next_path = _safe_next(next, "/profile")
+    next_path = safe_next(next, "/profile")
     service.delete_busy_slot(db, user.id, slot_id)
     if _is_htmx(request):
         return _slots_fragment(request, db, user, next_path, trigger="busySlotsChanged")
