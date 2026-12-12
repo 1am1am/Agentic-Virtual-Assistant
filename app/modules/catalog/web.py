@@ -45,6 +45,7 @@ from app.llm import gateway
 from app.llm.prompts import PromptError, load_prompt
 from app.llm.schema import LLMResult
 from app.modules.catalog import service
+from app.modules.catalog.search import _can_read_public_history
 from app.modules.catalog.summary import CHANGE_SUMMARY_PROMPT_VERSION, generate_change_summary
 from app.modules.drl.regulation import get_active_regulation
 
@@ -413,6 +414,7 @@ def build_catalog_detail_context(
 
     return {
         "activity": activity,
+        "show_public_history": _can_read_public_history(activity.status),
         "safe_registration_url": safe_reg,
         "safe_canonical_url": safe_canonical,
         "source_link_items": source_link_items,

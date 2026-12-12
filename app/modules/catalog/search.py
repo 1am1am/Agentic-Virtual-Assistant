@@ -43,33 +43,90 @@ _VN_FOLD_MAP = str.maketrans(dict(zip(_VN_FOLD_CHARS, ["d", "D", *([None] * 8)],
 # --- Read Visibility & Activity Queries ------------------------------------------------------
 
 
-def _activity_read_visibility_clause(
+_PUBLIC_READ_STATUSES = (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED)
+_OWNER_READ_STATUSES = (ActivityStatus.PENDING_CONFIRMATION, ActivityStatus.PENDING_REVIEW)
+_DEDUP_SHARED_STATUSES = (ActivityStatus.PUBLISHED, ActivityStatus.PENDING_REVIEW)
+_PENDING_CONFIRMATION_ONLY = (ActivityStatus.PENDING_CONFIRMATION,)
+
+
+def _visible_with_owner(
+    status: str,
+    created_by: UUID | None,
+    viewer: UUID | None,
+    everyone: tuple[ActivityStatus, ...],
+    owner_only: tuple[ActivityStatus, ...],
+) -> bool:
+    return status in everyone or (
+        status in owner_only and viewer is not None and created_by == viewer
+    )
+
+
+def _can_read_activity(status: str, created_by: UUID | None, viewer: UUID | None) -> bool:
+    """Ordinary Catalog reads allow public rows and the viewer's own pending rows."""
+    return _visible_with_owner(
+        status, created_by, viewer, _PUBLIC_READ_STATUSES, _OWNER_READ_STATUSES
+    )
+
+
+def _can_read_public_history(status: str) -> bool:
+    """Revisions and batch reads share published/cancelled visibility."""
+    return status in _PUBLIC_READ_STATUSES
+
+
+def _can_read_mutation_target(status: str, created_by: UUID | None, viewer: UUID | None) -> bool:
+    """Locked cancel, postpone and manual-merge targets have a narrower pending scope."""
+    return _visible_with_owner(
+        status, created_by, viewer, _PUBLIC_READ_STATUSES, _PENDING_CONFIRMATION_ONLY
+    )
+
+
+def _can_rank_dedup_candidate(status: str, created_by: UUID | None, submitter: UUID | None) -> bool:
+    """Pending review can be ranked internally without granting public read access."""
+    return _visible_with_owner(
+        status, created_by, submitter, _DEDUP_SHARED_STATUSES, _PENDING_CONFIRMATION_ONLY
+    )
+
+
+def _search_statuses(
+    *, include_cancelled: bool, cancelled_only: bool
+) -> tuple[ActivityStatus, ...]:
+    if cancelled_only:
+        return (ActivityStatus.CANCELLED,)
+    if include_cancelled:
+        return _PUBLIC_READ_STATUSES
+    return (ActivityStatus.PUBLISHED,)
+
+
+def _can_offer_duplicate_hint(status: str, created_by: UUID | None, submitter: UUID | None) -> bool:
+    """A pending review may count as an internal match without exposing it as a hint."""
+    return status != ActivityStatus.PENDING_REVIEW or (
+        submitter is not None and created_by == submitter
+    )
+
+
+def _visibility_clause(
     models: _CatalogModelsBundle,
     viewer_id: UUID | None,
+    everyone: tuple[ActivityStatus, ...],
+    owner_only: tuple[ActivityStatus, ...],
 ) -> ColumnElement[bool] | BinaryExpression:
-    """Build read-visibility clause for public catalog viewing.
+    activity = models.Activity
+    shared = activity.status.in_([status.value for status in everyone])
+    if viewer_id is None:
+        return shared
+    viewer = viewer_id if isinstance(viewer_id, UUID) else UUID(str(viewer_id))
+    owned = (
+        activity.status == owner_only[0].value
+        if len(owner_only) == 1
+        else activity.status.in_([status.value for status in owner_only])
+    )
+    return or_(shared, and_(owned, activity.created_by == viewer))
 
-    - published and cancelled activities are publicly readable.
-    - pending_confirmation is visible ONLY when viewer_id is not None AND created_by == viewer_id.
-    - viewer_id=None NEVER matches created_by IS NULL pending rows.
-    - draft and rejected are never readable.
-    """
-    public_statuses = [ActivityStatus.PUBLISHED.value, ActivityStatus.CANCELLED.value]
-    if viewer_id is not None:
-        v_id = viewer_id if isinstance(viewer_id, UUID) else UUID(str(viewer_id))
-        return or_(
-            models.Activity.status.in_(public_statuses),
-            and_(
-                models.Activity.status.in_(
-                    [
-                        ActivityStatus.PENDING_CONFIRMATION.value,
-                        ActivityStatus.PENDING_REVIEW.value,
-                    ]
-                ),
-                models.Activity.created_by == v_id,
-            ),
-        )
-    return models.Activity.status.in_(public_statuses)
+
+def _activity_read_visibility_clause(
+    models: _CatalogModelsBundle, viewer_id: UUID | None
+) -> ColumnElement[bool] | BinaryExpression:
+    return _visibility_clause(models, viewer_id, _PUBLIC_READ_STATUSES, _OWNER_READ_STATUSES)
 
 
 def _select_activity_by_id(
@@ -121,7 +178,7 @@ def _select_activities_by_ids(
         return select(models.Activity).where(false())
 
     validated_ids = [aid if isinstance(aid, UUID) else UUID(str(aid)) for aid in activity_ids]
-    public_statuses = [ActivityStatus.PUBLISHED.value, ActivityStatus.CANCELLED.value]
+    public_statuses = [status.value for status in _PUBLIC_READ_STATUSES]
     return select(models.Activity).where(
         models.Activity.id.in_(validated_ids),
         models.Activity.status.in_(public_statuses),
@@ -221,17 +278,14 @@ def _build_activity_search_predicates(
     """
     predicates: list[ColumnElement[bool] | BinaryExpression] = []
 
-    # 1. Status visibility
-    if cancelled_only:
-        predicates.append(models.Activity.status == ActivityStatus.CANCELLED.value)
-    elif query.include_cancelled:
-        predicates.append(
-            models.Activity.status.in_(
-                [ActivityStatus.PUBLISHED.value, ActivityStatus.CANCELLED.value]
-            )
-        )
+    statuses = _search_statuses(
+        include_cancelled=query.include_cancelled, cancelled_only=cancelled_only
+    )
+    status_column = models.Activity.status
+    if len(statuses) == 1:
+        predicates.append(status_column == statuses[0].value)
     else:
-        predicates.append(models.Activity.status == ActivityStatus.PUBLISHED.value)
+        predicates.append(status_column.in_([status.value for status in statuses]))
 
     # 2. Text search
     if query.text is not None:
@@ -477,29 +531,11 @@ def _select_recommendable_activities(
 
 
 def _dedup_candidate_visibility_clause(
-    models: _CatalogModelsBundle,
-    submitter_id: UUID | None,
+    models: _CatalogModelsBundle, submitter_id: UUID | None
 ) -> ColumnElement[bool] | BinaryExpression:
-    """Build candidate visibility clause for dedup matching (M06/DB9 + Plan 4A).
-
-    SEPARATE from public read visibility:
-    - Matches published activities and pending_review activities (for cross-user independent source
-      counting in hybrid mode; foreign pending_review candidates are never shown as POSSIBLE).
-    - Matches pending_confirmation activities ONLY for the same known submitter (created_by == submitter_id).
-    - EXCLUDES cancelled, draft, and rejected (B06 not enabled).
-    - submitter_id=None never matches NULL creator pending_confirmation rows.
-    """
-    shared_statuses = [ActivityStatus.PUBLISHED.value, ActivityStatus.PENDING_REVIEW.value]
-    if submitter_id is not None:
-        s_id = submitter_id if isinstance(submitter_id, UUID) else UUID(str(submitter_id))
-        return or_(
-            models.Activity.status.in_(shared_statuses),
-            and_(
-                models.Activity.status == ActivityStatus.PENDING_CONFIRMATION.value,
-                models.Activity.created_by == s_id,
-            ),
-        )
-    return models.Activity.status.in_(shared_statuses)
+    return _visibility_clause(
+        models, submitter_id, _DEDUP_SHARED_STATUSES, _PENDING_CONFIRMATION_ONLY
+    )
 
 
 def _select_canonical_url_candidate_ids(
