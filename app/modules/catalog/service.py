@@ -79,8 +79,14 @@ from app.modules.catalog.merge import (
     _validate_finite_recursive,
 )
 from app.modules.catalog.search import (
+    _can_offer_duplicate_hint,
+    _can_rank_dedup_candidate,
+    _can_read_activity,
+    _can_read_mutation_target,
+    _can_read_public_history,
     _count_canonical_url_candidates,
     _search_start_date_bounds,
+    _search_statuses,
     _select_activities_by_canonical_url,
     _select_activities_by_ids,
     _select_activity_by_id,
@@ -435,11 +441,7 @@ def get_activity(db: Session, activity_id: UUID, *, viewer_user_id: UUID | None)
     identity = _snapshot_fields(row, ("id", "status", "created_by"))
     # An identity-mapped object may contain unflushed state different from SQL.
     # Check that state too before fetching any private children.
-    readable = identity["status"] in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED) or (
-        identity["status"] in (ActivityStatus.PENDING_CONFIRMATION, ActivityStatus.PENDING_REVIEW)
-        and viewer_id is not None
-        and identity["created_by"] == viewer_id
-    )
+    readable = _can_read_activity(identity["status"], identity["created_by"], viewer_id)
     if identity["id"] != requested_id or not readable:
         _raise_activity_not_found(runtime)
     sessions = db.scalars(_select_activity_sessions(models, row.id)).all()
@@ -478,8 +480,7 @@ def get_activities(db: Session, ids: list[UUID]) -> list[ActivityDTO]:
     by_id = {
         value: row
         for value, row in by_id.items()
-        if _snapshot_fields(row, ("status",))["status"]
-        in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED)
+        if _can_read_public_history(_snapshot_fields(row, ("status",))["status"])
     }
     if not by_id:
         return []
@@ -683,13 +684,9 @@ def _search_activities(
         raise ValueError("Duplicate activity rows returned from search query")
 
     # Recheck loaded statuses against allowed statuses to prevent stale identity-map private-state exposure
-    allowed_statuses = (
-        (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED)
-        if query.include_cancelled
-        else (ActivityStatus.PUBLISHED,)
+    allowed_statuses = _search_statuses(
+        include_cancelled=query.include_cancelled, cancelled_only=cancelled_only
     )
-    if cancelled_only:
-        allowed_statuses = (ActivityStatus.CANCELLED,)
     for identity in identities:
         if identity["status"] not in allowed_statuses:
             raise ValueError("Activity in identity map has non-searchable status")
@@ -838,7 +835,7 @@ def _public_revisions(
 
     # Recheck actual returned parent id/status for dirty identity map as get_activity does.
     identity = _snapshot_fields(parent_row, ("id", "status"))
-    readable = identity["status"] in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED)
+    readable = _can_read_public_history(identity["status"])
     if identity["id"] != requested_id or not readable:
         _raise_activity_not_found(runtime)
 
@@ -2017,10 +2014,7 @@ def merge_into(
     if target_row is None:
         _raise_activity_not_found(runtime)
     identity = _snapshot_fields(target_row, ("created_by", "status"))
-    visible = identity["status"] in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED) or (
-        identity["status"] == ActivityStatus.PENDING_CONFIRMATION
-        and identity["created_by"] == actor
-    )
+    visible = _can_read_mutation_target(identity["status"], identity["created_by"], actor)
     if not visible:
         _raise_activity_not_found(runtime)
     ids = sorted([from_id, into_id])
@@ -2785,30 +2779,9 @@ def upsert_from_extraction(
                 batch_raw_id=batch_raw_id,
             )
     if not downgrade_pending_same:
-        # Privacy guard (Plan 4A): never show another user's PENDING_REVIEW activity as POSSIBLE.
-        non_foreign_pending_scored = [
-            item
-            for item in scored
-            if not (
-                item[2] == DuplicateDecision.POSSIBLE
-                and any(
-                    _snapshot_fields(getattr(row, "_mapping", row), ("id", "status", "created_by"))[
-                        "id"
-                    ]
-                    == item[0]
-                    and _snapshot_fields(getattr(row, "_mapping", row), ("status",))["status"]
-                    == ActivityStatus.PENDING_REVIEW
-                    and (
-                        submitter_user_id is None
-                        or _snapshot_fields(getattr(row, "_mapping", row), ("created_by",))[
-                            "created_by"
-                        ]
-                        != submitter_user_id
-                    )
-                    for row in rows
-                )
-            )
-        ]
+        non_foreign_pending_scored = _visible_duplicate_matches(
+            rows, scored, submitter_user_id, possible_only=True
+        )
         best = (
             min(
                 non_foreign_pending_scored,
@@ -2910,19 +2883,7 @@ def create_manual_activity(
         timestamp,
         fallback_on_missing_embedding=not use_embeddings,
     )
-    # Privacy guard (Plan 4A): never leak another user's PENDING_REVIEW activity in manual duplicate hints.
-    visible_scored = [
-        item
-        for item in scored
-        if not any(
-            _snapshot_fields(getattr(row, "_mapping", row), ("id",))["id"] == item[0]
-            and _snapshot_fields(getattr(row, "_mapping", row), ("status",))["status"]
-            == ActivityStatus.PENDING_REVIEW
-            and _snapshot_fields(getattr(row, "_mapping", row), ("created_by",))["created_by"]
-            != submitter_user_id
-            for row in rows
-        )
-    ]
+    visible_scored = _visible_duplicate_matches(rows, scored, submitter_user_id)
     best = (
         min(
             visible_scored,
@@ -2980,6 +2941,27 @@ def create_manual_activity(
     if event is not None:
         io.publish(db, event)
     return outcome
+
+
+def _visible_duplicate_matches(
+    rows: Sequence[Any],
+    scored: Sequence[tuple[UUID, SimilarityBreakdown, DuplicateDecision]],
+    submitter_user_id: UUID | None,
+    *,
+    possible_only: bool = False,
+) -> list[tuple[UUID, SimilarityBreakdown, DuplicateDecision]]:
+    hidden = set()
+    for row in rows:
+        identity = _snapshot_fields(getattr(row, "_mapping", row), ("id", "status", "created_by"))
+        if not _can_offer_duplicate_hint(
+            identity["status"], identity["created_by"], submitter_user_id
+        ):
+            hidden.add(identity["id"])
+    return [
+        item
+        for item in scored
+        if item[0] not in hidden or (possible_only and item[2] != DuplicateDecision.POSSIBLE)
+    ]
 
 
 def _only_batch_source_ids(
@@ -3105,13 +3087,8 @@ def _rank_upsert_candidates(
             raise ValueError("Malformed candidate identity")
         if not isinstance(identity["status"], str):
             raise ValueError("Malformed candidate status")
-        visible = identity["status"] in (
-            ActivityStatus.PUBLISHED,
-            ActivityStatus.PENDING_REVIEW,
-        ) or (
-            identity["status"] == ActivityStatus.PENDING_CONFIRMATION
-            and submitter_user_id is not None
-            and identity["created_by"] == submitter_user_id
+        visible = _can_rank_dedup_candidate(
+            identity["status"], identity["created_by"], submitter_user_id
         )
         if not visible:
             raise ValueError("Candidate visibility recheck failed")

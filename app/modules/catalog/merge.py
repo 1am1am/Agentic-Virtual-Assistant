@@ -165,6 +165,12 @@ def _get_existing_source(existing: ActivityDTO, field: ActivityField) -> ValueSo
     return source
 
 
+def _format_vietnam_datetime(value: JsonValue, *, has_time: bool = True) -> str:
+    """Use locale-safe ASCII patterns for every date in a revision or comparison."""
+    local = datetime.fromisoformat(str(value)).astimezone(VN_TZ)
+    return local.strftime("%H:%M %d/%m/%Y" if has_time else "%d/%m/%Y")
+
+
 def _format_conflict_display(
     field: ActivityField,
     payload: dict[str, JsonValue],
@@ -195,10 +201,8 @@ def _format_conflict_display(
         if start_iso is None:
             return "Chưa có"
         has_time = bool(payload.get("start_has_time", False))
-        dt = datetime.fromisoformat(str(start_iso)).astimezone(VN_TZ)
-        if has_time:
-            return dt.strftime("%H:%M %d/%m/%Y")
-        return dt.strftime("%d/%m/%Y") + " (cả ngày)"
+        displayed = _format_vietnam_datetime(start_iso, has_time=has_time)
+        return displayed if has_time else displayed + " (cả ngày)"
 
     if field == ActivityField.SESSIONS:
         sessions_list = payload.get("sessions")
@@ -211,10 +215,8 @@ def _format_conflict_display(
             s_label = s.get("label") or f"Buổi {idx}"
             s_time = "Chưa có thời gian"
             if s.get("start_at"):
-                s_dt = datetime.fromisoformat(str(s["start_at"])).astimezone(VN_TZ)
-                s_has_time = bool(s.get("start_has_time", False))
-                s_time = (
-                    s_dt.strftime("%H:%M %d/%m/%Y") if s_has_time else s_dt.strftime("%d/%m/%Y")
+                s_time = _format_vietnam_datetime(
+                    s["start_at"], has_time=bool(s.get("start_has_time", False))
                 )
             loc_items: list[str] = []
             if s.get("location_text"):
@@ -249,8 +251,7 @@ def _format_conflict_display(
         dt_val = payload.get(col)
         if dt_val is None:
             return "Chưa có"
-        dt = datetime.fromisoformat(str(dt_val)).astimezone(VN_TZ)
-        return dt.strftime("%H:%M %d/%m/%Y")
+        return _format_vietnam_datetime(dt_val)
 
     if field == ActivityField.TAGS:
         tags = payload.get("tags")

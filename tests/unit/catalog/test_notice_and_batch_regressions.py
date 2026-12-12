@@ -7,10 +7,11 @@ from pathlib import Path
 import pytest
 from sqlalchemy import func, select, update
 
-from app.contracts.enums import ActivityStatus, DuplicateDecision
+from app.contracts.enums import ActivityField, ActivityStatus, DuplicateDecision, ValueSource
+from app.contracts.events import ActivityChanged
 from app.contracts.extraction import ActivityNotice, ExtractionResult
 from app.core import events
-from app.models.catalog import Activity, ActivitySourceLink
+from app.models.catalog import Activity, ActivityRevision, ActivitySourceLink
 from app.models.ingestion import RawAnnouncement
 from app.modules.catalog import service
 
@@ -50,6 +51,82 @@ def _add_raw(db, owner, url=_URL):
     db.add(raw)
     db.flush()
     return raw.id
+
+
+def _seed_notice(db, owner, notice):
+    activity = Activity(
+        title=notice.title,
+        start_at=notice.notice.original_start_at,
+        start_has_time=True,
+        end_at=notice.notice.original_end_at,
+        canonical_url=_URL,
+        status=ActivityStatus.PUBLISHED,
+        confidence_level="high",
+        created_by=owner,
+    )
+    db.add(activity)
+    raw_id = _add_raw(db, owner)
+    return activity.id, raw_id
+
+
+def test_same_url_time_unknown_notice_stores_one_revision_and_event(owner, notice, session_factory):
+    sent = []
+    events.subscribe(ActivityChanged, sent.append)
+    with session_factory.begin() as db:
+        target_id, raw_id = _seed_notice(db, owner, notice)
+        outcome = service.upsert_from_extraction(
+            db, raw_id, notice, owner, _URL, batch_activity_count=1
+        )
+        assert outcome.activity_id == target_id
+        assert outcome.changed_fields == [ActivityField.START]
+        assert outcome.needs_user_confirmation is False
+        assert sent == []
+
+    with session_factory() as db:
+        target = db.get(Activity, target_id)
+        assert target.schedule_postponed is True
+        assert target.start_at == notice.notice.original_start_at
+        assert target.end_at == notice.notice.original_end_at
+        revision = db.scalars(select(ActivityRevision)).one()
+        assert revision.source_raw_announcement_id == raw_id
+        assert len(sent) == 1
+        assert sent[0].revision_id == revision.id
+        assert sent[0].changed_fields == outcome.changed_fields
+        assert sent[0].actor_user_id is None
+
+    with session_factory.begin() as db:
+        repeated = service.upsert_from_extraction(
+            db, raw_id, notice, owner, _URL, batch_activity_count=1
+        )
+        assert repeated.activity_id == target_id
+        assert repeated.changed_fields == []
+        assert repeated.needs_user_confirmation is False
+        assert db.scalar(select(func.count()).select_from(ActivityRevision)) == 1
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["other_url", "missing_original_dates", "batch_unknown", "batch_multiple"],
+)
+def test_no_date_notice_with_unconfirmed_target_keeps_existing_behavior(
+    owner, notice, session_factory, case
+):
+    incoming_url = _OTHER_URL if case == "other_url" else _URL
+    batch = {"batch_unknown": None, "batch_multiple": 2}.get(case, 1)
+    with session_factory.begin() as db:
+        target_id, raw_id = _seed_notice(db, owner, notice)
+        if case == "missing_original_dates":
+            notice = notice.model_copy(update={"notice": ActivityNotice(kind=notice.notice.kind)})
+        outcome = service.upsert_from_extraction(
+            db, raw_id, notice, owner, incoming_url, batch_activity_count=batch
+        )
+        assert outcome.activity_id == target_id
+        assert outcome.cancellation_conflict is True
+        assert outcome.needs_user_confirmation is True
+        assert outcome.changed_fields == []
+        assert db.get(Activity, target_id).schedule_postponed is False
+        assert db.scalar(select(func.count()).select_from(ActivityRevision)) == 0
 
 
 def _workshop(notice, *, pending=False):
@@ -158,6 +235,47 @@ def test_high_score_sibling_with_different_end_is_not_merged(owner, notice, sess
         assert outcome.decision == DuplicateDecision.DIFFERENT
         assert outcome.created and outcome.activity_id != original.activity_id
         assert db.get(Activity, original.activity_id).end_at == activity.end_at
+
+
+@pytest.mark.parametrize("end_minutes", [0, 30])
+def test_same_url_schedule_resume_records_start_even_when_start_unchanged(
+    owner, notice, session_factory, end_minutes
+):
+    original = notice.notice
+    assert original.original_start_at is not None and original.original_end_at is not None
+    new_end = original.original_end_at + timedelta(minutes=end_minutes)
+    resumed = notice.model_copy(
+        update={
+            "start_at": original.original_start_at,
+            "start_has_time": original.original_start_has_time,
+            "end_at": new_end,
+            "uncertain_fields": [],
+            "needs_user_confirmation": False,
+        }
+    )
+    sent = []
+    events.subscribe(ActivityChanged, sent.append)
+    with session_factory.begin() as db:
+        target_id, raw_id = _seed_notice(db, owner, notice)
+        target = db.get(Activity, target_id)
+        target.field_sources = {**target.field_sources, ActivityField.START.value: ValueSource.USER}
+        assert service.set_postponed(db, owner, target_id, raw_id) is not None
+    with session_factory.begin() as db:
+        outcome = service.upsert_from_extraction(
+            db, _add_raw(db, owner), resumed, owner, _URL, batch_activity_count=1
+        )
+        fields = [ActivityField.START] + ([ActivityField.END] if end_minutes else [])
+        assert outcome.changed_fields == fields
+        assert not outcome.needs_user_confirmation
+        assert len(sent) == 1
+    with session_factory() as db:
+        target = db.get(Activity, target_id)
+        assert target.schedule_postponed is False
+        assert target.start_at == original.original_start_at and target.end_at == new_end
+        assert target.field_sources[ActivityField.START] == ValueSource.USER
+        assert sent[1].changed_fields == fields
+        assert sent[1].changes[0].old["schedule_postponed"] is True
+        assert db.scalar(select(func.count()).select_from(ActivityRevision)) == 2
 
 
 @pytest.mark.parametrize("mode", ["open", "admin_review"])
