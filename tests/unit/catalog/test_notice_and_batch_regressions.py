@@ -5,9 +5,9 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
-from app.contracts.enums import ActivityField, ActivityStatus, DuplicateDecision
+from app.contracts.enums import ActivityField, ActivityStatus, DuplicateDecision, ValueSource
 from app.contracts.events import ActivityChanged
 from app.contracts.extraction import ActivityNotice, ExtractionResult
 from app.core import events
@@ -235,3 +235,77 @@ def test_high_score_sibling_with_different_end_is_not_merged(owner, notice, sess
         assert outcome.decision == DuplicateDecision.DIFFERENT
         assert outcome.created and outcome.activity_id != original.activity_id
         assert db.get(Activity, original.activity_id).end_at == activity.end_at
+
+
+@pytest.mark.parametrize("end_minutes", [0, 30])
+def test_same_url_schedule_resume_records_start_even_when_start_unchanged(
+    owner, notice, session_factory, end_minutes
+):
+    original = notice.notice
+    assert original.original_start_at is not None and original.original_end_at is not None
+    new_end = original.original_end_at + timedelta(minutes=end_minutes)
+    resumed = notice.model_copy(
+        update={
+            "start_at": original.original_start_at,
+            "start_has_time": original.original_start_has_time,
+            "end_at": new_end,
+            "uncertain_fields": [],
+            "needs_user_confirmation": False,
+        }
+    )
+    sent = []
+    events.subscribe(ActivityChanged, sent.append)
+    with session_factory.begin() as db:
+        target_id, raw_id = _seed_notice(db, owner, notice)
+        assert service.set_postponed(db, owner, target_id, raw_id) is not None
+    with session_factory.begin() as db:
+        outcome = service.upsert_from_extraction(
+            db, _add_raw(db, owner), resumed, owner, _URL, batch_activity_count=1
+        )
+        fields = [ActivityField.START] + ([ActivityField.END] if end_minutes else [])
+        assert outcome.changed_fields == fields
+        assert not outcome.needs_user_confirmation
+        assert len(sent) == 1
+    with session_factory() as db:
+        target = db.get(Activity, target_id)
+        assert target.schedule_postponed is False
+        assert target.start_at == original.original_start_at and target.end_at == new_end
+        assert target.field_sources[ActivityField.START] == ValueSource.USER
+        assert sent[1].changed_fields == fields
+        assert sent[1].changes[0].old["schedule_postponed"] is True
+        assert db.scalar(select(func.count()).select_from(ActivityRevision)) == 2
+
+
+@pytest.mark.parametrize("mode", ["open", "admin_review"])
+def test_batch_match_rechecks_exact_identity_after_ranking(
+    owner, notice, session_factory, monkeypatch, mode
+):
+    monkeypatch.setenv("MODERATION_MODE", mode)
+    activity = _workshop(notice)
+    with session_factory.begin() as db:
+        raw_id = _add_raw(db, owner)
+        first = service.upsert_from_extraction(
+            db, raw_id, activity, owner, _URL, batch_activity_count=2
+        )
+    expected_status = ActivityStatus.PUBLISHED if mode == "open" else ActivityStatus.PENDING_REVIEW
+    assert first.status == expected_status
+    rank = service._rank_upsert_candidates
+
+    def rank_then_change_target(db, *args, **kwargs):
+        result = rank(db, *args, **kwargs)
+        db.execute(
+            update(Activity)
+            .where(Activity.id == first.activity_id)
+            .values(end_at=activity.end_at + timedelta(minutes=30))
+        )
+        return result
+
+    monkeypatch.setattr(service, "_rank_upsert_candidates", rank_then_change_target)
+    with (
+        pytest.raises(RuntimeError, match="SAME update target changed"),
+        session_factory.begin() as db,
+    ):
+        service.upsert_from_extraction(db, raw_id, activity, owner, _URL, batch_activity_count=2)
+    with session_factory() as db:
+        assert db.scalar(select(func.count()).select_from(ActivitySourceLink)) == 1
+        assert db.get(Activity, first.activity_id).end_at == activity.end_at

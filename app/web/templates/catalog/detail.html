@@ -575,7 +575,7 @@
       </div>
     </section>
     <section id="partial-slot-revisions" class="partial-slot" aria-label="Lịch sử chỉnh sửa" aria-live="polite">
-      {% if st not in ['published', 'cancelled'] %}
+      {% if not show_public_history %}
         <section class="activity-revisions" id="activity-revisions">
           <h3 class="revisions-title">Lịch sử chỉnh sửa</h3>
           <div class="empty-state">
