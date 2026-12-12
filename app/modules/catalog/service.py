@@ -17,7 +17,6 @@ from types import MappingProxyType
 from typing import Any, Literal, NoReturn
 from uuid import UUID, uuid4
 
-from pydantic import JsonValue
 from pydantic import ValidationError as DTOValidationError
 from sqlalchemy import BigInteger, and_, bindparam, case, func, or_, select, text
 from sqlalchemy import inspect as sa_inspect
@@ -1086,14 +1085,47 @@ def _content_changes(existing: ActivityDTO, projected: ActivityDTO) -> list[Fiel
     return changes
 
 
-def _edit_supplies_schedule(edit: ActivityEdit) -> bool:
-    """Return True when an ActivityEdit supplies a concrete upcoming schedule."""
-    if "start_at" in edit.model_fields_set and edit.start_at is not None:
+_SCHEDULE_FIELDS = frozenset({ActivityField.START, ActivityField.END, ActivityField.SESSIONS})
+
+
+def _can_resume_schedule(
+    existing: ActivityDTO,
+    projected: ActivityDTO,
+    *,
+    accepted_fields: frozenset[ActivityField] = frozenset(),
+    confirmed_schedule: bool = False,
+) -> bool:
+    """Resume a held schedule only after explicit confirmation or a trusted change in time."""
+    if existing.status != ActivityStatus.PUBLISHED or not existing.schedule_postponed:
+        return False
+    slots = (projected, *projected.sessions)
+    if not any(slot.start_at is not None for slot in slots) or any(
+        slot.start_at is not None and slot.end_at is not None and slot.end_at < slot.start_at
+        for slot in slots
+    ):
+        return False
+    if confirmed_schedule:
         return True
-    return bool(
-        "sessions" in edit.model_fields_set
-        and edit.sessions
-        and any(session.start_at is not None for session in edit.sessions)
+    if projected.start_at is not None and (
+        (ActivityField.START in accepted_fields and projected.start_at != existing.start_at)
+        or (
+            ActivityField.END in accepted_fields
+            and projected.end_at is not None
+            and projected.end_at != existing.end_at
+        )
+    ):
+        return True
+    if ActivityField.SESSIONS not in accepted_fields:
+        return False
+    old_starts = {session.start_at for session in existing.sessions}
+    old_ranges = {(session.start_at, session.end_at) for session in existing.sessions}
+    return any(
+        session.start_at is not None
+        and (
+            session.start_at not in old_starts
+            or (session.end_at is not None and (session.start_at, session.end_at) not in old_ranges)
+        )
+        for session in projected.sessions
     )
 
 
@@ -1183,8 +1215,13 @@ def _apply_activity_changes(
             _raise_edit_error(
                 io, "Lịch đang lưu chưa hợp lệ. Hãy công bố lịch mới.", ActivityField.START
             )
-    clears_postponed = existing.schedule_postponed and (
-        resume_postponed or _edit_supplies_schedule(clean_edit)
+    clears_postponed = _can_resume_schedule(
+        existing,
+        projected,
+        accepted_fields=frozenset(change.field for change in changes)
+        if actor_id is not None
+        else frozenset(),
+        confirmed_schedule=resume_postponed,
     )
     if not changes and not clears_postponed:
         return None
@@ -1220,10 +1257,6 @@ def _apply_activity_changes(
             timestamp,
         )
     else:
-        if not resume_postponed:
-            sources = dict(existing.field_sources)
-            sources[ActivityField.START] = ValueSource.USER
-            parent.field_sources = {field.value: source.value for field, source in sources.items()}
         parent.updated_at = timestamp
     if clears_postponed and hasattr(parent, "schedule_postponed"):
         parent.schedule_postponed = False
@@ -1515,10 +1548,9 @@ def set_postponed(
     raw_sources = snap["field_sources"]
     if not isinstance(raw_sources, Mapping):
         raise TypeError("Persisted field_sources must be a mapping")
-    sources = {
-        ActivityField(field).value: ValueSource(source).value
-        for field, source in raw_sources.items()
-    }
+    for field, source in raw_sources.items():
+        ActivityField(field)
+        ValueSource(source)
     timestamp = io.now_fn()
     if not isinstance(timestamp, datetime):
         raise TypeError("now_fn must return a timezone-aware UTC datetime")
@@ -1559,8 +1591,6 @@ def set_postponed(
 
     parent.schedule_postponed = True
     parent.updated_at = timestamp
-    sources[ActivityField.START.value] = val_source.value
-    parent.field_sources = sources
     return _record_schedule_revision(db, models, io, revision, result, changed_event)
 
 
@@ -1994,6 +2024,13 @@ def merge_into(
         target_row, sessions=sessions[into_id], source_urls=urls[into_id], overall_basis=None
     )
     projected, changes, confirmed = _project_merge_choices(existing, source, choices)
+    clears_postponed = _can_resume_schedule(
+        existing,
+        projected,
+        accepted_fields=frozenset(
+            change.field for change in changes if choices.get(change.field) == "new"
+        ),
+    )
     timestamp = io.now_fn()
     if not isinstance(timestamp, datetime):
         raise TypeError("now_fn must return a timezone-aware UTC datetime")
@@ -2010,6 +2047,7 @@ def merge_into(
             timestamp,
             actor,
             RevisionReason.MERGE,
+            resumed=clears_postponed,
         )
         changed = _build_activity_changed(into_id, result, actor)
     merged = ActivityMerged(from_activity_id=from_id, into_activity_id=into_id, actor_user_id=actor)
@@ -2020,6 +2058,8 @@ def merge_into(
         _stage_content_edit(
             db, models, target_row, sessions[into_id], existing, projected, changes, timestamp
         )
+    if clears_postponed:
+        target_row.schedule_postponed = False
     if sources != existing.field_sources:
         target_row.field_sources = {field.value: value.value for field, value in sources.items()}
         target_row.updated_at = timestamp
@@ -2153,27 +2193,28 @@ def _source_refresh_statement(
 
 
 def _resume_schedule_changes(
+    existing: ActivityDTO,
+    projected: ActivityDTO,
     changes: Sequence[FieldChange],
     displays: Sequence[FieldChange],
-    old_start: dict[str, JsonValue],
-    new_start: dict[str, JsonValue],
     field_labels: Mapping[ActivityField, str],
 ) -> tuple[list[FieldChange], list[FieldChange]]:
-    """Record resuming as a START change even if the announced time is identical."""
-    new_display = (
-        _format_conflict_display(ActivityField.START, new_start, field_labels)
-        if new_start["start_at"] is not None
+    """Audit the transition separately from content writes and field provenance."""
+    start_payload = _field_payload(projected, ActivityField.START)
+    start_display = (
+        _format_conflict_display(ActivityField.START, start_payload, field_labels)
+        if projected.start_at is not None
         else "Xem lịch từng buổi"
     )
     change = FieldChange(
         field=ActivityField.START,
-        old={"schedule_postponed": True, **old_start},
-        new=new_start,
+        old={"schedule_postponed": True, **_field_payload(existing, ActivityField.START)},
+        new=start_payload,
     )
     display = FieldChange(
         field=ActivityField.START,
         old="Tạm hoãn · Chưa công bố thời gian mới",
-        new=f"Đã gỡ hoãn · {new_display}",
+        new=f"Đã gỡ hoãn · {start_display}",
     )
     return (
         [change, *(item for item in changes if item.field != ActivityField.START)],
@@ -2209,11 +2250,7 @@ def _prepare_edit_revision(
     ]
     if resumed:
         changes, display_changes = _resume_schedule_changes(
-            changes,
-            display_changes,
-            _field_payload(existing, ActivityField.START),
-            _field_payload(projected, ActivityField.START),
-            io.field_labels,
+            existing, projected, changes, display_changes, io.field_labels
         )
     return _build_revision(
         models,
@@ -2588,21 +2625,20 @@ def _stage_notice_schedule(
                 new=_format_conflict_display(field, new_json, io.field_labels),
             )
         )
-    was_postponed = _read_schedule_postponed(target)
-    if not changes and not was_postponed:
-        return []
     content_changes = changes
-    if was_postponed:
-        old_start = {
-            name: _normalize_db_utc(getattr(target, name)) for name in proposed[ActivityField.START]
-        }
-        changes, display_changes = _resume_schedule_changes(
-            changes,
-            display_changes,
-            _to_json_value(old_start),
-            _to_json_value(proposed[ActivityField.START]),
-            io.field_labels,
+    clears_postponed = False
+    if _read_schedule_postponed(target):
+        existing = _activity_dto_from_row(target, sessions=[], source_urls=[], overall_basis=None)
+        projected = existing.model_copy(
+            update={name: value for group in proposed.values() for name, value in group.items()}
         )
+        clears_postponed = _can_resume_schedule(existing, projected, confirmed_schedule=True)
+        if clears_postponed:
+            changes, display_changes = _resume_schedule_changes(
+                existing, projected, changes, display_changes, io.field_labels
+            )
+    if not changes:
+        return []
     revision, result = _build_revision(
         models,
         io,
@@ -2621,7 +2657,7 @@ def _stage_notice_schedule(
         for key, value in proposed[change.field].items():
             setattr(target, key, value)
         sources[change.field.value] = ValueSource.AI.value
-    if was_postponed and hasattr(target, "schedule_postponed"):
+    if clears_postponed:
         target.schedule_postponed = False
     target.field_sources = sources
     target.updated_at = timestamp
@@ -3271,13 +3307,29 @@ def _upsert_published_scalar_same(
     projected, changes, conflicts, displays = _plan_scalar_same(
         existing, clean, same_url=same_url, field_labels=io.field_labels
     )
+    audit_changes = changes
+    clears_postponed = (
+        same_url
+        and url_shortcut_eligible
+        and not (clean.needs_user_confirmation or clean.is_cancellation_notice)
+        and not any(
+            item.field in _SCHEDULE_FIELDS for item in (*clean.uncertain_fields, *conflicts)
+        )
+        and _can_resume_schedule(
+            existing, projected, accepted_fields=frozenset(change.field for change in changes)
+        )
+    )
+    if clears_postponed:
+        audit_changes, displays = _resume_schedule_changes(
+            existing, projected, changes, displays, io.field_labels
+        )
     revision, event = None, None
     if changes:
         revision, result = _build_revision(
             models,
             io,
             target_id,
-            changes,
+            audit_changes,
             displays,
             timestamp,
             None,
@@ -3293,7 +3345,7 @@ def _upsert_published_scalar_same(
         status=ActivityStatus(parent.status),
         candidate_activity_id=None,
         similarity=match.similarity,
-        changed_fields=[change.field for change in changes],
+        changed_fields=[change.field for change in audit_changes],
         conflicts=deepcopy(conflicts),
         cancellation_conflict=False,
         needs_user_confirmation=(
@@ -3319,6 +3371,8 @@ def _upsert_published_scalar_same(
             value_source=ValueSource.AI,
         )
         _stage_revision(db, models, revision)
+    if clears_postponed:
+        parent.schedule_postponed = False
     parent.last_retrieved_at = timestamp
     db.flush()
     if event is not None:

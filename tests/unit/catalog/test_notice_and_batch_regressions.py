@@ -257,6 +257,8 @@ def test_same_url_schedule_resume_records_start_even_when_start_unchanged(
     events.subscribe(ActivityChanged, sent.append)
     with session_factory.begin() as db:
         target_id, raw_id = _seed_notice(db, owner, notice)
+        target = db.get(Activity, target_id)
+        target.field_sources = {**target.field_sources, ActivityField.START.value: ValueSource.USER}
         assert service.set_postponed(db, owner, target_id, raw_id) is not None
     with session_factory.begin() as db:
         outcome = service.upsert_from_extraction(

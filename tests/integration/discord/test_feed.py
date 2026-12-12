@@ -232,7 +232,11 @@ def test_notice_form_postpones_and_updates_one_discord_card(
             db,
             user,
             activity_id,
-            ActivityEdit(start_at=old_start + timedelta(days=2), start_has_time=True),
+            ActivityEdit(
+                start_at=old_start + timedelta(days=2),
+                start_has_time=True,
+                end_at=extraction.activities[0].notice.original_end_at + timedelta(days=2),
+            ),
             RevisionReason.SUBMITTER_EDIT,
         )
     assert feed.dispatch(session_factory, cfg, discord) == 1
