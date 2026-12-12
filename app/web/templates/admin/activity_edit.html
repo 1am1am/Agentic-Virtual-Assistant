@@ -2,11 +2,12 @@
 {% block title %}Sửa hoạt động - CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/admin.css') }}">{% endblock %}
 {% block content %}
+<div class="admin-shell">
+{% include "admin/_rail.html" %}
 <main class="container cq-admin-workspace" aria-labelledby="edit-title">
   <header class="cq-page-head">
     <a class="cq-admin-back" href="/admin/activities/{{ activity.id }}">Thông tin và báo sai</a>
     <h1 id="edit-title">Sửa hoạt động</h1>
-    <p>{{ activity.title }}</p>
   </header>
   <form class="cq-panel cq-admin-edit" method="post" action="/admin/activities/{{ activity.id }}/edit">
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
@@ -19,9 +20,14 @@
       {% endif %}
     </div>
     {% endif %}
-    <p id="admin-time-hint">Nhập ngày theo dạng <strong>2026-12-12</strong>. Khi biết giờ, nhập dạng <strong>2026-12-12 08:00</strong> theo giờ Việt Nam.</p>
     <div class="cq-admin-edit-fields">
       {% for field, label in fields %}
+      {% if field == "start_at" %}
+      <div class="cq-admin-wide cq-edit-schedule">
+        <h2>Lịch và đăng ký</h2>
+        <p id="admin-time-hint">Giờ Việt Nam · Ví dụ 2026-12-12 08:00. Nếu chưa rõ giờ, chỉ nhập ngày.</p>
+      </div>
+      {% endif %}
       <div{% if field in ("title", "summary", "required_evidence") %} class="cq-admin-wide"{% endif %}>
         <label for="edit-{{ field }}">{{ label }}{% if field == "title" %} <small>(bắt buộc)</small>{% endif %}</label>
         {% if field == "summary" %}
@@ -100,10 +106,11 @@
     </section>
     {% endif %}
     <footer class="cq-admin-edit-actions">
-      <a href="/admin/activities/{{ activity.id }}">Quay lại chi tiết</a>
+      <a href="/admin/activities/{{ activity.id }}" class="cq-return"><span class="cq-line">Quay lại chi tiết</span></a>
       <button type="submit" name="intent" value="preview"{% if preview %} class="secondary outline"{% endif %}>Xem trước thay đổi</button>
       {% if preview %}<button type="submit" name="intent" value="save">Lưu chỉnh sửa</button>{% endif %}
     </footer>
   </form>
 </main>
+</div>
 {% endblock %}

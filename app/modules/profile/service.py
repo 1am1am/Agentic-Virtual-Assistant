@@ -14,14 +14,17 @@ timetable text (timetable.py), never profiles, slots or calendar data (IO-57).
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import UUID
 
 import yaml
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.contracts.activity import ActivityDTO
 from app.contracts.common import Interval
 from app.contracts.enums import (
@@ -43,6 +46,7 @@ from app.contracts.profile import (
     TermDTO,
 )
 from app.core import events, timeutil
+from app.core.accounts import take_attempt
 from app.core.errors import NotFoundError, ValidationError
 from app.models.profile import BusySlot, StudentProfile, Term
 from app.models.tracker import Participation
@@ -135,7 +139,7 @@ def _default_term_for(day: date) -> tuple[str, str, date, date]:
         )
     if day <= date(y, 6, 30):
         return f"{y - 1}-{y}-HK2", f"Học kỳ 2, năm học {y - 1}–{y}", date(y, 1, 16), date(y, 6, 30)
-    return f"{y - 1}-{y}-HK3", f"Học kỳ hè, năm học {y - 1}–{y}", date(y, 7, 1), date(y, 8, 31)
+    return f"{y - 1}-{y}-HK3", f"Học kỳ 3, năm học {y - 1}–{y}", date(y, 7, 1), date(y, 8, 31)
 
 
 def _term_covering(db: Session, day: date) -> Term | None:
@@ -188,6 +192,122 @@ def get_term_for(db: Session, when: datetime | None) -> TermDTO:
         return get_current_term(db)
     term = _term_covering(db, timeutil.to_local(when).date())
     return _term_dto(term) if term is not None else get_current_term(db)
+
+
+_TERM_CODE_RE = re.compile(r"^(\d{4})-(\d{4})-(HK[123])$")
+_ACADEMIC_YEAR_RE = re.compile(r"^(\d{4})-(\d{4})$")
+
+
+def parse_term_code(code: str, fallback_day: date | None = None) -> tuple[str, str]:
+    """Read the semester and academic year, including terms with a custom code."""
+    match = _TERM_CODE_RE.fullmatch(code.strip())
+    if not match:
+        day = fallback_day or timeutil.to_local(timeutil.now()).date()
+        code = _default_term_for(day)[0]
+    year, semester = code.rsplit("-", 1)
+    return semester, year
+
+
+def get_term_by_id(db: Session, term_id: UUID) -> TermDTO | None:
+    """Return ``TermDTO`` for ``term_id`` or ``None`` if absent."""
+    row = db.get(Term, term_id)
+    return _term_dto(row) if row is not None else None
+
+
+def _period_day(semester: str, academic_year: str) -> date:
+    """Validate the period and return a date within the standard HCMUS semester."""
+    sem = semester.strip().upper()
+    if sem not in {"HK1", "HK2", "HK3"}:
+        raise ValidationError(
+            message_vi="Học kỳ không hợp lệ (chọn HK1, HK2 hoặc HK3).",
+            details={"semester": semester},
+        )
+    ym = _ACADEMIC_YEAR_RE.match(academic_year.strip())
+    if not ym:
+        raise ValidationError(
+            message_vi="Năm học không hợp lệ (định dạng YYYY-YYYY).",
+            details={"academic_year": academic_year},
+        )
+    start_year, end_year = int(ym.group(1)), int(ym.group(2))
+    if end_year != start_year + 1 or start_year < 2000 or start_year > 2100:
+        raise ValidationError(
+            message_vi="Năm học phải là hai năm liên tiếp (ví dụ 2026-2027).",
+            details={"academic_year": academic_year},
+        )
+
+    return {
+        "HK1": date(start_year, 10, 1),
+        "HK2": date(end_year, 3, 1),
+        "HK3": date(end_year, 8, 1),
+    }[sem]
+
+
+def find_term_by_period(db: Session, semester: str, academic_year: str) -> TermDTO | None:
+    """Look up existing semesters, including imported terms with custom codes."""
+    day = _period_day(semester, academic_year)
+    code = _default_term_for(day)[0]
+    existing = db.scalars(select(Term).where(Term.code == code)).first()
+    if existing:
+        return _term_dto(existing)
+    covering = _term_covering(db, day)
+    if covering and parse_term_code(covering.code, covering.start_date) == parse_term_code(code):
+        return _term_dto(covering)
+    return None
+
+
+def get_or_create_term_by_period(db: Session, semester: str, academic_year: str) -> TermDTO:
+    """Reuse a ledger period or create a non-current semester after an explicit selection."""
+    existing = find_term_by_period(db, semester, academic_year)
+    if existing:
+        return existing
+    code, name, start, end = _default_term_for(_period_day(semester, academic_year))
+    # Concurrent selections share a period without changing anyone's current semester.
+    db.execute(
+        insert(Term)
+        .values(code=code, name=name, start_date=start, end_date=end, is_current=False)
+        .on_conflict_do_nothing(index_elements=[Term.code])
+    )
+    return _term_dto(db.scalars(select(Term).where(Term.code == code)).one())
+
+
+def _admission_year(cohort: str | None) -> int | None:
+    """Read a year-based intake (2024, K24, Khóa 2024), ignoring unrelated profile text."""
+    match = re.fullmatch(
+        r"(?:(?:khóa|khoá|khoa)\s*)?(?:k\s*)?([0-9]{2}|20[0-9]{2})",
+        (cohort or "").strip(),
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    digits = match[1]
+    return int(digits) + (2000 if len(digits) == 2 else 0)
+
+
+def list_academic_years(
+    db: Session,
+    joined: date,
+    today: date,
+    saved_term_ids: list[UUID],
+    *,
+    user_id: UUID | None = None,
+) -> list[str]:
+    """Start at intake or account creation, keeping saved history and next school year."""
+
+    def school_year(day: date) -> int:
+        return int(_default_term_for(day)[0].split("-", 1)[0])
+
+    current = school_year(today)
+    cohort = (
+        db.scalar(select(StudentProfile.cohort).where(StudentProfile.user_id == user_id))
+        if user_id is not None
+        else None
+    )
+    start = min(_admission_year(cohort) or school_year(joined), current)
+    years = {f"{y}-{y + 1}" for y in range(start, current + 2)}
+    if saved_term_ids:
+        for term in db.scalars(select(Term).where(Term.id.in_(saved_term_ids))):
+            years.add(parse_term_code(term.code, term.start_date)[1])
+    return sorted(years)
 
 
 def resolve_term(db: Session, user_id: UUID) -> TermDTO:
@@ -501,9 +621,25 @@ def parse_timetable_text(db: Session, user_id: UUID, text: str) -> list[BusySlot
 
     Đầu vào: db, user_id, text (chỉ dùng trong lần gọi này, KHÔNG lưu, IO-57).
     Đầu ra: list[BusySlotCreate] kind=weekly để user xem lại rồi xác nhận.
-    Cam kết: bản tạm dùng bộ nhận diện theo quy tắc (không gọi LLM); xem timetable.py.
+    Cam kết: khi FEATURE_TIMETABLE_PARSE bật thì dùng LLM (chỉ đoạn text dán, IO-57), lỗi LLM thì
+             rơi về bộ nhận diện theo quy tắc; tắt cờ thì chỉ dùng bộ theo quy tắc; xem timetable.py.
     Lỗi: ValidationError khi text rỗng/quá dài hoặc không nhận diện được dòng nào.
-    Tác dụng: không ghi DB.
+    Tác dụng: khi cờ bật ghi 1 dòng đếm lượt vào auth_rate_limits (tối đa 5 lần/10 phút/người
+             dùng, vượt thì chỉ dùng bộ theo quy tắc); không lưu text.
     """
-    del db, user_id  # used by the future LLM path (rate limit per user, IO §10.1)
-    return timetable.parse_text(text)
+    allow_llm = True
+    if timetable.feature_enabled():
+        allow_llm = take_attempt(
+            db,
+            get_settings().secret_key,
+            f"timetable:{user_id}",
+            timetable.LLM_MAX_PER_WINDOW,
+            timetable.LLM_WINDOW,
+        )
+        db.commit()  # keep the count even when a later step fails
+    try:
+        return timetable.parse_with_fallback(text, user_id, allow_llm=allow_llm)
+    except ValidationError as exc:
+        if not allow_llm and (exc.details or {}).get("text") == "Không nhận diện được dòng nào.":
+            raise ValidationError(timetable.RATE_LIMITED_VI, details=exc.details) from exc
+        raise

@@ -25,7 +25,7 @@
   </div>
   <div>
 <label for="cohort">Khóa tuyển sinh</label>
-<input id="cohort" name="cohort" value="{{ f.cohort or '' }}" maxlength="20"
+<input id="cohort" name="cohort" placeholder="Ví dụ 2024 hoặc K24" value="{{ f.cohort or '' }}" maxlength="20"
        {% if errors.cohort %}aria-invalid="true" aria-describedby="err-cohort"{% endif %}>
 {% if errors.cohort %}<small class="cq-error" id="err-cohort">{{ errors.cohort }}</small>{% endif %}
 

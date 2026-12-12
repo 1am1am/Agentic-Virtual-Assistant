@@ -39,11 +39,11 @@
     </article>
   {% endif %}
 
-  <div class="feedback-stats">
-    {% if feedback.correct_count > 0 %}
-      <span class="correct-count-badge">{{ icon("check") }} {{ feedback.correct_count }} người xác nhận đúng</span>
-    {% endif %}
-  </div>
+  {% if feedback.correct_count > 0 %}
+    <div class="feedback-stats">
+      <small class="text-muted">{{ feedback.correct_count }} người đã xác nhận</small>
+    </div>
+  {% endif %}
 
   {% if not feedback.viewer_is_submitter %}
     <div class="feedback-actions">
@@ -58,14 +58,14 @@
         >
           <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
           <input type="hidden" name="kind" value="correct">
-          <button type="submit" class="outline secondary">Thông tin đúng</button>
+          <button type="submit" class="cq-confirm-facts">{{ icon("check") }} <span class="cq-line">Thông tin đúng</span></button>
         </form>
       {% else %}
-        <small class="text-muted">Bạn đã xác nhận thông tin đúng.</small>
+        <small class="cq-confirm-facts">{{ icon("check") }} Đã xác nhận</small>
       {% endif %}
 
       <details class="report-wrong-dropdown"{% if error_message_vi %} open{% endif %}>
-        <summary role="button" class="outline contrast">Báo sai thông tin</summary>
+        <summary><span class="cq-line">Báo sai thông tin</span></summary>
         <form
           method="post"
           action="/activities/{{ feedback.activity_id }}/feedback"
@@ -76,7 +76,7 @@
         >
           <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
           <input type="hidden" name="kind" value="wrong">
-          <label for="report-field-{{ feedback.activity_id }}">Mục thông tin chưa chính xác</label>
+          <label for="report-field-{{ feedback.activity_id }}">Mục cần sửa</label>
           <select id="report-field-{{ feedback.activity_id }}" name="field" required>
             {% for f_enum in reportable_fields %}
               {% if f_enum not in feedback.viewer_reported_fields %}
@@ -86,18 +86,18 @@
               {% endif %}
             {% endfor %}
           </select>
-          <label for="report-val-{{ feedback.activity_id }}">Giá trị đúng đề xuất (tùy chọn, tối đa 300 ký tự)</label>
+          <label for="report-val-{{ feedback.activity_id }}">Đề xuất của bạn (tùy chọn)</label>
           <input
             type="text"
             id="report-val-{{ feedback.activity_id }}"
             name="suggested_value"
             value="{{ suggested_value or '' }}"
             maxlength="300"
-            placeholder="Nhập thông tin đúng theo thông báo gốc..."
+            placeholder="Nhập thông tin đúng"
             {%- if feedback_errors %} aria-describedby="report-val-{{ feedback.activity_id }}-error" aria-invalid="true"{% endif %}
           >
           {% if feedback_errors %}<small id="report-val-{{ feedback.activity_id }}-error" class="cq-field-error">{{ icon("x") }}<span>{% for message in feedback_errors %}{{ message }}{% if not loop.last %} {% endif %}{% endfor %}</span></small>{% endif %}
-          <button type="submit" class="contrast">Gửi báo sai</button>
+          <button type="submit" class="contrast"><span class="cq-line">Gửi báo sai</span></button>
         </form>
       </details>
     </div>

@@ -26,6 +26,11 @@ def _test_app(role: str | None) -> FastAPI:
         return PlainTextResponse(exc.message_vi, status_code=exc.status)
 
     app.include_router(admin_routes.router)
+    empty_db = SimpleNamespace(
+        execute=lambda *_a, **_kw: SimpleNamespace(all=lambda: []),
+        scalars=lambda *_a, **_kw: SimpleNamespace(all=lambda: []),
+    )
+    app.dependency_overrides[deps.get_db] = lambda: empty_db
     if role is not None:
         uid = uuid4()
         app.dependency_overrides[deps.require_user] = lambda: CurrentUser(

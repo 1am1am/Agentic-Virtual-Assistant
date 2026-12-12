@@ -63,7 +63,7 @@ def _check_faculty(
         allowed_labels = [names.get(code, code) for code in faculty_codes]
         if profile.faculty_code is None:
             unknown_reasons.append(
-                f"Hoạt động giới hạn theo khoa ({', '.join(allowed_labels)}); hãy cập nhật khoa trong hồ sơ để kiểm tra."
+                f"Dành cho sinh viên {', '.join(allowed_labels)}. Hãy cập nhật khoa trong hồ sơ."
             )
             return
         if profile.faculty_code in faculty_codes:
@@ -71,15 +71,13 @@ def _check_faculty(
             eligible_reasons.append(f"Phù hợp đối tượng: {label}.")
             return
         if unmapped:
-            unknown_reasons.append(
-                f"Hoạt động có giới hạn khoa chưa chuẩn hóa đầy đủ ({', '.join(allowed_labels + unmapped)})."
-            )
+            unknown_reasons.append(f"Dành cho sinh viên {', '.join(allowed_labels + unmapped)}.")
             return
         ineligible_reasons.append(f"Chỉ dành cho sinh viên {', '.join(allowed_labels)}.")
         return
 
     if unmapped:
-        unknown_reasons.append(f"Có điều kiện khoa chưa chuẩn hóa: {', '.join(unmapped)}.")
+        unknown_reasons.append(f"Dành cho sinh viên {', '.join(unmapped)}.")
 
 
 def _check_cohorts(
@@ -106,7 +104,7 @@ def _check_cohorts(
     if year_tokens:
         if profile.cohort is None or not profile.cohort.strip():
             unknown_reasons.append(
-                f"Hoạt động dành cho khóa {', '.join(cohorts)}; hãy cập nhật khóa học trong hồ sơ."
+                f"Dành cho khóa {', '.join(cohorts)}. Hãy cập nhật khóa học trong hồ sơ."
             )
             return
         student_year = _normalize_cohort_year(profile.cohort)
@@ -116,7 +114,7 @@ def _check_cohorts(
                 return
             if free_text_cohorts:
                 unknown_reasons.append(
-                    f"Cần kiểm tra điều kiện khóa/đối tượng: {', '.join(cohorts)}."
+                    f"Dành cho {', '.join(cohorts)}. Hãy kiểm tra lại khóa học của bạn."
                 )
                 return
             ineligible_reasons.append(f"Chỉ dành cho khóa {', '.join(cohorts)}.")
@@ -124,11 +122,13 @@ def _check_cohorts(
         if any(profile.cohort.strip().casefold() == raw.casefold() for raw in cohorts):
             eligible_reasons.append(f"Phù hợp khóa {profile.cohort.strip()}.")
             return
-        unknown_reasons.append(f"Chưa đối chiếu được khóa học với điều kiện: {', '.join(cohorts)}.")
+        unknown_reasons.append(
+            f"Dành cho khóa {', '.join(cohorts)}. Hãy kiểm tra lại khóa học của bạn."
+        )
         return
 
     # Purely free-text cohort restrictions (e.g., "sinh viên năm nhất") cannot be strictly rejected.
-    unknown_reasons.append(f"Cần kiểm tra điều kiện đối tượng: {', '.join(free_text_cohorts)}.")
+    unknown_reasons.append(f"Dành cho {', '.join(free_text_cohorts)}.")
 
 
 def check_eligibility(
@@ -144,7 +144,9 @@ def check_eligibility(
 
     other = constraints.other_conditions.strip() if constraints.other_conditions else ""
     if other:
-        unknown_reasons.append(f"Có điều kiện bổ sung cần kiểm tra: {other}.")
+        if other.casefold().startswith("sinh viên trường "):
+            other = "Dành cho sinh viên Trường " + other[len("sinh viên trường ") :]
+        unknown_reasons.append(other if other.endswith((".", "!", "?", "…")) else other + ".")
 
     if ineligible_reasons:
         return EligibilityResult(

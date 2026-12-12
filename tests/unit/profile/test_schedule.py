@@ -101,10 +101,10 @@ def test_timetable_fallback_parses_simple_lines(line: str, expected: tuple) -> N
     assert (slot.weekday, slot.start_time, slot.end_time, slot.label) == expected
 
 
-def test_timetable_fallback_rejects_unrecognised_text_with_developing_message() -> None:
+def test_timetable_fallback_rejects_unrecognised_text_with_format_hint() -> None:
     with pytest.raises(ValidationError) as err:
         timetable.parse_text("Lịch học của em đây ạ")
-    assert "đang phát triển" in err.value.message_vi
+    assert "Chưa đọc được lịch" in err.value.message_vi
 
 
 def test_timetable_parse_text_dedupes() -> None:

@@ -395,7 +395,7 @@ def test_build_month_grid_dedup_sessions_busy_and_category_colors() -> None:
     assert len(dec5) == 2
     assert dec5[0].layer == "tracked"
     assert dec5[0].category_code == "C3"
-    assert dec5[0].color_class == "cq-cal-pill--c3"
+    assert dec5[0].color_class == "cq-cal-pill--tracked"
     assert dec5[0].session_id == s1.id
 
     busy = dec5[1]
@@ -564,7 +564,7 @@ def test_calendar_month_route_defaults_layers_and_htmx(
     resp = client.get("/calendar?month=2026-12")
     assert resp.status_code == 200
     assert "Tháng 12 / 2026" in resp.text
-    assert 'href="/calendar/settings"' in resp.text
+    assert 'href="/calendar/settings?next=/calendar%3Fmonth%3D2026-12' in resp.text
     assert "Google Calendar" in resp.text
     assert calls["participations"] == 1
     assert calls["recommendations"] == 1
@@ -578,6 +578,12 @@ def test_calendar_month_route_defaults_layers_and_htmx(
         if inp.has_attr("checked")
     }
     assert checked == {"tracked", "recommended", "busy"}
+    assert [el.get_text(strip=True) for el in soup.select(".cq-cal-filter-chip")] == [
+        "Đang theo dõi",
+        "Được gợi ý",
+        "Hoạt động khác",
+        "Lịch bận",
+    ]
     assert "all" not in checked
 
     # HTMX grid swap sets HX-Push-Url and omits full page shell

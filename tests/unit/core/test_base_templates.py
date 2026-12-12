@@ -60,11 +60,10 @@ def overlay(**sources: str) -> Environment:
 
 AUTHED = {"is_authenticated": True, "csrf_token": TOKEN, "csrf_field_name": "csrf_token"}
 NAV = [
-    ("Hoạt động", "/activities"),
+    ("Khám phá", "/activities"),
     ("Gợi ý", "/recommendations"),
     ("Nguồn", "/sources"),
     ("Theo dõi", "/tracker"),
-    ("ĐRL của tôi", "/dashboard"),
     ("Lịch", "/calendar"),
 ]
 
@@ -82,13 +81,18 @@ def test_page_skeleton_is_vietnamese_responsive_and_loads_only_local_files() -> 
         "/static/vendor/pico.min.css",
         "/static/css/app.css",
     ]
+    assert re.fullmatch(r"/static/css/app\.css\?v=[0-9a-f]{10,12}", hrefs[1])
     sources = [tag["src"] for tag in page.find_all("script", src=True)]
     assert [s.split("?", 1)[0] for s in sources] == [
         "/static/vendor/htmx.min.js",
         "/static/js/app.js",
     ]
+    assert re.fullmatch(r"/static/js/app\.js\?v=[0-9a-f]{10,12}", sources[1])
     assert all(tag.has_attr("defer") for tag in page.find_all("script", src=True))
-    assert "http" not in html  # no CDN, no external link anywhere in the layout
+    assert not any("http" in (tag.get("src") or "") for tag in page.find_all(["script", "img"]))
+    assert not any("http" in (tag.get("href") or "") for tag in page.find_all("link"))
+    external_links = [tag["href"] for tag in page.find_all("a", href=True) if "http" in tag["href"]]
+    assert set(external_links) <= {"https://discord.gg/RQs7QsduWG"}
 
 
 def test_the_layout_has_no_main_element_so_pages_bring_their_own() -> None:
@@ -138,37 +142,35 @@ def test_htmx_swaps_error_responses_and_refuses_script_tags() -> None:
 # --------------------------------------------------------------------------- navigation and user menu
 
 
-def test_anonymous_visitors_see_only_the_brand() -> None:
-    page = soup(render())
-    assert page.find(class_="site-brand").get_text(strip=True) == "CampusQuest"
-    assert page.find("nav") is None
-    assert page.find("details") is None
-    assert page.find("form") is None
-
-
-def test_guests_browsing_the_catalogue_get_a_login_button() -> None:
+def test_guests_get_the_public_header_and_account_links() -> None:
     page = soup(render(current_path="/activities/123"))
+    brand = page.select_one("header .site-brand")
+    assert brand.get_text(strip=True) == "CampusQuest"
+    assert brand["href"] == "/"
     login = page.select_one('.site-tools a[href^="/login"]')
-    assert login is not None and login["href"] == "/login?next=/activities/123"
-    assert page.find("nav") is None and page.find("form") is None
-    assert soup(render(current_path="/privacy")).find(class_="site-tools") is None
+    assert login["href"] == "/login?next=/activities/123"
+    assert page.select_one('.site-tools a[href="/register"]') is not None
+    assert page.select_one(".site-user, form[method='post']") is None
+    assert page.select_one("header form[role='search']") is None
 
 
-def test_logged_in_users_get_the_six_links_in_order() -> None:
-    nav = soup(render(**AUTHED)).find("nav", attrs={"aria-label": "Điều hướng chính"})
-    links = [(a.get_text(strip=True), a["href"]) for a in nav.find_all("a")]
+@pytest.mark.parametrize("context", [{}, AUTHED])
+def test_header_links_match_the_five_main_sections(context: dict[str, object]) -> None:
+    nav = soup(render(**context)).select_one("#site-nav")
+    links = [
+        (a.get_text(strip=True), a["href"]) for a in nav.select("li:not(.site-drawer-signup) a")
+    ]
     assert links == NAV
 
 
 @pytest.mark.parametrize(
     ("path", "active"),
     [
-        ("/activities", "Hoạt động"),
-        ("/activities/00000000-0000-0000-0000-000000000001", "Hoạt động"),
+        ("/activities", "Khám phá"),
+        ("/activities/00000000-0000-0000-0000-000000000001", "Khám phá"),
         ("/recommendations", "Gợi ý"),
         ("/sources", "Nguồn"),
         ("/tracker", "Theo dõi"),
-        ("/dashboard", "ĐRL của tôi"),
         ("/calendar", "Lịch"),
         ("/calendar/oauth/callback", "Lịch"),
     ],
@@ -191,17 +193,18 @@ def test_user_menu_has_a_post_logout_form_with_the_csrf_field() -> None:
     )
     summary = menu.find("summary")
     assert summary["aria-label"] == "Tài khoản"
+    assert menu.select_one(".site-user-head button") is None
     assert summary.find(class_="cq-avatar").get_text(strip=True) == "MA"
     labels = [a.get_text(strip=True) for a in menu.find_all("a")]
     assert labels == [
-        "Gửi thông báo hoạt động",
-        "Bài tôi đã gửi",
-        "Tài khoản",
         "Hồ sơ",
-        "Hoạt động cần kiểm tra",
-        "Quy định ĐRL",
+        "Điểm rèn luyện",
+        "Bài viết của tôi",
+        "Tài khoản",
+        "Quy định điểm rèn luyện",
     ]
-    assert menu.find("a", href="/submit").get_text(strip=True) == "Gửi thông báo hoạt động"
+    assert menu.find("a", href="/submissions").get_text(strip=True) == "Bài viết của tôi"
+    assert menu.find("a", href="/tasks") is None
     assert menu.find("a", href="/account").get_text(strip=True) == "Tài khoản"
     assert menu.find("a", href="/notifications") is None
     form = menu.find("form")
@@ -219,6 +222,8 @@ def test_bell_and_open_tasks_slots_include_the_owners_components_when_logged_in(
         }
     )
     logged_in = soup(render(env=env, **AUTHED))
+    assert logged_in.select_one("header .site-brand")["href"] == "/"
+    assert logged_in.select_one("#notice-preview .notice-all")["href"] == "/notifications"
     tools = logged_in.find(class_="site-tools")
     assert tools.find(id="tasks-slot") and tools.find(id="bell-slot")
     anonymous = soup(render(env=env))
@@ -242,7 +247,7 @@ def test_test_regulation_shows_the_banner_and_the_footer_line(
     assert banner["role"] == "status"
     assert "Dữ liệu quy định thử nghiệm" in banner.get_text()
     footer = page.find("footer").get_text(" ", strip=True)
-    assert "Quy định ĐRL đang áp dụng: Quy chế thử (TEST)" in footer
+    assert "Quy định điểm rèn luyện đang áp dụng: Quy chế thử (TEST)" in footer
 
 
 def test_official_regulation_has_no_banner(regulation: dict[str, object]) -> None:
@@ -255,7 +260,7 @@ def test_official_regulation_has_no_banner(regulation: dict[str, object]) -> Non
 def test_no_active_regulation_is_said_plainly(regulation: dict[str, object]) -> None:
     regulation["value"] = None
     footer = soup(render(**AUTHED)).find("footer").get_text(" ", strip=True)
-    assert "Chưa có quy định ĐRL đang áp dụng." in footer
+    assert "Chưa có quy định điểm rèn luyện đang áp dụng." in footer
 
 
 def test_anonymous_pages_do_not_show_the_regulation_line(regulation: dict[str, object]) -> None:
@@ -271,7 +276,8 @@ def test_footer_links_privacy_and_terms_for_anonymous_and_logged_in_users(
     for context in ({}, AUTHED):
         footer = soup(render(**context)).find("footer")
         links = {a["href"]: a.get_text(strip=True) for a in footer.find_all("a")}
-        assert links["/about"] == "Về CampusQuest"
+        assert links["/about"] == "Giới thiệu"
+        assert footer.select_one(".site-footer-discord")["href"] == "https://discord.gg/RQs7QsduWG"
         assert links["/privacy"] == "Quyền riêng tư"
         assert links["/terms"] == "Điều khoản"
 
@@ -304,7 +310,7 @@ def test_the_layout_works_when_the_global_is_not_registered(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delitem(templates.env.globals, "regulation_footer", raising=False)
-    assert "Chưa có quy định ĐRL đang áp dụng." in render(**AUTHED)
+    assert "Chưa có quy định điểm rèn luyện đang áp dụng." in render(**AUTHED)
 
 
 # --------------------------------------------------------------------------- flash and the page blocks
@@ -313,8 +319,8 @@ def test_the_layout_works_when_the_global_is_not_registered(
 def test_flash_region_is_a_polite_live_region_with_the_network_messages() -> None:
     region = soup(render()).find(id="flash-region")
     assert region["aria-live"] == "polite"
-    assert region["data-network-error"] == "Không kết nối được máy chủ. Hãy thử lại."
-    assert region["data-timeout"] == "Máy chủ phản hồi quá chậm. Hãy thử lại."
+    assert region["data-network-error"] == "Mất kết nối. Kiểm tra mạng rồi thử lại."
+    assert region["data-timeout"] == "Tải lâu hơn dự kiến. Bạn thử lại nhé."
     assert region.get_text(strip=True) == ""
 
 
@@ -457,14 +463,14 @@ def test_error_page_shows_message_details_request_id_and_a_way_home(
     assert main.find("a", href="/").get_text() == "Về trang chủ"
     assert page.title.get_text() == "Đã xảy ra lỗi - CampusQuest"
     assert page.find(
-        "link", href=lambda h: bool(h and h.startswith("/static/css/app.css"))
+        "link", href=re.compile(r"^/static/css/app\.css\?v=[0-9a-f]{10,12}$")
     )  # it is on the base layout
 
 
 def test_error_page_does_not_touch_the_regulation_lookup(regulation: dict[str, object]) -> None:
     html = render("error.html", **error_context(**AUTHED))
     assert regulation["calls"] == 0
-    assert "Chưa có quy định ĐRL đang áp dụng." not in html
+    assert "Chưa có quy định điểm rèn luyện đang áp dụng." not in html
 
 
 def test_error_page_keeps_notifications_link_without_polling() -> None:

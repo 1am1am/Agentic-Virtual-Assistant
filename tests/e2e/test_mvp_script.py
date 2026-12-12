@@ -274,7 +274,8 @@ def test_step1_drl_scores_and_target(
     page = student.get("/dashboard").text
     assert "27.5 / 100" in page  # "Hiện tại (gồm điểm tự nhập)"
     assert '<strong class="cq-target-value">80 / 100</strong>' in page
-    assert "Thiếu 52.5 đ" in page
+    assert "Thiếu 52.5" not in page
+    assert '<progress value="27.5" max="80' in page
 
 
 def test_step1_scores_above_the_category_max_are_refused(
@@ -1380,9 +1381,8 @@ def test_step8_attended_estimate_then_official_result_confirms(
     assert move(ParticipationStatus.ATTENDED).status_code == 200
     assert totals() == (0, (2, 2), (2, 2), 0)  # attended: an estimate, never "confirmed"
     dashboard = client.get("/dashboard").text
-    assert (
-        "Đã xác nhận" in dashboard and 'aria-description="Gồm hoạt động đã tham gia"' in dashboard
-    )
+    assert "Đã xác nhận" in dashboard and "Dự kiến" in dashboard
+    assert "data-score-gap" not in dashboard and "data-score-note" not in dashboard
 
     no_points = move(ParticipationStatus.CONFIRMED)
     assert no_points.status_code == 422  # the official result is required
@@ -1469,7 +1469,7 @@ def test_step1_google_calendar_connect(
     assert month_page.status_code == 200
     assert "Lịch hoạt động" in month_page.text
     assert "Tháng 12 / 2026" in month_page.text
-    assert 'href="/calendar/settings"' in month_page.text
+    assert 'href="/calendar/settings?next=/calendar%3Fmonth%3D2026-12' in month_page.text
 
     with session_factory() as db:
         conn = db.get(CalendarConnection, uid)
@@ -1624,8 +1624,11 @@ def test_step6_recommendations_with_calendar_conflict(
     partial = client.get(f"/partials/for-me/{conflict_id}", headers={"HX-Request": "true"})
     assert partial.status_code == 200
     assert "<html" not in partial.text
-    assert "Trùng lịch" in partial.text
-    assert "Lịch Google" in partial.text
+    assert "Điều kiện tham gia" in partial.text
+    # The activity page has a separate schedule section for conflicts.
+    conflict = client.get(f"/partials/conflict/{conflict_id}", headers={"HX-Request": "true"})
+    assert conflict.status_code == 200
+    assert "Trùng lịch" in conflict.text and "Lịch Google" in conflict.text
 
     hidden = client.post(
         "/recommendations/hide",

@@ -2,7 +2,7 @@
 {# Context:
      revisions: list[RevisionDTO] - list of revisions ordered newest first
      field_labels: Mapping[ActivityField | str, str] | None - optional caller-injected field label mapping
-   Note: Direct route caller integration is pending platform routing; this partial is rendered on the activity detail page.
+
 #}
 {# JsonValue is open-ended. Only render scalar values in known public text slots;
    nested/unknown objects get an honest count, never a Python/JSON dump. #}
@@ -51,29 +51,7 @@
     <ol class="revisions-list">
       {% for revision in revisions %}
         <li class="revision-item">
-          <header class="revision-header">
-            <time class="revision-time" datetime="{{ revision.created_at }}">
-              {{ revision.created_at | vn_datetime }}
-            </time>
-            <div class="revision-badges">
-              {% set src = revision.value_source.value if revision.value_source.value is defined else revision.value_source %}
-              {% if src == 'user' %}
-                <span class="field-source field-source-user">Người dùng xác nhận <span aria-hidden="true">✓</span></span>
-              {% elif src == 'ai' %}
-                <span class="field-source field-source-ai">AI trích xuất</span>
-              {% else %}
-                <span class="field-source field-source-unknown">Chưa rõ</span>
-              {% endif %}
-
-              {% if revision.is_significant %}
-                <span class="badge badge-significant">Thay đổi quan trọng</span>
-              {% endif %}
-
-              {% if revision.drl_relevant %}
-                <span class="badge badge-drl">Ảnh hưởng ĐRL</span>
-              {% endif %}
-            </div>
-          </header>
+          <time class="revision-time" datetime="{{ revision.created_at }}">{{ revision.created_at | vn_datetime }}</time>
           <div class="revision-body">
             {% if revision.change_summary %}
               <p class="revision-summary">{{ revision.change_summary }}</p>
@@ -101,13 +79,23 @@
             {% else %}
               <p class="revision-no-changes">Không có chi tiết thay đổi.</p>
             {% endif %}
+            {% set src = revision.value_source.value if revision.value_source.value is defined else revision.value_source %}
+            {% set show_source = src in ['ai', 'user'] and revision.reason|default('') != 'admin_moderation' %}
+            {% if show_source or revision.is_significant or revision.drl_relevant %}
+              <div class="revision-meta">
+                {% if show_source %}
+                  {% from "components/field_source_label.html" import field_source %}
+                  {{ field_source(src) }}
+                {% endif %}
+                {% if revision.is_significant %}<span>Thay đổi quan trọng</span>{% endif %}
+                {% if revision.drl_relevant %}<span>Ảnh hưởng điểm rèn luyện</span>{% endif %}
+              </div>
+            {% endif %}
           </div>
         </li>
       {% endfor %}
     </ol>
   {% else %}
-    <div class="empty-state">
-      <p>Chưa có lịch sử chỉnh sửa nào cho hoạt động này.</p>
-    </div>
+    <p class="text-muted">Chưa có chỉnh sửa.</p>
   {% endif %}
 </section>

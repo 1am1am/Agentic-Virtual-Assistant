@@ -205,6 +205,13 @@ def test_default_fallbacks_empty_for_default_rules_and_undated() -> None:
     assert event_sync.default_fallbacks(undated, None, _SAME_DAY_NINE_TEN) == []
 
 
+def test_default_fallbacks_empty_for_a_postponed_activity() -> None:
+    timed = _activity(start_at=vn(2026, 11, 20, 8), end_at=vn(2026, 11, 20, 10))
+    assert len(event_sync.default_fallbacks(timed, None, _SAME_DAY_NINE_TEN)) == 1
+    postponed = timed.model_copy(update={"schedule_postponed": True})
+    assert event_sync.default_fallbacks(postponed, None, _SAME_DAY_NINE_TEN) == []
+
+
 def test_service_fallbacks_need_active_sync_and_saved_rules(cal_env, db) -> None:
     activity = _activity(start_at=vn(2026, 11, 20, 8), end_at=vn(2026, 11, 20, 10))
     stranger = cal_env.user()

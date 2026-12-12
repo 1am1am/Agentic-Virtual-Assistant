@@ -178,6 +178,13 @@ def test_moderation_filters_and_compact_view(monkeypatch):
     table = soup.select_one("table.cq-admin-compact-table")
     assert table is not None
     assert "Hội thảo Sẵn sàng" in table.get_text()
+    link = table.select_one(f"#moderation-item-{act_high.id} .cq-queue-source")
+    assert link["href"] == "https://facebook.com/post/1"
+    assert link["target"] == "_blank" and "noopener" in link["rel"]
+    assert "Văn bản gửi" in table.select_one(".cq-queue-original").get_text()
+    assert table.select_one(".cq-compact-title")["title"] == act_high.title
+    assert "Bộ lọc (2)" in soup.select_one(".cq-admin-search summary").get_text()
+    assert soup.select_one('.cq-admin-toolbar a[aria-current="true"]').text == "Tóm tắt"
     assert f"/admin/moderation/media/{media_id}" in resp.text
 
     detail_resp = client.get("/admin/moderation", params={"view": "detail"})
@@ -188,7 +195,8 @@ def test_moderation_filters_and_compact_view(monkeypatch):
     assert preview["href"] == f"/admin/moderation/media/{media_id}"
     assert len(preview.select("img")) == 1
     without_media = detail.select_one(f"#moderation-item-{act_low.id}")
-    assert without_media.select_one(".cq-admin-no-media").get_text() == "Không có ảnh để xem trước."
+    assert without_media.select_one(".cq-admin-media-strip") is None
+    assert "nguồn" in without_media.select_one(".cq-admin-no-media").get_text()
     assert not without_media.select_one("img")
 
 

@@ -6,12 +6,12 @@
     {% if event_sync is not none and event_sync.error_code == "app_calendar_deleted" %}
       <p class="flash flash-warning" role="alert"><span class="flash-text">Lịch CampusQuest đã bị xóa trên Google.</span></p>
     {% endif %}
-    <p>Các hoạt động bạn dự định hoặc đã đăng ký sẽ tự xuất hiện, và tự cập nhật khi ban tổ chức đổi giờ, địa điểm hoặc hủy.</p>
-    <form method="post" action="/calendar/event-sync/enable">
+    <p>Các hoạt động bạn dự định tham gia hoặc đã đăng ký sẽ xuất hiện trên Google Calendar. Lịch sẽ cập nhật khi hoạt động đổi giờ, đổi địa điểm hoặc bị hủy.</p>
+    <form method="post" action="/calendar/event-sync/enable{{ calendar_query }}">
       {{ csrf|safe }}
       <button type="submit">{% if event_sync is not none and event_sync.error_code == "app_calendar_deleted" %}Bật lại{% else %}Bật tự đồng bộ{% endif %}</button>
     </form>
-    <p class="cq-muted"><small>App sẽ tạo một lịch riêng tên CampusQuest và chỉ ghi vào lịch đó. App không đọc nội dung sự kiện khác của bạn.</small></p>
+    <p class="cq-muted"><small>Bạn sẽ được hỏi thêm quyền để tạo lịch riêng có tên CampusQuest. Các lịch khác của bạn không bị thay đổi.</small></p>
   {% else %}
     <p>
       <span class="badge badge-status-published">Đang bật</span>
@@ -26,7 +26,7 @@
     {% endif %}
     {% if event_sync.error_code == "push_failed" %}
       <p class="flash flash-warning" role="alert"><span class="flash-text">Một số sự kiện chưa đồng bộ được.</span></p>
-      <form method="post" action="/calendar/event-sync/retry">
+      <form method="post" action="/calendar/event-sync/retry{{ calendar_query }}">
         {{ csrf|safe }}
         <button type="submit">Thử lại</button>
       </form>
@@ -34,16 +34,16 @@
       <p class="flash flash-warning" role="alert"><span class="flash-text">Kết nối Google Calendar đã hết hạn nên chưa đồng bộ được.</span></p>
       <form method="post" action="/calendar/connect">
         {{ csrf|safe }}
-        <input type="hidden" name="next" value="/calendar/settings">
+        <input type="hidden" name="next" value="{{ calendar_next }}">
         <button type="submit">Kết nối lại</button>
       </form>
     {% endif %}
     <p class="cq-muted"><small>Nếu bạn sửa sự kiện trong lịch CampusQuest, thay đổi có thể bị ghi đè khi hoạt động cập nhật.</small></p>
     <details class="cq-confirm">
       <summary role="button" class="secondary outline">Tắt tự đồng bộ</summary>
-      <form method="post" action="/calendar/event-sync/disable">
+      <form method="post" action="/calendar/event-sync/disable{{ calendar_query }}">
         {{ csrf|safe }}
-        <p>Bạn muốn xóa lịch CampusQuest (và mọi sự kiện app đã tạo) khỏi Google Calendar không?</p>
+        <p>Bạn muốn giữ hay xóa lịch CampusQuest cùng các hoạt động trong lịch này trên Google?</p>
         <div class="form-actions">
           <button type="submit" name="delete_calendar" value="1" class="contrast">Xóa lịch CampusQuest</button>
           <button type="submit" name="delete_calendar" value="0" class="secondary">Giữ lại</button>

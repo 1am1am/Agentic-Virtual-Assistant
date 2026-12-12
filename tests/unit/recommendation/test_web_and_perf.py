@@ -141,6 +141,10 @@ def test_recommendation_routes_render_escape_xss_and_hide_persists(
     monkeypatch.setattr(
         catalog_service, "list_recommendable_activities", lambda db, now: [act_xss, act_ok]
     )
+    activities = {aid_xss: act_xss, aid_ok: act_ok}
+    monkeypatch.setattr(
+        catalog_service, "get_activities", lambda db, ids: [activities[aid] for aid in ids]
+    )
     monkeypatch.setattr(
         catalog_service,
         "get_activity",
@@ -154,6 +158,7 @@ def test_recommendation_routes_render_escape_xss_and_hide_persists(
     )
     monkeypatch.setattr(verification_service, "list_reported_activity_ids", lambda db, ids: [])
     monkeypatch.setattr(calendar_service, "get_connection", lambda db, user_id: None)
+    monkeypatch.setattr(calendar_service, "busy_snapshot_covers", lambda *args: True)
 
     for client in _make_web_client(rec_env, uid, monkeypatch):
         home = client.get("/")
@@ -187,7 +192,8 @@ def test_recommendation_routes_render_escape_xss_and_hide_persists(
         partial = client.get(f"/partials/for-me/{aid_ok}", headers=HTMX)
         assert partial.status_code == 200
         assert "<html" not in partial.text
-        assert "Dành cho bạn" in partial.text
+        assert "Điều kiện tham gia" in partial.text
+        assert "for-me-conflict" not in partial.text
 
         # Hide via HTMX returns empty fragment 200
         hide_htmx = client.post(

@@ -12,7 +12,6 @@ SQLite through `with_variant` (app/models/profile.py, tracker.py). PostgreSQL sc
 import uuid
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
-from types import SimpleNamespace
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -30,6 +29,7 @@ from app.models.tracker import Evidence, Participation
 from app.modules.notifications.service import TRACKER_REMINDER_TYPES, ReminderSpec
 from app.modules.profile import integrations as profile_integrations
 from app.modules.tracker import integrations as tracker_integrations
+from tests import m8_fakes as fakes
 
 VN = ZoneInfo("Asia/Ho_Chi_Minh")
 M8_TABLES = (Term, StudentProfile, BusySlot, Participation, Evidence)
@@ -143,9 +143,8 @@ def make_activity(**over: Any) -> ActivityDTO:
 
 
 def register(activity: ActivityDTO) -> ActivityDTO:
-    """Make the catalog stubs of both M8 packages return this activity."""
-    profile_integrations.register_fake_activity(activity)
-    tracker_integrations.register_fake_activity(activity)
+    """Make the catalog double of both M8 packages return this activity."""
+    fakes.register_activity(activity)
     return activity
 
 
@@ -179,12 +178,25 @@ def queued_events(db: Session) -> list[DomainEvent]:
 
 @pytest.fixture
 def env(monkeypatch: pytest.MonkeyPatch) -> Iterator[M8Env]:
-    """SQLite DB + M8 stubs. The real M6 catalog (now implemented) needs PostgreSQL, so the
-    unit tests hide the other modules from the integration adapters to exercise the stub path."""
-    for module in (profile_integrations, tracker_integrations):
-        for name in ("catalog_service", "calendar_service", "drl_service", "notifications_service"):
-            if hasattr(module, name):
-                monkeypatch.setattr(module, name, SimpleNamespace())
+    """SQLite DB + M8 doubles. The real M4/M5/M6/M7 services need PostgreSQL, so the unit tests
+    replace the adapter functions of ``integrations`` with the in-memory ones of tests/m8_fakes.py."""
+    for name in (
+        "list_google_busy",
+        "google_connected",
+        "calendar_configured",
+        "get_activity",
+        "get_activities",
+    ):
+        monkeypatch.setattr(profile_integrations, name, getattr(fakes, name))
+    for name in (
+        "get_activity",
+        "get_activities",
+        "get_current_evaluation",
+        "sync_participation_scores",
+        "notify",
+        "cancel_pending",
+    ):
+        monkeypatch.setattr(tracker_integrations, name, getattr(fakes, name))
 
     def reconcile_stub(
         db: Session, user_id: uuid.UUID, activity_id: uuid.UUID, desired: Sequence[ReminderSpec]
@@ -205,11 +217,9 @@ def env(monkeypatch: pytest.MonkeyPatch) -> Iterator[M8Env]:
                 )
 
     monkeypatch.setattr(tracker_integrations, "reconcile_reminders", reconcile_stub)
-    profile_integrations.reset_fakes()
-    tracker_integrations.reset_fakes()
+    fakes.reset()
     yield M8Env()
-    profile_integrations.reset_fakes()
-    tracker_integrations.reset_fakes()
+    fakes.reset()
 
 
 @pytest.fixture

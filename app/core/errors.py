@@ -209,7 +209,9 @@ class CalendarNotConfiguredError(_CodedError):
 
     CODE = "CALENDAR_NOT_CONFIGURED"
     STATUS = 503
-    DEFAULT_MESSAGE_VI = "Chưa cấu hình kết nối Google Calendar trên máy này."
+    DEFAULT_MESSAGE_VI = (
+        "Tạm thời chưa thể kết nối Google Calendar. Bạn có thể nhập lịch học trong Hồ sơ."
+    )
 
 
 class CalendarAuthExpiredError(_CodedError):

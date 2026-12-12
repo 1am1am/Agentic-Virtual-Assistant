@@ -14,6 +14,17 @@
   let submitted = new WeakSet();
   let failedPath;
   const hideNextFocus = new WeakMap();
+  // Use the page the user is viewing, including when the link came from an HTMX partial.
+  function keepCalendarOrigin(event) {
+    const link = event.target.closest('a[href^="/calendar/settings"]');
+    if (!link || link.hasAttribute("data-calendar-origin") || location.pathname === "/calendar/settings") return;
+    const settings = new URL(link.href);
+    settings.searchParams.set("next", location.pathname + location.search + location.hash);
+    link.setAttribute("href", settings.pathname + settings.search + settings.hash);
+  }
+  body.addEventListener("click", keepCalendarOrigin);
+  body.addEventListener("auxclick", keepCalendarOrigin);
+
   body.addEventListener("change", event => {
     const select = event.target.closest("select[data-submit-filter]");
     select?.form?.requestSubmit();
@@ -90,6 +101,10 @@
   }
 
   function showSlotError(detail) {
+    if (detail.target?.dataset?.previewError) {
+      detail.target.textContent = detail.target.dataset.previewError;
+      return true;
+    }
     const loading = loadingSlot(detail);
     if (!loading || !region) return false;
     loading.classList.add("cq-slot-error");
@@ -158,7 +173,7 @@
   body.addEventListener("htmx:afterSettle", event => {
     const { xhr } = event.detail;
     if (trackRequests.has(xhr) && document.activeElement === body) {
-      event.target.querySelector(".cq-track-selected, [data-track-feedback][role=alert]")?.focus({ preventScroll: true });
+      event.target.querySelector(".cq-track-selected, [data-track-form] button, [data-track-feedback][role=alert]")?.focus({ preventScroll: true });
     }
     if (xhr.status === 422) focusError(event.target);
   });
@@ -192,6 +207,85 @@
     submitted = new WeakSet();
     document.querySelectorAll('form[aria-busy="true"]').forEach(form => form.removeAttribute("aria-busy"));
   });
+
+  // Count the applied groups once. Unsubmitted edits in the disclosure are drafts.
+  const advanced = document.querySelector(".catalog-controls .catalog-filter-form");
+  if (advanced) {
+    const fields = new Set();
+    for (const [name, value] of new FormData(advanced)) {
+      if (!value || ["page_size", "campus", "period"].includes(name)) continue;
+      if (name === "status" && value === "published") continue;
+      fields.add(name.replace(/^date_(from|to)$/, "date"));
+    }
+    if (fields.size) {
+      const label = document.querySelector(".catalog-filters-details summary");
+      const count = document.createElement("span");
+      count.className = "cq-filter-count";
+      count.textContent = fields.size;
+      label.append(count);
+      label.setAttribute("aria-label", label.getAttribute("aria-label") + " (" + fields.size + ")");
+    }
+  }
+
+  const calendarOptions = document.querySelector(".cq-cal-enhanced-filters");
+  if (calendarOptions && matchMedia("(max-width: 57.99rem)").matches) calendarOptions.open = false;
+
+  // Dismiss the floating filter without losing the current query.
+  const adminSearch = document.querySelector(".cq-admin-search");
+  if (adminSearch) {
+    document.addEventListener("click", event => {
+      if (!adminSearch.contains(event.target)) adminSearch.open = false;
+    });
+    adminSearch.addEventListener("keydown", event => {
+      if (event.key === "Escape" && adminSearch.open) {
+        adminSearch.open = false;
+        adminSearch.querySelector("summary").focus();
+      }
+    });
+    adminSearch.addEventListener("focusout", event => {
+      if (event.relatedTarget && !adminSearch.contains(event.relatedTarget)) adminSearch.open = false;
+    });
+  }
+
+  // Keep score panels mounted so the draft survives closing or switching panels.
+  const tools = document.querySelector(".cq-dashboard");
+  if (tools) {
+    const actions = tools.querySelectorAll('.cq-drl-head-actions a[href^="#edit-"], .cq-history-toggle');
+    function showEditor(id) {
+      for (const action of actions) {
+        const form = tools.querySelector(action.hash);
+        if (!form) continue;
+        const expanded = form.id === id;
+        form.classList.toggle("is-open", expanded);
+        form.inert = !expanded;
+        action.setAttribute("aria-expanded", String(expanded));
+        action.setAttribute("aria-controls", form.id);
+      }
+      if (id) tools.dataset.editor = id;
+      else delete tools.dataset.editor;
+    }
+    function syncEditor() {
+      showEditor(document.getElementById(location.hash.slice(1))?.closest(".cq-score-tool")?.id);
+    }
+    syncEditor();
+    for (const link of [...actions, ...tools.querySelectorAll(".cq-score-close")]) {
+      link.addEventListener("click", event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const previous = tools.dataset.editor;
+        const id = link.hash.slice(1);
+        if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+        if (id === "score-overview" || id === previous) {
+          showEditor();
+          document.querySelector('[href="#' + previous + '"]')?.focus({preventScroll: true});
+        } else {
+          showEditor(id);
+          document.getElementById(id)?.focus({preventScroll: true});
+        }
+      });
+    }
+    window.addEventListener("hashchange", syncEditor);
+  }
 
   const tracker = document.querySelector(".tracker-page");
   const trackerFilters = tracker?.querySelector("[data-tracker-filters]");
@@ -238,6 +332,7 @@
   const siteDrawer = document.getElementById("site-drawer");
   const siteNav = document.getElementById("site-nav");
   const account = document.querySelector(".site-user");
+  const catalogFilters = document.querySelector(".catalog-filters-details");
   const scrim = document.querySelector(".site-user-scrim");
 
   function setDrawer(open) {
@@ -254,33 +349,174 @@
     if (restoreFocus) account.querySelector("summary").focus();
   }
 
+  const notices = document.querySelector(".site-notices");
+  const preview = document.getElementById("notice-preview");
+  const bell = () => document.getElementById("notification-bell");
+
+  function setPreview(open, restoreFocus = false) {
+    if (!preview || preview.hidden === !open) return;
+    if (open) {
+      closeAccount();
+      setDrawer(false);
+      preview.querySelector("[hx-get]").dispatchEvent(new Event("preview"));
+    }
+    preview.hidden = !open;
+    bell()?.setAttribute("aria-expanded", String(open));
+    if (restoreFocus) bell()?.focus();
+  }
+
+  // The unread counter is replaced by HTMX. Keep its popup and event handlers stable.
+  notices?.addEventListener("htmx:afterSwap", () => {
+    bell()?.setAttribute("aria-expanded", String(!preview.hidden));
+  });
+  notices?.addEventListener("click", event => {
+    if (!event.target.closest("#notification-bell") || !preview.hidden ||
+        event.ctrlKey || event.metaKey || event.shiftKey || !window.htmx) return;
+    event.preventDefault();
+    setPreview(true);
+  });
+
+  // A click on an already hovered avatar keeps the menu open until the next toggle.
+  let accountOpenedByHover = false;
+  account?.querySelector("summary").addEventListener("click", event => {
+    if (accountOpenedByHover && account.open && event.detail > 0) event.preventDefault();
+    accountOpenedByHover = false;
+  });
+
+  function hoverMenu(element, show, hide) {
+    if (!element) return;
+    let timer;
+    element.addEventListener("pointerenter", event => {
+      clearTimeout(timer);
+      if (event.pointerType === "mouse") timer = setTimeout(show, 110);
+    });
+    element.addEventListener("pointerleave", event => {
+      clearTimeout(timer);
+      if (event.pointerType === "mouse") {
+        timer = setTimeout(() => {
+          if (!element.matches(":focus-within")) hide();
+        }, 180);
+      }
+    });
+    element.addEventListener("click", () => clearTimeout(timer));
+    element.addEventListener("focusout", event => {
+      if (event.relatedTarget && !element.contains(event.relatedTarget)) hide();
+    });
+    document.addEventListener("keydown", () => clearTimeout(timer));
+  }
+  hoverMenu(account, () => {
+    if (!account.open) accountOpenedByHover = true;
+    account.open = true;
+  }, () => closeAccount());
+  hoverMenu(notices, () => setPreview(true), () => setPreview(false));
   if (menuToggle && siteDrawer) {
     menuToggle.addEventListener("click", () => {
       const open = menuToggle.getAttribute("aria-expanded") === "true";
       closeAccount();
       setDrawer(!open);
     });
-    matchMedia("(min-width: 68rem)").addEventListener("change", () => setDrawer(false));
+    matchMedia("(min-width: 51rem)").addEventListener("change", () => setDrawer(false));
   }
 
   account?.addEventListener("toggle", () => {
-    if (account.open) setDrawer(false);
+    if (account.open) {
+      setPreview(false);
+      setDrawer(false);
+    }
+    if (!account.open) accountOpenedByHover = false;
     if (scrim) scrim.hidden = !account.open;
   });
   account?.querySelector(".site-user-close")?.addEventListener("click", () => closeAccount(true));
   scrim?.addEventListener("click", () => closeAccount(true));
 
   document.addEventListener("click", event => {
+    if (catalogFilters?.open && !catalogFilters.contains(event.target)) catalogFilters.open = false;
     if (!account?.contains(event.target)) closeAccount();
+    if (!notices?.contains(event.target)) setPreview(false);
     if (!siteDrawer?.contains(event.target) && !menuToggle?.contains(event.target)) setDrawer(false);
+  });
+
+  // Back/forward may restore a gallery from before a change on the detail page.
+  let storage;
+  try { storage = window.sessionStorage; } catch { /* Storage may be disabled. */ }
+  let lastChange = storage?.getItem("cq-tracker-change");
+  body.addEventListener("participationChanged", () => {
+    lastChange = String(Date.now());
+    try { storage?.setItem("cq-tracker-change", lastChange); } catch { storage = null; }
+  });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted && (!storage || lastChange !== storage.getItem("cq-tracker-change")) &&
+        document.querySelector(".cq-bookmark-wrap, .cq-track-button, .tracker-page, .calendar-page")) {
+      location.reload();
+    }
+  });
+
+  body.addEventListener("htmx:afterSwap", ({ detail }) => {
+    if (!detail.target?.matches(".cq-bookmark-wrap")) return;
+    const bookmark = document.getElementById(detail.target.id);
+    const card = bookmark?.closest(".cq-participation");
+    if (card && bookmark.querySelector("button")) {
+      const removed = !bookmark.querySelector(".is-tracked");
+      card.querySelector(".cq-plan-details").hidden = removed;
+      card.classList.toggle("is-removed", removed);
+    }
+    if (document.activeElement === body) {
+      document.getElementById(detail.target.id)?.querySelector(".cq-bookmark-btn, [role=alert]")?.focus({ preventScroll: true });
+    }
+  });
+
+  // Clicking a label briefly focuses the enclosing #content before its input.
+  // Close on focus moving to another control, not on this intermediate step.
+  document.addEventListener("focusin", event => {
+    if (catalogFilters?.open && !catalogFilters.contains(event.target) &&
+        !event.target.contains(catalogFilters)) catalogFilters.open = false;
   });
 
   body.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
+    if (catalogFilters?.open) {
+      catalogFilters.open = false;
+      catalogFilters.querySelector("summary").focus();
+    }
     if (account?.open) closeAccount(true);
+    setPreview(false, true);
     if (siteDrawer?.classList.contains("is-open")) {
       setDrawer(false);
       menuToggle.focus();
     }
+  });
+})();
+
+// Offer a shortcut only after scrolling through a long activity list.
+(function () {
+  const topLink = document.querySelector('.cq-back-top');
+  if (!topLink) return;
+  function updateShortcut() {
+    topLink.hidden = window.scrollY < window.innerHeight;
+  }
+  window.addEventListener('scroll', updateShortcut, { passive: true });
+  window.addEventListener('resize', updateShortcut);
+  updateShortcut();
+})();
+
+// Only lock a valid announcement while its native form submission is in flight.
+(function () {
+  const form = document.querySelector('.submit-announcement-page form[action="/submit/text"]');
+  if (!form) return;
+  const submit = form.querySelector('button[type="submit"]');
+  const label = submit.querySelector('.cq-line');
+  const idle = label.textContent;
+  form.addEventListener('submit', function (event) {
+    if (event.defaultPrevented) return;
+    if (submit.disabled) {
+      event.preventDefault();
+      return;
+    }
+    submit.disabled = true;
+    label.textContent = 'Đang phân tích…';
+  });
+  window.addEventListener('pageshow', function () {
+    submit.disabled = false;
+    label.textContent = idle;
   });
 })();

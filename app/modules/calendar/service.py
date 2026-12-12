@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -43,13 +43,12 @@ from app.modules.calendar import (
     oauth,
     reminder_rules,
 )
+from app.modules.calendar.busy_status import STALE_CONNECTION_AGE, SYNC_WINDOW
+from app.modules.calendar.busy_status import busy_snapshot_covers as busy_snapshot_covers
 from app.modules.calendar.event_sync import EventSyncStatus
 from app.modules.calendar.reminder_rules import DEFAULT_RULES, ReminderRule
 
 logger = logging.getLogger(__name__)
-
-SYNC_WINDOW = timedelta(days=60)
-STALE_CONNECTION_AGE = timedelta(hours=24)
 
 
 def _as_utc(value: datetime) -> datetime:

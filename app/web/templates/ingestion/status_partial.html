@@ -1,5 +1,7 @@
 {# Polling status partial (every 2 s) | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
-{% from "components/icon.html" import icon %}
+{% macro action(href, label) -%}
+  <a class="post-action" href="{{ href }}"><span class="cq-line">{{ label }}</span><span aria-hidden="true">→</span></a>
+{%- endmacro %}
 {% set st = submission.status.value if submission.status.value is defined else submission.status %}
 <section
   id="submission-status-{{ submission.raw_announcement_id }}"
@@ -12,80 +14,82 @@
   aria-live="polite"
 >
   {% if st in ('received', 'processing') %}
-    <article aria-busy="true" class="status-card status-processing">
-      <strong>{{ icon("clock") }}Đang phân tích thông báo bằng AI…</strong>
-      <p>Trạng thái tự cập nhật khi kết quả sẵn sàng.</p>
-    </article>
+    <h1 aria-busy="true">Đang đọc thông báo…</h1>
+    <p>Kết quả sẽ tự hiện khi có thông tin.</p>
   {% elif st == 'failed' %}
-    <article role="alert" class="status-card status-failed">
-      <strong>{{ icon("x") }}Không thể xử lý thông báo</strong>
-      {% if submission.fetch_error_vi %}
-        <p>{{ submission.fetch_error_vi }}</p>
-      {% endif %}
-      {% for out in submission.outcomes %}
-        <p>{{ out.message_vi }}</p>
-      {% endfor %}
-      <div class="status-actions">
-        <form method="post" action="/submissions/{{ submission.raw_announcement_id }}/retry" class="inline-form">
+    {% set needs_text = submission.fetch_status in ('unsupported', 'blocked', 'failed') %}
+    <h1>{{ 'Bổ sung nội dung' if needs_text else 'Chưa thể xử lý bài viết' }}</h1>
+    {% if needs_text %}
+      <p>CampusQuest không đọc được đường dẫn này. Bạn có thể dán nội dung bài viết để tiếp tục.</p>
+      <div class="submit-form-panel">
+        <form method="post" action="/submit/text">
           <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
-          <button type="submit">Thử lại</button>
-        </form>
-        <a href="/activities/new?from={{ submission.raw_announcement_id }}" role="button" class="secondary">Đây là hoạt động (Nhập thủ công)</a>
-      </div>
-    </article>
-  {% else %}
-    <div class="submission-outcomes-list">
-      {% for out in submission.outcomes %}
-        {% set kind = out.kind.value if out.kind.value is defined else out.kind %}
-        <article class="outcome-card outcome-{{ kind }}">
-          {% if kind == 'created_published' %}
-            <strong>{{ icon("check") }}Đã công bố hoạt động</strong>
-            <p>{{ out.message_vi }}</p>
-            {% if out.activity_id %}
-              <a href="/activities/{{ out.activity_id }}?back=/submissions/{{ submission.raw_announcement_id }}" role="button">Xem hoạt động</a>
-            {% endif %}
-          {% elif kind == 'pending_review' %}
-            <strong>{{ icon("clock") }}Đã chuyển sang hàng đợi duyệt</strong>
-            <p>{{ out.message_vi }}</p>
-            <div class="status-actions">
-              {% if out.activity_id %}
-                <a href="/activities/{{ out.activity_id }}?back=/submissions/{{ submission.raw_announcement_id }}" role="button" class="secondary">Xem bài đang chờ duyệt</a>
-              {% endif %}
-              <a href="/submissions" role="button" class="outline">Bài tôi đã gửi</a>
-            </div>
-          {% elif kind == 'needs_confirmation' or kind == 'merged_needs_confirmation' %}
-            <strong>{{ icon("alert") }}Cần kiểm tra thông tin</strong>
-            <p>{{ out.message_vi }}</p>
-            {% if out.activity_id %}
-              <a href="/confirm/{{ out.activity_id }}" role="button" class="contrast">Kiểm tra thông tin</a>
-            {% endif %}
-          {% elif kind == 'merged' or kind == 'reused_previous' %}
-            <strong>{{ icon("info") }}{{ out.message_vi }}</strong>
-            {% if out.activity_id %}
-              <div class="status-actions">
-                <a href="/activities/{{ out.activity_id }}?back=/submissions/{{ submission.raw_announcement_id }}" role="button" class="secondary">Xem hoạt động đã có</a>
-                {% if refetchable_activity_ids is not defined or out.activity_id in refetchable_activity_ids %}
-                <form method="post" action="/activities/{{ out.activity_id }}/refetch" class="inline-form">
-                  <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
-                  <button type="submit" class="outline">Kiểm tra cập nhật</button>
-                </form>
-                {% endif %}
-              </div>
-            {% endif %}
-          {% elif kind == 'notice_target_not_found' %}
-            <strong>{{ icon("alert") }}Chưa tìm thấy hoạt động cần cập nhật</strong>
-            <p>{{ out.message_vi }}</p>
-            <a href="/activities" role="button" class="outline">Xem danh mục hoạt động</a>
-          {% elif kind == 'not_activity' %}
-            <strong>{{ icon("info") }}Không phải thông báo hoạt động</strong>
-            <p>{{ out.message_vi }}</p>
-            <a href="/activities/new?from={{ submission.raw_announcement_id }}" role="button" class="outline">Đây là hoạt động</a>
-          {% else %}
-            <strong>{{ icon("x") }}{{ out.message_vi }}</strong>
-            <a href="/activities/new?from={{ submission.raw_announcement_id }}" role="button" class="outline">Đây là hoạt động</a>
+          {% if source_url %}
+            <label for="retry-source">Đường dẫn nguồn</label>
+            <input id="retry-source" type="url" name="source_url" value="{{ source_url }}">
           {% endif %}
-        </article>
-      {% endfor %}
-    </div>
+          <label for="retry-text">Nội dung thông báo</label>
+          <textarea id="retry-text" name="text" required minlength="30" maxlength="20000" rows="6" placeholder="Dán nội dung thông báo…"></textarea>
+          <div class="submit-actions">
+            <button type="submit"><span class="cq-line">Phân tích thông báo</span><span aria-hidden="true">→</span></button>
+            <a href="/activities/new?from={{ submission.raw_announcement_id }}"><span class="cq-line">Nhập hoạt động thủ công</span></a>
+          </div>
+        </form>
+      </div>
+    {% else %}
+      {% set errors = ([submission.fetch_error_vi] + submission.outcomes|map(attribute='message_vi')|list) | select | unique %}
+      {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+      <div class="status-actions">
+        <form method="post" action="/submissions/{{ submission.raw_announcement_id }}/retry">
+          <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+          <button type="submit" class="post-action"><span class="cq-line">Thử lại</span></button>
+        </form>
+        {{ action('/activities/new?from=' ~ submission.raw_announcement_id, 'Nhập hoạt động thủ công') }}
+      </div>
+    {% endif %}
+  {% else %}
+    <h1>Kết quả gửi bài</h1>
+    {% for out in submission.outcomes %}
+      {% set kind = out.kind %}
+      {% set activity_url = '/activities/' ~ out.activity_id ~ '?back=/submissions/' ~ submission.raw_announcement_id %}
+      <section class="post-outcome">
+        {% if kind == 'created_published' %}
+          <h2>Đã công bố hoạt động</h2>
+          <p>{{ out.message_vi }}</p>
+          {% if out.activity_id %}{{ action(activity_url, 'Xem hoạt động') }}{% endif %}
+        {% elif kind == 'pending_review' %}
+          <h2>Đang chờ duyệt</h2>
+          <p>{{ out.message_vi }}</p>
+          {% if out.activity_id %}{{ action(activity_url, 'Xem bài đang chờ duyệt') }}{% endif %}
+        {% elif kind in ('needs_confirmation', 'merged_needs_confirmation') %}
+          <h2>Cần kiểm tra thông tin</h2>
+          <p>{{ out.message_vi }}</p>
+          {% if out.activity_id %}{{ action('/confirm/' ~ out.activity_id, 'Kiểm tra thông tin') }}{% endif %}
+        {% elif kind in ('merged', 'reused_previous') %}
+          <p>{{ out.message_vi }}</p>
+          {% if out.activity_id %}
+            <div class="status-actions">
+              {{ action(activity_url, 'Xem hoạt động đã có') }}
+              {% if refetchable_activity_ids is not defined or out.activity_id in refetchable_activity_ids %}
+                <form method="post" action="/activities/{{ out.activity_id }}/refetch">
+                  <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+                  <button type="submit" class="post-action"><span class="cq-line">Kiểm tra cập nhật</span></button>
+                </form>
+              {% endif %}
+            </div>
+          {% endif %}
+        {% elif kind == 'notice_target_not_found' %}
+          <h2>Chưa tìm thấy hoạt động cần cập nhật</h2>
+          <p>{{ out.message_vi }}</p>
+          {{ action('/activities', 'Xem danh mục hoạt động') }}
+        {% else %}
+          {% if kind == 'not_activity' %}<h2>Không phải thông báo hoạt động</h2>{% endif %}
+          <p>{{ out.message_vi }}</p>
+          {{ action('/activities/new?from=' ~ submission.raw_announcement_id, 'Nhập hoạt động thủ công') }}
+        {% endif %}
+      </section>
+    {% else %}
+      <p>Chưa có kết quả cho thông báo này.</p>
+    {% endfor %}
   {% endif %}
 </section>

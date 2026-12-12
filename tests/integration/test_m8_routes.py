@@ -10,6 +10,7 @@ from app.contracts.common import CurrentUser
 from app.core.deps import csrf_protect, get_db, require_user
 from app.main import create_app
 from app.models.profile import StudentProfile
+from app.modules.profile import service
 from tests.m8_support import M8Env, clock, env, make_activity, register, vn  # noqa: F401
 
 HX = {"HX-Request": "true"}
@@ -23,8 +24,15 @@ class Users:
 
 
 @pytest.fixture
-def setup(clock, env: M8Env) -> Iterator[tuple[TestClient, Users, M8Env]]:  # noqa: F811
+def setup(
+    clock,  # noqa: F811
+    env: M8Env,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[tuple[TestClient, Users, M8Env]]:
     users = Users(env)
+    monkeypatch.setattr(
+        "app.modules.tracker.web.calendar_service.is_event_sync_active", lambda *_: False
+    )
     # A key is needed: ``with TestClient`` runs the lifespan, which refuses to start without SECRET_KEY.
     app = create_app(Settings(_env_file=None, secret_key="m" * 32))
 
@@ -48,11 +56,35 @@ def setup(clock, env: M8Env) -> Iterator[tuple[TestClient, Users, M8Env]]:  # no
         yield client, users, env
 
 
+def test_dashboard_years_follow_each_students_profile(setup, monkeypatch) -> None:
+    client, users, _ = setup
+    # The M8 fixture only stores profiles and terms.
+    monkeypatch.setattr("app.modules.drl.web.score_term_ids", lambda *_: [])
+    monkeypatch.setattr("app.modules.drl.web._get_active_regulation", lambda *_: None)
+    assert (
+        client.post("/profile", data={"cohort": "K24"}, follow_redirects=False).status_code == 303
+    )
+    assert 'value="2024-2025"' in client.get("/dashboard").text
+    selection = {"academic_year": "2024-2025", "semester": "HK2"}
+    chosen = client.post("/dashboard/term", data=selection)
+    assert chosen.status_code == 200
+    assert 'value="2024-2025" selected' in chosen.text
+    for number in (3, 1):
+        selection["semester"] = f"HK{number}"
+        switched = client.post("/dashboard/term", data=selection)
+        assert switched.status_code == 200
+        assert f'value="HK{number}" selected>Học kỳ {number}</option>' in switched.text
+    users.current = users.bob
+    assert 'value="2024-2025"' not in client.get("/dashboard").text
+    assert client.post("/dashboard/term", data=selection).status_code == 422
+
+
 def test_profile_page_and_save(setup) -> None:
     client, _, _ = setup
     page = client.get("/profile")
     assert page.status_code == 200
     assert "Hồ sơ của bạn" in page.text and "Lịch học hằng tuần" in page.text
+    assert 'class="cq-save-action">Lưu hồ sơ</button>' in page.text
     ok = client.post(
         "/profile",
         data={"faculty_code": "cntt", "cohort": "K2024", "interest_tags": ["volunteer"]},
@@ -121,7 +153,13 @@ def test_busy_slot_in_the_past_is_422_but_ongoing_and_future_are_saved(setup) ->
         )
 
     old = post("2020-01-01T08:00", "2020-01-01T10:00")
-    assert old.status_code == 422 and "Lịch bận này đã kết thúc." in old.text
+    assert (
+        old.status_code == 422 and "Chỉ nhập lịch bận chưa diễn ra hoặc đang diễn ra." in old.text
+    )
+    assert 'value="2020-01-01T08:00"' in old.text
+    assert 'value="Thi"' in old.text
+    assert old.text.count('class="cq-busy-entry" open') == 1
+    assert old.text.index('class="cq-busy-entry" open') > old.text.index("Lịch học hằng tuần")
     yesterday = post("2026-11-17T08:00", "2026-11-17T10:00")
     assert yesterday.status_code == 422
     assert post("2026-11-18T08:00", "2026-11-18T10:00").status_code == 200  # ongoing
@@ -177,8 +215,33 @@ def test_timetable_fallback_routes(setup) -> None:
         },
     )
     assert "Đã lưu 1 buổi học" in saved.text
+    assert saved.headers["HX-Retarget"] == "#busy-slots"
+    assert "CTDL" in saved.text and "/delete" in saved.text
     nothing = client.post("/profile/timetable/parse", headers=HX, data={"text": "abc"})
-    assert nothing.status_code == 422 and "đang phát triển" in nothing.text
+    assert nothing.status_code == 422 and "Chưa đọc được lịch" in nothing.text
+
+
+def test_tracker_empty_state_offers_both_destinations(setup) -> None:
+    client, _, _ = setup
+    page = client.get("/tracker")
+    assert page.status_code == 200
+    links = page.text.split('class="cq-tracker-links">', 1)[1].split("</div>", 1)[0]
+    assert 'href="/activities"' in links and 'href="/recommendations"' in links
+    assert links.count('class="cq-line"') == 2
+    assert 'role="button"' not in links
+
+
+def test_timetable_ai_flag_on_shows_ai_warning(
+    setup, fake_llm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = setup
+    monkeypatch.setenv("FEATURE_TIMETABLE_PARSE", "true")
+    monkeypatch.setattr(service, "take_attempt", lambda *args: True)
+    page = client.get("/profile")
+    assert "gửi cho dịch vụ AI" in page.text and "đang phát triển" not in page.text
+    nothing = client.post("/profile/timetable/parse", headers=HX, data={"text": "abc"})
+    assert nothing.status_code == 422
+    assert "đang phát triển" not in nothing.text and "Không đọc được buổi học nào" in nothing.text
 
 
 def test_tracker_flow_conflict_partial_and_xss(setup) -> None:
@@ -198,6 +261,8 @@ def test_tracker_flow_conflict_partial_and_xss(setup) -> None:
     page = client.get("/tracker")
     assert page.status_code == 200
     assert "<script>alert(1)</script>" not in page.text and "&lt;script&gt;" in page.text
+    assert 'value="planned"><span class="cq-line">Tham gia</span>' in page.text
+    assert 'value="withdrawn"><span class="cq-line">Không tham gia</span>' in page.text
     pid = page.text.split('id="p-')[1].split('"')[0]
     planned = client.post(f"/tracker/{pid}/transition", headers=HX, data={"to_status": "planned"})
     assert planned.status_code == 200 and "Dự định tham gia" in planned.text
@@ -236,7 +301,55 @@ def test_tracking_feedback_is_inline_and_only_confirmed_after_post(setup) -> Non
     existing = client.get(f"/partials/track-button/{activity.id}")
     assert "Đang theo dõi" in existing.text
     assert "Đã thêm vào Theo dõi" not in existing.text
-    assert "data-track-form" not in existing.text
+    assert 'aria-label="Bỏ theo dõi"' in existing.text
+
+
+def test_gallery_bookmark_is_reversible_or_shows_an_inline_conflict(setup) -> None:
+    client, _, _ = setup
+    activity = register(make_activity())
+    saved = client.post(f"/tracker/track/{activity.id}?variant=bookmark", headers=HX)
+    assert saved.status_code == 200
+    assert saved.headers["HX-Trigger"] == "participationChanged"
+    assert f'id="bookmark-btn-{activity.id}"' in saved.text
+    assert 'aria-label="Bỏ theo dõi"' in saved.text
+    assert "Đã thêm vào Theo dõi" in saved.text
+    pid = client.get("/tracker").text.split('id="p-')[1].split('"')[0]
+    path = f"/tracker/track/{activity.id}?variant=bookmark"
+    for _ in range(2):
+        removed = client.post(path, headers=HX, data={"remove": "true"})
+        assert removed.status_code == 200
+        assert 'aria-label="Theo dõi nhanh hoạt động"' in removed.text
+        assert "Bạn chưa theo dõi hoạt động nào" in client.get("/tracker").text
+        assert "Đang theo dõi" not in client.get(f"/partials/track-button/{activity.id}").text
+    assert "Đã thêm vào Theo dõi" in client.post(path, headers=HX).text
+    assert f'id="p-{pid}"' in client.get("/tracker").text
+    client.post(f"/tracker/{pid}/transition", headers=HX, data={"to_status": "planned"})
+    assert client.post(path, headers=HX, data={"remove": "true"}).status_code == 409
+    assert "Dự định tham gia" in client.get("/tracker").text
+    current = client.post(path, headers=HX)
+    assert 'name="expected_status" value="planned"' in current.text
+    assert 'href="/tracker' not in current.text
+    assert 'class="cq-plan-details">' in client.get("/tracker").text
+    for status in ("planned", "registered"):
+        if status == "registered":
+            for target in ("planned", "registered"):
+                updated = client.post(
+                    f"/tracker/{pid}/transition", headers=HX, data={"to_status": target}
+                )
+                assert updated.status_code == 200
+        removed = client.post(path, headers=HX, data={"remove": "true", "expected_status": status})
+        assert removed.status_code == 200 and "Đã bỏ theo dõi" in removed.text
+        assert "Bạn chưa theo dõi hoạt động nào" in client.get("/tracker").text
+        assert "Bỏ theo dõi" in client.post(path, headers=HX).text
+        assert f'id="p-{pid}"' in client.get("/tracker").text
+
+    cancelled = register(make_activity(status="cancelled"))
+    failed = client.post(f"/tracker/track/{cancelled.id}?variant=bookmark", headers=HX)
+    assert failed.status_code == 409
+    assert 'role="alert"' in failed.text
+    assert "Chỉ theo dõi được hoạt động đã công bố và chưa bị hủy." in failed.text
+    assert "<form" not in failed.text
+    assert "HX-Trigger" not in failed.headers
 
 
 def test_follow_refused_for_cancelled_activity_is_an_inline_conflict(setup) -> None:

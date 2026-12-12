@@ -139,7 +139,7 @@ def test_admin_analytics_route_requires_admin_and_renders_funnel_and_drl(
     assert "Tổng bài đã thu thập" in text and "12" in text
     assert "Hoạt động hợp lệ" in text and "8 (67%)" in text
     assert "Bài bị lọc bỏ" in text and "4" in text
-    assert "Lượt xác nhận ĐRL" in text and "9" in text
+    assert "Lượt xác nhận điểm rèn luyện" in text and "9" in text
     assert "C3 · Phong trào" in text
     assert "5 hoạt động · 7 lượt xác nhận" in text
     assert len(soup.select(".cq-bar-group")) == 14
@@ -311,9 +311,17 @@ def test_drl_score_history_links_to_activities_and_marks_superseded(
     )
     monkeypatch.setattr(drl_web, "get_score_summary", lambda db, uid, tid: summary)
 
+    monkeypatch.setattr(drl_web.profile_service, "get_term_by_id", lambda db, tid: None)
+    monkeypatch.setattr(drl_web, "_dashboard_years", lambda request, db, uid: ["2026-2027"])
     dash_resp = client.get(f"/dashboard?term_id={term_id}")
     assert dash_resp.status_code == 200
     dash_soup = BeautifulSoup(dash_resp.text, "html.parser")
+    assert dash_soup.select_one('a[href="#score-history"]')
+    assert dash_soup.select_one('#edit-score form[action="/scores"]')
+    assert not dash_soup.select_one("#edit-score .cq-score-history-table")
+    assert dash_soup.select_one('#score-history form[action$="/delete"]')
+    assert not dash_soup.select_one('#score-history form[action="/scores"]')
+    assert len(dash_soup.select("#score-history .cq-score-history-table")) == 1
     contrib_rows = dash_soup.select("tr.cq-cat-contrib-row")
     assert len(contrib_rows) == 2
     assert "Điểm học tập" in contrib_rows[0].get_text(" ", strip=True)

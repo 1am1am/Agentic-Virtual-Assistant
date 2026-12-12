@@ -6,6 +6,7 @@
   id="notification-bell"
   class="cq-bell-btn"
   href="/notifications"
+  aria-controls="notice-preview" aria-expanded="false"
   aria-label="Thông báo{% if is_partial %} ({{ count }} chưa đọc){% endif %}"
   {% if poll_notification_bell|default(true) %}
   hx-get="/partials/bell"

@@ -7,36 +7,41 @@
   <main id="notifications-page" class="container cq-personal cq-notifications-final">
     <header>
       <h1>Thông báo</h1>
-      <p>Bạn có {{ unread_count }} thông báo chưa đọc.</p>
-      <nav aria-label="Bộ lọc thông báo">
-        <ul>
-          <li><a href="/notifications"{% if not unread_only %} aria-current="page"{% endif %}>Tất cả</a></li>
-          <li><a href="/notifications?unread_only=true"{% if unread_only %} aria-current="page"{% endif %}>Chưa đọc</a></li>
-        </ul>
-        {% if unread_count > 0 %}
-          <form method="post" action="/notifications/read-all{{ page_query }}" hx-post="/notifications/read-all{{ page_query }}" hx-target="#notifications-page" hx-swap="outerHTML" hx-disabled-elt="find button">
-            <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-            <button type="submit" class="secondary outline">Đánh dấu tất cả đã đọc</button>
-          </form>
-        {% endif %}
-      </nav>
+      {% if unread_count %}<p>Bạn có {{ unread_count }} thông báo chưa đọc.</p>{% endif %}
     </header>
+    <nav class="cq-notice-filters" aria-label="Bộ lọc thông báo">
+      <ul>
+        <li><a href="/notifications"{% if not unread_only %} aria-current="page"{% endif %}>Tất cả</a></li>
+        <li><a href="/notifications?unread_only=true"{% if unread_only %} aria-current="page"{% endif %}>Chưa đọc</a></li>
+      </ul>
+      {% if unread_count > 0 %}
+        <form method="post" action="/notifications/read-all{{ page_query }}" hx-post="/notifications/read-all{{ page_query }}" hx-target="#notifications-page" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+          <button type="submit" class="secondary outline">Đánh dấu tất cả đã đọc</button>
+        </form>
+      {% endif %}
+    </nav>
 
     {% if notifications %}
       <section class="cq-personal-card cq-notification-list" aria-label="Danh sách thông báo">
         {% for item in notifications %}
-          <article data-notification-id="{{ item.id }}" data-read="{{ 'true' if item.read else 'false' }}">
+          {% set stamp = item.time_label.split(' · ', 1) %}
+          {% if stamp|length == 2 and loop.changed(stamp[0]) %}<h2 class="notice-day">{{ stamp[0] }}</h2>{% endif %}
+          <article id="notice-{{ item.id }}" data-notification-id="{{ item.id }}" data-read="{{ 'true' if item.read else 'false' }}">
             <header>
               {% if not item.read %}
                 <mark>Chưa đọc</mark>
               {% else %}
                 <small>Đã đọc</small>
               {% endif %}
-              <time>{{ item.time_label }}</time>
+              <time>{{ stamp[-1] }}</time>
             </header>
             <h2>{{ item.title_vi }}</h2>
             <p>{{ item.message_vi }}</p>
             <footer>
+              {% if item.review_link %}
+                <a href="{{ item.review_link }}">Kiểm tra lại kế hoạch</a>
+              {% endif %}
               {% if item.link %}
                 <a href="{{ item.link }}">Xem chi tiết <img src="/static/figma/personal/right.svg" alt=""></a>
               {% endif %}

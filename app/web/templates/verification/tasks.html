@@ -1,55 +1,25 @@
-{% extends "base.html" %}
-
-{% block title %}Hoạt động cần kiểm tra - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/operations.css') }}">{% endblock %}
-
-{% block content %}
-<main class="container operation-workspace verification-tasks-page">
-  <a class="operation-back" href="/account"><img src="/static/img/operations/right.svg" alt="">Tài khoản</a>
-  <header class="operation-heading">
-    <h1>Hoạt động cần kiểm tra</h1>
-    <p>Các thông báo bạn đã gửi cần xác nhận thông tin hoặc có báo sai từ cộng đồng.</p>
-  </header>
-  {% if not tasks %}
-    <article class="operation-card">
-      <strong>Bạn không có hoạt động nào đang chờ kiểm tra.</strong>
-      <p><a href="/submit">Gửi thông báo hoạt động mới</a> hoặc <a href="/activities">xem danh mục hoạt động</a>.</p>
+{% extends "ingestion/submissions.html" %}
+{% block post_rows %}
+  {% for t in tasks %}
+    {% set t_type = t.type.value if t.type.value is defined else t.type %}
+    {% set report = t_type == 'report_resolution' %}
+    {% set day = t.created_at | vn_datetime(has_time=false) %}
+    {% if loop.changed(day) %}<h2 class="post-day">{{ day }}</h2>{% endif %}
+    <article class="post-row task-card" data-task-id="{{ t.id }}">
+      <time>{{ t.created_at | vn_time }}</time>
+      <div class="post-title">
+        <h3>{{ activity_titles.get(t.activity_id) or 'Hoạt động chưa có tên' }}</h3>
+        {% if t.payload.uncertain_fields %}<p>{{ t.payload.uncertain_fields[0].field | field_label }} cần xác nhận</p>{% endif %}
+        {% if t.expires_at %}<p>Hạn kiểm tra · {{ t.expires_at | vn_datetime }}</p>{% endif %}
+      </div>
+      <div class="post-state post-state-attention">
+        {% if report %}Có báo sai{% elif t_type == 'possible_duplicate' %}Có thể trùng bài{% elif t_type == 'conflicting_update' %}Có cập nhật{% else %}Chờ xác nhận{% endif %}
+      </div>
+      <a class="post-action" href="{{ '/reports/' ~ t.id if report else '/confirm/' ~ t.activity_id }}">
+        <span class="cq-line">{{ 'Xử lý báo sai' if report else 'Kiểm tra' }}</span><span aria-hidden="true">→</span>
+      </a>
     </article>
   {% else %}
-    <div class="operation-rows" aria-label="Các việc cần kiểm tra">
-      {% for t in tasks %}
-        {% set t_type = t.type.value if t.type.value is defined else t.type %}
-        <article class="operation-row task-card" data-task-id="{{ t.id }}">
-          <div class="operation-row-title">
-            <h2>{{ activity_titles.get(t.activity_id) or 'Hoạt động chưa có tên' }}</h2>
-            <p class="operation-desktop">{% if t.created_at %}Gửi lúc {{ t.created_at | vn_datetime }}{% endif %}{% if t.expires_at %} · Hết hạn: {{ t.expires_at | vn_datetime }}{% endif %}</p>
-          </div>
-          <div class="operation-row-status">
-            {% if t_type == 'report_resolution' %}
-              <span class="badge badge-warning">Có báo sai thông tin</span>
-            {% elif t_type == 'possible_duplicate' %}
-              <span class="badge badge-uncertain">Nghi trùng hoạt động</span>
-            {% elif t_type == 'conflicting_update' %}
-              <span class="badge badge-uncertain">Có thông tin cập nhật</span>
-            {% else %}
-              <span class="badge badge-uncertain">Cần kiểm tra</span>
-            {% endif %}
-            <p class="operation-mobile">
-              {%- if t.payload.uncertain_fields -%}
-                {{ t.payload.uncertain_fields[0].field | field_label }} cần xác nhận
-              {%- elif t.expires_at -%}
-                Hết hạn {{ t.expires_at | vn_datetime }}
-              {%- endif -%}
-            </p>
-          </div>
-          {% if t_type == 'report_resolution' %}
-            <a class="operation-row-action" href="/reports/{{ t.id }}" role="button">Xử lý báo sai</a>
-          {% else %}
-            <a class="operation-row-action" href="/confirm/{{ t.activity_id }}" role="button">Kiểm tra thông tin</a>
-          {% endif %}
-        </article>
-      {% endfor %}
-    </div>
-  {% endif %}
-</main>
+    <p class="cq-muted">Bạn không có hoạt động nào đang chờ kiểm tra.</p>
+  {% endfor %}
 {% endblock %}

@@ -72,6 +72,7 @@ def require_user(request: Request) -> CurrentUser:
             raise UnauthenticatedError()
         current = CurrentUser(id=user.id, email=user.email, display_name=user.display_name)
         user_role = user.role
+        request.state.account_created_at = user.created_at
     request.state.session = session
     request.state.user_role = user_role
     request.state.user_display_name = current.display_name or current.email

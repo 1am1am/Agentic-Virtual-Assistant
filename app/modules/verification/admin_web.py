@@ -125,12 +125,13 @@ def _activity_url(activity_id: UUID, *, done: str) -> RedirectResponse:
 
 @router.get("/admin/summary", response_class=HTMLResponse)
 def summary(request: Request, db: Db) -> HTMLResponse:
-    pending = catalog.admin_catalog.page(db, statuses=(ActivityStatus.PENDING_REVIEW,), page_size=1)
+    pending = catalog.admin_catalog.page(db, statuses=(ActivityStatus.PENDING_REVIEW,), page_size=4)
     return templates.TemplateResponse(
         request,
         "admin/summary.html",
         {
             "pending_total": pending.total,
+            "pending_items": pending.items,
             "reported_total": len(feedback.get_open_report_counts(db)),
         },
     )

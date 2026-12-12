@@ -26,7 +26,7 @@
   <form method="post" action="/submit/url" class="source-card__form">
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
     <input type="hidden" name="url" value="{{ link.url }}">
-    <button type="submit" class="secondary outline" aria-describedby="{{ dom_id }}">Gửi thông báo này</button>
+    <button type="submit" aria-describedby="{{ dom_id }}">Gửi bài</button>
   </form>
   {% endif %}
 </li>
@@ -34,10 +34,10 @@
 <main class="container sources-page">
   <header>
     <h1>Nguồn thông báo</h1>
-    <p>Xem bài đăng công khai từ Trường và Khoa. Gửi bài còn thiếu để CampusQuest trích xuất thông tin.</p>
-    <span class="visually-hidden">Thông báo mới từ trang của Trường và Khoa. Cập nhật nguồn lúc {{ run_hours_vi }} hằng ngày.{% if auto_publish %} Bài mới được hệ thống tự trích xuất và tự đăng khi AI đủ tự tin.{% endif %}</span>
+    <span class="visually-hidden">Thông báo mới từ trang của Trường và Khoa. Cập nhật nguồn lúc {{ run_hours_vi }} hằng ngày.{% if auto_publish %} CampusQuest tự đăng các bài có đủ thông tin về hoạt động.{% endif %}</span>
   </header>
 
+  {% set groups = [] %}
   {% if not snapshots %}
     <section class="empty-state source-empty-card" aria-live="polite">
       <span class="source-tray__icon">{{ icon("clock") }}</span>
@@ -46,45 +46,60 @@
       <a href="/submit" role="button" class="outline">Gửi thông báo thủ công</a>
     </section>
   {% else %}
-    <div class="source-tabs" role="group" aria-label="Lọc theo trạng thái nguồn">
-      <button type="button" class="source-tab outline is-active" data-source-tab="all" aria-pressed="true">Tất cả</button>
-      <button type="button" class="source-tab outline" data-source-tab="todo" aria-pressed="false">Có bài mới</button>
-      <button type="button" class="source-tab outline" data-source-tab="done" aria-pressed="false">Đã xử lý</button>
+    {# Classify each link once so the tab counts and article lists agree.
+       Open (todo): nobody sent it, the app did not publish it and did not hide it (state.hidden).
+       Processed (done): its activity is published now (state.published), by the app or after an admin approved it.
+       Any other link (hidden, or sent and not approved yet) is not listed. #}
+    {% set totals = namespace(todo=0, done=0) %}
+    {% for snap in snapshots %}
+      {% set todo, done = [], [] %}
+      {% for link in snap.links %}
+        {% set state = states.get(link.url) %}
+        {% if state and state.published %}
+          {% set _ = done.append(link) %}
+        {% elif not (state and (state.kind in ("auto_published", "sent") or state.hidden)) %}
+          {% set _ = todo.append(link) %}
+        {% endif %}
+      {% endfor %}
+      {% set totals.todo = totals.todo + todo|length %}
+      {% set totals.done = totals.done + done|length %}
+      {% set _ = groups.append((snap, todo, done)) %}
+    {% endfor %}
+    <div class="source-toolbar">
+      <div class="source-tabs cq-section-tabs" role="group" aria-label="Lọc theo trạng thái bài viết">
+        <button type="button" class="source-tab is-active" data-source-tab="todo" aria-pressed="true"><span>Chưa xử lý</span> (<span data-count>{{ totals.todo }}</span>)</button>
+        <button type="button" class="source-tab" data-source-tab="done" aria-pressed="false"><span>Đã xử lý</span> (<span data-count>{{ totals.done }}</span>)</button>
+      </div>
+      <details class="source-tools">
+        <summary><span>Tìm và lọc bài viết</span></summary>
+        <div class="source-filter-controls">
+          <input id="sources-search-input" type="search" placeholder="Tìm theo tiêu đề" aria-label="Tìm theo tiêu đề">
+          <label class="source-filter-check"><input id="sources-hide-lists" type="checkbox">Ẩn thông báo “Danh sách...”</label>
+          <a href="/submit">Gửi thông báo thủ công</a>
+        </div>
+      </details>
     </div>
     <p id="sources-filter-status" class="cq-muted" role="status"></p>
   {% endif %}
 
-  {% for snap in snapshots %}
-    {#- Count first. Open: nobody sent it, the app did not publish it and did not hide it (not an activity,
-        past event, low confidence: state.hidden). Processed (listed): its activity is published now, by the
-        app or after an admin approved what a student sent. Any other link (hidden, or sent and not approved
-        yet) is not listed (2026-12-10). -#}
-    {% set ns = namespace(todo=0, done=0) %}
-    {% for link in snap.links %}
-      {% set state = states.get(link.url) %}
-      {% if state and state.published %}
-        {% set ns.done = ns.done + 1 %}
-      {% elif not (state and (state.kind in ("auto_published", "sent") or state.hidden)) %}
-        {% set ns.todo = ns.todo + 1 %}
-      {% endif %}
-    {% endfor %}
-
-    <section class="cq-tray source-tray" aria-labelledby="source-{{ snap.code }}" data-todo="{{ ns.todo }}" data-done="{{ ns.done }}">
+  {% for snap, todo, done in groups %}
+    <section class="cq-tray source-tray" aria-labelledby="source-{{ snap.code }}" data-todo="{{ todo|length }}" data-done="{{ done|length }}">
       <div class="cq-tray__head">
         <div class="source-tray__title-wrap">
-          <span class="source-tray__icon"><img src="/static/img/operations/folder.svg" alt=""></span>
           <div>
             <h2 id="source-{{ snap.code }}">{{ snap.name }}</h2>
-            <p class="source-tray__checked" title="Kiểm tra lúc {{ snap.checked_at|vn_datetime }}">Kiểm tra <time datetime="{{ snap.checked_at.isoformat() }}">{{ snap.checked_at|vn_datetime }}</time></p>
+            <p class="source-tray__checked" title="Kiểm tra lúc {{ snap.checked_at|vn_datetime }}">Cập nhật <time datetime="{{ snap.checked_at.isoformat() }}">{{ (snap.checked_at|vn_datetime).split(', ', 1)[-1] }}</time></p>
           </div>
         </div>
         <div class="source-tray__status">
           {% if snap.error_vi %}
             <span class="source-state source-state--error">Lỗi đọc nguồn</span>
-          {% elif ns.todo %}
-            <span class="source-state source-state--new">Có bài mới</span>
-          {% elif ns.done %}
-            <span class="source-state source-state--done">Đã xử lý hết</span>
+          {% elif snap.links %}
+            <span class="source-state" data-source-count>{{ todo|length }} bài</span>
+          {% endif %}
+          {% if todo or done %}
+            <button type="button" data-expand-source hidden aria-expanded="false"
+                    aria-controls="{% if todo %}todo-{{ snap.code }}{% endif %}{% if todo and done %} {% endif %}{% if done %}done-{{ snap.code }}{% endif %}">Xem bài</button>
           {% endif %}
           <a href="{{ snap.listing_url }}" target="_blank" rel="noopener noreferrer" class="source-tray__ext">Mở nguồn <img src="/static/img/operations/external.svg" alt=""></a>
         </div>
@@ -102,50 +117,28 @@
         </div>
       {% endif %}
 
-      {% if ns.todo %}
-        <ul class="source-cards" data-tray-limit="6">
-          {% for link in snap.links %}
-            {% set state = states.get(link.url) %}
-            {% if not (state and (state.kind in ("auto_published", "sent") or state.hidden)) %}
-              {{ source_card(link, state, "source-" ~ snap.code ~ "-link-" ~ loop.index, csrf_field_name, csrf_token) }}
-            {% endif %}
+      {% if todo %}
+        <ul class="source-cards" id="todo-{{ snap.code }}" data-source-list="todo">
+          {% for link in todo %}
+            {{ source_card(link, states.get(link.url), "source-" ~ snap.code ~ "-link-" ~ loop.index, csrf_field_name, csrf_token) }}
           {% endfor %}
         </ul>
-        {% if ns.todo > 6 %}
-          <div class="source-tray__more">
-            <button type="button" class="secondary outline source-more-btn" data-more-for="source-{{ snap.code }}">Xem thêm (còn {{ ns.todo - 6 }} bài)</button>
-          </div>
-        {% endif %}
-      {% elif ns.done %}
-        <span class="visually-hidden">Tất cả bài mới của nguồn này đã được xử lý.</span>
       {% endif %}
-
-      {% if ns.done %}
-        <details class="source-done-details"{% if not ns.todo %} open{% endif %}>
-          <summary class="source-done__title"><span><span>Đã xử lý</span> ({{ ns.done }})</span><img src="/static/img/operations/right.svg" alt=""><img src="/static/img/operations/down.svg" alt=""></summary>
-          <ul class="source-done">
-            {% for link in snap.links %}
-              {% set state = states.get(link.url) %}
-              {% if state and state.published %}
-                {{ source_card(link, state, "source-" ~ snap.code ~ "-done-" ~ loop.index, csrf_field_name, csrf_token, done=True) }}
-              {% endif %}
-            {% endfor %}
-          </ul>
-        </details>
+      {% if done %}
+        <ul class="source-done" id="done-{{ snap.code }}" data-source-list="done">
+          {% for link in done %}
+            {{ source_card(link, states.get(link.url), "source-" ~ snap.code ~ "-done-" ~ loop.index, csrf_field_name, csrf_token, done=True) }}
+          {% endfor %}
+        </ul>
+      {% endif %}
+      {% if todo|length > 6 or done|length > 6 %}
+        <div class="source-tray__more">
+          <button type="button" class="secondary outline source-more-btn" hidden>Xem thêm</button>
+        </div>
       {% endif %}
     </section>
   {% endfor %}
 
-  {% if snapshots %}
-  <details class="source-tools">
-    <summary>Tìm và lọc bài viết</summary>
-    <div class="source-filter-controls">
-      <input id="sources-search-input" type="search" placeholder="Tìm theo tiêu đề" aria-label="Tìm theo tiêu đề">
-      <label class="source-filter-check"><input id="sources-hide-lists" type="checkbox">Ẩn thông báo “Danh sách...”</label>
-      <a href="/submit">Gửi thông báo thủ công</a>
-    </div>
-  </details>
-  {% endif %}
 </main>
 
 <script>
@@ -154,108 +147,89 @@
   var hideLists = document.getElementById('sources-hide-lists');
   var filterStatus = document.getElementById('sources-filter-status');
   var tabButtons = Array.prototype.slice.call(document.querySelectorAll('[data-source-tab]'));
-  var activeTab = 'all';
-  var doneOpenBeforeFilter = new Map();
-  var trays = Array.prototype.slice.call(document.querySelectorAll('.source-tray'));
-  var INITIAL_LIMIT = 6;
-  var STEP = 6;
-
-  trays.forEach(function (tray) {
-    var list = tray.querySelector('.source-cards');
-    var btn = tray.querySelector('.source-more-btn');
-    if (!list) return;
-    list._visibleLimit = INITIAL_LIMIT;
-    if (btn) {
-      btn.addEventListener('click', function () {
-        var total = list.querySelectorAll('.source-card').length;
-        if (list._visibleLimit >= total) {
-          list._visibleLimit = INITIAL_LIMIT;
-        } else {
-          list._visibleLimit = Math.min(total, list._visibleLimit + STEP);
-        }
+  if (!tabButtons.length) return;
+  var activeTab = 'todo';
+  var pageSize = 6;
+  var trays = Array.from(document.querySelectorAll('.source-tray'), function (tray) {
+    var more = tray.querySelector('.source-more-btn');
+    var toggle = tray.querySelector('[data-expand-source]');
+    if (toggle) {
+      toggle.hidden = false;
+      toggle.addEventListener('click', function () {
+        toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+        limits[activeTab] = pageSize;
         applyFilter();
       });
     }
+    var limits = {todo: pageSize, done: pageSize};
+    if (more) {
+      more.addEventListener('click', function () {
+        limits[activeTab] = limits[activeTab] >= Number(more.dataset.total)
+          ? pageSize : limits[activeTab] + pageSize;
+        applyFilter();
+      });
+    }
+    return {tray: tray, toggle: toggle, lists: tray.querySelectorAll('[data-source-list]'), more: more,
+            count: tray.querySelector('[data-source-count]'), limits: limits};
   });
 
+  var previousFilter;
   function applyFilter() {
-    var q = searchInput ? (searchInput.value || '').trim().toLowerCase() : '';
-    var skipLists = Boolean(hideLists && hideLists.checked);
-    var filtering = Boolean(q || skipLists || activeTab !== 'all');
-
-    var matchCount = 0;
-    trays.forEach(function (tray) {
-      var list = tray.querySelector('.source-cards');
-      var btn = tray.querySelector('.source-more-btn');
-      var items = list ? list.querySelectorAll('.source-card') : [];
-      var limit = list ? list._visibleLimit : INITIAL_LIMIT;
-      var shown = 0;
-
-      function matches(item) {
-        var title = item.getAttribute('data-source-title') || '';
-        return (!q || title.includes(q)) && !(skipLists && title.startsWith('danh sách'));
+    var q = searchInput.value.trim().toLowerCase();
+    var skipLists = hideLists.checked;
+    var filtering = Boolean(q || skipLists);
+    var filterKey = JSON.stringify([q, skipLists, activeTab]);
+    var changed = previousFilter !== filterKey;
+    previousFilter = filterKey;
+    var totals = {todo: 0, done: 0};
+    var hasNotice = false;
+    trays.forEach(function (source) {
+      var count = 0;
+      if (changed) {
+        source.limits[activeTab] = pageSize;
+        if (source.toggle) source.toggle.setAttribute('aria-expanded', String(filtering));
       }
-
-      var showTodo = activeTab !== 'done';
-      var showDone = activeTab !== 'todo';
-
-      if (list) list.hidden = !showTodo;
-      items.forEach(function (item) {
-        var ok = showTodo && matches(item) && (filtering || shown < limit);
-        item.hidden = !ok;
-        if (ok) shown += 1;
-      });
-      matchCount += shown;
-
-      var processed = tray.querySelector('.source-done-details');
-      var doneMatches = 0;
-      if (processed) {
-        processed.querySelectorAll('.source-card').forEach(function (item) {
-          var ok = showDone && matches(item);
-          item.hidden = !ok;
-          if (ok) doneMatches += 1;
+      var collapsed = source.toggle && source.toggle.getAttribute('aria-expanded') === 'false';
+      if (source.toggle) {
+        var action = collapsed ? 'Xem bài' : 'Ẩn bài';
+        source.toggle.textContent = action;
+        source.toggle.setAttribute('aria-label', action + ' · ' + source.tray.querySelector('h2').textContent);
+      }
+      var limit = source.limits[activeTab];
+      source.lists.forEach(function (list) {
+        var tab = list.dataset.sourceList;
+        var hits = 0;
+        Array.from(list.children).forEach(function (item) {
+          var title = item.dataset.sourceTitle;
+          var match = title.includes(q) && !(skipLists && title.startsWith('danh sách'));
+          if (match) hits++;
+          item.hidden = !match || hits > limit;
         });
-        if (!showDone) {
-          processed.hidden = true;
-        } else if (filtering) {
-          if (!doneOpenBeforeFilter.has(processed)) doneOpenBeforeFilter.set(processed, processed.open);
-          processed.hidden = doneMatches === 0;
-          if (doneMatches) processed.open = true;
-        } else {
-          processed.hidden = false;
-          if (doneOpenBeforeFilter.has(processed)) {
-            processed.open = doneOpenBeforeFilter.get(processed);
-            doneOpenBeforeFilter.delete(processed);
-          }
-        }
-        matchCount += doneMatches;
-      }
-
-      if (btn) {
-        if (!showTodo || filtering || items.length <= INITIAL_LIMIT) {
-          btn.hidden = true;
-        } else {
-          btn.hidden = false;
-          var remaining = items.length - limit;
-          btn.textContent = remaining > 0 ? 'Xem thêm (còn ' + remaining + ' bài)' : 'Thu gọn';
-        }
-      }
-
-      var hasError = Boolean(tray.querySelector('.source-error-banner'));
-      if (activeTab === 'todo') {
-        tray.hidden = shown === 0;
-      } else if (activeTab === 'done') {
-        tray.hidden = doneMatches === 0;
-      } else {
-        tray.hidden = Boolean(q || skipLists) && shown === 0 && doneMatches === 0 && !hasError;
+        totals[tab] += hits;
+        list.hidden = tab !== activeTab || collapsed;
+        if (tab === activeTab) count = hits;
+      });
+      var notice = !filtering && activeTab === 'todo' && !source.lists.length;
+      hasNotice = hasNotice || notice;
+      source.tray.hidden = !count && !notice;
+      if (source.count) source.count.textContent = count + ' bài';
+      if (source.more) {
+        source.more.hidden = collapsed || count <= pageSize;
+        source.more.dataset.total = count;
+        source.more.textContent = count > limit ? 'Xem thêm (còn ' + (count - limit) + ' bài)' : 'Thu gọn';
       }
     });
-    if (filterStatus) filterStatus.textContent = filtering && !matchCount ? 'Không có bài nào khớp bộ lọc.' : '';
+    tabButtons.forEach(function (btn) {
+      btn.querySelector('[data-count]').textContent = totals[btn.dataset.sourceTab];
+    });
+    filterStatus.textContent = totals[activeTab] || hasNotice ? '' : filtering
+      ? 'Không có bài nào khớp bộ lọc.'
+      : activeTab === 'done' ? 'Chưa có bài nào được xử lý.' : 'Không còn bài nào cần xử lý.';
   }
 
   tabButtons.forEach(function (btn) {
     btn.addEventListener('click', function () {
-      activeTab = btn.getAttribute('data-source-tab') || 'all';
+      activeTab = btn.dataset.sourceTab;
       tabButtons.forEach(function (b) {
         var on = b === btn;
         b.classList.toggle('is-active', on);

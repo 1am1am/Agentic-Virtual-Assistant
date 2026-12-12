@@ -103,6 +103,36 @@ def test_calendar_page_connect_select_sync_and_disconnect(web_setup) -> None:
     assert "Chưa kết nối" in client.get("/calendar/settings").text
 
 
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "/calendar?month=2026-12&layers=tracked,busy&day=2026-12-13",
+        "/recommendations?campus=online&period=week",
+    ],
+)
+def test_calendar_settings_preserve_origin_through_oauth_and_disconnect(web_setup, origin) -> None:
+    client, _, _ = web_setup
+    page = client.get("/calendar/settings", params={"next": origin})
+    html = BeautifulSoup(page.text, "html.parser")
+    assert html.select_one("a.cq-return")["href"] == origin
+    hidden = html.select_one('form[action="/calendar/connect"] input[name="next"]')
+    assert hidden["value"] == origin
+    start = client.post("/calendar/connect", data={"next": hidden["value"]})
+    callback = client.get(start.headers["location"])
+    assert callback.status_code == 303
+    assert callback.headers["location"] == origin
+
+    page = client.get("/calendar/settings", params={"next": origin})
+    form = BeautifulSoup(page.text, "html.parser").select_one(
+        'form[action^="/calendar/disconnect"]'
+    )
+    result = client.post(form["action"])
+    assert result.status_code == 303
+    redirect = urlsplit(result.headers["location"])
+    assert redirect.path == "/calendar/settings"
+    assert parse_qs(redirect.query) == {"notice": ["disconnected"], "next": [origin]}
+
+
 def test_oauth_callback_denied_invalid_state_and_custom_next(web_setup) -> None:
     client, _, _ = web_setup
     bad = client.get("/calendar/oauth/callback?code=x&state=bad")
@@ -250,8 +280,9 @@ def test_missing_token_key_disables_connect_and_avoids_callback_503(
 
     page = client.get("/calendar/settings")
     assert page.status_code == 200
-    assert "Chưa cấu hình Google Calendar" in page.text
-    assert "CALENDAR_TOKEN_KEY" in page.text
+    assert "Tạm thời chưa thể kết nối Google Calendar" in page.text
+    assert 'href="/profile#busy-slots"' in page.text
+    assert "CALENDAR_TOKEN_KEY" not in page.text
     assert 'action="/calendar/connect"' not in page.text
 
     assert client.post("/calendar/connect", data={"next": "/calendar/settings"}).status_code == 503
@@ -261,7 +292,7 @@ def test_missing_token_key_disables_connect_and_avoids_callback_503(
     assert cb.headers["location"] == "/calendar/settings?notice=not_configured"
     notice_page = client.get("/calendar/settings?notice=not_configured")
     assert notice_page.status_code == 200
-    assert "CALENDAR_TOKEN_KEY" in notice_page.text
+    assert "CALENDAR_TOKEN_KEY" not in notice_page.text
 
 
 def test_oauth_callback_reports_sync_failure_and_missing_scope(web_setup) -> None:
