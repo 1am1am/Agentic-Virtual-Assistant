@@ -1469,7 +1469,7 @@ def test_step1_google_calendar_connect(
     assert month_page.status_code == 200
     assert "Lịch hoạt động" in month_page.text
     assert "Tháng 12 / 2026" in month_page.text
-    assert 'href="/calendar/settings"' in month_page.text
+    assert 'href="/calendar/settings?next=/calendar%3Fmonth%3D2026-12' in month_page.text
 
     with session_factory() as db:
         conn = db.get(CalendarConnection, uid)

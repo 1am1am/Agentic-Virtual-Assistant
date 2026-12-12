@@ -65,18 +65,20 @@
       {% set totals.done = totals.done + done|length %}
       {% set _ = groups.append((snap, todo, done)) %}
     {% endfor %}
-    <div class="source-tabs cq-section-tabs" role="group" aria-label="Lọc theo trạng thái bài viết">
-      <button type="button" class="source-tab is-active" data-source-tab="todo" aria-pressed="true"><span>Chưa xử lý</span> (<span data-count>{{ totals.todo }}</span>)</button>
-      <button type="button" class="source-tab" data-source-tab="done" aria-pressed="false"><span>Đã xử lý</span> (<span data-count>{{ totals.done }}</span>)</button>
-    </div>
-    <details class="source-tools">
-      <summary><span>Tìm và lọc bài viết</span></summary>
-      <div class="source-filter-controls">
-        <input id="sources-search-input" type="search" placeholder="Tìm theo tiêu đề" aria-label="Tìm theo tiêu đề">
-        <label class="source-filter-check"><input id="sources-hide-lists" type="checkbox">Ẩn thông báo “Danh sách...”</label>
-        <a href="/submit">Gửi thông báo thủ công</a>
+    <div class="source-toolbar">
+      <div class="source-tabs cq-section-tabs" role="group" aria-label="Lọc theo trạng thái bài viết">
+        <button type="button" class="source-tab is-active" data-source-tab="todo" aria-pressed="true"><span>Chưa xử lý</span> (<span data-count>{{ totals.todo }}</span>)</button>
+        <button type="button" class="source-tab" data-source-tab="done" aria-pressed="false"><span>Đã xử lý</span> (<span data-count>{{ totals.done }}</span>)</button>
       </div>
-    </details>
+      <details class="source-tools">
+        <summary><span>Tìm và lọc bài viết</span></summary>
+        <div class="source-filter-controls">
+          <input id="sources-search-input" type="search" placeholder="Tìm theo tiêu đề" aria-label="Tìm theo tiêu đề">
+          <label class="source-filter-check"><input id="sources-hide-lists" type="checkbox">Ẩn thông báo “Danh sách...”</label>
+          <a href="/submit">Gửi thông báo thủ công</a>
+        </div>
+      </details>
+    </div>
     <p id="sources-filter-status" class="cq-muted" role="status"></p>
   {% endif %}
 

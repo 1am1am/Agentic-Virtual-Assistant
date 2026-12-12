@@ -254,8 +254,7 @@ def reasons(
 
     # 3. Unknown eligibility (REC-01)
     if eligibility.status == EligibilityStatus.UNKNOWN:
-        detail = " ".join(eligibility.reasons_vi)
-        warnings_vi.append(f"Chưa xác định chắc chắn điều kiện tham gia: {detail}")
+        warnings_vi.extend(eligibility.reasons_vi or ["Hãy xem điều kiện trong thông báo gốc."])
 
     # 4. ĐRL unknown / estimated
     if (
@@ -274,11 +273,9 @@ def reasons(
 
     # 5. Unknown time
     if conflict.status == ConflictStatus.UNKNOWN or activity.start_at is None:
-        warnings_vi.append("Chưa rõ thời gian nên chưa kiểm tra được trùng lịch.")
+        warnings_vi.append("Chưa rõ thời gian nên chưa biết có trùng lịch không.")
     elif not activity.start_has_time:
-        warnings_vi.append(
-            "Chưa rõ giờ cụ thể nên chưa thể kiểm tra trùng lịch chính xác theo giờ."
-        )
+        warnings_vi.append("Chưa rõ giờ bắt đầu nên chưa biết có trùng lịch không.")
 
     # 6. Year inferred
     if activity.year_inferred:

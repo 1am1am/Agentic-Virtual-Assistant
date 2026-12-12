@@ -1,4 +1,10 @@
 {% from "recommendation/assistant_activity.html" import suggested_activity %}
+{% if suggestions is defined and suggestions.schedule_source %}
+  {% set schedule_label = suggestions.schedule_source %}
+  {% if 'Google Calendar' in schedule_label and request is defined and request.scope.get('app') and request.app.state.settings is defined and request.app.state.settings.google_calendar_mode == 'fake' %}
+    {% set schedule_label = 'Đang dùng lịch CampusQuest và lịch Google giả lập.' %}
+  {% endif %}
+{% endif %}
 {% if question == "today" %}
   {% include "recommendation/assistant_today.html" %}
 {% else %}
@@ -10,7 +16,7 @@
     {% if prioritize_drl %}<span>Ưu tiên ĐRL</span>{% endif %}
   </p>
   {% if suggestions.items %}
-    <p class="cq-assistant-source">{{ suggestions.schedule_source }}</p>
+    <p class="cq-assistant-source">{{ schedule_label }}</p>
     <ul class="cq-assistant-answer-list">
       {% for suggestion in suggestions.items %}
         <li>{{ suggested_activity(suggestion) }}</li>

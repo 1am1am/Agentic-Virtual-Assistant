@@ -588,7 +588,7 @@ def test_quick_week_with_fresh_then_expired_google_snapshot(
     assert callback.startswith("/calendar/oauth/callback?")
     assert student.get(callback).status_code == 303
     fresh = student.get(WEEK)
-    assert "Google Calendar đã đồng bộ" in fresh.text
+    assert "lịch Google giả lập" in fresh.text
     assert "Hoạt động kiểm tra lịch Google" in fresh.text
     freeze_now("2026-12-09T08:00:00+07:00")
     stale = student.get(WEEK)

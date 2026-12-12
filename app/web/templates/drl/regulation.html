@@ -32,7 +32,6 @@
           {% for section in category_sections %}
             <li>
               <a href="#cat-{{ section.category.code }}" data-reg-overview="{{ section.category.code }}">
-                <span class="cq-reg-overview-code">{{ section.category.code }}</span>
                 {{ short_category(section.category) }}
                 <strong>{{ "%g"|format(section.category.max_points) }} điểm</strong>
               </a>
@@ -42,15 +41,15 @@
       </section>
       <details id="reg-rule-details" class="cq-reg-rules-section">
         <summary>Quy tắc tính điểm và căn cứ</summary>
-        <p>{{ active_regulation.name }} · {{ active_regulation.code }} · {{ term_scope_label }}</p>
+        <p>{{ active_regulation.name }} · {{ term_scope_label }}</p>
         <div class="cq-panel cq-reg-toolbar" role="region" aria-label="Lọc nhanh quy tắc điểm rèn luyện">
-          <div class="cq-reg-chips" role="tablist" aria-label="Lọc theo nhóm tiêu chí">
-            <button type="button" class="cq-reg-chip is-active" data-reg-cat="all" role="tab" aria-selected="true">Tất cả</button>
+          <select id="reg-category" aria-label="Lọc theo nhóm tiêu chí">
+            <option value="all">Tất cả nhóm tiêu chí</option>
             {% for section in category_sections %}
-              <button type="button" class="cq-reg-chip" data-reg-cat="{{ section.category.code }}" role="tab" aria-selected="false">{{ section.category.code }}</button>
+              <option value="{{ section.category.code }}">{{ short_category(section.category, plain=true) }}</option>
             {% endfor %}
-          </div>
-          <input id="reg-search-input" type="search" placeholder="Tìm mã hoặc nội dung" aria-label="Tìm nhanh quy tắc điểm rèn luyện">
+          </select>
+          <input id="reg-search-input" type="search" placeholder="Tìm theo nội dung quy tắc" aria-label="Tìm nhanh quy tắc điểm rèn luyện">
         </div>
         <p id="reg-filter-status" class="cq-muted cq-reg-filter-status" role="status"></p>
 
@@ -59,7 +58,6 @@
             <article class="cq-reg-group" id="cat-{{ section.category.code }}" data-reg-group="{{ section.category.code }}">
               <header class="cq-reg-group__head">
                 <div class="cq-reg-group__title">
-                  <span class="cq-reg-cat-code">{{ section.category.code }}</span>
                   <h3>{{ section.category.name }}</h3>
                 </div>
                 <span class="cq-reg-group__cap">Tối đa {{ "%g"|format(section.category.max_points) }} điểm</span>
@@ -68,7 +66,7 @@
               {% if section.rules %}
                 <ul class="cq-reg-rule-list">
                   {% for rule in section.rules %}
-                    <li class="cq-reg-rule" data-reg-rule-text="{{ (rule.code ~ ' ' ~ rule.description ~ ' ' ~ rule.citation ~ ' ' ~ rule.source_text) | lower }}">
+                    <li class="cq-reg-rule" data-reg-rule-text="{{ (rule.description ~ ' ' ~ rule.citation ~ ' ' ~ rule.source_text) | lower }}">
                       <div class="cq-reg-rule__top">
                         <h4 class="cq-reg-rule__desc">{{ rule.description }}</h4>
                         <div class="cq-reg-rule__badges">
@@ -88,7 +86,7 @@
                           <span>{{ rule.citation }}</span>
                           <span class="cq-reg-excerpt__hint cq-line">Xem nguyên văn</span>
                         </summary>
-                        <blockquote>{{ rule.source_text }}<footer>Mã quy tắc · {{ rule.code }}</footer></blockquote>
+                        <blockquote>{{ rule.source_text }}</blockquote>
                       </details>
                     </li>
                   {% endfor %}
@@ -106,13 +104,13 @@
   <script>
   (function () {
     var searchInput = document.getElementById('reg-search-input');
-    var chips = Array.prototype.slice.call(document.querySelectorAll('[data-reg-cat]'));
+    var category = document.getElementById('reg-category');
     var groups = Array.prototype.slice.call(document.querySelectorAll('[data-reg-group]'));
     var statusEl = document.getElementById('reg-filter-status');
-    if (!groups.length) return;
-    var activeCat = 'all';
+    if (!groups.length || !category) return;
 
     function applyFilter() {
+      var activeCat = category.value;
       var q = searchInput ? (searchInput.value || '').trim().toLowerCase() : '';
       var matchedRules = 0;
       groups.forEach(function (group) {
@@ -138,27 +136,16 @@
       }
     }
 
-    chips.forEach(function (chip) {
-      chip.addEventListener('click', function () {
-        activeCat = chip.getAttribute('data-reg-cat') || 'all';
-        chips.forEach(function (c) {
-          var on = c === chip;
-          c.classList.toggle('is-active', on);
-          c.setAttribute('aria-selected', on ? 'true' : 'false');
-        });
-        applyFilter();
-      });
-    });
-
+    category.addEventListener('change', applyFilter);
     if (searchInput) searchInput.addEventListener('input', applyFilter);
 
     var rules = document.getElementById('reg-rule-details');
     document.querySelectorAll('[data-reg-overview]').forEach(function (link) {
       link.addEventListener('click', function () {
         rules.open = true;
-        var chip = chips.find(function (c) { return c.dataset.regCat === link.dataset.regOverview; });
+        category.value = link.dataset.regOverview;
         if (searchInput) searchInput.value = '';
-        if (chip) chip.click();
+        applyFilter();
       });
     });
     if (location.hash.startsWith('#cat-')) rules.open = true;

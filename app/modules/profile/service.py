@@ -139,7 +139,7 @@ def _default_term_for(day: date) -> tuple[str, str, date, date]:
         )
     if day <= date(y, 6, 30):
         return f"{y - 1}-{y}-HK2", f"Học kỳ 2, năm học {y - 1}–{y}", date(y, 1, 16), date(y, 6, 30)
-    return f"{y - 1}-{y}-HK3", f"HK3, năm học {y - 1}–{y}", date(y, 7, 1), date(y, 8, 31)
+    return f"{y - 1}-{y}-HK3", f"Học kỳ 3, năm học {y - 1}–{y}", date(y, 7, 1), date(y, 8, 31)
 
 
 def _term_covering(db: Session, day: date) -> Term | None:

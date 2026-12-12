@@ -9,36 +9,32 @@
 {%- endmacro %}
 {% block content %}
   <main class="container cq-dashboard cq-personal">
-    <div class="cq-drl-head" id="score-overview">
-      <div class="cq-drl-head-copy">
-        <h1>Bảng điểm Rèn luyện</h1>
-        <div class="cq-drl-subrow">
-          <form method="post" action="/dashboard/term" class="cq-term-selector" aria-label="Chọn học kỳ và năm học">
-            <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
-            <label for="drl-semester-select" class="visually-hidden">Học kỳ</label>
-            <select id="drl-semester-select" name="semester" data-term-autosubmit>
-              {% for code, label in semester_options %}
-                <option value="{{ code }}"{% if selected_semester|default('HK1') == code %} selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
-            <label for="drl-year-select" class="visually-hidden">Năm học</label>
-            <select id="drl-year-select" name="academic_year" data-term-autosubmit>
-              {% for yr in academic_year_options %}
-                <option value="{{ yr }}"{% if selected_academic_year == yr %} selected{% endif %}>{{ yr }}</option>
-              {% endfor %}
-            </select>
-            <noscript><button type="submit" class="outline">Xem</button></noscript>
-          </form>
-        </div>
-      </div>
+    <h1 id="score-overview">Bảng điểm Rèn luyện</h1>
+    <div class="cq-drl-head cq-drl-subrow">
+      <form method="post" action="/dashboard/term" class="cq-term-selector" aria-label="Chọn học kỳ và năm học">
+        <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+        <label for="drl-semester-select" class="visually-hidden">Học kỳ</label>
+        <select id="drl-semester-select" name="semester" data-term-autosubmit>
+          {% for code, label in semester_options %}
+            <option value="{{ code }}"{% if selected_semester|default('HK1') == code %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <label for="drl-year-select" class="visually-hidden">Năm học</label>
+        <select id="drl-year-select" name="academic_year" data-term-autosubmit>
+          {% for yr in academic_year_options %}
+            <option value="{{ yr }}"{% if selected_academic_year == yr %} selected{% endif %}>{{ yr }}</option>
+          {% endfor %}
+        </select>
+        <noscript><button type="submit" class="outline">Xem</button></noscript>
+      </form>
       {% if summary %}
       <div class="cq-drl-head-actions">
         <a href="#edit-score"><span class="cq-line">Nhập điểm</span></a>
         <a href="#edit-target"><span class="cq-line">Sửa mục tiêu</span></a>
         <a href="/regulation"><span class="cq-line">Quy định điểm rèn luyện</span></a>
         <button type="button" class="outline cq-drl-reset-btn" data-drl-reset-open
-                aria-label="Đặt lại toàn bộ điểm học kỳ này" title="Đặt lại toàn bộ điểm">
-          {{ nav_icon("reset") }}
+                aria-haspopup="dialog" aria-controls="drl-reset-dialog">
+          {{ nav_icon("reset") }} Đặt lại điểm
         </button>
       </div>
       {% endif %}
@@ -194,19 +190,24 @@
         </table>
         </div>
       </details>
-      <dialog id="drl-reset-dialog" class="cq-confirm-dialog" aria-labelledby="drl-reset-title">
-        <h3 id="drl-reset-title">Đặt lại điểm rèn luyện?</h3>
-        <p>Thao tác này sẽ xóa toàn bộ điểm bạn đã tự nhập hoặc xác nhận thủ công trong <strong>{{ selected_semester|default('HK1') }} · {{ selected_academic_year|default('2026-2027') }}</strong>. Điểm ước tính từ hoạt động bạn đang theo dõi vẫn được giữ nguyên.</p>
-        <div class="cq-confirm-actions">
-          <button type="button" class="outline" data-drl-reset-cancel>Hủy</button>
-          <form method="post" action="/scores/reset" class="cq-inline-form">
-            <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-            <input type="hidden" name="term_id" value="{{ term_id }}">
-            <input type="hidden" name="semester" value="{{ selected_semester|default('HK1') }}">
-            <input type="hidden" name="academic_year" value="{{ selected_academic_year|default('2026-2027') }}">
-            <button type="submit" class="cq-danger">Xác nhận đặt lại</button>
-          </form>
-        </div>
+      <dialog id="drl-reset-dialog" class="cq-confirm-dialog" aria-labelledby="drl-reset-title"
+              aria-describedby="drl-reset-info drl-reset-kept">
+        <article>
+          <h2 id="drl-reset-title">Đặt lại điểm rèn luyện?</h2>
+          <p id="drl-reset-info">Bạn sẽ xóa tất cả điểm đã tự nhập hoặc xác nhận thủ công trong
+            <strong>{{ selected_semester|default('HK1')|replace('HK', 'học kỳ ') }} năm học {{ selected_academic_year|default('2026-2027') }}</strong>.</p>
+          <p id="drl-reset-kept">Điểm ước tính từ các hoạt động bạn theo dõi vẫn được giữ nguyên.</p>
+          <div class="cq-confirm-actions">
+            <button type="button" class="outline" data-drl-reset-cancel autofocus>Hủy</button>
+            <form method="post" action="/scores/reset" class="cq-inline-form">
+              <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+              <input type="hidden" name="term_id" value="{{ term_id }}">
+              <input type="hidden" name="semester" value="{{ selected_semester|default('HK1') }}">
+              <input type="hidden" name="academic_year" value="{{ selected_academic_year|default('2026-2027') }}">
+              <button type="submit" class="cq-danger">Xác nhận đặt lại</button>
+            </form>
+          </div>
+        </article>
       </dialog>
     {% else %}
       <p>Chọn học kỳ để xem và cập nhật sổ điểm rèn luyện.</p>

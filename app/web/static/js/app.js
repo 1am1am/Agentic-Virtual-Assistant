@@ -14,6 +14,17 @@
   let submitted = new WeakSet();
   let failedPath;
   const hideNextFocus = new WeakMap();
+  // Use the page the user is viewing, including when the link came from an HTMX partial.
+  function keepCalendarOrigin(event) {
+    const link = event.target.closest('a[href^="/calendar/settings"]');
+    if (!link || link.hasAttribute("data-calendar-origin") || location.pathname === "/calendar/settings") return;
+    const settings = new URL(link.href);
+    settings.searchParams.set("next", location.pathname + location.search + location.hash);
+    link.setAttribute("href", settings.pathname + settings.search + settings.hash);
+  }
+  body.addEventListener("click", keepCalendarOrigin);
+  body.addEventListener("auxclick", keepCalendarOrigin);
+
   body.addEventListener("change", event => {
     const select = event.target.closest("select[data-submit-filter]");
     select?.form?.requestSubmit();
@@ -197,14 +208,43 @@
     document.querySelectorAll('form[aria-busy="true"]').forEach(form => form.removeAttribute("aria-busy"));
   });
 
+  // Count the applied groups once. Unsubmitted edits in the disclosure are drafts.
+  const advanced = document.querySelector(".catalog-controls .catalog-filter-form");
+  if (advanced) {
+    const fields = new Set();
+    for (const [name, value] of new FormData(advanced)) {
+      if (!value || ["page_size", "campus", "period"].includes(name)) continue;
+      if (name === "status" && value === "published") continue;
+      fields.add(name.replace(/^date_(from|to)$/, "date"));
+    }
+    if (fields.size) {
+      const label = document.querySelector(".catalog-filters-details summary");
+      const count = document.createElement("span");
+      count.className = "cq-filter-count";
+      count.textContent = fields.size;
+      label.append(count);
+      label.setAttribute("aria-label", label.getAttribute("aria-label") + " (" + fields.size + ")");
+    }
+  }
+
+  const calendarOptions = document.querySelector(".cq-cal-enhanced-filters");
+  if (calendarOptions && matchMedia("(max-width: 57.99rem)").matches) calendarOptions.open = false;
+
+  // Dismiss the floating filter without losing the current query.
   const adminSearch = document.querySelector(".cq-admin-search");
   if (adminSearch) {
-    const narrow = window.matchMedia("(max-width: 51.99rem)");
-    const fitSearch = () => {
-      adminSearch.open = !narrow.matches || adminSearch.hasAttribute("data-filtered");
-    };
-    fitSearch();
-    narrow.addEventListener("change", fitSearch);
+    document.addEventListener("click", event => {
+      if (!adminSearch.contains(event.target)) adminSearch.open = false;
+    });
+    adminSearch.addEventListener("keydown", event => {
+      if (event.key === "Escape" && adminSearch.open) {
+        adminSearch.open = false;
+        adminSearch.querySelector("summary").focus();
+      }
+    });
+    adminSearch.addEventListener("focusout", event => {
+      if (event.relatedTarget && !adminSearch.contains(event.relatedTarget)) adminSearch.open = false;
+    });
   }
 
   // Keep score panels mounted so the draft survives closing or switching panels.

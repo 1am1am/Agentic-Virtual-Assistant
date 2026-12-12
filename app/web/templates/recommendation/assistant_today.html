@@ -10,11 +10,11 @@
 {% elif suggestions.items %}
   <p class="cq-assistant-state">Gợi ý theo lịch của bạn</p>
   {{ suggested_activity(suggestions.items[0], lead=true) }}
-  <p class="cq-assistant-source">{{ suggestions.schedule_source }}</p>
-  <div class="cq-assistant-actions" role="group" aria-label="Xem tiếp">
+  <p class="cq-assistant-source">{{ schedule_label }}</p>
+  <nav class="cq-assistant-actions" aria-label="Xem tiếp">
     <a href="/assistant/free-this-week" hx-get="/assistant/free-this-week">Xem gợi ý tuần này</a>
     <a href="/assistant/free-this-week?window=weekend" hx-get="/assistant/free-this-week?window=weekend">Chỉ xem cuối tuần</a>
-  </div>
+  </nav>
 {% elif not suggestions.schedule_source %}
   <h3 data-assistant-heading tabindex="-1">Thêm lịch để nhận gợi ý phù hợp</h3>
   <p>Chưa đủ dữ liệu để kiểm tra trùng lịch.</p>

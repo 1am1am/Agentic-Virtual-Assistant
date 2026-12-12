@@ -69,6 +69,11 @@ def test_dashboard_years_follow_each_students_profile(setup, monkeypatch) -> Non
     chosen = client.post("/dashboard/term", data=selection)
     assert chosen.status_code == 200
     assert 'value="2024-2025" selected' in chosen.text
+    for number in (3, 1):
+        selection["semester"] = f"HK{number}"
+        switched = client.post("/dashboard/term", data=selection)
+        assert switched.status_code == 200
+        assert f'value="HK{number}" selected>Học kỳ {number}</option>' in switched.text
     users.current = users.bob
     assert 'value="2024-2025"' not in client.get("/dashboard").text
     assert client.post("/dashboard/term", data=selection).status_code == 422

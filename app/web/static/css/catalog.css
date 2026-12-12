@@ -298,7 +298,6 @@ main.container.catalog-page, main.container:has(> .tracker-page) {
 .catalog-layout > section { margin: 0; }
 .catalog-controls {
   --control-gap: clamp(var(--cq-s2), 1vw, var(--cq-s4));
-  position: relative;
   display: grid;
   grid-template-columns: var(--cq-tap) minmax(0, 16rem) minmax(0, 1fr);
   align-items: center;
@@ -398,7 +397,7 @@ main.container.catalog-page, main.container:has(> .tracker-page) {
   flex-direction: column;
   position: absolute;
   z-index: 10;
-  inset: calc(var(--cq-tap) + var(--cq-s2)) auto auto 0;
+  inset: calc(var(--cq-tap) + var(--cq-s4)) auto auto 0;
   inline-size: min(100%, 38rem);
   max-block-size: min(calc(100dvh - var(--cq-header-h) - 6rem), 40rem);
   margin: 0;
@@ -481,6 +480,53 @@ main.container.catalog-page, main.container:has(> .tracker-page) {
   border: 0;
   background: transparent;
   box-shadow: none;
+}
+main.catalog-page .activity-cards-list > article.activity-card {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--cq-rule);
+  border-radius: .875rem;
+  background: var(--cq-surface);
+  box-shadow: var(--cq-shadow-label);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms var(--cq-ease);
+}
+main.catalog-page .activity-card__cover-link { position: static; border-radius: inherit; }
+main.catalog-page .activity-card__cover { border-radius: .8125rem .8125rem 0 0; }
+main.catalog-page .activity-card__body {
+  margin-inline: var(--cq-s4);
+  padding-block: var(--cq-s3) var(--cq-s4);
+}
+/* Stretch the existing link over the card. Controls keep their own click targets. */
+main.catalog-page .activity-card__cover-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  cursor: pointer;
+}
+main.catalog-page .activity-card :is(.activity-title a, .cq-discovery-reasons summary, .cq-discovery-card-actions button) {
+  position: relative;
+  z-index: 2;
+}
+main.catalog-page .activity-card .cq-bookmark-wrap {
+  z-index: 2;
+  inset-block-start: .125rem;
+}
+main.catalog-page .activity-cards-list > article.activity-card:has(.activity-title a:focus-visible) {
+  outline: 2px solid var(--cq-action);
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  main.catalog-page .activity-cards-list > article.activity-card:has(.activity-card__cover-link:hover, .activity-title a:hover) {
+    border-color: var(--cq-action);
+    box-shadow: var(--cq-shadow-menu);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  main.catalog-page .activity-cards-list > article.activity-card:has(.activity-card__cover-link:hover, .activity-title a:hover) {
+    transform: translateY(-3px);
+  }
 }
 .activity-card__cover-link, .activity-card__cover { display: block; }
 .activity-card__cover {
@@ -597,3 +643,15 @@ main.container.catalog-page, main.container:has(> .tracker-page) {
 .cq-detail-more .drl-option :is(small, p) { color: var(--cq-muted); font-size: var(--cq-text-xs); }
 .cq-detail-more .cq-discovery-warning-copy { color: var(--cq-warning-ink); }
 .cq-detail-actions .cq-track-button :is(form > button, .cq-track-selected) { inline-size: fit-content; justify-content: flex-start; padding-inline: 0; }
+
+.catalog-filters-details > summary { position: relative; }
+.cq-filter-count {
+  position: absolute; top: 0; right: 0;
+  min-width: 1.1rem; padding: 0 .2rem;
+  text-align: center; line-height: 1.1rem; font-size: .75rem;
+  border-radius: var(--cq-radius-pill); background: var(--cq-action); color: var(--cq-surface);
+}
+@media (max-width: 38rem) {
+  main .catalog-controls { padding-inline: var(--cq-s1); }
+  .catalog-results-heading { margin-block-start: 0; padding-inline: var(--cq-s2); }
+}
