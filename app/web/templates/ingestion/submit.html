@@ -20,8 +20,9 @@
              value="{{ prefill_url or '' }}" aria-describedby="source-hint">
       <small id="source-hint">Với bài viết trên Facebook hoặc Zalo, hãy dán nội dung bên dưới.</small>
       <label for="input-raw-text">Nội dung thông báo</label>
-      <textarea id="input-raw-text" name="text" rows="7" minlength="30" maxlength="20000"
+      <textarea id="input-raw-text" name="text" aria-describedby="text-hint" rows="7" minlength="30" maxlength="20000"
                 placeholder="Dán nội dung thông báo…">{{ prefill_text or '' }}</textarea>
+      <small id="text-hint">Nếu dán nội dung, hãy nhập từ 30 đến 20.000 ký tự.</small>
       <div class="submit-actions">
         <button type="submit"><span class="cq-line">Phân tích thông báo</span><span aria-hidden="true">→</span></button>
         <a href="/sources"><span class="cq-line">Xem nguồn từ trường và khoa</span></a>

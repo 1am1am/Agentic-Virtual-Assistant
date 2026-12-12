@@ -36,10 +36,14 @@
           <small>{{ role_labels.get(opt.role_condition, opt.role_condition) }}</small>
         {% endif %}
         {% if opt.basis == "estimated" %}<small>Ước tính</small>{% endif %}
-        {% if opt.evidence_excerpt or opt.explanation %}
+        {% set explanation = opt.explanation or '' %}
+        {% if opt.basis == "estimated" %}
+          {% set explanation = explanation.split('Dựa trên đặc điểm:', 1)[0] | trim %}
+        {% endif %}
+        {% if opt.evidence_excerpt or explanation %}
           <details>
             <summary>{{ 'Thông báo gốc' if opt.basis == 'explicit' else 'Cách tính' }}</summary>
-            <p>{{ (opt.evidence_excerpt or opt.explanation) | replace('điểm ĐRL', 'điểm rèn luyện') | replace('ĐRL', 'điểm rèn luyện') }}</p>
+            <p>{{ (opt.evidence_excerpt or explanation) | replace('điểm ĐRL', 'điểm rèn luyện') | replace('ĐRL', 'điểm rèn luyện') }}</p>
           </details>
         {% endif %}
       </div>

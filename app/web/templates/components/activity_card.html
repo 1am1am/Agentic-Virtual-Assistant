@@ -1,4 +1,5 @@
 {# Activity summary card shared across /activities and /recommendations. #}
+{% from "components/icon.html" import icon %}
 {% from "components/badge.html" import basis_badge, postponed_badge, status_badge %}
 {# These local covers illustrate a subject. A gallery prefers a different cover from its neighbors. #}
 {% set cover_paths = {
@@ -61,20 +62,28 @@
     </h3>
     <div class="activity-card__top">
       <div class="activity-card__when">
+        {{ icon("calendar") }}
         <span class="visually-hidden">Thời gian</span>
         {% if activity.schedule_postponed | default(false) %}
           {{ postponed_badge() }} Chưa có lịch mới
         {% elif start_str %}
           {% set start = start_str.split(' · ', 1) %}
-          {% set end = ((activity.end_at | vn_datetime) if activity.start_has_time else (activity.end_at | vn_date)).split(' · ', 1) if activity.end_at else [] %}
-          <span class="activity-card__date">{{ start[0] }}</span>
-          {% if start | length > 1 %}
-            <span class="activity-card__time">{{ start[1] }}{% if end | length > 1 and start[0] == end[0] %}–{{ end[1] }}{% endif %}</span>
-          {% endif %}
+          {% set end = (activity.end_at | vn_datetime).split(' · ', 1) if activity.end_at else [] %}
           {% if end and end[0] != start[0] %}
-            <span>– {{ end | join(' · ') }}</span>
+            <span class="activity-card__range">
+              <span class="activity-card__date">Từ {{ start | join(' · ') }}</span>
+              <span>Đến {{ end | join(' · ') }}</span>
+            </span>
+          {% else %}
+            <span class="activity-card__date">{{ start[0] }}</span>
+            {% if start | length > 1 %}
+              <span class="activity-card__time">{{ start[1] }}{% if end | length > 1 %}–{{ end[1] }}{% endif %}</span>
+            {% endif %}
           {% endif %}
-          {% if not activity.start_has_time %}<span class="activity-card__time">Chưa rõ giờ</span>{% endif %}
+          {% if not activity.start_has_time %}
+            <span class="activity-card__time">{% if end %}Chưa rõ giờ bắt đầu{% else %}Chưa rõ giờ{% endif %}</span>
+            {% if end | length > 1 and end[0] == start[0] %}<span>Kết thúc {{ end[1] }}</span>{% endif %}
+          {% endif %}
         {% else %}
           <span>Chưa rõ thời gian</span>
         {% endif %}
@@ -86,11 +95,12 @@
       {% endif %}
     </div>
     <p class="activity-card__place">
+      {{ icon("pin") }}
       <span class="visually-hidden">Địa điểm</span>
       {{ venue or ((activity.campus_code | campus_label) if activity.campus_code else 'Chưa rõ địa điểm') }}
     </p>
     {% if activity.registration_deadline is not none %}
-      <p class="activity-card__deadline">Hạn đăng ký {{ (activity.registration_deadline | vn_datetime).split(', ', 1)[-1] }}</p>
+      <p class="activity-card__deadline">{{ icon("clock") }} Hạn đăng ký {{ (activity.registration_deadline | vn_datetime).split(', ', 1)[-1] }}</p>
     {% endif %}
     {% if activity.status and activity.status != 'published' %}
       <div class="activity-meta-badges">{{ status_badge(activity.status) }}</div>

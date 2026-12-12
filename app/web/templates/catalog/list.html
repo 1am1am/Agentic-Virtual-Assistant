@@ -227,14 +227,17 @@
       <div class="empty-state">
         <h3>Không tìm thấy hoạt động</h3>
         <p>Không có hoạt động nào phù hợp với bộ lọc hiện tại của bạn.</p>
-        {% if not query.include_past %}
-          <a class="catalog-past-toggle" href="{{ past_toggle_url }}">Xem cả hoạt động đã diễn ra</a>
-        {% endif %}
-        <a href="/activities" role="button" class="secondary">Đặt lại bộ lọc</a>
+        <div class="empty-state-actions">
+          <a href="/activities" role="button" class="secondary">Đặt lại bộ lọc</a>
+          {% if not query.include_past %}
+            <a class="catalog-past-toggle" href="{{ past_toggle_url }}">Xem cả hoạt động đã diễn ra</a>
+          {% endif %}
+        </div>
       </div>
     {% endif %}
   </section>
   {% endif %}
   </div>
+  <a class="cq-back-top" hidden href="#content" aria-label="Về đầu trang" title="Về đầu trang">↑</a>
 </main>
 {% endblock %}

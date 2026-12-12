@@ -59,14 +59,14 @@ do). Mức độ theo `README.md` §4. Lỗi tìm thấy trước buổi bug bas
 | 51 | 07/12 | Audit `schedule_postponed` | M7 Gợi ý làm rớt cờ `schedule_postponed` trong `_to_summary` (luôn trả `False` trên `/recommendations`); `_select_recommendable_activities` và `ranking.py` chưa xét trạng thái hoãn lịch. | Minor | M7, M6 | M7 | — | Mở một phần: DTO Gợi ý đã có cờ hoãn. Đã tái hiện bài hoãn còn được chọn trong /recommendations. M6 review đầu ra Catalog. | `app/modules/recommendation/service.py`, `ranking.py`, `catalog/search.py` |
 | 52 | 07/12 | Audit `schedule_postponed` | Lịch tháng, modal sự kiện, link Google Calendar / `.ics` và trang `/tracker` vẫn hiển thị ngày cũ và nút thêm lịch còn bấm được cho hoạt động đã hoãn (`schedule_postponed=True`). | Minor | M7, M8 | M7 (Lịch/xuất lịch); M8 (Tracker) | — | Mở một phần: #142 chặn nháp cả ngày; xác nhận link có giờ và .ics vẫn xuất giờ cũ. Xử lý dữ liệu đã đồng bộ theo mục phối hợp bên dưới. | `calendar/month_view.py`, `links.py`, `ics.py`, `_event_modal.html`, `tracker/item.html` |
 | 53 | 07/12 | Audit `schedule_postponed` | Tin nhắn riêng (Discord DM) ghi cứng nhãn `"Đã đổi lịch"` mà không kiểm tra `activity.schedule_postponed` (khác với `discord/feed.py` đã phân biệt bài hoãn). | Minor | Discord (M1) | Discord | — | Đóng: #153 đã hiện Tạm hoãn và Chưa công bố thời gian mới trong DM. Ca chậm cập nhật thẻ khi ẩn/duyệt lại được theo dõi riêng. | `app/modules/discord/personal.py` |
-| 54 | 09/12 | M6-5 | Hai hoạt động tách từ một bài có thể bị hỏi trùng hoặc tự gộp nhầm. | Major | M6, M9 | M6 | — | Mở trên main; bản vá đã qua hồi quy trong worktree local, chờ chốt PR code. | Gửi một bài chứa hai chặng; chạy đối chứng bài trùng thật và nguồn độc lập. |
-| 55 | 09/12 | Audit thông báo lịch | Hoãn cùng URL, khớp lịch cũ nhưng chưa có ngày mới có thể chạy xong mà không bật trạng thái tạm hoãn. | Major | M6, M9 | M6 | — | Mở trên main; bản vá đã qua hồi quy trong worktree local, chờ chốt PR code. | Gửi hoãn, gửi lặp, rồi công bố lịch mới; đọc lại DB và lịch sử. |
+| 54 | 09/12 | M6-5 | Hai hoạt động tách từ một bài có thể bị hỏi trùng hoặc tự gộp nhầm. | Major | M6, M9 | M6 | — | Đóng (13/12): #170 đưa quy tắc cùng lô lên main. Hồi quy gồm hai hoạt động khác nhau và hai mục thực sự trùng. | Gửi một bài chứa hai chặng; chạy đối chứng bài trùng thật và nguồn độc lập. |
+| 55 | 09/12 | Audit thông báo lịch | Hoãn cùng URL, khớp lịch cũ nhưng chưa có ngày mới có thể chạy xong mà không bật trạng thái tạm hoãn. | Major | M6, M9 | M6 | — | Đóng (13/12): #177 xác nhận thông báo hoãn cùng URL, khớp lịch cũ và chưa có ngày mới. Hồi quy giữ lịch cũ làm tham chiếu và không tạo thêm revision khi gửi lặp. | Gửi hoãn, gửi lặp, rồi công bố lịch mới; đọc lại DB và lịch sử. |
 
 ## Phân công đề xuất cho các lỗi giao với M6 (11/12)
 
 **Code chính** chỉ rõ module sở hữu phần cần sửa. **Review** là kiểm tra hợp đồng hoặc hành vi ở ranh giới. **Test / nghiệm thu** là các bên xác nhận kết quả. Nhóm sửa lỗi xác nhận người nhận và ghi link issue, nhánh hoặc PR trong triage khi bắt đầu. Nếu đã có nhánh đang cùng sửa, trao đổi trên nhánh đó trước khi mở nhánh khác.
 
-Đối chiếu trên main `e8c7335`. [PR #163](https://github.com/1am1am/Agentic-Virtual-Assistant/pull/163) đang mở cho quản trị fanpage và có thay đổi trong Ingestion web. M9 đối chiếu phần thay đổi của #47 nếu dùng chung tệp. Những nhánh chưa mở PR cần được nhóm xác nhận thêm.
+Phân công gốc dựa trên main `e8c7335`. Ngày 13/12 đã đối chiếu lại trên main `a3622d2`. Chỉ cập nhật trạng thái các mục đã có bản sửa được xác nhận. Xem thêm [ghi chú UI/UX](../../docs/notes/ui-review-2026-12-13.md).
 
 | Mục | Code chính | Review | Test / nghiệm thu |
 | --- | --- | --- | --- |
@@ -92,6 +92,6 @@ do). Mức độ theo `README.md` §4. Lỗi tìm thấy trước buổi bug bas
 | Tự đồng bộ · Lịch còn sau khi ẩn bài | Đề xuất M8 chủ trì Tracker; M7 code xử lý đồng bộ Calendar phần mình | M6 — trạng thái/sự kiện; M9 — thao tác ẩn; M1 — contract nếu đổi | M3 cùng M8/M7/M9 — ẩn/hiện lại và trạng thái lịch |
 | Discord · Thẻ chưa đổi khi ẩn/hiện lại | Owner Discord — hàng đợi, sửa thẻ đã đăng | M6 — sự kiện/trạng thái; M9 — chuyển duyệt; M1 — contract nếu đổi | Discord cùng M3/M9 — đúng thẻ, gửi lặp, staging |
 
-M6 đang có bản vá local cho #54 và #55. Các mục thay đổi chính sách duyệt, chống lạm dụng và hợp đồng nhiều buổi cần owner chốt trước khi code. Với #45/#52, sửa xuất lịch mới và xử lý lịch đã đồng bộ là hai đầu việc riêng.
+Bản vá #54 và #55 đã có trên main (#170 và #177). Các mục thay đổi chính sách duyệt, chống lạm dụng và hợp đồng nhiều buổi cần owner chốt trước khi code. Với #45/#52, sửa xuất lịch mới và xử lý lịch đã đồng bộ là hai đầu việc riêng.
 
 [Phân công module và quy tắc Git](../../docs/planning/02_Team_Responsibilities.md) · [Catalog](../../docs/modules/M06_Activity_Catalog_and_Dedup.md) · [Lịch và Gợi ý](../../docs/modules/M07_Recommendation_and_Google_Calendar.md) · [Tracker](../../docs/modules/M08_Profile_Schedule_and_Tracker.md) · [Xác nhận và báo sai](../../docs/modules/M09_Ingestion_and_User_Verification.md) · [Discord](../../docs/planning/06_Discord_Bot_Development_Plan.md)

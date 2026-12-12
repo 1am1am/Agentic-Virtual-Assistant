@@ -54,6 +54,11 @@
           {% if activity.schedule_postponed | default(false) %}
             Tạm hoãn · Chưa công bố thời gian mới
             {% if activity.start_at or activity.end_at %}<small>Lịch cũ: {{ schedule(activity) }}</small>{% endif %}
+          {% elif activity.start_at and activity.end_at and (activity.start_at | vn_date) != (activity.end_at | vn_date) %}
+            <span>Từ {{ (activity.start_at | vn_date).split(', ', 1)[-1] }}{% if activity.start_has_time %} · {{ activity.start_at | vn_time }}{% endif %}</span>
+            <span>Đến {{ (activity.end_at | vn_date).split(', ', 1)[-1] }} · {{ activity.end_at | vn_time }}</span>
+            {% if not activity.start_has_time %}<small>Chưa rõ giờ bắt đầu</small>{% endif %}
+            {% if activity.year_inferred %}<small>Năm suy đoán</small>{% endif %}
           {% elif activity.start_at is not none %}
             <span>{{ activity.start_at | vn_date }}{% if activity.year_inferred %} (năm suy đoán){% endif %}</span>
             <small>
@@ -75,7 +80,7 @@
           {% set campus = (activity.campus_code | campus_label) if activity.campus_code else none %}
           {% set venue = activity.location_text or activity.online_platform %}
           {% if venue %}
-            <span>{{ venue }}</span>
+            <span>{{ venue[0] | upper ~ venue[1:] if venue.startswith('tòa ') else venue }}</span>
             {% if activity.online_platform and activity.online_platform | lower not in venue | lower %}<small>{{ activity.online_platform }}</small>{% endif %}
             {% if campus and campus | lower not in venue | lower and activity.campus_code != 'other' %}<small>{{ campus }}</small>{% endif %}
           {% elif campus %}

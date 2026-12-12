@@ -620,7 +620,6 @@ main.cq-calendar-final .cq-page-head p { color: var(--cq-muted); font-size: var(
   display: inline-flex; align-items: center; min-height: var(--cq-tap); color: var(--cq-action);
   font-weight: 600; text-decoration: none; text-underline-offset: .3em;
 }
-.cq-dashboard .cq-drl-head-actions a:first-child::before { content: "+"; margin-right: .25rem; font-size: 1.125rem; font-weight: 500; }
 .cq-dashboard .cq-drl-head { margin: 0; align-items: center; }
 .cq-dashboard .cq-drl-table-details { padding-block: 0; }
 .cq-dashboard .cq-score-editor { border: none; box-shadow: none; padding: 0; margin: 0; }
@@ -651,8 +650,6 @@ main.cq-calendar-final .cq-page-head p { color: var(--cq-muted); font-size: var(
 }
 .cq-score-tool[inert], .cq-score-tool:not(.is-open, :target, :has(:target)) { pointer-events: none; }
 .cq-dashboard .cq-drl-head-actions a:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--cq-ink); }
-.cq-dashboard .cq-drl-head-actions a:first-child::before { transition: transform 260ms var(--cq-ease); }
-.cq-dashboard .cq-drl-head-actions a:first-child[aria-expanded="true"]::before { transform: rotate(45deg); }
 .cq-dashboard .cq-history { min-width: 0; margin: 0; }
 .cq-history .cq-score-history-table :is(.cq-score-cat-code, .cq-score-status) {
   padding: 0;
@@ -845,3 +842,21 @@ main.cq-calendar-final .cq-page-head p { color: var(--cq-muted); font-size: var(
   .cq-dashboard .cq-drl-head-actions { gap: var(--cq-s2); }
   .cq-dashboard .cq-drl-head-actions a { font-size: var(--cq-text-xs); }
 }
+
+.cq-dashboard .cq-drl-head-actions { flex-wrap: wrap; gap: var(--cq-s2); }
+.cq-dashboard .cq-drl-head-actions a {
+  padding-inline: var(--cq-s2);
+  border: 1px solid var(--cq-rule);
+  border-radius: var(--cq-radius);
+  text-align: center;
+}
+.cq-dashboard .cq-drl-head-actions a:is(:hover, [aria-expanded="true"]) {
+  background: var(--cq-mint);
+  border-color: var(--cq-action);
+}
+.cq-calendar-final .cq-cal-final-aside :is(.cq-cal-tools, #calendar-day-selection:not(:empty)) {
+  border: 1px solid var(--cq-rule);
+  border-radius: var(--cq-radius);
+  padding: var(--cq-s4);
+}
+.cq-calendar-final .cq-cal-final-aside .cq-cal-tools { background: var(--cq-section-bg); }

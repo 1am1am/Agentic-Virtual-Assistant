@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/icon.html" import icon %}
 {% from "components/schedule.html" import schedule %}
 {% from "components/badge.html" import status_badge %}
 {% macro schedule_field(id, name, label, value, error) %}
@@ -31,13 +32,11 @@
         {% endif %}
       </header>
       <dl class="cq-admin-facts cq-admin-overview">
-        <dt>{{ "Lịch cũ" if activity.schedule_postponed else "Thời gian" }}</dt>
+        <dt class="cq-admin-fact">{{ icon("calendar") }} {{ "Lịch cũ" if activity.schedule_postponed else "Thời gian" }}</dt>
         <dd class="cq-admin-when">{{ schedule(activity, split=true) }}</dd>
-        <dt>Địa điểm</dt><dd>{{ activity.location_text or activity.online_platform or "Chưa rõ" }}</dd>
+        <dt class="cq-admin-fact">{{ icon("pin") }} Địa điểm</dt><dd>{{ activity.location_text or activity.online_platform or "Chưa rõ" }}</dd>
         <dt>Tổ chức</dt><dd>{{ activity.organizer or "Chưa rõ" }}</dd>
-        {% if activity.registration_deadline %}
-          <dt>Hạn đăng ký</dt><dd>{{ activity.registration_deadline | vn_datetime }}</dd>
-        {% endif %}
+        <dt class="cq-admin-fact">{{ icon("clock") }} Hạn đăng ký</dt><dd>{{ activity.registration_deadline | vn_datetime if activity.registration_deadline else "Chưa rõ" }}</dd>
         {% if activity.registration_url %}
           <dt>Đăng ký</dt><dd>{% if activity.registration_url.startswith(("https://", "http://")) %}<a href="{{ activity.registration_url }}" target="_blank" rel="noopener noreferrer nofollow">Mở trang đăng ký</a>{% else %}{{ activity.registration_url }}{% endif %}</dd>
         {% endif %}

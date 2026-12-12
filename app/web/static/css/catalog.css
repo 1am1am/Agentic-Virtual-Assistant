@@ -655,3 +655,58 @@ main.catalog-page .activity-cards-list > article.activity-card:has(.activity-tit
   main .catalog-controls { padding-inline: var(--cq-s1); }
   .catalog-results-heading { margin-block-start: 0; padding-inline: var(--cq-s2); }
 }
+
+/* Align icons with the first line, even when a venue wraps. */
+.activity-card :is(.activity-card__when, .activity-card__place, .activity-card__deadline) {
+  position: relative;
+  padding-inline-start: 1.375rem;
+}
+.activity-card :is(.activity-card__when, .activity-card__place, .activity-card__deadline) > .cq-icon {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: calc((1lh - 1rem) / 2);
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: currentColor;
+}
+.activity-card__range { display: grid; gap: .125rem; text-wrap: pretty; }
+.cq-detail-meta-list > div {
+  min-width: 0;
+  padding: var(--cq-s3);
+  background: var(--cq-section-bg);
+  border-radius: var(--cq-radius);
+}
+.cq-detail-meta-list dd { margin-inline-start: 1.5rem; font-size: var(--cq-text-sm); text-wrap: pretty; }
+main.catalog-page .empty-state { text-align: center; padding: var(--cq-s5) var(--cq-s3); }
+main.catalog-page .empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--cq-s2) var(--cq-s4);
+}
+main.catalog-page .empty-state-actions a { width: auto; margin: 0; font-size: var(--cq-text-sm); }
+main.catalog-page .empty-state-actions a[role="button"] {
+  border: 1px solid var(--cq-action);
+  border-radius: var(--cq-radius);
+  padding-inline: var(--cq-s3);
+  color: var(--cq-action);
+}
+main.catalog-page a.cq-back-top {
+  position: fixed;
+  z-index: 6;
+  inset: auto var(--cq-s4) var(--cq-s4) auto;
+  display: grid;
+  place-items: center;
+  inline-size: var(--cq-tap);
+  block-size: var(--cq-tap);
+  border-radius: 50%;
+  background: var(--cq-action);
+  color: var(--cq-surface);
+  text-decoration: none;
+  box-shadow: var(--cq-shadow-menu);
+}
+main.catalog-page a.cq-back-top[hidden] { display: none; }
+@media (max-width: 40rem) {
+  .cq-detail-meta-list { grid-template-columns: minmax(0, 1fr); gap: var(--cq-s2); }
+}

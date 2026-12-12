@@ -70,6 +70,9 @@
     {% if next_steps %}
     <details{% if error %} open{% endif %}>
       <summary>{{ "Xác nhận kết quả" if "confirmed" in next_steps else "Cập nhật tham gia" }}</summary>
+    {% if going and "attended" not in next_steps and p.activity.status != "cancelled" %}
+      <small>Chỉ có thể xác nhận đã tham gia khi hoạt động hoặc buổi đã chọn bắt đầu.</small>
+    {% endif %}
     {% if "confirmed" in next_steps %}
       <fieldset>
         <legend>Kết quả chính thức (khi xác nhận)</legend>
