@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Kiểm tra lại kế hoạch - CampusQuest{% endblock %}
+{% block content %}
+<main class="container cq-page-narrow">
+  <header class="cq-page-head">
+    <a href="/tracker">Về Theo dõi</a>
+    <h1>Kiểm tra lại kế hoạch</h1>
+    <p><a href="/activities/{{ plan.activity.id }}">{{ plan.activity.title }}</a></p>
+  </header>
+
+  {% if error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
+  <section class="cq-panel" aria-labelledby="plan-review-status">
+    {% if plan.state == "cancelled" %}
+      <h2 id="plan-review-status">Hoạt động đã hủy</h2>
+      <p>Kế hoạch của bạn vẫn nằm trong Theo dõi để bạn tự quyết định rút lui.</p>
+    {% elif plan.state == "postponed" %}
+      <h2 id="plan-review-status">Tạm hoãn</h2>
+      <p>Chưa có lịch mới.</p>
+    {% elif plan.state == "ended" %}
+      <h2 id="plan-review-status">Hoạt động đã qua</h2>
+    {% elif plan.state == "selection" %}
+      <h2 id="plan-review-status">Cần kiểm tra buổi tham gia</h2>
+      <p>Kế hoạch chưa có lựa chọn xác định trong lịch hiện tại.</p>
+    {% elif plan.state in ["conflict", "partial"] %}
+      <h2 id="plan-review-status">Lịch mới cần xem lại</h2>
+    {% elif plan.state == "no_conflict" %}
+      <h2 id="plan-review-status">Chưa phát hiện trùng lịch</h2>
+    {% else %}
+      <h2 id="plan-review-status">Chưa đủ dữ liệu để kiểm tra</h2>
+    {% endif %}
+    {% if plan.conflict and plan.state in ["conflict", "partial", "unknown"] %}
+      <p>{{ plan.conflict.message_vi }}</p>
+    {% endif %}
+    {% if plan.state not in ["cancelled", "ended", "postponed"] %}
+      {% if plan.selected %}
+        <ul>
+          {% for slot in plan.selected %}
+            <li>{{ slot.label or "Buổi trong kế hoạch" }} — {% if slot.start_at %}{{ slot.start_at | vn_datetime(slot.end_at, has_time=slot.start_has_time) }}{% else %}Chưa rõ giờ{% endif %}</li>
+          {% endfor %}
+        </ul>
+      {% elif not plan.activity.sessions and plan.activity.start_at %}
+        <p>{{ plan.activity.start_at | vn_datetime(plan.activity.end_at, has_time=plan.activity.start_has_time) }}</p>
+      {% endif %}
+      <p>
+        {% if google_current %}Đối chiếu theo lịch CampusQuest và dữ liệu Google Calendar đã đồng bộ.
+        {% else %}Kết quả dựa trên dữ liệu lịch hiện có. <a href="/calendar/settings">Kiểm tra đồng bộ Google Calendar</a>.
+        {% endif %}
+      </p>
+    {% endif %}
+  </section>
+
+  {% if plan.alternatives %}
+    <section class="cq-panel" aria-labelledby="plan-review-alternatives">
+      <h2 id="plan-review-alternatives">Buổi khác phù hợp theo lịch hiện có</h2>
+      {% if plan.participation.status == "registered" %}
+        <p>Đổi buổi tại đây chỉ cập nhật CampusQuest. Hãy kiểm tra đăng ký với ban tổ chức.</p>
+      {% endif %}
+      <form method="post" action="/tracker/review/{{ plan.activity.id }}">
+        <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+        <input type="hidden" name="version" value="{{ plan.version }}">
+        <fieldset>
+          <legend>Chọn buổi mới</legend>
+          {% for slot in plan.alternatives %}
+            <label>
+              <input type="radio" name="session_id" value="{{ slot.id }}" required>
+              {% if slot.label %}{{ slot.label }} — {% endif %}{{ slot.start_at | vn_datetime(slot.end_at, has_time=slot.start_has_time) }}
+            </label>
+          {% endfor %}
+        </fieldset>
+        <button type="submit">Xác nhận đổi buổi</button>
+      </form>
+    </section>
+  {% elif plan.state in ["cancelled", "conflict", "partial", "selection"] %}
+    <p><a href="/recommendations">Xem gợi ý hoạt động khác</a></p>
+  {% endif %}
+</main>
+{% endblock %}

@@ -95,6 +95,7 @@ from app.modules.catalog.search import (
     _select_sessions_for_activities,
     _select_source_urls_for_activities,
 )
+from app.modules.catalog.search import lock_public_schedule as lock_public_schedule
 from app.modules.catalog.storage import CATALOG_MODELS, _CatalogModelsBundle
 from app.modules.catalog.summary import template_change_summary
 from app.modules.catalog.upsert import (

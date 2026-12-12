@@ -26,6 +26,7 @@ from app.modules.notifications.service import (
     _notification_page,
     mark_all_read,
     mark_read,
+    plan_review_link,
     unread_count,
 )
 
@@ -128,6 +129,7 @@ def _notifications_page_context(
                 "title_vi": item.title_vi,
                 "message_vi": item.message_vi,
                 "link": _resolve_link(item),
+                "review_link": plan_review_link(item),
                 "time_label": _format_local_time(item),
                 "read": item.read,
             }

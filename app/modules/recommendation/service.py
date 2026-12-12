@@ -172,11 +172,22 @@ def get_recommendations(
     db: Session, user_id: UUID, filters: RecommendationFilters | None = None
 ) -> RecommendationList:
     """[service][read] Rank and explain recommendable activities for ``user_id`` (spec §6.6.7)."""
+    return _get_recommendations(db, user_id, filters, use_cache=True)
+
+
+def _get_recommendations(
+    db: Session,
+    user_id: UUID,
+    filters: RecommendationFilters | None = None,
+    *,
+    use_cache: bool,
+) -> RecommendationList:
+    """Assistant pages request fresh catalog and schedule data before offering an action."""
     now = timeutil.now()
     eff_filters = filters or RecommendationFilters()
     cache_key = (user_id, eff_filters.model_dump_json())
     cached = _USER_CACHE.get(cache_key)
-    if cached is not None and cached.cached_at <= now < cached.expires_at:
+    if use_cache and cached is not None and cached.cached_at <= now < cached.expires_at:
         return cached.value
 
     cfg = ranking_config.load_ranking_config()
@@ -252,11 +263,12 @@ def get_recommendations(
         calendar_connected=calendar_connected,
         generated_at=now,
     )
-    _USER_CACHE[cache_key] = _CacheEntry(
-        cached_at=now,
-        expires_at=now + _CACHE_TTL,
-        value=result,
-    )
+    if use_cache:
+        _USER_CACHE[cache_key] = _CacheEntry(
+            cached_at=now,
+            expires_at=now + _CACHE_TTL,
+            value=result,
+        )
     return result
 
 

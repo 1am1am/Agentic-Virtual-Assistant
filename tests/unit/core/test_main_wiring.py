@@ -226,6 +226,7 @@ def _stub_home_services(monkeypatch: pytest.MonkeyPatch, *, onboarded: bool) -> 
         tracker_service, "list_participations", lambda db, user_id, statuses=None: []
     )
     monkeypatch.setattr(calendar_service, "get_connection", lambda db, user_id: None)
+    monkeypatch.setattr(profile_service, "get_busy_intervals", lambda *args: [])
 
 
 def _home_client(

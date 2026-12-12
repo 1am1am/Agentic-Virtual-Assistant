@@ -8,7 +8,8 @@ Module doc: docs/modules/M07_Recommendation_and_Google_Calendar.md
 from __future__ import annotations
 
 import unicodedata
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from typing import Literal
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -19,10 +20,9 @@ from sqlalchemy.orm import Session
 import app.modules.drl.regulation as drl_regulation
 import app.modules.drl.service as drl_service
 import app.modules.profile.service as profile_service
-import app.modules.tracker.service as tracker_service
 from app.contracts.common import CurrentUser
 from app.contracts.drl import CategoryDTO, ScoreSummary
-from app.contracts.enums import ActivityFormat, ActivityStatus, ActivityTag, ParticipationStatus
+from app.contracts.enums import ActivityFormat, ActivityStatus, ActivityTag, ConflictStatus
 from app.contracts.profile import ProfileDTO
 from app.contracts.recommendation import RecommendationFilters
 from app.contracts.tracker import ParticipationDTO
@@ -31,18 +31,15 @@ from app.core.deps import get_db, optional_user, require_user
 from app.core.errors import NotFoundError, ValidationError
 from app.core.templating import templates
 from app.core.urls import safe_next
-from app.modules.recommendation import service
+from app.modules.notifications import service as notifications_service
+from app.modules.recommendation import assistant, service
+from app.modules.tracker import service as tracker_service
 from app.web.filters import campus_label, register_filters
 
 public_router = APIRouter(tags=["recommendation"])
 router = APIRouter(tags=["recommendation"])
 register_filters(templates.env)
 
-_UPCOMING_STATUSES = [
-    ParticipationStatus.PLANNED,
-    ParticipationStatus.REGISTERED,
-    ParticipationStatus.INTERESTED,
-]
 _FORMAT_LABELS = [
     (ActivityFormat.OFFLINE.value, "Trực tiếp"),
     (ActivityFormat.ONLINE.value, "Trực tuyến"),
@@ -70,6 +67,12 @@ _TOPICS = {
 }
 _CAMPUS_CODES = ("nvc", "linh_trung", "online", "other")
 _PERIODS = {"week": ("7 ngày tới", 7), "month": ("30 ngày tới", 30)}
+ASSISTANT_QUESTIONS = {
+    "free-this-week": "Tuần này có hoạt động nào hợp lịch tôi?",
+    "drl-gap": "Tôi còn thiếu bao nhiêu ĐRL để đạt mục tiêu?",
+    "recent-changes": "Kế hoạch nào vừa thay đổi?",
+}
+_TODAY = "today"
 
 
 def _search_text(value: str) -> str:
@@ -115,38 +118,6 @@ def _safe_summary(db: Session, user_id: UUID, term_id: UUID) -> ScoreSummary | N
         return None
 
 
-def _upcoming_tracked(db: Session, user_id: UUID) -> list[ParticipationDTO]:
-    now = timeutil.now()
-    today = timeutil.to_local(now).date()
-    horizon = now + timedelta(days=30)
-    participations = tracker_service.list_participations(db, user_id, statuses=_UPCOMING_STATUSES)
-    upcoming: list[ParticipationDTO] = []
-    for item in participations:
-        act = item.activity
-        if act.status == ActivityStatus.CANCELLED:
-            continue
-        if act.end_at is not None and act.end_at <= now:
-            continue
-        if (
-            act.end_at is None
-            and act.start_at is not None
-            and timeutil.to_local(act.start_at).date() < today
-        ):
-            continue
-        if act.start_at is not None and act.start_at > horizon:
-            continue
-        upcoming.append(item)
-
-    upcoming.sort(
-        key=lambda p: (
-            p.activity.start_at is None,
-            p.activity.start_at or horizon,
-            str(p.activity.id),
-        )
-    )
-    return upcoming[:5]
-
-
 def _parse_date(raw: str | None) -> tuple[date | None, bool]:
     if not raw or not raw.strip():
         return None, True
@@ -188,19 +159,8 @@ def home_page(
 
     term = profile_service.resolve_term(db, user.id)
     summary = _safe_summary(db, user.id, term.id)
-    rec_list = service.get_recommendations(db, user.id, RecommendationFilters(limit=5))
-    upcoming = _upcoming_tracked(db, user.id)
-    next_activity = next(
-        (p.activity for p in upcoming if p.activity.start_at and not p.activity.schedule_postponed),
-        None,
-    ) or next(
-        (
-            item.activity
-            for item in rec_list.items
-            if item.activity.start_at and not item.activity.schedule_postponed
-        ),
-        None,
-    )
+    now = timeutil.now()
+    plans = tracker_service.list_participations(db, user.id, statuses=assistant.PLAN_STATUSES)
 
     return templates.TemplateResponse(
         request,
@@ -209,8 +169,145 @@ def home_page(
             "user": user,
             "term": term,
             "summary": summary,
-            "next_activity": next_activity,
+            "next_plan": assistant.next_plan(db, plans, now),
+            "assistant_questions": ASSISTANT_QUESTIONS,
+            **_today_context(db, user.id, now, plans),
         },
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+def _recent_changes(
+    db: Session,
+    user_id: UUID,
+    now: datetime,
+    plans: list[ParticipationDTO],
+    *,
+    limit: int | None = 3,
+) -> list[notifications_service.DeliveredNotification]:
+    return notifications_service.recent_activity_changes(
+        db,
+        user_id,
+        [plan.activity.id for plan in plans],
+        since=now - timedelta(days=7),
+        until=now,
+        limit=limit,
+    )
+
+
+def _today_context(
+    db: Session, user_id: UUID, now: datetime, plans: list[ParticipationDTO]
+) -> dict[str, object]:
+    plans_by_activity = {plan.activity.id: plan for plan in plans}
+    alerts: list[tuple[int, str, str, str]] = []
+    for entry in _recent_changes(db, user_id, now, plans, limit=None):
+        item = entry.notification
+        review_url = notifications_service.plan_review_link(item)
+        if item.read or not review_url:
+            continue
+        plan = plans_by_activity[item.activity_id]
+        activity = plan.activity
+        if activity.status == ActivityStatus.CANCELLED:
+            reason = "Hoạt động đã hủy. Bạn có thể xem lại kế hoạch của mình."
+            priority = 0
+        elif activity.schedule_postponed:
+            reason = "Hoạt động tạm hoãn và chưa có lịch mới."
+            priority = 0
+        elif plan.conflict and plan.conflict.status == ConflictStatus.CONFLICT:
+            reason = "Lịch hiện tại trùng với khoảng bận của bạn."
+            priority = 1
+        else:
+            reason = "Kiểm tra lịch hiện tại để xem thay đổi có ảnh hưởng đến kế hoạch của bạn."
+            priority = 2
+        alerts.append((priority, activity.title, reason, review_url))
+
+    if alerts:
+        _, title, reason, review_url = min(alerts, key=lambda alert: alert[0])
+        return {
+            "question": _TODAY,
+            "attention": {"title": title, "reason": reason, "url": review_url},
+        }
+
+    last_day = timeutil.to_local(now).date() + timedelta(days=13)
+    return {
+        "question": _TODAY,
+        "suggestions": assistant.suggestions(db, user_id, now, last_day, limit=1),
+    }
+
+
+@router.get("/assistant/{question}", response_class=HTMLResponse, response_model=None)
+def quick_answer(
+    request: Request,
+    question: str,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+    window: Literal["week", "weekend"] = "week",
+    drl: bool = False,
+) -> Response:
+    if not profile_service.get_profile(db, user.id).onboarding_completed:
+        if _is_htmx(request):
+            return Response(status_code=204, headers={"HX-Redirect": "/onboarding"})
+        return RedirectResponse("/onboarding", status_code=303)
+
+    context: dict[str, object] = {
+        "user": user,
+        "question": question,
+        "title": ASSISTANT_QUESTIONS.get(question),
+        "assistant_questions": ASSISTANT_QUESTIONS,
+    }
+    now = timeutil.now()
+    if question == _TODAY:
+        plans = tracker_service.list_participations(db, user.id, statuses=assistant.PLAN_STATUSES)
+        context.update(_today_context(db, user.id, now, plans))
+    elif question == "free-this-week":
+        today = timeutil.to_local(now).date()
+        sunday = today + timedelta(days=6 - today.weekday())
+        first_day = max(today, sunday - timedelta(days=1)) if window == "weekend" else today
+        context["suggestions"] = assistant.suggestions(
+            db,
+            user.id,
+            now,
+            sunday,
+            limit=3,
+            first_day=first_day,
+            prioritize_drl=drl,
+        )
+        context["week_from"] = first_day
+        context["week_to"] = sunday
+        context["window"] = window
+        context["prioritize_drl"] = drl
+    elif question == "drl-gap":
+        term = profile_service.resolve_term(db, user.id)
+        summary = _safe_summary(db, user.id, term.id)
+        context["summary"] = summary
+        context["term"] = term
+        context["gap"] = (
+            max(0.0, round(summary.target_total - summary.total_current, 2)) if summary else None
+        )
+        context["available_categories"] = (
+            [
+                category
+                for category in summary.categories
+                if category.potential_min < category.max_points
+            ][:3]
+            if summary
+            else []
+        )
+    elif question == "recent-changes":
+        plans = tracker_service.list_participations(db, user.id, statuses=assistant.PLAN_STATUSES)
+        changes = _recent_changes(db, user.id, now, plans)
+        context["changes"] = [
+            (entry, notifications_service.plan_review_link(entry.notification)) for entry in changes
+        ]
+
+    return templates.TemplateResponse(
+        request,
+        "recommendation/assistant_answer.html"
+        if _is_htmx(request)
+        else "recommendation/assistant_page.html",
+        context,
+        status_code=200 if question == _TODAY or question in ASSISTANT_QUESTIONS else 404,
+        headers={"Cache-Control": "private, no-store", "Vary": "HX-Request"},
     )
 
 

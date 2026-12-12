@@ -37,8 +37,9 @@ from app.contracts.tracker import ParticipationDTO, StatusHistoryEntry, Transiti
 from app.core import events, timeutil
 from app.core.errors import InvalidTransitionError, NotFoundError, ValidationError
 from app.models.tracker import Participation
+from app.modules.catalog import service as catalog_service
 from app.modules.profile import service as profile_service
-from app.modules.tracker import evidence, integrations, reminders, state_machine, timing
+from app.modules.tracker import evidence, integrations, reminders, review, state_machine, timing
 
 PS = ParticipationStatus
 MAX_NOTE_CHARS = 1000
@@ -375,6 +376,49 @@ def get_participation_for_activity(
         return None
     activity = integrations.get_activity(db, activity_id, viewer_user_id=user_id)
     return _to_dto(db, row, activity, timeutil.now())
+
+
+def _review_plan(
+    db: Session, user_id: UUID, activity_id: UUID, *, lock: bool = False
+) -> review.PlanReview:
+    """Read a current plan. A confirmation locks the schedule and the owner's participation."""
+    stmt = select(Participation).where(
+        Participation.user_id == user_id,
+        Participation.activity_id == activity_id,
+        Participation.status.in_(CALENDAR_ACTIVE),
+    )
+    row = db.scalar(stmt)
+    if row is None:
+        raise NotFoundError("Không tìm thấy kế hoạch của bạn cho hoạt động này.")
+    if lock:
+        catalog_service.lock_public_schedule(db, activity_id)
+        activity = catalog_service.get_activity(db, activity_id, viewer_user_id=None)
+        row = _own_row(db, user_id, row.id, for_update=True)
+    else:
+        activity = integrations.get_activity(db, activity_id, viewer_user_id=user_id)
+    if PS(row.status) not in CALENDAR_ACTIVE or activity.status not in (
+        ActivityStatus.PUBLISHED,
+        ActivityStatus.CANCELLED,
+    ):
+        raise NotFoundError("Không tìm thấy kế hoạch của bạn cho hoạt động này.")
+    now = timeutil.now()
+    return review.evaluate(db, user_id, activity, _to_dto(db, row, activity, now), now)
+
+
+def _change_review_session(
+    db: Session, user_id: UUID, activity_id: UUID, session_id: UUID, version: str
+) -> None:
+    """Validate a reviewed option again before applying a normal Tracker transition."""
+    current = _review_plan(db, user_id, activity_id, lock=True)
+    plan = current.participation
+    if current.version != version or session_id not in {slot.id for slot in current.alternatives}:
+        raise InvalidTransitionError("Lịch hoặc kế hoạch đã thay đổi. Hãy kiểm tra lại các buổi.")
+    transition(
+        db,
+        user_id,
+        plan.id,
+        TransitionRequest(to_status=plan.status, selected_session_ids=[session_id]),
+    )
 
 
 def current_reminder_expiry(

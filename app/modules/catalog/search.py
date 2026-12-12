@@ -25,13 +25,15 @@ from sqlalchemy import (
     or_,
     select,
 )
+from sqlalchemy.orm import Session
 
 from app.contracts.activity import ActivitySearchQuery
 from app.contracts.enums import ActivityStatus
+from app.core.errors import NotFoundError
 from app.models.catalog import ACTIVITY_DRL_FILTER as _DRL_FILTER_VIEW
 from app.modules.catalog.config import DedupBlocking
 from app.modules.catalog.embeddings import validate_storage_vector
-from app.modules.catalog.storage import _CatalogModelsBundle
+from app.modules.catalog.storage import CATALOG_MODELS, _CatalogModelsBundle
 
 _VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 # NFD decomposes Vietnamese marks, but đ/Đ require explicit transliteration.
@@ -86,6 +88,15 @@ def _select_activity_by_id(
 
     visibility = _activity_read_visibility_clause(models, viewer_id)
     return select(models.Activity).where(models.Activity.id == a_id, visibility)
+
+
+def lock_public_schedule(db: Session, activity_id: UUID) -> None:
+    """Hold a read lock on an activity's schedule while a student confirms a session."""
+    activity = CATALOG_MODELS.Activity
+    visible = _activity_read_visibility_clause(CATALOG_MODELS, None)
+    stmt = select(activity.id).where(activity.id == activity_id, visible).with_for_update(read=True)
+    if db.scalar(stmt) is None:
+        raise NotFoundError("Không tìm thấy hoạt động.")
 
 
 def _select_activities_by_ids(

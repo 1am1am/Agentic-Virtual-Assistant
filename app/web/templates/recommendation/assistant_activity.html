@@ -1,0 +1,28 @@
+{% macro suggested_activity(suggestion, lead=false) %}
+{% set rec = suggestion.recommendation %}
+{% set activity = rec.activity %}
+{% set slot = suggestion.session or activity %}
+<div class="cq-assistant-suggestion">
+  {% if lead %}
+    <h3 data-assistant-heading tabindex="-1">{{ activity.title }}</h3>
+  {% else %}
+    <h4>{{ activity.title }}</h4>
+  {% endif %}
+  <p>{{ slot.start_at | vn_datetime(slot.end_at, has_time=slot.start_has_time) }}{% if suggestion.session and suggestion.session.label %} · {{ suggestion.session.label }}{% endif %}</p>
+  {% if not lead %}<p>Chưa phát hiện trùng lịch theo dữ liệu hiện có.</p>{% endif %}
+  {% if rec.useful_gain.max > 0 %}
+    <p>ĐRL hữu ích ước tính: +{{ rec.useful_gain.min | points }}{% if rec.useful_gain.max != rec.useful_gain.min %}–{{ rec.useful_gain.max | points }}{% endif %} điểm</p>
+  {% endif %}
+  {% if activity.registration_deadline %}
+    <p>Hạn đăng ký: {{ activity.registration_deadline | vn_datetime }}</p>
+  {% else %}
+    <p>Chưa rõ hạn đăng ký</p>
+  {% endif %}
+  {% if rec.warnings_vi %}
+    <details><summary>Điều cần kiểm tra</summary>
+      <ul>{% for warning in rec.warnings_vi %}<li>{{ warning }}</li>{% endfor %}</ul>
+    </details>
+  {% endif %}
+  <a href="/activities/{{ activity.id }}" role="button">Xem và lên kế hoạch</a>
+</div>
+{% endmacro %}

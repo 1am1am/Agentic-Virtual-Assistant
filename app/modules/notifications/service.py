@@ -24,6 +24,14 @@ from app.core import timeutil
 from app.core.errors import NotFoundError, ValidationError
 from app.models.notifications import Notification
 from app.modules.notifications.delivery import deliver_due_notifications
+from app.modules.notifications.read_model import DeliveredNotification as DeliveredNotification
+from app.modules.notifications.read_model import (
+    _delivered_for,
+    _ensure_utc,
+    _to_dto,
+    plan_review_link,
+    recent_activity_changes,
+)
 
 TRACKER_REMINDER_TYPES: tuple[NotificationType, ...] = (
     NotificationType.REMINDER_DEADLINE,
@@ -64,6 +72,8 @@ __all__ = [
     "dismiss_verification_notifications",
     "get_delivered_notification",
     "page_delivered_notifications",
+    "recent_activity_changes",
+    "plan_review_link",
     "list_notifications",
     "mark_all_read",
     "mark_read",
@@ -71,15 +81,6 @@ __all__ = [
     "reconcile_reminders",
     "unread_count",
 ]
-
-
-def _ensure_utc(dt: datetime, *, field_name: str) -> datetime:
-    if dt.tzinfo is None:
-        raise ValidationError(
-            f"Trường {field_name} phải có múi giờ hợp lệ.",
-            details={field_name: "Thiếu múi giờ."},
-        )
-    return dt.astimezone(UTC)
 
 
 def _format_utc_key(dt: datetime) -> str:
@@ -174,20 +175,6 @@ def _build_dedupe_key(
     raise ValidationError(
         "Loại thông báo không được hỗ trợ.",
         details={"type": str(type)},
-    )
-
-
-def _to_dto(row: Notification) -> NotificationDTO:
-    due_at = row.due_at if row.due_at.tzinfo is not None else row.due_at.replace(tzinfo=UTC)
-    return NotificationDTO(
-        id=row.id,
-        type=NotificationType(row.type),
-        activity_id=row.activity_id,
-        title_vi=row.title_vi,
-        message_vi=row.message_vi,
-        payload=NotificationPayload.model_validate(row.payload or {}),
-        due_at=due_at,
-        read=row.read_at is not None,
     )
 
 
@@ -499,22 +486,6 @@ def list_notifications(
     )
     rows = db.scalars(stmt).all()
     return [_to_dto(row) for row in rows]
-
-
-@dataclass(frozen=True)
-class DeliveredNotification:
-    """Delivery metadata for an owner-scoped mirror. Never marks a notification read."""
-
-    notification: NotificationDTO
-    delivered_at: datetime
-
-
-def _delivered_for(user_id: UUID):
-    return select(Notification).where(
-        Notification.user_id == user_id,
-        Notification.delivered_at.is_not(None),
-        Notification.cancelled.is_(False),
-    )
 
 
 def page_delivered_notifications(
