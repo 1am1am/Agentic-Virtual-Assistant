@@ -96,6 +96,33 @@ def test_body_of_a_postponed_activity_starts_with_the_note() -> None:
     body = event_sync.build_event_body(_timed(schedule_postponed=True), None)
     assert body is not None
     assert body["description"].splitlines()[0] == event_sync.POSTPONED_NOTE_VI
+    assert body["summary"].startswith("[Tạm hoãn]")
+    assert body["reminders"] == {"useDefault": False, "overrides": []}
+    assert body["transparency"] == "transparent"
+
+
+def test_calendar_reinstates_reminders_and_availability_when_activity_resumes(
+    cal_env, db, fake, cal_clock
+):
+    uid = _enabled_user(cal_env, db)
+    original = _timed()
+    event_sync.reconcile(db, uid, original, None)
+    db.commit()
+    _push(cal_clock)
+    event_sync.reconcile(db, uid, original.model_copy(update={"schedule_postponed": True}), None)
+    db.commit()
+    _push(cal_clock)
+    assert _links(db, uid)[0].body["reminders"]["overrides"] == []
+    moved = original.model_copy(
+        update={"start_at": vn(2026, 11, 22, 10, 0), "end_at": vn(2026, 11, 22, 12, 0)}
+    )
+    event_sync.reconcile(db, uid, moved, None)
+    db.commit()
+    _push(cal_clock)
+    body = _links(db, uid)[0].body
+    assert "[Tạm hoãn]" not in body["summary"]
+    assert body["transparency"] == "opaque"
+    assert body["reminders"]["overrides"]
 
 
 def test_body_holds_only_public_keys_and_drops_an_empty_location() -> None:
@@ -108,6 +135,7 @@ def test_body_holds_only_public_keys_and_drops_an_empty_location() -> None:
         "start",
         "end",
         "reminders",
+        "transparency",
         "extendedProperties",
         "source",
     }

@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
-from app.contracts.enums import ActivityStatus, NotificationType, RevisionReason
+from app.contracts.enums import ActivityField, ActivityStatus, NotificationType, RevisionReason
 from app.core import timeutil
 from app.core.accounts import account_is_active
 from app.core.errors import NotFoundError
@@ -19,7 +19,7 @@ from app.modules.catalog import service as catalog
 from app.modules.discord import links
 from app.modules.discord.client import DiscordClient, Result
 from app.modules.discord.feed import CLAIM_TTL, MAX_ATTEMPTS, NONCE_WINDOW, SCHEDULE_FIELDS
-from app.modules.discord.rendering import activity_embed, message
+from app.modules.discord.rendering import activity_embed, message, safe_text
 from app.modules.discord.security import snowflake
 from app.modules.notifications import service as notifications
 from app.modules.tracker import service as tracker
@@ -31,6 +31,16 @@ KINDS = {
     NotificationType.ACTIVITY_CHANGED: "changes",
     NotificationType.REMINDER_START: "reminders",
     NotificationType.REMINDER_DEADLINE: "reminders",
+}
+CHANGE_LABELS = {
+    ActivityField.START: "Giờ bắt đầu",
+    ActivityField.END: "Giờ kết thúc",
+    ActivityField.SESSIONS: "Các buổi",
+    ActivityField.LOCATION: "Địa điểm",
+    ActivityField.FORMAT: "Hình thức",
+    ActivityField.REGISTRATION_DEADLINE: "Hạn đăng ký",
+    ActivityField.REGISTRATION_URL: "Link đăng ký",
+    ActivityField.EXPLICIT_DRL: "Điểm rèn luyện",
 }
 
 
@@ -111,29 +121,48 @@ def _notification_payload(
     try:
         activity = catalog.get_activity(db, notification.activity_id, viewer_user_id=None)
         if job.kind == "changes":
-            revisions = catalog.recent_public_revisions(db, activity.id)
-            if activity.status == ActivityStatus.CANCELLED:
-                revisions = [rev for rev in revisions if rev.reason == RevisionReason.CANCELLATION]
-            latest = next(
-                (
-                    rev
-                    for rev in revisions
-                    if rev.reason == RevisionReason.CANCELLATION
-                    or any(c.field in SCHEDULE_FIELDS for c in rev.changes)
-                ),
-                None,
-            )
-            if not latest or latest.id != notification.payload.revision_id:
+            if notification.payload.revision_id is None:
                 return None
-            cancelled = latest.reason == RevisionReason.CANCELLATION
+            revisions = catalog.recent_public_revisions(db, activity.id)
+            revision = next(
+                (rev for rev in revisions if rev.id == notification.payload.revision_id), None
+            )
+            if revision is None and len(revisions) == 50:
+                revision = next(
+                    (
+                        rev
+                        for rev in catalog.list_revisions(db, activity.id)
+                        if rev.id == notification.payload.revision_id
+                    ),
+                    None,
+                )
+            if revision is None:
+                return None
+            cancelled = revision.reason == RevisionReason.CANCELLATION
             if activity.status != (
                 ActivityStatus.CANCELLED if cancelled else ActivityStatus.PUBLISHED
             ):
                 return None
-            header = "Đã hủy" if cancelled else "Đã đổi lịch"
-            return message(
-                "", embeds=[activity_embed(activity, settings.public_base_url, notice=header)]
+            fields = [c.field for c in revision.changes if c.field in CHANGE_LABELS]
+            if not cancelled and not fields:
+                return None
+            header = (
+                "Đã hủy"
+                if cancelled
+                else "Đã đổi lịch"
+                if SCHEDULE_FIELDS.intersection(fields)
+                else "Đã cập nhật"
             )
+            embed = activity_embed(
+                activity, settings.public_base_url, location=activity.location_text, notice=header
+            )
+            if not cancelled:
+                labels = ", ".join(dict.fromkeys(CHANGE_LABELS[field] for field in fields))
+                embed["description"] = (
+                    f"Đã cập nhật: {safe_text(labels, 250)}. Thẻ hiển thị thông tin hiện tại. "
+                    "Mở tiêu đề để xem trên CampusQuest."
+                )
+            return message("", embeds=[embed])
         expiry = tracker.current_reminder_expiry(db, link.user_id, activity, notification)
         if expiry is None or expiry <= timeutil.now():
             return None
@@ -160,7 +189,7 @@ class DMWork:
 def _set_terminal(link: DiscordLink, job: DiscordDMJob, state: str, outcome: str) -> None:
     job.state, job.outcome = state, outcome
     job.claim = job.lease_until = None
-    if job.kind == "test" or outcome == "blocked":
+    if outcome == "blocked" or (job.kind == "test" and link.test_result != "ok"):
         link.test_result = outcome if outcome in {"ok", "blocked"} else "failed"
         link.test_result_at = timeutil.now()
 
@@ -242,8 +271,14 @@ def _record(db: Session, work: DMWork, result: Result, *, stage: str, first: boo
         _set_terminal(link, job, "sent", "ok")
         return
     # A dropped response may have created a message. A first explicit rate limit did not.
-    if first and result.status == 429:
-        job.first_send_at = None
+    if result.status == 429:
+        if first:
+            job.first_send_at = None
+        job.attempts -= 1
+        job.claim = job.lease_until = None
+        job.due_at = timeutil.now() + timedelta(seconds=max(1, result.retry_after or 5))
+        job.outcome = "rate_limited"
+        return
     provider_code = result.body.get("code")
     if (stage == "membership" and result.status == 404 and provider_code == 10007) or (
         result.status == 403 and provider_code in DM_RECIPIENT_REJECTION_CODES
@@ -251,7 +286,7 @@ def _record(db: Session, work: DMWork, result: Result, *, stage: str, first: boo
         _set_terminal(link, job, "stopped", "blocked")
         return
     job.claim = job.lease_until = None
-    transient = result.status in {0, 429} or result.status >= 500 or 200 <= result.status < 300
+    transient = result.status == 0 or result.status >= 500 or 200 <= result.status < 300
     if transient and job.attempts < MAX_ATTEMPTS:
         delay = max(5, min(86400, result.retry_after or 0), 2**job.attempts)
         job.due_at = timeutil.now() + timedelta(seconds=delay)
@@ -305,8 +340,12 @@ def dispatch(
                 sent += 1
         with factory.begin() as db:
             _record(db, work, result, stage=stage, first=first)
-        if result.status in {401, 429} or (
-            result.status == 403 and result.body.get("code") not in DM_RECIPIENT_REJECTION_CODES
+        if (
+            result.status == 401
+            or (result.status == 429 and client.bot_paused())
+            or (
+                result.status == 403 and result.body.get("code") not in DM_RECIPIENT_REJECTION_CODES
+            )
         ):
             break
     return sent

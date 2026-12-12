@@ -545,6 +545,23 @@ def get_delivered_notification(
     return DeliveredNotification(_to_dto(row), row.delivered_at) if row else None
 
 
+def _notification_page(
+    db: Session, user_id: UUID, *, unread_only: bool, before: tuple[datetime, UUID] | None
+) -> tuple[list[DeliveredNotification], bool]:
+    """Read one owner-scoped page and indicate whether older items exist."""
+    stmt = _delivered_for(user_id)
+    if unread_only:
+        stmt = stmt.where(Notification.read_at.is_(None))
+    if before is not None:
+        stmt = stmt.where(tuple_(Notification.delivered_at, Notification.id) < tuple_(*before))
+    rows = db.scalars(
+        stmt.order_by(Notification.delivered_at.desc(), Notification.id.desc()).limit(31)
+    ).all()
+    return [DeliveredNotification(_to_dto(row), row.delivered_at) for row in rows[:30]], len(
+        rows
+    ) > 30
+
+
 def unread_count(db: Session, user_id: UUID) -> int:
     """Return the count of delivered, unread notifications for ``user_id``."""
     stmt = select(func.count(Notification.id)).where(

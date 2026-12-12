@@ -68,6 +68,7 @@ from app.modules.catalog.dedup import (
 )
 from app.modules.catalog.embeddings import embed_activity
 from app.modules.catalog.events import _build_activity_cancelled, _build_activity_changed
+from app.modules.catalog.feed_audit import page_publication_ids as page_publication_ids
 from app.modules.catalog.fields import classify_changes
 from app.modules.catalog.merge import (
     _format_conflict_display,
