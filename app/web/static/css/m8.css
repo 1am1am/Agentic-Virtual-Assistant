@@ -188,3 +188,18 @@
 }
 .cq-plan-details[open] > summary { color: var(--cq-action); }
 .cq-plan-details .cq-tracker-body { padding-block: var(--cq-s2); }
+
+.cq-tracker-body .cq-plan details[open] > summary { margin-block-end: var(--cq-s1); }
+.cq-tracker-body .cq-plan details > small { display: block; color: var(--cq-muted); }
+.cq-tracker-body .cq-plan .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cq-s2);
+  margin-block: var(--cq-s2) 0;
+}
+.cq-tracker-body .cq-plan details .form-actions button {
+  border: 1px solid var(--cq-rule);
+  border-radius: var(--cq-radius);
+  padding-inline: var(--cq-s3);
+  margin: 0;
+}

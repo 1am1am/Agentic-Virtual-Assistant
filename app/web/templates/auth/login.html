@@ -15,11 +15,13 @@
       {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
       <label for="login-email">Email</label>
       <input id="login-email" type="email" name="email" value="{{ email }}" required autocomplete="username" maxlength="254" autofocus>
-      <label for="login-password">Mật khẩu</label>
+      <div class="login-password-heading">
+        <label for="login-password">Mật khẩu</label>
+        <a href="/forgot-password" class="operation-text-link">Quên mật khẩu?</a>
+      </div>
       <input id="login-password" type="password" name="password" required maxlength="128" autocomplete="current-password">
       <button type="submit">Đăng nhập</button>
     </form>
-    <a href="/forgot-password" class="operation-text-link">Quên mật khẩu?</a>
   </section>
   <a class="outline login-register" role="button" href="/register{% if next %}?next={{ next|urlencode }}{% endif %}">Tạo tài khoản</a>
 </main>

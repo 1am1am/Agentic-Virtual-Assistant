@@ -267,7 +267,7 @@
               {{ field }}
             {% endfor %}
             <details class="confirmation-other-fields" id="confirm-details"{% if errors or not uncertain_map %} open{% endif %}>
-              <summary>Mở form sửa hoạt động</summary>
+              <summary>Xem và sửa các trường khác</summary>
               {% for key, field in editable_fields.items() if key not in uncertain_map|default({}) %}
                 {{ field }}
               {% endfor %}
@@ -323,7 +323,7 @@
           <p class="text-muted">Không có văn bản gốc đính kèm.</p>
         {% endif %}
         {% if step != 'duplicate' %}
-          <a class="operation-text-link" href="#confirm-details" onclick="document.getElementById('confirm-details').open = true">Mở form sửa hoạt động</a>
+          <a class="operation-text-link" href="#confirm-details" onclick="document.getElementById('confirm-details').open = true">Sửa thông tin hoạt động</a>
           {% if view.candidate and is_dup_task %}<a class="operation-text-link" href="/confirm/{{ view.activity.id }}">Xem trường hợp nghi trùng</a>{% endif %}
         {% endif %}
       </details>

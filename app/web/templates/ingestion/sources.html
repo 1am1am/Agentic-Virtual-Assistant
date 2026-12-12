@@ -97,6 +97,10 @@
           {% elif snap.links %}
             <span class="source-state" data-source-count>{{ todo|length }} bài</span>
           {% endif %}
+          {% if todo or done %}
+            <button type="button" data-expand-source hidden aria-expanded="false"
+                    aria-controls="{% if todo %}todo-{{ snap.code }}{% endif %}{% if todo and done %} {% endif %}{% if done %}done-{{ snap.code }}{% endif %}">Xem bài</button>
+          {% endif %}
           <a href="{{ snap.listing_url }}" target="_blank" rel="noopener noreferrer" class="source-tray__ext">Mở nguồn <img src="/static/img/operations/external.svg" alt=""></a>
         </div>
       </div>
@@ -114,14 +118,14 @@
       {% endif %}
 
       {% if todo %}
-        <ul class="source-cards" data-source-list="todo">
+        <ul class="source-cards" id="todo-{{ snap.code }}" data-source-list="todo">
           {% for link in todo %}
             {{ source_card(link, states.get(link.url), "source-" ~ snap.code ~ "-link-" ~ loop.index, csrf_field_name, csrf_token) }}
           {% endfor %}
         </ul>
       {% endif %}
       {% if done %}
-        <ul class="source-done" data-source-list="done">
+        <ul class="source-done" id="done-{{ snap.code }}" data-source-list="done">
           {% for link in done %}
             {{ source_card(link, states.get(link.url), "source-" ~ snap.code ~ "-done-" ~ loop.index, csrf_field_name, csrf_token, done=True) }}
           {% endfor %}
@@ -148,6 +152,15 @@
   var pageSize = 6;
   var trays = Array.from(document.querySelectorAll('.source-tray'), function (tray) {
     var more = tray.querySelector('.source-more-btn');
+    var toggle = tray.querySelector('[data-expand-source]');
+    if (toggle) {
+      toggle.hidden = false;
+      toggle.addEventListener('click', function () {
+        toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+        limits[activeTab] = pageSize;
+        applyFilter();
+      });
+    }
     var limits = {todo: pageSize, done: pageSize};
     if (more) {
       more.addEventListener('click', function () {
@@ -156,18 +169,32 @@
         applyFilter();
       });
     }
-    return {tray: tray, lists: tray.querySelectorAll('[data-source-list]'), more: more,
+    return {tray: tray, toggle: toggle, lists: tray.querySelectorAll('[data-source-list]'), more: more,
             count: tray.querySelector('[data-source-count]'), limits: limits};
   });
 
+  var previousFilter;
   function applyFilter() {
     var q = searchInput.value.trim().toLowerCase();
     var skipLists = hideLists.checked;
     var filtering = Boolean(q || skipLists);
+    var filterKey = JSON.stringify([q, skipLists, activeTab]);
+    var changed = previousFilter !== filterKey;
+    previousFilter = filterKey;
     var totals = {todo: 0, done: 0};
     var hasNotice = false;
     trays.forEach(function (source) {
       var count = 0;
+      if (changed) {
+        source.limits[activeTab] = pageSize;
+        if (source.toggle) source.toggle.setAttribute('aria-expanded', String(filtering));
+      }
+      var collapsed = source.toggle && source.toggle.getAttribute('aria-expanded') === 'false';
+      if (source.toggle) {
+        var action = collapsed ? 'Xem bài' : 'Ẩn bài';
+        source.toggle.textContent = action;
+        source.toggle.setAttribute('aria-label', action + ' · ' + source.tray.querySelector('h2').textContent);
+      }
       var limit = source.limits[activeTab];
       source.lists.forEach(function (list) {
         var tab = list.dataset.sourceList;
@@ -176,18 +203,18 @@
           var title = item.dataset.sourceTitle;
           var match = title.includes(q) && !(skipLists && title.startsWith('danh sách'));
           if (match) hits++;
-          item.hidden = !match || (!filtering && hits > limit);
+          item.hidden = !match || hits > limit;
         });
         totals[tab] += hits;
-        list.hidden = tab !== activeTab;
-        if (!list.hidden) count = hits;
+        list.hidden = tab !== activeTab || collapsed;
+        if (tab === activeTab) count = hits;
       });
       var notice = !filtering && activeTab === 'todo' && !source.lists.length;
       hasNotice = hasNotice || notice;
       source.tray.hidden = !count && !notice;
       if (source.count) source.count.textContent = count + ' bài';
       if (source.more) {
-        source.more.hidden = filtering || count <= pageSize;
+        source.more.hidden = collapsed || count <= pageSize;
         source.more.dataset.total = count;
         source.more.textContent = count > limit ? 'Xem thêm (còn ' + (count - limit) + ' bài)' : 'Thu gọn';
       }

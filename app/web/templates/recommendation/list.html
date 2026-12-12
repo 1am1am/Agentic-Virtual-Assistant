@@ -127,11 +127,13 @@
         </div>
       {% else %}
         <div class="empty-state">
-          <strong class="empty-state-title">Chưa có hoạt động gợi ý phù hợp</strong>
-          <p class="empty-state-hint">Thử đổi cơ sở hoặc thời gian.</p>
-          <div class="grid">
-            <a href="/activities" role="button" class="outline">Xem tất cả hoạt động</a>
-            <a href="/submit" role="button">Gửi thông báo mới</a>
+          <h3>Chưa có hoạt động gợi ý phù hợp</h3>
+          <p>Thử đổi cơ sở hoặc thời gian.</p>
+          <div class="empty-state-actions">
+            {% if advanced_filters_active or selected_campus or selected_period %}
+              <a href="/recommendations" role="button" class="secondary">Đặt lại bộ lọc</a>
+            {% endif %}
+            <a href="/activities">Xem tất cả hoạt động</a>
           </div>
         </div>
       {% endif %}
@@ -151,5 +153,6 @@
       </aside>
     {% endif %}
   </div>
+  <a class="cq-back-top" hidden href="#content" aria-label="Về đầu trang" title="Về đầu trang">↑</a>
 </main>
 {% endblock %}

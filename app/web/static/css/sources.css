@@ -201,3 +201,27 @@ main.sources-page > header:first-child { margin: 0; }
   .source-toolbar:has(details[open]) { max-block-size: 48dvh; overflow-y: auto; }
   .sources-page:has(.source-tools[open]) .source-tray .cq-tray__head { position: static; }
 }
+
+.sources-page .source-tray:has([data-expand-source][aria-expanded="false"]) .cq-tray__head {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cq-s2);
+  position: static;
+}
+.sources-page .source-tray + .source-tray { border-top: 1px solid var(--cq-rule); }
+.sources-page .source-tray button[data-expand-source] {
+  width: auto;
+  min-height: var(--cq-tap);
+  margin: 0;
+  padding-inline: var(--cq-s3);
+  border: 1px solid var(--cq-rule);
+  border-radius: var(--cq-radius);
+  color: var(--cq-action);
+  font-size: var(--cq-text-sm);
+}
+.sources-page .source-tray button[data-expand-source]:is(:hover, [aria-expanded="true"]) {
+  background: var(--cq-mint);
+}

@@ -486,3 +486,37 @@
     }
   });
 })();
+
+// Offer a shortcut only after scrolling through a long activity list.
+(function () {
+  const topLink = document.querySelector('.cq-back-top');
+  if (!topLink) return;
+  function updateShortcut() {
+    topLink.hidden = window.scrollY < window.innerHeight;
+  }
+  window.addEventListener('scroll', updateShortcut, { passive: true });
+  window.addEventListener('resize', updateShortcut);
+  updateShortcut();
+})();
+
+// Only lock a valid announcement while its native form submission is in flight.
+(function () {
+  const form = document.querySelector('.submit-announcement-page form[action="/submit/text"]');
+  if (!form) return;
+  const submit = form.querySelector('button[type="submit"]');
+  const label = submit.querySelector('.cq-line');
+  const idle = label.textContent;
+  form.addEventListener('submit', function (event) {
+    if (event.defaultPrevented) return;
+    if (submit.disabled) {
+      event.preventDefault();
+      return;
+    }
+    submit.disabled = true;
+    label.textContent = 'Đang phân tích…';
+  });
+  window.addEventListener('pageshow', function () {
+    submit.disabled = false;
+    label.textContent = idle;
+  });
+})();

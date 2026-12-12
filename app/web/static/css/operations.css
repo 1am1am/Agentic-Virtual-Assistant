@@ -230,3 +230,42 @@
   .post-row > .post-action { justify-self: start; }
   .post-filters nav { gap: var(--cq-s5); }
 }
+
+.login-password-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--cq-s1) var(--cq-s2);
+}
+.login-page .login-password-heading .operation-text-link { margin: 0; font-size: var(--cq-text-sm); }
+main.login-page .login-card button[type="submit"], main.login-page a.login-register {
+  border: 1px solid var(--cq-action);
+  border-radius: var(--cq-radius);
+}
+main.login-page .login-card button[type="submit"],
+main.submit-announcement-page .submit-actions button[type="submit"],
+main.operation-workspace form .confirmation-actions-footer button[type="submit"] {
+  padding-inline: var(--cq-s4);
+  background: var(--cq-action);
+  color: var(--cq-surface);
+  border-radius: var(--cq-radius);
+}
+main.login-page .login-card button[type="submit"]:hover,
+main.submit-announcement-page .submit-actions button[type="submit"]:hover { background: var(--cq-action-deep); }
+
+/* Diff segments belong to one text run, including dates and punctuation. */
+.conflict-resolution-page .conflict-card { grid-template-columns: minmax(0,1fr); }
+.conflict-resolution-page .conflict-card .cq-choice { width: 100%; align-items: start; }
+.conflict-resolution-page .conflict-card .cq-choice > span { display: block; overflow-wrap: anywhere; }
+.conflict-resolution-page .conflict-card .cq-choice > span > strong { display: block; }
+.operation-workspace .cq-diff-mark {
+  background: var(--cq-accent-bg);
+  color: var(--cq-action-deep);
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.operation-workspace .diff-legend { font-size: var(--cq-text-sm); }
+@media (min-width: 60rem) {
+  .conflict-resolution-page .confirmation-split-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -817,7 +817,7 @@
 .cq-admin-source p { margin-bottom: .35rem; }
 .cq-admin-card .cq-admin-facts { grid-template-columns: minmax(6rem, 8rem) minmax(0, 1fr); }
 .cq-admin-card .cq-activity-info { align-items: center; margin-block: .6rem; }
-.cq-admin-card .cq-activity-info .cq-admin-source { border: none; padding: 0; }
+.cq-admin-card .cq-activity-info .cq-admin-source { background: none; border: none; padding: 0; }
 .cq-admin-card .cq-activity-info .cq-compact-actions { justify-content: end; }
 .cq-admin-card-actions { padding-top: .75rem; margin-bottom: .5rem; border: 0; }
 .cq-admin-card-actions .cq-admin-approve-actions > :is(a, button) { padding-inline: .5rem; font-weight: 600; }
@@ -941,3 +941,33 @@
 .cq-admin-fanpages__list li a { flex: 1 1 auto; overflow-wrap: anywhere; }
 .cq-admin-fanpages__list form { margin: 0; }
 .cq-admin-fanpages__list button { inline-size: auto; margin: 0; padding-block: .25rem; }
+
+/* Position relative to the toolbar instead of the narrow disclosure label. */
+.cq-admin-toolbar .cq-admin-search { position: static; }
+.cq-admin-toolbar .cq-filter-options { inset-inline: 0 auto; }
+.cq-admin-toolbar .cq-filter-options > * { min-width: 0; }
+@media (max-width: 36rem) {
+  .cq-admin-toolbar .cq-filter-options { grid-template-columns: minmax(0, 1fr); }
+}
+.admin-shell .cq-admin-fact { display: flex; align-items: start; gap: var(--cq-s1); }
+.admin-shell .cq-admin-fact svg { width: 1rem; height: 1rem; flex: none; margin-top: calc((1lh - 1rem) / 2); }
+.cq-admin-card .cq-activity-info .cq-compact-actions {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: var(--cq-s2);
+}
+.cq-admin-card .cq-activity-info .cq-compact-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--cq-rule);
+  border-radius: var(--cq-radius);
+  padding-inline: var(--cq-s3);
+  margin: 0;
+}
+.cq-admin-home :is(.cq-admin-review, .cq-admin-side > section, .cq-admin-chart-panel) {
+  border: 1px solid var(--cq-rule);
+  padding: var(--cq-s4);
+  border-radius: var(--cq-radius);
+}

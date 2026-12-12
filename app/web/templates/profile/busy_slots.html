@@ -8,7 +8,7 @@
   {% for kind, title in [("weekly", "Lịch học hằng tuần"), ("one_off", "Lịch bận một lần")] %}
     {% set recurring = kind == "weekly" %}
     {% set active = draft.get("kind") == kind %}
-    <details name="busy-entry" class="cq-busy-entry"{% if active %} open{% endif %}>
+    <details class="cq-busy-entry"{% if active %} open{% endif %}>
       <summary><span class="cq-line">{{ title }}</span></summary>
       <form method="post" action="/profile/busy-slots" class="cq-busy-form"
             hx-post="/profile/busy-slots" hx-target="#busy-slots" hx-swap="outerHTML">
@@ -42,7 +42,7 @@
     </details>
   {% endfor %}
   {% if next_path == "/profile" %}
-    <details name="busy-entry" class="cq-busy-entry">
+    <details class="cq-busy-entry">
       <summary><span class="cq-line">Dán thời khóa biểu</span></summary>
       {% with slots=none, message=none %}{% include "profile/timetable.html" %}{% endwith %}
     </details>

@@ -27,7 +27,7 @@
   --cq-signal-hover: var(--cq-action-soft);
   --cq-signal-wash: var(--cq-paper-2);
   --cq-mint: #e7f3eb;
-  --cq-header-bg: #f1f6f2;
+  --cq-header-bg: #e9f3ed;
   --cq-section-bg: #f6f8f6;
   --cq-section-inset: clamp(1rem, 2vw, 1.5rem);
   --cq-accent-bg: #cce9d7;
@@ -1764,3 +1764,6 @@ main :is(.cq-calendar-status, .submit-form-panel, .cq-settings-panel, .operation
   border-radius: .75rem;
   min-inline-size: 0;
 }
+
+.site-header { border-block-end: 1px solid var(--cq-rule); }
+.site-footer { border-block-start: 1px solid var(--cq-rule); }
