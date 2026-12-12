@@ -482,7 +482,7 @@ def test_public_group_oracle_kills_production_mutants(env, monkeypatch, mutation
     # Demonstrate the exact same independent public oracle passes unmutated code.
     test_refetch_all_group_columns_and_full_audit(env, *GROUPS[0])
     if mutation == "only_first_column":
-        real = service._upsert_published_scalar_same
+        real = service._stage_content_edit
         tree = ast.parse(dedent(inspect.getsource(real)))
         loops = [
             n
