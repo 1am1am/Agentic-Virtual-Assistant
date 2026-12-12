@@ -395,6 +395,19 @@ def retry(db: Session, user_id: UUID) -> None:
     db.flush()
 
 
+def activity_link_states(db: Session, user_id: UUID, activity_id: UUID) -> frozenset[str]:
+    """States of this student's event links for one activity (pending_delete left out). Read only."""
+    return frozenset(
+        db.scalars(
+            select(CalendarEventLink.state).where(
+                CalendarEventLink.user_id == user_id,
+                CalendarEventLink.activity_id == activity_id,
+                CalendarEventLink.state != STATE_PENDING_DELETE,
+            )
+        ).all()
+    )
+
+
 def build_status(db: Session, conn: CalendarConnection) -> EventSyncStatus:
     """Counts per state in one query."""
     rows = db.execute(
