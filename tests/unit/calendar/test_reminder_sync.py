@@ -13,7 +13,7 @@ from app.core.errors import NotFoundError, ValidationError
 from app.models.calendar import CalendarConnection, CalendarEventLink
 from app.modules.calendar import event_sync, google_client, service
 from app.modules.calendar.reminder_rules import DEFAULT_RULES, ReminderRule
-from tests.unit.calendar.conftest import make_activity, vn
+from tests.unit.calendar.conftest import make_activity, make_session, vn
 
 
 def _before(minutes: int) -> ReminderRule:
@@ -149,3 +149,84 @@ def test_disconnect_returns_to_defaults(cal_env, db) -> None:
     service.disconnect(db, uid)
     db.commit()
     assert service.get_reminder_rules(db, uid) == DEFAULT_RULES
+
+
+# ---- fall back to the defaults (Plan 7c) ---------------------------------------------------
+
+
+def _at(days: int, hour: int, minute: int = 0) -> ReminderRule:
+    return ReminderRule("at", days_before=days, at_time=time(hour, minute))
+
+
+_SAME_DAY_NINE_TEN = [_at(0, 9), _at(0, 10)]
+
+
+def test_body_drops_late_rules_and_keeps_the_rest(cal_env, db) -> None:
+    uid = _enabled_user(cal_env, db)
+    activity = _activity(start_at=vn(2026, 11, 20, 8), end_at=vn(2026, 11, 20, 10))
+    service.set_reminder_rules(db, uid, [_before(10080), _before(1440), _at(0, 9, 30), _before(60)])
+    event_sync.reconcile(db, uid, activity, None)
+    db.commit()
+    assert _minutes(db, uid) == [10080, 1440, 60]
+
+
+def test_body_uses_the_defaults_when_every_custom_rule_is_late(cal_env, db) -> None:
+    uid = _enabled_user(cal_env, db)
+    activity = _activity(start_at=vn(2026, 11, 20, 8), end_at=vn(2026, 11, 20, 10))
+    service.set_reminder_rules(db, uid, _SAME_DAY_NINE_TEN)
+    event_sync.reconcile(db, uid, activity, None)
+    db.commit()
+    assert _minutes(db, uid) == [10080, 1440, 90, 60]
+
+
+def test_default_fallbacks_per_session() -> None:
+    early = make_session(vn(2026, 11, 20, 7), vn(2026, 11, 20, 9), label="Sáng")
+    late = make_session(vn(2026, 11, 20, 15), vn(2026, 11, 20, 17), label="Chiều")
+    activity = make_activity(sessions=[early, late])
+    found = event_sync.default_fallbacks(activity, None, _SAME_DAY_NINE_TEN)
+    assert [f.session_key for f in found] == [str(early.id)]
+    assert found[0].all_day is False
+    assert found[0].labels == ("1 tuần trước", "1 ngày trước", "1 giờ trước", "06:30 cùng ngày")
+    only_late = event_sync.default_fallbacks(activity, [late.id], _SAME_DAY_NINE_TEN)
+    assert only_late == []
+
+
+def test_default_fallbacks_for_an_all_day_activity() -> None:
+    activity = make_activity(start_at=vn(2026, 11, 20), start_has_time=False)
+    [found] = event_sync.default_fallbacks(activity, None, [_before(60)])
+    assert found.all_day is True
+    assert found.labels == ("09:00, 7 ngày trước", "09:00 hôm trước")
+
+
+def test_default_fallbacks_empty_for_default_rules_and_undated() -> None:
+    timed = _activity(start_at=vn(2026, 11, 20, 8), end_at=vn(2026, 11, 20, 10))
+    assert event_sync.default_fallbacks(timed, None, DEFAULT_RULES) == []
+    undated = make_activity(start_at=None)
+    assert event_sync.default_fallbacks(undated, None, _SAME_DAY_NINE_TEN) == []
+
+
+def test_service_fallbacks_need_active_sync_and_saved_rules(cal_env, db) -> None:
+    activity = _activity(start_at=vn(2026, 11, 20, 8), end_at=vn(2026, 11, 20, 10))
+    stranger = cal_env.user()
+    assert service.reminder_fallbacks(db, stranger, activity, None) == []
+    uid = _enabled_user(cal_env, db)
+    assert service.reminder_fallbacks(db, uid, activity, None) == []
+    service.set_reminder_rules(db, uid, _SAME_DAY_NINE_TEN)
+    db.commit()
+    assert len(service.reminder_fallbacks(db, uid, activity, None)) == 1
+
+
+def test_saving_rules_that_now_fall_back_queues_a_push(cal_env, db) -> None:
+    uid = _enabled_user(cal_env, db)
+    activity = _activity(start_at=vn(2026, 11, 20, 8), end_at=vn(2026, 11, 20, 10))
+    event_sync.reconcile(db, uid, activity, None)
+    db.commit()
+    for link in db.scalars(select(CalendarEventLink).where(CalendarEventLink.user_id == uid)):
+        link.state = event_sync.STATE_SYNCED
+    db.commit()
+    service.set_reminder_rules(db, uid, [_before(10080), _before(1440), _at(0, 9, 30), _before(60)])
+    event_sync.reconcile(db, uid, activity, None)
+    db.commit()
+    db.expire_all()
+    [link] = db.scalars(select(CalendarEventLink).where(CalendarEventLink.user_id == uid)).all()
+    assert link.state == event_sync.STATE_PENDING_UPSERT

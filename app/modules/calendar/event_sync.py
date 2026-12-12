@@ -104,6 +104,24 @@ def _iso_utc(value: datetime) -> str:
     return links.as_utc(value).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def schedule_start(schedule: ActivityDTO | SessionDTO) -> tuple[datetime, bool] | None:
+    """``(start_local, all_day)`` of an activity or session; ``None`` when it has no usable start.
+
+    An all-day event starts at 00:00 local on its first day.
+    """
+    if schedule.start_at is None:
+        return None
+    if schedule.start_has_time:
+        resolved = links.resolve_event_times(
+            schedule.start_at, schedule.start_has_time, schedule.end_at
+        )
+        if resolved is None:
+            return None
+        return to_local(resolved[0]), False
+    first_day = to_local(links.as_utc(schedule.start_at)).date()
+    return datetime.combine(first_day, time(0), tzinfo=timeutil.LOCAL_TZ), True
+
+
 def build_event_body(
     activity: ActivityDTO,
     session: SessionDTO | None,
@@ -115,8 +133,10 @@ def build_event_body(
     student's reminder rules (Plan 7); they only change ``reminders.overrides``.
     """
     schedule: ActivityDTO | SessionDTO = session if session is not None else activity
-    if schedule.start_at is None:
+    start_info = schedule_start(schedule)
+    if schedule.start_at is None or start_info is None:
         return None
+    start_local, all_day = start_info
     url = activity_url(activity.id)
     end_assumed = False
     start: dict[str, str]
@@ -130,10 +150,8 @@ def build_event_body(
         start_utc, end_utc, end_assumed = resolved
         start = {"dateTime": _iso_utc(start_utc), "timeZone": TIME_ZONE}
         end = {"dateTime": _iso_utc(end_utc), "timeZone": TIME_ZONE}
-        start_local = to_local(start_utc)
     else:
-        first_day = to_local(links.as_utc(schedule.start_at)).date()
-        start_local = datetime.combine(first_day, time(0), tzinfo=timeutil.LOCAL_TZ)
+        first_day = start_local.date()
         last_day = to_local(links.as_utc(schedule.end_at)).date() if schedule.end_at else first_day
         start = {"date": first_day.isoformat()}
         end = {"date": (max(first_day, last_day) + timedelta(days=1)).isoformat()}
@@ -146,7 +164,7 @@ def build_event_body(
         []
         if activity.schedule_postponed
         else reminder_rules.to_override_minutes(
-            list(rules), start_local=start_local, all_day=not schedule.start_has_time
+            list(rules), start_local=start_local, all_day=all_day
         )
     )
     body: dict[str, Any] = {
@@ -274,6 +292,46 @@ def desired_events(
     if body is not None:
         wanted[NO_SESSION_KEY] = body
     return wanted
+
+
+@dataclass(frozen=True)
+class ReminderFallback:
+    """One event whose reminders fell back to the defaults (Plan 7c): shown as a notice."""
+
+    session_key: str
+    all_day: bool
+    labels: tuple[str, ...]
+
+
+def default_fallbacks(
+    activity: ActivityDTO,
+    session_ids: Sequence[UUID] | None,
+    rules: Sequence[ReminderRule] = DEFAULT_RULES,
+) -> list[ReminderFallback]:
+    """Events of this activity that use the default reminders because every custom one dropped."""
+    if tuple(rules) == DEFAULT_RULES:
+        return []
+    schedules: list[tuple[str, ActivityDTO | SessionDTO]]
+    if activity.sessions:
+        chosen = set(session_ids or [])
+        schedules = [
+            (session_key_for(s), s) for s in activity.sessions if not chosen or s.id in chosen
+        ]
+    else:
+        schedules = [(NO_SESSION_KEY, activity)]
+    out: list[ReminderFallback] = []
+    for key, schedule in schedules:
+        info = schedule_start(schedule)
+        if info is None:
+            continue
+        start_local, all_day = info
+        _, used_default = reminder_rules.resolve_override_minutes(
+            list(rules), start_local=start_local, all_day=all_day
+        )
+        if used_default:
+            labels = reminder_rules.default_labels(start_local=start_local, all_day=all_day)
+            out.append(ReminderFallback(key, all_day, tuple(labels)))
+    return out
 
 
 def content_hash(body: dict[str, Any]) -> str:

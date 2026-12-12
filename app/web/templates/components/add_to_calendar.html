@@ -8,6 +8,9 @@
     {% endif %}
   {% elif sync_label in ("synced", "pending") %}
     <p class="cq-muted"><small>{% if sync_label == "synced" %}Đã tự đồng bộ vào lịch CampusQuest{% else %}Đang chờ đồng bộ vào lịch CampusQuest (thường trong vài phút).{% endif %}</small>{% for entry in entries %}{% if entry.link %} · <a href="{{ entry.ics_url }}">Tải .ics{% if entries|length > 1 %} ({{ entry.label }}){% endif %}</a>{% endif %}{% endfor %}</p>
+    {% if reminder_fallback %}
+      <p class="cq-muted"><small>{% if reminder_fallback.all_day %}Hoạt động này diễn ra cả ngày nên các mốc nhắc trong ngày của bạn không dùng được. CampusQuest tự nhắc theo <strong>mặc định</strong>: {{ reminder_fallback.labels|join("; ") }}.{% else %}Cài đặt nhắc của bạn không phù hợp với hoạt động này (mọi mốc đều sau giờ bắt đầu), nên CampusQuest tự nhắc theo <strong>mặc định</strong> khi đồng bộ sang Google Calendar: {{ reminder_fallback.labels|join("; ") }}.{% endif %}{% if reminder_fallback_sessions %} (áp dụng cho: {{ reminder_fallback_sessions|join(", ") }}){% endif %} <a href="/calendar/settings#reminders">Chỉnh mốc nhắc</a></small></p>
+    {% endif %}
   {% elif not has_any_link %}
     {% if sync_label == "user_deleted" %}<p class="cq-muted"><small>Bạn đã xóa sự kiện này khỏi Google Calendar nên app không tạo lại.</small></p>{% endif %}
     <button type="button" class="secondary outline" disabled>Thêm vào Google Calendar</button>

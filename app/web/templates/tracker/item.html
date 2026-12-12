@@ -5,7 +5,7 @@
 {% from "components/conflict_badge.html" import conflict_badge %}
 <article id="p-{{ p.id }}" class="cq-participation" data-participation-status="{{ p.status }}">
   {% set is_expanded = expanded|default(true) or error %}
-  {% set date_text = p.activity.start_at | vn_datetime(has_time=p.activity.start_has_time) if p.activity.start_at else "Chưa rõ giờ" %}
+  {% set date_text = p.activity.start_at | vn_datetime(has_time=p.activity.start_has_time) if p.activity.start_at else "Chưa rõ thời gian" %}
   {% set end_text = (p.activity.end_at | vn_datetime(has_time=true)).split(' · ') | last if p.activity.start_has_time and p.activity.end_at else none %}
   {% set location = activity.location_text if activity and activity.location_text else none %}
   {% set safe_quick = not activity or (not activity.sessions and not activity.roles_offered) %}

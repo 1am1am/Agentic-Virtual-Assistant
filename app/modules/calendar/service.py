@@ -473,6 +473,18 @@ def get_activity_sync_label(db: Session, user_id: UUID, activity_id: UUID) -> Ac
     return "user_deleted"
 
 
+def reminder_fallbacks(
+    db: Session, user_id: UUID, activity: ActivityDTO, session_ids: Sequence[UUID] | None
+) -> list[event_sync.ReminderFallback]:
+    """[service][read] Events of this activity whose reminders fell back to the defaults (Plan 7c).
+
+    Empty when automatic sync is not active or the student uses the default reminders.
+    """
+    if not is_event_sync_active(db, user_id):
+        return []
+    return event_sync.default_fallbacks(activity, session_ids, get_reminder_rules(db, user_id))
+
+
 def get_reminder_rules(db: Session, user_id: UUID) -> tuple[ReminderRule, ...]:
     """[service][read] The student's reminder rules; the defaults when none were saved or not connected."""
     row = db.get(CalendarConnection, user_id)

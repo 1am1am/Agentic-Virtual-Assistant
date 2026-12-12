@@ -297,7 +297,10 @@ def test_reminder_rules_apply_to_all_day_events_and_vanish_on_disconnect(
             ReminderRule(KIND_AT, days_before=0, at_time=time(7)),
         ],
     )
-    assert _overrides(fake, cal_id, db, user) == [900]  # both rules drop out: the fallback applies
+    assert _overrides(fake, cal_id, db, user) == [
+        9540,
+        900,
+    ]  # all drop out: the defaults apply (Plan 7c)
 
     calendar_service.disconnect(db, user)
     db.commit()

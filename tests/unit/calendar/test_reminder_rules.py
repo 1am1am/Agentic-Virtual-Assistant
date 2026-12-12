@@ -60,21 +60,85 @@ def test_only_five_are_kept() -> None:
     assert timed(rules) == [60, 50, 40, 30, 20]
 
 
-def test_timed_with_nothing_left_is_empty() -> None:
-    assert timed([at(0, 9)]) == []
+def test_timed_with_nothing_left_uses_the_defaults() -> None:
+    assert timed([at(0, 9)]) == [10080, 1440, 90, 60]
 
 
 def test_all_day_before_a_week_and_a_day_default() -> None:
     assert all_day(list(DEFAULT_RULES)) == [9540, 900]
 
 
-def test_all_day_short_before_rule_is_dropped_then_falls_back() -> None:
-    assert all_day([before(60)]) == [900]
+def test_all_day_short_before_rule_is_dropped_then_uses_the_defaults() -> None:
+    assert all_day([before(60)]) == [9540, 900]
 
 
 def test_all_day_fixed_time_needs_a_previous_day() -> None:
     assert all_day([at(1, 20)]) == [240]  # 20:00 the day before is 4 h before 00:00
     assert all_day([at(0, 6), before(2880)]) == [2340]
+
+
+def resolve(rules: list[ReminderRule], hour: int = 8, minute: int = 0, *, day: bool = False):
+    return rr.resolve_override_minutes(
+        rules, start_local=vn(2026, 12, 12, hour, minute), all_day=day
+    )
+
+
+def test_reminder_at_the_start_is_kept() -> None:
+    assert resolve([at(0, 8)]) == ([0], False)
+    assert resolve([before(0), before(60)]) == ([60, 0], False)
+
+
+def test_reminder_after_the_start_is_dropped_for_that_event_only() -> None:
+    rules = [before(10080), before(1440), at(0, 9, 30), before(60)]
+    assert resolve(rules, 8) == ([10080, 1440, 60], False)
+    assert resolve(rules, 14) == ([10080, 1440, 270, 60], False)
+
+
+def test_all_dropped_uses_the_defaults() -> None:
+    assert resolve([at(0, 9), at(0, 10)]) == ([10080, 1440, 90, 60], True)
+    assert resolve([at(0, 9)], 7, 30) == ([10080, 1440, 60], True)
+
+
+def test_default_rules_are_never_reported_as_fallback() -> None:
+    assert resolve(list(DEFAULT_RULES)) == ([10080, 1440, 90, 60], False)
+
+
+def test_all_day_with_only_same_day_rules_uses_the_defaults() -> None:
+    assert resolve([before(60)], day=True) == ([9540, 900], True)
+    assert resolve([at(0, 7)], day=True) == ([9540, 900], True)
+    assert resolve([at(1, 20), at(0, 7)], day=True) == ([240], False)
+
+
+def test_one_rule_left_is_not_a_fallback() -> None:
+    assert resolve([at(0, 9), before(240)]) == ([240], False)
+
+
+def test_default_labels() -> None:
+    assert rr.default_labels(start_local=vn(2026, 12, 12, 8), all_day=False) == [
+        "1 tuần trước",
+        "1 ngày trước",
+        "06:30 cùng ngày",
+        "1 giờ trước",
+    ]
+    assert rr.default_labels(start_local=vn(2026, 12, 12, 7, 30), all_day=False) == [
+        "1 tuần trước",
+        "1 ngày trước",
+        "1 giờ trước",
+    ]
+    assert rr.default_labels(start_local=vn(2026, 12, 12), all_day=True) == [
+        "09:00, 7 ngày trước",
+        "09:00 hôm trước",
+    ]
+
+
+def test_rule_set_shapes() -> None:
+    assert rr.all_same_day_fixed([at(0, 9), at(0, 10)])
+    assert not rr.all_same_day_fixed([at(0, 9), before(60)])
+    assert not rr.all_same_day_fixed([at(1, 9)])
+    assert rr.all_within_event_day([at(0, 9), before(60)])
+    assert not rr.all_within_event_day([at(0, 9), before(1440)])
+    assert not rr.all_within_event_day([at(1, 20)])
+    assert not rr.all_within_event_day([])
 
 
 def test_dump_default_is_none_and_custom_round_trips() -> None:
