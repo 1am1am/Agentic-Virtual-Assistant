@@ -497,3 +497,12 @@ def test_label_of_a_cancelled_activity_without_a_link(cal_env, db, fake) -> None
     db.commit()
     assert _links(db, uid) == []
     assert _label(db, uid, cancelled) == "none"
+
+
+def test_undated_activity_gets_no_link_and_label_none(cal_env, db, fake) -> None:
+    uid = _enabled_user(cal_env, db)
+    undated = _timed(start_at=None, end_at=None, start_has_time=False)
+    event_sync.reconcile(db, uid, undated, None)
+    db.commit()
+    assert _links(db, uid) == []
+    assert _label(db, uid, undated) == "none"

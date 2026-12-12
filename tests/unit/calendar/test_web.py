@@ -453,13 +453,14 @@ def test_settings_card_shows_state_retry_and_never_leaks_ids_or_tokens(sync_web)
 
 def _partial_html(client, users, env, monkeypatch, *, state=None, **over) -> str:
     """Render the add-to-calendar partial for a fake participation; optionally seed one link."""
-    act = make_activity(
-        title="Workshop",
-        start_at=vn(2026, 11, 28, 8),
-        end_at=vn(2026, 11, 28, 10),
-        start_has_time=True,
+    fields = {
+        "title": "Workshop",
+        "start_at": vn(2026, 11, 28, 8),
+        "end_at": vn(2026, 11, 28, 10),
+        "start_has_time": True,
         **over,
-    )
+    }
+    act = make_activity(**fields)
     pid = uuid4()
     monkeypatch.setattr(
         calendar_web.tracker_service,
@@ -571,6 +572,52 @@ def test_partial_for_a_cancelled_activity_when_sync_is_off(
     assert "Hoạt động đã bị hủy" in html
     assert "calendar.google.com" not in html
     assert "Tải .ics" not in html
+
+
+_UNDATED = {"start_at": None, "end_at": None, "start_has_time": False}
+_UNDATED_TEXT = "Chưa rõ thời gian nên chưa thể thêm vào lịch"
+
+
+def test_undated_activity_is_never_shown_as_synced_with_sync_on(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    _sync_on(client)
+    html = _partial_html(client, users, env, monkeypatch, **_UNDATED)
+    assert _UNDATED_TEXT in html
+    assert "Đã tự đồng bộ" not in html
+    assert "disabled" in html
+
+
+def test_undated_activity_is_disabled_with_sync_off(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    html = _partial_html(client, users, env, monkeypatch, **_UNDATED)
+    assert _UNDATED_TEXT in html
+    assert "Đã tự đồng bộ" not in html
+    assert "calendar.google.com/calendar/render" not in html
+
+
+def test_activity_that_loses_its_date_stops_showing_as_synced(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    _sync_on(client)
+    # a stale link left over from when the activity still had a date
+    html = _partial_html(client, users, env, monkeypatch, state="synced", **_UNDATED)
+    assert _UNDATED_TEXT in html
+    assert "Đã tự đồng bộ" not in html
+
+
+def test_undated_multi_session_activity_is_never_shown_as_synced(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    _sync_on(client)
+    html = _partial_html(client, users, env, monkeypatch, state="synced", sessions=[], **_UNDATED)
+    assert "Đã tự đồng bộ" not in html
+    assert _UNDATED_TEXT in html
 
 
 def test_event_sync_routes_need_csrf_and_are_per_user(web_setup) -> None:
@@ -728,3 +775,152 @@ def test_reminder_routes_need_csrf_and_a_login(web_setup) -> None:
     del app.dependency_overrides[require_user]
     for path in ("/calendar/reminders", "/calendar/reminders/reset"):
         assert client.post(path).status_code in (303, 401, 403)
+
+
+# ---- default-reminder notice (Plan 7c F4) ---------------------------------------------------
+
+
+def _at_row(days: int, hh_mm: str) -> tuple[str, str, str, str, str]:
+    return ("at", "", "hour", str(days), hh_mm)
+
+
+def _save_rules(client, *rows: tuple[str, str, str, str, str]) -> None:
+    resp = client.post("/calendar/reminders", data=_reminder_form(*rows))
+    assert resp.status_code == 303
+
+
+_NOTICE = "tự nhắc theo mặc định"
+
+
+def test_notice_when_every_custom_reminder_is_after_the_start(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    _sync_on(client)
+    _save_rules(client, _at_row(0, "09:00"), _at_row(0, "10:00"))
+    html = _partial_html(client, users, env, monkeypatch, state="synced")
+    assert "mọi mốc đều sau giờ bắt đầu" in html
+    assert "<strong>mặc định</strong>" in html
+    assert "1 tuần trước; 1 ngày trước; 06:30 cùng ngày; 1 giờ trước" in html
+    assert "/calendar/settings#reminders" in html
+
+
+def test_notice_lists_only_the_defaults_that_apply(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    _sync_on(client)
+    _save_rules(client, _at_row(0, "07:00"))
+    html = _partial_html(
+        client, users, env, monkeypatch, state="pending_upsert", start_at=vn(2026, 11, 28, 6, 45)
+    )
+    assert "<strong>mặc định</strong>" in html
+    assert "1 tuần trước; 1 ngày trước; 1 giờ trước; 06:30 cùng ngày" in html
+    assert "Đang chờ đồng bộ" in html
+
+
+def test_notice_for_an_all_day_activity(sync_web, monkeypatch: pytest.MonkeyPatch) -> None:
+    client, users, env, *_ = sync_web
+    _sync_on(client)
+    _save_rules(client, _at_row(0, "07:00"))
+    html = _partial_html(
+        client,
+        users,
+        env,
+        monkeypatch,
+        state="synced",
+        start_at=vn(2026, 11, 28),
+        end_at=None,
+        start_has_time=False,
+    )
+    assert "diễn ra cả ngày" in html
+    assert "09:00, 7 ngày trước; 09:00 hôm trước" in html
+
+
+def test_no_notice_when_one_reminder_still_applies(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    _sync_on(client)
+    _save_rules(client, _at_row(1, "20:00"), _at_row(0, "07:00"))
+    html = _partial_html(
+        client,
+        users,
+        env,
+        monkeypatch,
+        state="synced",
+        start_at=vn(2026, 11, 28),
+        end_at=None,
+        start_has_time=False,
+    )
+    assert _NOTICE not in html
+    _save_rules(client, _at_row(0, "09:00"))
+    late_day = _partial_html(
+        client, users, env, monkeypatch, state="synced", start_at=vn(2026, 11, 28, 14)
+    )
+    assert _NOTICE not in late_day
+
+
+def test_no_notice_for_default_rules_sync_off_or_cancelled(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    _sync_on(client)
+    default = _partial_html(client, users, env, monkeypatch, state="synced")
+    assert _NOTICE not in default
+    _save_rules(client, _at_row(0, "09:00"))
+    cancelled = _partial_html(client, users, env, monkeypatch, state="synced", status="cancelled")
+    assert _NOTICE not in cancelled
+    no_link = _partial_html(client, users, env, monkeypatch)
+    assert _NOTICE not in no_link
+
+
+def test_notice_names_the_sessions_that_fall_back(
+    sync_web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, users, env, *_ = sync_web
+    _sync_on(client)
+    _save_rules(client, _at_row(0, "09:00"), _at_row(0, "10:00"))
+    early = make_session(vn(2026, 11, 28, 7), vn(2026, 11, 28, 8), label="Sáng")
+    late = make_session(vn(2026, 11, 28, 15), vn(2026, 11, 28, 16), label="Chiều")
+    html = _partial_html(client, users, env, monkeypatch, state="synced", sessions=[early, late])
+    assert "(áp dụng cho: Sáng)" in html
+    assert "áp dụng cho: Sáng, Chiều" not in html
+    assert "áp dụng cho: Chiều" not in html
+
+
+def test_settings_card_always_explains_the_rule(sync_web) -> None:
+    client, *_ = sync_web
+    _connect(client)
+    page = client.get("/calendar/settings")
+    assert "Mốc trùng giờ bắt đầu vẫn được nhắc" in page.text
+    assert "Hoạt động bắt đầu trước" not in page.text
+    assert "hoạt động cả ngày (chưa rõ giờ)" not in page.text
+
+
+def test_settings_card_warns_when_all_rules_are_same_day_fixed(sync_web) -> None:
+    client, *_ = sync_web
+    _connect(client)
+    _save_rules(client, _at_row(0, "09:00"), _at_row(0, "07:30"))
+    page = client.get("/calendar/settings")
+    assert "Hoạt động bắt đầu trước 07:30 sẽ được nhắc theo mặc định" in page.text
+    assert "hoạt động cả ngày (chưa rõ giờ) sẽ được nhắc theo mặc định" in page.text
+
+
+def test_settings_card_warns_about_all_day_when_rules_stay_in_the_event_day(sync_web) -> None:
+    client, *_ = sync_web
+    _connect(client)
+    _save_rules(client, ("before", "1", "hour", "0", "08:00"), _at_row(0, "07:30"))
+    page = client.get("/calendar/settings")
+    assert "hoạt động cả ngày (chưa rõ giờ) sẽ được nhắc theo mặc định" in page.text
+    assert "Hoạt động bắt đầu trước" not in page.text
+    _save_rules(client, ("before", "1", "day", "0", "08:00"))
+    assert "chưa rõ giờ) sẽ được nhắc" not in client.get("/calendar/settings").text
+
+
+def test_failed_save_rerenders_the_card_with_the_hint(sync_web) -> None:
+    client, *_ = sync_web
+    _connect(client)
+    resp = client.post("/calendar/reminders", data=_reminder_form(_UNUSED))
+    assert resp.status_code == 400
+    assert "Mốc trùng giờ bắt đầu vẫn được nhắc" in resp.text

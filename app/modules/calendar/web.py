@@ -568,6 +568,12 @@ def _settings_response(
         flash_messages.append(_FLASH_BY_NOTICE[notice])
 
     rules = service.get_reminder_rules(db, user.id)
+    is_default = service.is_default_reminder_rules(db, user.id)
+    same_day_from = (
+        min(rule.at_time for rule in rules if rule.at_time is not None).strftime("%H:%M")
+        if reminder_rules.all_same_day_fixed(rules)
+        else None
+    )
     context: dict[str, object] = {
         "configured": service.is_configured(),
         "connection": connection,
@@ -580,7 +586,9 @@ def _settings_response(
         "calendar_mode": get_app_settings(request).google_calendar_mode,
         "event_sync": service.get_event_sync_status(db, user.id) if connection else None,
         "reminder_rules": [reminder_rules.describe_vi(rule) for rule in rules],
-        "reminder_is_default": service.is_default_reminder_rules(db, user.id),
+        "reminder_is_default": is_default,
+        "reminder_same_day_from": same_day_from,
+        "reminder_event_day_only": reminder_rules.all_within_event_day(rules) and not is_default,
         "reminder_rows": reminder_rows or reminder_rules.to_form_rows(rules),
         "reminder_errors": reminder_errors or {},
         "reminder_open": bool(reminder_errors),
@@ -995,6 +1003,26 @@ def add_to_calendar_partial(
         )
 
     has_any_link = any(entry["link"] or entry["day_link"] for entry in entries)
+    if not cancelled and not has_any_link:
+        # No date to put on a calendar: a leftover link must not read as "synced".
+        sync_label = "none"
+
+    fallbacks = (
+        service.reminder_fallbacks(db, user.id, activity, participation.selected_session_ids)
+        if not cancelled and sync_label in ("synced", "pending")
+        else []
+    )
+    reminder_fallback = next((f for f in fallbacks if not f.all_day), None) or (
+        fallbacks[0] if fallbacks else None
+    )
+    fallback_keys = {f.session_key for f in fallbacks}
+    fallback_sessions: list[str] = []
+    if activity.sessions and fallbacks and len(fallbacks) < len(chosen):
+        fallback_sessions = [
+            entry["label"] or ""
+            for session, entry in zip(chosen, entries, strict=True)
+            if session is not None and str(session.id) in fallback_keys
+        ]
     return templates.TemplateResponse(
         request,
         "components/add_to_calendar.html",
@@ -1005,6 +1033,8 @@ def add_to_calendar_partial(
             "has_any_link": has_any_link,
             "cancelled": cancelled,
             "sync_label": sync_label,
+            "reminder_fallback": reminder_fallback,
+            "reminder_fallback_sessions": fallback_sessions,
         },
     )
 
