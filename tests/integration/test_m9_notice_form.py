@@ -325,7 +325,7 @@ def test_postponed_no_date_full_lifecycle_events_reminders_web_and_rollback(
     )
     assert any(r.type == NotificationType.REMINDER_START for r in new_reminders)
 
-    # 4b. Re-confirming the exact same timestamp after postponement ALSO clears schedule_postponed
+    # 4b. Saving the old schedule is a no-op. An explicit admin action can restore it.
     with session_factory.begin() as db:
         assert catalog_service.set_postponed(db, submitter, original_id, None) is not None
     with session_factory.begin() as db:
@@ -336,7 +336,19 @@ def test_postponed_no_date_full_lifecycle_events_reminders_web_and_rollback(
             ActivityEdit(start_at=new_start, start_has_time=True),
             RevisionReason.SUBMITTER_EDIT,
         )
-        assert rev_same is not None
+        assert rev_same is None
+    admin = make_user("m6-m9-resume-admin@example.test", role="admin")
+    with session_factory.begin() as db:
+        still_postponed = catalog_service.get_activity(db, original_id, viewer_user_id=None)
+        assert still_postponed.schedule_postponed
+        restored = catalog_service.admin_catalog.resume_schedule(
+            db,
+            admin,
+            original_id,
+            ActivityEdit(),
+            expected_updated_at=still_postponed.updated_at,
+        )
+        assert restored is not None
     with session_factory() as db:
         assert (
             catalog_service.get_activity(db, original_id, viewer_user_id=None).schedule_postponed

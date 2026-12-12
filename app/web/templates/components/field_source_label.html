@@ -1,4 +1,4 @@
-{# field_source(source): AI trích xuất / Người dùng xác nhận | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
+{# field_source(source): AI trích xuất / Người dùng xác nhận; source_mark + source_legend: one legend per page, ✓ on confirmed fields | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% macro field_source(source) %}
 {%- set s = source.value if source and source.value is defined else source -%}
 {%- if s == 'ai' -%}
@@ -7,5 +7,34 @@
 <span class="field-source field-source-user">Người dùng xác nhận <span aria-hidden="true">✓</span></span>
 {%- else -%}
 <span class="field-source field-source-unknown">Chưa rõ</span>
+{%- endif -%}
+{% endmacro %}
+
+{# Compact provenance (§4.7 without a label on every field). A page computes the most common source
+   once (common_source), shows source_legend(common) once, and source_mark(source, common) next to
+   each field: only a field whose source differs gets a mark ("✓" user-confirmed, "AI" extracted);
+   a missing source always says "Chưa rõ" (never guessed as AI). #}
+{% macro common_source(sources) -%}
+{%- set vals = (sources.values() | map('string') | list) if sources else [] -%}
+{{ 'user' if (vals | select('equalto', 'user') | list | length) > (vals | select('equalto', 'ai') | list | length) else 'ai' }}
+{%- endmacro %}
+
+{% macro source_mark(source, common='ai') %}
+{%- set s = source.value if source and source.value is defined else source -%}
+{%- if s == common -%}
+{%- elif s == 'user' -%}
+<span class="field-source field-source-user field-source-mark"><span aria-hidden="true">✓</span><span class="visually-hidden">Người dùng xác nhận</span></span>
+{%- elif s == 'ai' -%}
+<span class="field-source field-source-ai field-source-mark field-source-mark--ai"><span aria-hidden="true">AI</span><span class="visually-hidden">AI trích xuất</span></span>
+{%- else -%}
+<span class="field-source field-source-unknown">Chưa rõ</span>
+{%- endif -%}
+{% endmacro %}
+
+{% macro source_legend(common='ai') %}
+{%- if common == 'user' -%}
+<p class="field-source-legend"><small>Thông tin đã được <span class="field-source field-source-user">Người dùng xác nhận</span>; mục có nhãn <span class="field-source field-source-ai">AI</span> là <span class="field-source field-source-ai">AI trích xuất</span>.</small></p>
+{%- else -%}
+<p class="field-source-legend"><small>Thông tin do <span class="field-source field-source-ai">AI trích xuất</span> từ thông báo; mục có <span class="field-source field-source-user">✓</span> là <span class="field-source field-source-user">Người dùng xác nhận</span>.</small></p>
 {%- endif -%}
 {% endmacro %}

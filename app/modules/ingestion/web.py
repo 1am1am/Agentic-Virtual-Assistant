@@ -7,6 +7,7 @@ Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -49,6 +50,7 @@ from app.core.deps import get_app_settings, get_db, require_admin, require_user
 from app.core.templating import templates
 from app.core.timeutil import to_local
 from app.models.ingestion import RawAnnouncement
+from app.modules.ingestion import fanpages as _fanpages
 from app.modules.ingestion import service as ingestion_service
 from app.modules.ingestion.content import (
     NotFoundError,
@@ -61,6 +63,7 @@ from app.modules.ingestion.facebook import MAX_BODY_BYTES as _MAX_PUSH_BYTES
 from app.modules.ingestion.facebook import SIGNATURE_HEADER as _SIGNATURE_HEADER
 from app.modules.ingestion.facebook import verify_signature as _verify_push_signature
 from app.modules.ingestion.sources import (
+    LinkState,
     latest_snapshots,
     link_states,
     load_sources_config,
@@ -662,11 +665,34 @@ def get_sources_page(
         "ingestion/sources.html",
         {
             "snapshots": snapshots,
-            "states": link_states(db, urls),
+            "states": _with_published_flags(db, link_states(db, urls)),
             "run_hours_vi": run_hours_vi(config.run_at_hours),
             "auto_publish": config.auto_publish.enabled,
         },
     )
+
+
+def _with_published_flags(db: Session, states: dict[str, LinkState]) -> dict[str, LinkState]:
+    """[read] `states` with `published` set when the link's activity is published now.
+
+    A link sent by a student counts once an admin approved its activity; a link the app published
+    itself counts while its activity is still published (not rejected or cancelled since). Each
+    activity is read once.
+    """
+    published: dict[UUID, bool] = {}
+    result: dict[str, LinkState] = {}
+    for url, state in states.items():
+        activity_id = state.activity_id
+        if activity_id is not None and activity_id not in published:
+            try:
+                activity = _catalog_service.get_activity_for_admin(db, activity_id)
+            except NotFoundError:
+                published[activity_id] = False  # deleted since
+            else:
+                published[activity_id] = activity.status == ActivityStatus.PUBLISHED
+        is_published = activity_id is not None and published[activity_id]
+        result[url] = replace(state, published=is_published) if is_published else state
+    return result
 
 
 # --- Plan 4B: POST /internal/ingest/facebook -------------------------------------------------------
@@ -727,15 +753,81 @@ async def ingest_facebook(request: Request) -> Response:
     )
 
 
+_FANPAGE_SAVED_VI = {
+    "added": "Đã thêm fanpage. Crawler sẽ đọc trang này từ lần chạy tiếp theo.",
+    "removed": "Đã xóa fanpage. Crawler sẽ bỏ trang này từ lần chạy tiếp theo.",
+}
+
+
+def _crawler_page(
+    request: Request,
+    user: CurrentUser,
+    db: Session,
+    *,
+    error_vi: str | None = None,
+    page_url: str = "",
+    status_code: int = 200,
+) -> HTMLResponse:
+    path = _fanpages.pages_file(get_app_settings(request).crawler_pages_file)
+    listed = _fanpages.read_fanpages(path)
+    return render_template(
+        "admin/crawler.html",
+        {
+            "request": request,
+            "current_user": user,
+            "items": ingestion_service.list_crawled_activities(db, limit=100),
+            "fanpages": listed.pages,
+            "fanpage_problem_vi": listed.problem_vi,
+            "fanpage_error_vi": error_vi,
+            "fanpage_saved_vi": _FANPAGE_SAVED_VI.get(request.query_params.get("saved", "")),
+            "fanpage_url": page_url,
+        },
+        status_code=status_code,
+    )
+
+
 @admin_router.get("/admin/crawler", response_class=HTMLResponse)
 def admin_crawled_activities(
     request: Request,
     user: CurrentUser = Depends(require_admin),
     db: Session = Depends(get_db_dep),
 ) -> Response:
-    """Activities made from crawled Facebook posts, newest first; non-activities never appear."""
-    items = ingestion_service.list_crawled_activities(db, limit=100)
-    return render_template(
-        "admin/crawler.html",
-        {"request": request, "current_user": user, "items": items},
-    )
+    """Activities made from crawled Facebook posts, newest first; non-activities never appear.
+
+    The page also lists the crawler's fanpages, with a form to add one and a button to remove one.
+    """
+    return _crawler_page(request, user, db)
+
+
+@admin_router.post("/admin/crawler/pages", response_class=HTMLResponse)
+def admin_add_fanpage(
+    request: Request,
+    url: str = Form(default=""),
+    user: CurrentUser = Depends(require_admin),
+    db: Session = Depends(get_db_dep),
+) -> Response:
+    """Add a fanpage to the crawler file; a wrong or repeated link is shown again with the reason."""
+    path = _fanpages.pages_file(get_app_settings(request).crawler_pages_file)
+    try:
+        _fanpages.add_fanpage(path, url)
+    except ValidationError as exc:
+        msg = getattr(exc, "message_vi", str(exc))
+        return _crawler_page(request, user, db, error_vi=msg, page_url=url, status_code=422)
+    return RedirectResponse(url="/admin/crawler?saved=added#fanpages", status_code=303)
+
+
+@admin_router.post("/admin/crawler/pages/remove", response_class=HTMLResponse)
+def admin_remove_fanpage(
+    request: Request,
+    url: str = Form(default=""),
+    user: CurrentUser = Depends(require_admin),
+    db: Session = Depends(get_db_dep),
+) -> Response:
+    """Remove a fanpage from the crawler file."""
+    path = _fanpages.pages_file(get_app_settings(request).crawler_pages_file)
+    try:
+        _fanpages.remove_fanpage(path, url)
+    except ValidationError as exc:
+        msg = getattr(exc, "message_vi", str(exc))
+        return _crawler_page(request, user, db, error_vi=msg, status_code=422)
+    return RedirectResponse(url="/admin/crawler?saved=removed#fanpages", status_code=303)

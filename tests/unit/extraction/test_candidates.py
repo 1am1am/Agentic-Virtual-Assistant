@@ -329,3 +329,33 @@ def test_named_table_rows_keep_each_schedule_and_registration_in_scope() -> None
     assert [c.value for c in index.for_activity(recycling, "url")] == [
         "https://example.org/recycling"
     ]
+
+
+def test_a_contest_in_numbered_rounds_gets_one_span_from_the_first_to_the_last_round() -> None:
+    """Each week alone is not the contest's schedule, so Jev had no option to pick (2026-12-10)."""
+    source = (
+        "CUỘC THI TRỰC TUYẾN TÌM HIỂU NGHỊ QUYẾT ĐẠI HỘI XIV\n"
+        "THỜI GIAN THI:\n"
+        "Tuần 1: Từ ngày 07/12 đến hết ngày 13/12/2026.\n"
+        "Tuần 2: Từ ngày 14/12 đến hết ngày 20/12/2026.\n"
+        "Mỗi bạn được dự thi tối đa 03 lượt mỗi tuần.\n"
+    )
+    index = build_candidates(source)
+    (title,) = index.for_kind("title")
+    schedules = index.for_activity(title, "schedule")
+    assert [(c.role, c.value, c.end_value) for c in schedules] == [
+        ("event", "2026-12-07", "2026-12-13"),
+        ("rounds", "2026-12-07", "2026-12-20"),
+        ("event", "2026-12-14", "2026-12-20"),
+    ]
+    rounds = schedules[1]
+    assert rounds.text.startswith("Tuần 1:") and rounds.text.endswith("20/12/2026.")
+
+
+def test_one_dated_range_is_not_a_contest_in_rounds() -> None:
+    source = "Hội thảo AI\nThời gian: Từ ngày 07/12 đến hết ngày 13/12/2026.\n"
+    index = build_candidates(source)
+    (title,) = index.for_kind("title")
+    assert [(c.role, c.value, c.end_value) for c in index.for_activity(title, "schedule")] == [
+        ("event", "2026-12-07", "2026-12-13")
+    ]

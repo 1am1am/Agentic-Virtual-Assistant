@@ -160,6 +160,7 @@ def test_moderation_filters_and_compact_view(monkeypatch):
         "load_moderation_policy",
         lambda: ModerationPolicy(mode="admin_review"),
     )
+    monkeypatch.setattr(moderation_web.drl_service, "get_current_evaluations", lambda db, ids: {})
     monkeypatch.setattr(
         moderation_service,
         "list_activity_media_ids",
@@ -187,7 +188,8 @@ def test_moderation_filters_and_compact_view(monkeypatch):
     assert preview["href"] == f"/admin/moderation/media/{media_id}"
     assert len(preview.select("img")) == 1
     without_media = detail.select_one(f"#moderation-item-{act_low.id}")
-    assert without_media.select_one(".cq-admin-no-media").get_text() == "Không có ảnh để xem trước."
+    assert without_media.select_one(".cq-admin-media-strip") is None
+    assert "nguồn" in without_media.select_one(".cq-admin-no-media").get_text()
     assert not without_media.select_one("img")
 
 
@@ -257,6 +259,7 @@ def test_bulk_approve_and_bulk_reject(monkeypatch):
         lambda: ModerationPolicy(mode="admin_review"),
     )
     monkeypatch.setattr(moderation_service, "list_activity_media_ids", lambda db, ids: {})
+    monkeypatch.setattr(moderation_web.drl_service, "get_current_evaluations", lambda db, ids: {})
 
     client = _make_client(admin=True)
     page = client.get("/admin/moderation")

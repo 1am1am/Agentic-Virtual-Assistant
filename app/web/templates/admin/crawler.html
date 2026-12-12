@@ -2,8 +2,8 @@
 {% extends "base.html" %}
 {% from "components/badge.html" import status_badge, confidence_badge %}
 
-{% block title %}Hoạt động từ Facebook — Quản trị — CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/admin.css?v={{ asset_versions['admin.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
+{% block title %}Hoạt động từ crawler — Quản trị — CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/admin.css') }}">{% endblock %}
 
 {% block content %}
 <div class="admin-shell">
@@ -80,6 +80,50 @@
     })();
   </script>
   {% endif %}
+
+  <section id="fanpages" class="cq-admin-fanpages" aria-labelledby="fanpages-title">
+    <h2 id="fanpages-title">Fanpage crawler đọc</h2>
+    <p>
+      Crawler đọc các fanpage này mỗi ngày một lần. Thay đổi có hiệu lực từ lần chạy tiếp theo.
+      Chỉ thêm trang công khai của Trường, Khoa, Đoàn – Hội và câu lạc bộ.
+    </p>
+    {% if fanpage_saved_vi %}<p role="status" class="cq-admin-fanpages__ok">{{ fanpage_saved_vi }}</p>{% endif %}
+    {% if fanpage_error_vi %}<p role="alert" class="cq-admin-fanpages__error">{{ fanpage_error_vi }}</p>{% endif %}
+
+    {% if fanpages is none %}
+      <p role="status">{{ fanpage_problem_vi or "Chưa có tệp danh sách fanpage trên máy chủ." }} Xem hướng dẫn trong README của crawler (mục VPS).</p>
+    {% else %}
+      <form method="post" action="/admin/crawler/pages" class="cq-admin-fanpages__form">
+        <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+        <label for="fanpage-url">Link fanpage</label>
+        <div class="cq-admin-fanpages__row">
+          <input id="fanpage-url" name="url" type="url" inputmode="url" required
+                 placeholder="https://www.facebook.com/ten-trang" value="{{ fanpage_url }}"
+                 {% if fanpage_error_vi %}aria-invalid="true"{% endif %}>
+          <button type="submit">Thêm fanpage</button>
+        </div>
+      </form>
+
+      {% if fanpages %}
+      <p class="cq-muted">{{ fanpages | length }} fanpage</p>
+      <ul class="cq-admin-fanpages__list">
+        {% for page in fanpages %}
+        <li>
+          <a href="{{ page.url }}" target="_blank" rel="noopener noreferrer">{{ page.url | replace("https://www.facebook.com/", "") }}</a>
+          {% if page.max_posts %}<span class="cq-muted">{{ page.max_posts }} bài mỗi lần</span>{% endif %}
+          <form method="post" action="/admin/crawler/pages/remove">
+            <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+            <input type="hidden" name="url" value="{{ page.url }}">
+            <button type="submit" class="secondary outline" aria-label="Xóa fanpage {{ page.url }}">Xóa</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p role="status">Danh sách đang trống: crawler sẽ không đọc trang nào.</p>
+      {% endif %}
+    {% endif %}
+  </section>
 </main>
 </div>
 {% endblock %}

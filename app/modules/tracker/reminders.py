@@ -41,7 +41,10 @@ CALENDAR_HINT_VI = "Hãy cập nhật sự kiện trong Google Calendar của b�
 CALENDAR_AUTO_HINT_VI = (
     "Sự kiện trong lịch CampusQuest trên Google Calendar của bạn sẽ tự cập nhật."
 )
-CANCEL_AUTO_HINT_VI = "Sự kiện đã được tự xóa khỏi lịch CampusQuest trên Google Calendar."
+CANCEL_AUTO_HINT_VI = (
+    "Nếu sự kiện đã có trong lịch CampusQuest, hệ thống sẽ đánh dấu “Đã hủy” và tắt nhắc "
+    "khi đồng bộ với Google Calendar."
+)
 PS = ParticipationStatus
 
 

@@ -1,6 +1,6 @@
 """APScheduler registry: every module's jobs are registered here and run once at start-up when required.
 
-Owner: M1 | Layer: edge | Status: partial (T1.4 part 2: scheduler lifespan, hourly ``drl.jobs.sweep_unevaluated`` and its start-up run; bug bash #12: start-up check of SECRET_KEY; bug bash #2: hourly ``verification.jobs.expire_tasks`` and its start-up run; T1.4 part 3: ``notifications.service.deliver_due_notifications`` every 15 minutes and at start-up (``startup=True``); ING-03: ``ingestion.jobs.refresh_source_links`` every 3 hours and at start-up; Plan 4B: ``ingestion.jobs.process_ingest_queue`` every ``facebook_queue.interval_minutes``; the jobs of calendar and recommendation are added when their owners implement them)
+Owner: M1 | Layer: edge | Status: partial (T1.4 part 2: scheduler lifespan, hourly ``drl.jobs.sweep_unevaluated`` and its start-up run; bug bash #12: start-up check of SECRET_KEY; bug bash #2: hourly ``verification.jobs.expire_tasks`` and its start-up run; T1.4 part 3: ``notifications.service.deliver_due_notifications`` every minute and at start-up (``startup=True``); ING-03: ``ingestion.jobs.refresh_source_links`` every 3 hours and at start-up; Plan 4B: ``ingestion.jobs.process_ingest_queue`` every ``facebook_queue.interval_minutes``; the jobs of calendar and recommendation are added when their owners implement them)
 Composition root / edge code.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 
@@ -25,21 +25,27 @@ import logging
 import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from datetime import UTC
+from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import FastAPI
+from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
+from app.contracts.notifications import NotificationDTO
 from app.core import timeutil
 from app.core.accounts import purge_expired_auth_state
+from app.core.errors import NotFoundError
 from app.core.security import MIN_SECRET_KEY_LENGTH
 from app.modules.calendar import jobs as calendar_jobs
+from app.modules.catalog import service as catalog_service
 from app.modules.discord import jobs as discord_jobs
 from app.modules.drl import jobs as drl_jobs
 from app.modules.ingestion import jobs as ingestion_jobs
 from app.modules.notifications import service as notifications_service
+from app.modules.tracker import service as tracker_service
 from app.modules.verification import jobs as verification_jobs
 
 logger = logging.getLogger(__name__)
@@ -95,15 +101,30 @@ def run_expire_tasks() -> bool:
     )
 
 
+def _resolve_reminder_expiry(
+    db: Session, user_id: UUID, notification: NotificationDTO
+) -> datetime | None:
+    """Resolve a stored reminder against the current public activity and the recipient's plan."""
+    if notification.activity_id is None:
+        return None
+    try:
+        activity = catalog_service.get_activity(db, notification.activity_id, viewer_user_id=None)
+    except NotFoundError:
+        return None
+    return tracker_service.current_reminder_expiry(db, user_id, activity, notification)
+
+
 def run_deliver_notifications(*, startup: bool = False) -> bool:
-    """[background] Deliver due notifications (M4, every 15 minutes; ``startup=True`` once at start-up).
+    """[background] Deliver due notifications every minute and at start-up.
 
     ``now`` is read at each run, never at registration (IO-19, IO-32). The scheduler calls this with no
     arguments, so ``startup`` stays ``False`` there.
     """
     return _run_safely(
         NOTIFICATIONS_DELIVER_JOB_ID,
-        lambda: notifications_service.deliver_due_notifications(timeutil.now(), startup=startup),
+        lambda: notifications_service.deliver_due_notifications(
+            timeutil.now(), startup=startup, reminder_expiry=_resolve_reminder_expiry
+        ),
     )
 
 
@@ -174,7 +195,7 @@ def register_jobs(scheduler: Any) -> None:
     scheduler.add_job(
         run_deliver_notifications,
         "interval",
-        minutes=15,
+        minutes=1,
         id=NOTIFICATIONS_DELIVER_JOB_ID,
         replace_existing=True,
         max_instances=1,

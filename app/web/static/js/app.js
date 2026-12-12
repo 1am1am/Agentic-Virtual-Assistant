@@ -369,7 +369,6 @@
     account.open = true;
   }, () => closeAccount());
   hoverMenu(notices, () => setPreview(true), () => setPreview(false));
-
   if (menuToggle && siteDrawer) {
     menuToggle.addEventListener("click", () => {
       const open = menuToggle.getAttribute("aria-expanded") === "true";
@@ -387,6 +386,7 @@
     if (!account.open) accountOpenedByHover = false;
     if (scrim) scrim.hidden = !account.open;
   });
+  account?.querySelector(".site-user-close")?.addEventListener("click", () => closeAccount(true));
   scrim?.addEventListener("click", () => closeAccount(true));
 
   document.addEventListener("click", event => {

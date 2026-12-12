@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Liên kết Discord - CampusQuest{% endblock %}
 {% from "components/flash.html" import flash %}
-{% block head %}<link rel="stylesheet" href="/static/css/settings.css?v={{ asset_versions['settings.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/settings.css') }}">{% endblock %}
 {% block content %}
 <main class="container cq-page-narrow cq-settings cq-discord" aria-labelledby="discord-title">
   <header class="cq-settings-heading">
@@ -41,6 +41,9 @@
          hx-select="#discord-dm-controls" hx-swap="outerHTML"
          {% endif %}>
       <p>{{ test_status }}</p>
+      {% if test_failed_with_active_link %}
+        <p>Một lần thử lại bị lỗi. Các lựa chọn nhận tin của bạn vẫn có hiệu lực.</p>
+      {% endif %}
       {% if can_dm %}
       <form action="/settings/discord/test" method="post">
         {{ csrf() }}

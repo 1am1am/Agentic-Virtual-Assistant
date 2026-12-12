@@ -358,11 +358,15 @@ details.site-user[open] > ul.site-user-menu { display: flex; }
 .site-user-identity { display: grid; min-inline-size: 0; }
 .site-user-identity strong { color: var(--cq-ink); font-size: var(--cq-text-md); font-weight: 700; overflow-wrap: anywhere; }
 .site-user-identity small { color: var(--cq-muted); font-size: var(--cq-text-xs); }
+.site-user-menu .site-user-close {
+  display: grid; place-items: center; flex: none; inline-size: var(--cq-tap); padding: 0;
+  margin: 0 0 0 auto; color: var(--cq-ink); border-color: var(--cq-rule);
+}
 .site-user-scrim { display: none; }
 .site-user-menu li > a {
   display: flex; align-items: center; gap: var(--cq-s3); min-block-size: var(--cq-tap);
   margin: 0; padding: var(--cq-s2) var(--cq-s3); border-radius: var(--cq-radius);
-  color: var(--cq-ink); text-decoration: none; font-size: var(--cq-text-sm); font-weight: 500;
+  color: var(--cq-action-deep); text-decoration: none; font-size: var(--cq-text-sm); font-weight: 600;
   transition: background-color var(--cq-dur) var(--cq-ease), color var(--cq-dur) var(--cq-ease);
 }
 .site-user-menu li > a .cq-icon { color: var(--cq-ink); }
@@ -371,6 +375,10 @@ details.site-user[open] > ul.site-user-menu { display: flex; }
 .site-user-menu li > a:hover .cq-icon { color: var(--cq-action); }
 .site-user-menu li > a[aria-current="page"] { background: var(--cq-mint); color: var(--cq-action-deep); font-weight: 600; }
 .site-user-menu li > a[aria-current="page"] .cq-icon { color: var(--cq-action); }
+.site-user-featured { margin-block-end: var(--cq-s1); }
+.site-user-featured > a { background: var(--cq-tray-mint); color: var(--cq-action-deep); font-weight: 600; }
+.site-user-featured > a .cq-icon { color: var(--cq-action); }
+.site-user-featured > a:hover { background: var(--cq-mint); }
 .site-user-menu li.site-user-sep { block-size: 1px; background: var(--cq-rule); margin-block: var(--cq-s1); }
 .site-user-logout { padding-block-start: var(--cq-s1); }
 .site-user form { margin: 0; }
@@ -1732,3 +1740,8 @@ a:has(> .cq-line), .cq-score-close, .cq-discovery-home-action, .operation-back {
     }
   }
 }
+
+/* Provenance: one legend per page, ✓ only next to user-confirmed fields (AGENTS §4.7). */
+.field-source-mark { margin-inline-start: .25em; color: var(--cq-success-ink); font-size: .75em; font-weight: 600; vertical-align: middle; }
+.field-source-legend { margin: .5rem 0 0; color: var(--cq-ink-2); }
+.field-source-mark--ai { color: var(--cq-ink-2); font-size: .7em; letter-spacing: .02em; }

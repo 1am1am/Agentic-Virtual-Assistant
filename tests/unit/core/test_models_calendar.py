@@ -42,6 +42,7 @@ CONNECTION_COLUMNS = {
     "app_calendar_id",
     "event_sync_error",
     "event_sync_pushed_at",
+    "reminder_rules",
 }
 LINK_COLUMNS = {
     "id",
@@ -105,6 +106,7 @@ def test_columns() -> None:
         "app_calendar_id": ("VARCHAR(255)", True),
         "event_sync_error": ("VARCHAR(64)", True),
         "event_sync_pushed_at": (TZ, True),
+        "reminder_rules": ("JSONB", True),
     }
     assert _columns(CalendarEventLink) == {
         "id": ("UUID", False),

@@ -73,7 +73,17 @@ class RequestContextMiddleware:
         async def send_with_request_id(message: Message) -> None:
             if message["type"] == "http.response.start":
                 message.setdefault("headers", [])
-                MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id
+                headers = MutableHeaders(scope=message)
+                headers[REQUEST_ID_HEADER] = request_id
+                path = scope.get("path", "")
+                if path.startswith("/static/"):
+                    query = scope.get("query_string", b"")
+                    if b"v=" in query:
+                        headers.setdefault("cache-control", "public, max-age=31536000, immutable")
+                    else:
+                        headers.setdefault("cache-control", "no-cache, must-revalidate")
+                elif headers.get("content-type", "").startswith("text/html"):
+                    headers.setdefault("cache-control", "no-cache, must-revalidate")
             await send(message)
 
         try:

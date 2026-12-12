@@ -12,6 +12,9 @@ from app.contracts.enums import ConfidenceLevel, DRLBasis
 from app.contracts.extraction import ExplicitDRLClaim
 from app.modules.drl.regulation import map_category_alias
 
+# Same text as ``verification.admin_web.ADMIN_DRL_EXCERPT_PREFIX`` (checked by a test).
+ADMIN_EXCERPT_PREFIX = "Quản trị viên đặt theo quy chế:"
+
 
 def _find_category(regulation: RegulationDTO, code: str | None) -> CategoryDTO | None:
     """Return the CategoryDTO matching ``code``, or None."""
@@ -29,8 +32,15 @@ def _build_explanation(
     unmapped_category: bool,
     exceeds_max: bool,
 ) -> str:
-    """Build the Vietnamese explanation string for an explicit ĐRL option."""
-    parts = [f"Thông báo ghi rõ: “{excerpt}”."]
+    """Build the Vietnamese explanation string for an explicit ĐRL option.
+
+    A claim set by an administrator (excerpt starting with ``ADMIN_EXCERPT_PREFIX``) is shown as
+    such, so it stays distinguishable from a value read from the announcement (AGENTS.md §4.7).
+    """
+    if excerpt.startswith(ADMIN_EXCERPT_PREFIX):
+        parts = [f"{excerpt.removeprefix(ADMIN_EXCERPT_PREFIX).strip()} (quản trị viên đặt)."]
+    else:
+        parts = [f"Thông báo ghi rõ: “{excerpt}”."]
     if unmapped_category:
         parts.append("Thông báo có nêu điểm nhưng không rõ tiêu chí.")
     if exceeds_max:

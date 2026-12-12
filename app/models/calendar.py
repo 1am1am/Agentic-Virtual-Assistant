@@ -73,6 +73,10 @@ class CalendarConnection(Base):
     app_calendar_id: Mapped[str | None] = mapped_column(String(255))
     event_sync_error: Mapped[str | None] = mapped_column(String(64))  # short code only
     event_sync_pushed_at: Mapped[datetime | None]
+    # Plan 7: the student's own reminder rules; NULL = the default set (reminder_rules.DEFAULT_RULES).
+    reminder_rules: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=True
+    )
 
     __table_args__ = (
         values_check("provider", CALENDAR_PROVIDERS),

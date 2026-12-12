@@ -1,0 +1,95 @@
+{% from "recommendation/assistant_activity.html" import suggested_activity %}
+{% if question == "today" %}
+  {% include "recommendation/assistant_today.html" %}
+{% else %}
+<h3 data-assistant-heading tabindex="-1">{{ title or "Câu hỏi không có sẵn" }}</h3>
+{% if question == "free-this-week" %}
+  <p class="cq-assistant-scope">
+    <strong>{{ "Cuối tuần" if window == "weekend" else "Tuần này" }}</strong>
+    <span>{{ week_from | vn_date }} đến {{ week_to | vn_date }}</span>
+    {% if prioritize_drl %}<span>Ưu tiên ĐRL</span>{% endif %}
+  </p>
+  {% if suggestions.items %}
+    <p class="cq-assistant-source">{{ suggestions.schedule_source }}</p>
+    <ul class="cq-assistant-answer-list">
+      {% for suggestion in suggestions.items %}
+        <li>{{ suggested_activity(suggestion) }}</li>
+      {% endfor %}
+    </ul>
+  {% elif not suggestions.schedule_source %}
+    <p>Chưa đủ dữ liệu để kiểm tra trùng lịch tuần này.</p>
+    <p><a href="/profile#busy-slots">Cập nhật lịch bận</a> hoặc <a href="/calendar/settings">kết nối Google Calendar</a>.</p>
+  {% else %}
+    {% if prioritize_drl %}
+      <p>Chưa tìm thấy hoạt động hợp lịch có ĐRL hữu ích trong khoảng này.</p>
+    {% else %}
+      <p>Chưa tìm thấy hoạt động phù hợp với lịch và điều kiện tham gia trong khoảng này.</p>
+    {% endif %}
+    <a href="/recommendations">Xem thêm gợi ý</a>
+  {% endif %}
+  {% set next_window = "week" if window == "weekend" else "weekend" %}
+  {% set window_url = "/assistant/free-this-week?window=" ~ next_window ~ ("&drl=true" if prioritize_drl else "") %}
+  {% set drl_url = "/assistant/free-this-week?window=" ~ window ~ "&drl=" ~ ("false" if prioritize_drl else "true") %}
+  <div class="cq-assistant-actions" aria-label="Tinh chỉnh gợi ý">
+    <a href="{{ window_url }}" hx-get="{{ window_url }}">{{ "Xem cả tuần" if window == "weekend" else "Chỉ xem cuối tuần" }}</a>
+    {% if suggestions.schedule_source %}
+      <a href="{{ drl_url }}" hx-get="{{ drl_url }}">{{ "Bỏ ưu tiên ĐRL" if prioritize_drl else "Ưu tiên ĐRL" }}</a>
+    {% endif %}
+  </div>
+{% elif question == "drl-gap" %}
+  {% if summary is not none and summary.categories %}
+    <p>{{ term.name }}. Mục tiêu {{ summary.target_total | points }} điểm.</p>
+    {% if gap > 0 %}
+      <p>Bạn còn thiếu <strong>{{ gap | points }} điểm</strong> theo điểm hiện có.</p>
+    {% else %}
+      <p><strong>Bạn đã đạt mục tiêu theo điểm hiện có.</strong></p>
+    {% endif %}
+    <dl class="cq-assistant-scores">
+      <dt>Đã xác nhận</dt><dd>{{ summary.total_confirmed | points }}</dd>
+      <dt>Hiện có, gồm điểm tự nhập</dt><dd>{{ summary.total_current | points }}</dd>
+      <dt>Dự kiến sau khi đã tham gia</dt><dd>{{ summary.total_expected_min | points }}–{{ summary.total_expected_max | points }}</dd>
+      <dt>Tiềm năng nếu thực hiện kế hoạch</dt><dd>{{ summary.total_potential_min | points }}–{{ summary.total_potential_max | points }}</dd>
+    </dl>
+    {% if gap > 0 and available_categories %}
+      <p>Có thể xem thêm hoạt động ở các tiêu chí còn dư địa:</p>
+      <ul>
+        {% for category in available_categories %}
+          <li><a href="/recommendations?category_code={{ category.code | urlencode }}">{{ category.name }}</a></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  {% else %}
+    <p>Chưa có dữ liệu điểm để đối chiếu với mục tiêu học kỳ.</p>
+  {% endif %}
+  <a href="/dashboard">Mở bảng Điểm rèn luyện</a>
+  {% if summary and summary.categories and gap > 0 %}
+    <div class="cq-assistant-actions" aria-label="Xem tiếp">
+      <a href="/assistant/free-this-week?drl=true" hx-get="/assistant/free-this-week?drl=true">Tìm hoạt động có ĐRL hữu ích</a>
+    </div>
+  {% endif %}
+{% elif question == "recent-changes" %}
+  {% if changes %}
+    <p>Cập nhật gần nhất theo từng hoạt động trong bảy ngày qua.</p>
+    <ul class="cq-assistant-answer-list">
+      {% for entry, review_link in changes %}
+        <li>
+          <h4>{{ entry.notification.title_vi }}</h4>
+          <p>{{ entry.notification.message_vi }}</p>
+          <p><time datetime="{{ entry.delivered_at.isoformat() }}">{{ entry.delivered_at | vn_datetime }}</time></p>
+          {% if review_link %}<a href="{{ review_link }}">Kiểm tra lại kế hoạch</a>
+          {% else %}<a href="/activities/{{ entry.notification.activity_id }}">Xem hoạt động</a>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>Chưa có thay đổi nào được thông báo cho kế hoạch hiện tại trong bảy ngày qua.</p>
+  {% endif %}
+  <a href="/notifications">Mở thông báo</a>
+{% else %}
+  <p>Chọn một câu hỏi trong Hỏi nhanh CampusQuest.</p>
+  <a href="/#assistant-heading">Về Dành cho bạn</a>
+{% endif %}
+{% if title %}
+  <a class="cq-assistant-back" href="/assistant/today" hx-get="/assistant/today">Về CampusQuest hôm nay</a>
+{% endif %}
+{% endif %}

@@ -112,6 +112,13 @@ def test_app_gets_database_url_and_public_urls_from_the_env_file_values() -> Non
     assert env["GOOGLE_OAUTH_REDIRECT_URI"] == "https://${DOMAIN}/calendar/oauth/callback"
 
 
+def test_app_edits_the_fanpage_file_it_shares_with_the_crawler() -> None:
+    """/admin/crawler writes the crawler's fanpage list (2026-12-10); only `app` mounts it."""
+    assert COMPOSE["app"]["environment"]["CRAWLER_PAGES_FILE"] == "/crawler-data/pages.txt"
+    assert "./workers/facebook_crawler/docker-data:/crawler-data" in COMPOSE["app"]["volumes"]
+    assert "volumes" not in COMPOSE["migrate"]
+
+
 def test_caddy_starts_after_a_healthy_app_and_keeps_its_certificates() -> None:
     caddy = COMPOSE["caddy"]
     assert caddy["image"] == "caddy:2"

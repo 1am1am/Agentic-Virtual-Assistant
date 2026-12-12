@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Hỏi nhanh CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/discovery.css') }}">{% endblock %}
+{% block scripts %}<script src="{{ asset_url('/static/js/assistant.js') }}" defer></script>{% endblock %}
+{% block content %}
+<main class="container cq-page-narrow">
+  <header class="cq-page-head">
+    <a href="/">Về Dành cho bạn</a>
+    <h1>Câu trả lời cho bạn</h1>
+  </header>
+  {% include "recommendation/assistant_questions.html" %}
+</main>
+{% endblock %}

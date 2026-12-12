@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
@@ -33,13 +34,21 @@ from app.core.errors import (
 )
 from app.db import get_session_factory
 from app.models.calendar import CalendarBusyInterval, CalendarConnection, CalendarEventLink
-from app.modules.calendar import _tokens, event_sync, google_client, ics, links, oauth
+from app.modules.calendar import (
+    _tokens,
+    event_sync,
+    google_client,
+    ics,
+    links,
+    oauth,
+    reminder_rules,
+)
+from app.modules.calendar.busy_status import STALE_CONNECTION_AGE, SYNC_WINDOW
+from app.modules.calendar.busy_status import busy_snapshot_covers as busy_snapshot_covers
 from app.modules.calendar.event_sync import EventSyncStatus
+from app.modules.calendar.reminder_rules import DEFAULT_RULES, ReminderRule
 
 logger = logging.getLogger(__name__)
-
-SYNC_WINDOW = timedelta(days=60)
-STALE_CONNECTION_AGE = timedelta(hours=24)
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -446,6 +455,64 @@ def event_sync_user_ids(db: Session, user_ids: Sequence[UUID]) -> set[UUID]:
 def is_event_sync_active(db: Session, user_id: UUID) -> bool:
     """[service][read] True when this student's automatic sync is on and working."""
     return user_id in event_sync_user_ids(db, [user_id])
+
+
+ActivitySyncLabel = Literal["off", "none", "pending", "synced", "user_deleted"]
+
+
+def get_activity_sync_label(db: Session, user_id: UUID, activity_id: UUID) -> ActivitySyncLabel:
+    """[service][read] How this activity stands in the student's CampusQuest calendar."""
+    states = event_sync.activity_link_states(db, user_id, activity_id)
+    if not states:
+        return "none" if is_event_sync_active(db, user_id) else "off"
+    if event_sync.STATE_PENDING_UPSERT in states:
+        return "pending"
+    if event_sync.STATE_SYNCED in states:
+        return "synced"
+    return "user_deleted"
+
+
+def reminder_fallbacks(
+    db: Session, user_id: UUID, activity: ActivityDTO, session_ids: Sequence[UUID] | None
+) -> list[event_sync.ReminderFallback]:
+    """[service][read] Events of this activity whose reminders fell back to the defaults (Plan 7c).
+
+    Empty when automatic sync is not active or the student uses the default reminders.
+    """
+    if not is_event_sync_active(db, user_id):
+        return []
+    return event_sync.default_fallbacks(activity, session_ids, get_reminder_rules(db, user_id))
+
+
+def get_reminder_rules(db: Session, user_id: UUID) -> tuple[ReminderRule, ...]:
+    """[service][read] The student's reminder rules; the defaults when none were saved or not connected."""
+    row = db.get(CalendarConnection, user_id)
+    return reminder_rules.load_rules(row.reminder_rules if row is not None else None)
+
+
+def is_default_reminder_rules(db: Session, user_id: UUID) -> bool:
+    """[service][read] True when the student still uses the default reminders."""
+    return get_reminder_rules(db, user_id) == DEFAULT_RULES
+
+
+def set_reminder_rules(db: Session, user_id: UUID, rules: Sequence[ReminderRule] | None) -> None:
+    """[service][write] Save the reminder rules (``None`` = back to default). No Google call, no commit.
+
+    Raises NotFoundError when not connected, ValidationError for 0 or more than 5 rules or duplicates.
+    The caller re-queues the upcoming events (``reconcile_activity_events``) afterwards.
+    """
+    row = _require_connection(db, user_id)
+    if rules is None:
+        row.reminder_rules = None
+        db.flush()
+        return
+    chosen = tuple(rules)
+    if not 1 <= len(chosen) <= reminder_rules.MAX_RULES:
+        raise ValidationError(f"Chọn từ 1 đến {reminder_rules.MAX_RULES} mốc nhắc.")
+    if len(set(chosen)) != len(chosen):
+        raise ValidationError("Các mốc nhắc bị trùng nhau.")
+    row.reminder_rules = reminder_rules.dump_rules(chosen)
+    db.flush()
 
 
 def reconcile_activity_events(

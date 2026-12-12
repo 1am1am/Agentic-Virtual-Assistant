@@ -42,7 +42,7 @@ def test_register_jobs_adds_each_job_once_per_id() -> None:
         (jobs.run_auth_cleanup, jobs.AUTH_CLEANUP_JOB_ID, {"hours": 1}),
         (jobs.run_drl_sweep, jobs.DRL_SWEEP_JOB_ID, {"hours": 1}),
         (jobs.run_expire_tasks, jobs.VERIFICATION_EXPIRE_JOB_ID, {"hours": 1}),
-        (jobs.run_deliver_notifications, jobs.NOTIFICATIONS_DELIVER_JOB_ID, {"minutes": 15}),
+        (jobs.run_deliver_notifications, jobs.NOTIFICATIONS_DELIVER_JOB_ID, {"minutes": 1}),
     ]
     for (args, kwargs), (function, job_id, interval) in zip(
         scheduler.added[:4], expected, strict=True
@@ -191,7 +191,7 @@ def test_the_notification_job_gets_the_clock_every_run_and_reports_success(
     monkeypatch.setattr(
         jobs.notifications_service,
         "deliver_due_notifications",
-        lambda now, *, startup=False: seen.append((now, startup)) or 4,
+        lambda now, *, startup=False, reminder_expiry=None: seen.append((now, startup)) or 4,
     )
     assert jobs.run_deliver_notifications() is True
     assert jobs.run_deliver_notifications(startup=True) is True
@@ -208,7 +208,7 @@ def test_the_notification_job_reads_the_clock_at_run_time(monkeypatch: pytest.Mo
     monkeypatch.setattr(
         jobs.notifications_service,
         "deliver_due_notifications",
-        lambda now, *, startup=False: seen.append(now) or 0,
+        lambda now, *, startup=False, reminder_expiry=None: seen.append(now) or 0,
     )
     frozen = jobs.timeutil.now() + timedelta(days=1000)
     monkeypatch.setattr(jobs.timeutil, "now", lambda: frozen)
@@ -220,7 +220,7 @@ def test_the_notification_job_reads_the_clock_at_run_time(monkeypatch: pytest.Mo
 def test_a_failing_notification_job_never_raises_and_logs_only_the_class(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    def boom(now: object, *, startup: bool = False) -> int:
+    def boom(now: object, *, startup: bool = False, reminder_expiry=None) -> int:
         raise RuntimeError("secret user data in the message")
 
     monkeypatch.setattr(jobs.notifications_service, "deliver_due_notifications", boom)
@@ -280,7 +280,9 @@ def test_one_failing_startup_job_does_not_stop_the_others(monkeypatch: pytest.Mo
     monkeypatch.setattr(
         jobs.notifications_service,
         "deliver_due_notifications",
-        lambda now, *, startup=False: delivered.append(startup) or ran.append(now) or 0,
+        lambda now, *, startup=False, reminder_expiry=None: (
+            delivered.append(startup) or ran.append(now) or 0
+        ),
     )
     monkeypatch.setattr(jobs, "run_source_links", lambda: True)
     jobs.run_startup_jobs()

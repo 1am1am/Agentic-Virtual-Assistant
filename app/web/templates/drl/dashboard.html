@@ -2,7 +2,7 @@
 {% extends "base.html" %}
 {% from "components/icon.html" import nav_icon %}
 {% block title %}Bảng điểm rèn luyện — CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/personal.css?v={{ asset_versions['personal.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/personal.css') }}">{% endblock %}
 {% from "components/category_short.html" import short_category %}
 {% macro score_range(low, high) -%}
   {{ low | points }}{% if low != high %}–{{ high | points }}{% endif %}

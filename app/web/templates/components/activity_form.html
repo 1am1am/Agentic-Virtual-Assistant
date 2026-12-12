@@ -1,9 +1,10 @@
 {# Full activity edit form with highlighted uncertain fields | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
-{% from "components/field_source_label.html" import field_source %}
+{% from "components/field_source_label.html" import common_source, source_legend, source_mark %}
 
 {% macro render_activity_form(activity, uncertain_map, field_errors, form_action, submit_label="Lưu và công bố", show_confirm_checkboxes=True) %}
 <form method="post" action="{{ form_action }}" class="activity-edit-form">
   <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+  {% if activity is defined and activity and activity.field_sources is defined %}{{ source_legend(common_source(activity.field_sources) | trim) }}{% endif %}
 
   {% if error_message_vi is defined and error_message_vi %}
     <article role="alert" class="form-error-banner">
@@ -17,7 +18,7 @@
     <label for="field-title">
       <strong>Tên hoạt động *</strong>
       {% if activity is defined and activity and activity.field_sources is defined %}
-        <small class="field-source-tag">{{ field_source(activity.field_sources.get('title')) }}</small>
+        <small class="field-source-tag">{{ source_mark(activity.field_sources.get('title'), common_source(activity.field_sources) | trim) }}</small>
       {% endif %}
     </label>
     {% if title_uncertain %}
@@ -50,7 +51,7 @@
     <label for="field-summary">
       <strong>Tóm tắt nội dung</strong>
       {% if activity is defined and activity and activity.field_sources is defined %}
-        <small class="field-source-tag">{{ field_source(activity.field_sources.get('summary')) }}</small>
+        <small class="field-source-tag">{{ source_mark(activity.field_sources.get('summary'), common_source(activity.field_sources) | trim) }}</small>
       {% endif %}
     </label>
     {% if summary_uncertain %}
@@ -74,7 +75,7 @@
     <label for="field-organizer">
       <strong>Đơn vị tổ chức</strong>
       {% if activity is defined and activity and activity.field_sources is defined %}
-        <small class="field-source-tag">{{ field_source(activity.field_sources.get('organizer')) }}</small>
+        <small class="field-source-tag">{{ source_mark(activity.field_sources.get('organizer'), common_source(activity.field_sources) | trim) }}</small>
       {% endif %}
     </label>
     {% if org_uncertain %}
@@ -103,7 +104,7 @@
     <label for="field-start-at">
       <strong>Thời gian bắt đầu</strong>
       {% if activity is defined and activity and activity.field_sources is defined %}
-        <small class="field-source-tag">{{ field_source(activity.field_sources.get('start')) }}</small>
+        <small class="field-source-tag">{{ source_mark(activity.field_sources.get('start'), common_source(activity.field_sources) | trim) }}</small>
       {% endif %}
     </label>
     {% if start_uncertain %}
@@ -137,7 +138,7 @@
     <label for="field-end-at">
       <strong>Thời gian kết thúc</strong>
       {% if activity is defined and activity and activity.field_sources is defined %}
-        <small class="field-source-tag">{{ field_source(activity.field_sources.get('end')) }}</small>
+        <small class="field-source-tag">{{ source_mark(activity.field_sources.get('end'), common_source(activity.field_sources) | trim) }}</small>
       {% endif %}
     </label>
     {% if end_uncertain %}
@@ -169,7 +170,7 @@
     <label for="field-format">
       <strong>Hình thức</strong>
       {% if activity is defined and activity and activity.field_sources is defined %}
-        <small class="field-source-tag">{{ field_source(activity.field_sources.get('format')) }}</small>
+        <small class="field-source-tag">{{ source_mark(activity.field_sources.get('format'), common_source(activity.field_sources) | trim) }}</small>
       {% endif %}
     </label>
     {% if format_uncertain %}
@@ -198,7 +199,7 @@
     <label for="field-location-text">
       <strong>Địa điểm / Cơ sở / Nền tảng</strong>
       {% if activity is defined and activity and activity.field_sources is defined %}
-        <small class="field-source-tag">{{ field_source(activity.field_sources.get('location')) }}</small>
+        <small class="field-source-tag">{{ source_mark(activity.field_sources.get('location'), common_source(activity.field_sources) | trim) }}</small>
       {% endif %}
     </label>
     {% if loc_uncertain %}

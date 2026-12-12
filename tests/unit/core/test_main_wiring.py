@@ -42,6 +42,7 @@ from app.modules.drl import service as drl_service
 from app.modules.drl import web as drl_web
 from app.modules.ingestion import web as ingestion_web
 from app.modules.notifications import web as notifications_web
+from app.modules.notifications.service import DeliveredNotification
 from app.modules.profile import service as profile_service
 from app.modules.profile import web as profile_web
 from app.modules.recommendation import service as recommendation_service
@@ -225,6 +226,7 @@ def _stub_home_services(monkeypatch: pytest.MonkeyPatch, *, onboarded: bool) -> 
         tracker_service, "list_participations", lambda db, user_id, statuses=None: []
     )
     monkeypatch.setattr(calendar_service, "get_connection", lambda db, user_id: None)
+    monkeypatch.setattr(profile_service, "get_busy_intervals", lambda *args: [])
 
 
 def _home_client(
@@ -478,7 +480,11 @@ def test_the_notifications_page_renders_with_the_bell_slot(
 ) -> None:
     client, _ = _logged_in(build, monkeypatch)
     item = _notification()
-    monkeypatch.setattr(notifications_web, "list_notifications", lambda db, uid, **kw: [item])
+    monkeypatch.setattr(
+        notifications_web,
+        "_notification_page",
+        lambda db, uid, **kw: ([DeliveredNotification(item, item.due_at)], False),
+    )
     monkeypatch.setattr(notifications_web, "unread_count", lambda db, uid: 1)
     response = client.get("/notifications")
     assert response.status_code == 200

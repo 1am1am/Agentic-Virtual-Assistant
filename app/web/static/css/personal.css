@@ -27,7 +27,6 @@
   .cq-save-action:is(:hover, :focus-visible)::after { transform: translateX(.35rem); }
   .cq-personal button.cq-save-action:active { transform: translateY(1px) scale(.97); }
 }
-
 .cq-personal-card {
   margin: 0;
   padding: var(--cq-s5);
@@ -292,7 +291,6 @@ details[open] > .cq-tracker-summary .cq-personal-chevron {
   align-items: center;
 }
 
-
 button.cq-drl-reset-btn.outline {
   display: inline-grid;
   place-items: center;
@@ -335,6 +333,7 @@ dialog.cq-confirm-dialog p { margin: 0 0 var(--cq-s5); color: var(--cq-ink-2); f
 .cq-confirm-actions form,
 .cq-confirm-actions button { margin: 0; }
 
+/* Regulation Page */
 .cq-reg-title { display: grid; justify-items: start; gap: var(--cq-s2); margin-block-end: 0; }
 .cq-reg-back {
   display: inline-flex;
@@ -427,7 +426,6 @@ main.cq-calendar-final .cq-page-head p { color: var(--cq-muted); font-size: var(
 }
 .cq-tracker-body .cq-conflict-note { margin: 0; color: var(--cq-muted); }
 .cq-tracker-body > details > summary { font-weight: 500; font-size: var(--cq-text-sm); }
-
 
 /* Notifications */
 .cq-notifications-final > header { display: grid; gap: var(--cq-s3); margin-block-end: 0; }
@@ -540,6 +538,7 @@ main.cq-calendar-final .cq-page-head p { color: var(--cq-muted); font-size: var(
 .cq-cal-cell button.cq-cal-day-choice[aria-pressed="true"]:not(.secondary) { background: var(--cq-ink); color: var(--cq-surface); }
 #calendar-mobile-today { display: none; }
 .cq-cal-date-dot { inline-size: .35rem; block-size: .35rem; border-radius: 50%; background: var(--cq-pill-edge); }
+.cq-cal-date-dot.is-busy { background: var(--cq-muted); }
 .cq-cal-selection-item { display: grid; gap: var(--cq-s2); padding-block: var(--cq-s2); border-block-start: 1px solid var(--cq-rule); }
 .cq-cal-selection-item:first-of-type { border-block-start: 0; padding-block-start: 0; }
 .cq-cal-selection-item p { margin: 0; color: var(--cq-pill-ink); font-size: var(--cq-text-xs); font-weight: 600; }

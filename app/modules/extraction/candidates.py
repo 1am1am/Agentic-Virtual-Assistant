@@ -43,6 +43,10 @@ _NON_EVENT_DATE = re.compile(
     r"(?:quyết định|quy chế|văn bản)\s+số)\b",
     re.I,
 )
+# A contest or campaign held in numbered rounds ("Tuần 1: 07/12–13/12", "Vòng 2: ...").
+_ROUND_LABEL = re.compile(
+    r"^\s*[-–•*+]?\s*(?:tuần|vòng|đợt|giai đoạn|chặng)(?:\s+thi)?\s+(?:\d+|[ivx]+)\b", re.I
+)
 _REGISTRATION_WINDOW = re.compile(r"\bthời gian đăng ký\s*:", re.I)
 _DEADLINE_EXTENSION = re.compile(r"(?<=[.!?;])\s+(?=gia hạn\s+(?:đến|tới)\b)", re.I)
 _WINDOW_END = re.compile(r"\b(?:đến(?: hết)?|tới|until)\b", re.I)
@@ -508,6 +512,46 @@ def _repeated_sessions(
     return [total, *sessions]
 
 
+def _range_start(start: str, end: str) -> str:
+    """The start of a written date range takes its year from the end ("07/12 đến 13/12/2026").
+
+    >>> _range_start("XXXX-12-07", "2026-12-13"), _range_start("XXXX-12-28", "2027-01-04")
+    ('2026-12-07', '2026-12-28')
+    >>> _range_start("XXXX-12-07", "XXXX-12-13"), _range_start("2026-12-07", "2027-12-13")
+    ('XXXX-12-07', '2026-12-07')
+    """
+    if not start.startswith("XXXX-") or not end[:4].isdigit():
+        return start
+    year = int(end[:4]) - (start[5:10] > end[5:10])
+    return f"{year}{start[4:]}"
+
+
+def _round_range(source: str, schedules: list[Candidate]) -> Candidate | None:
+    """One candidate spanning a contest held in numbered rounds, from the first to the last round.
+
+    Each round alone ("Tuần 1: 07/12–13/12") is not the schedule of the whole contest, so without
+    this span the schedule question has no option to choose and the dates are lost.
+    """
+    rounds = [
+        item
+        for item in schedules
+        if item.role == "event" and item.end_value is not None and _ROUND_LABEL.match(item.text)
+    ]
+    if len(rounds) < 2 or len({item.scope for item in rounds}) != 1:
+        return None
+    first, last = rounds[0], max(rounds, key=lambda item: item.end_value or "")
+    return _make(
+        source,
+        first.scope,
+        "schedule",
+        first.start,
+        max(item.end for item in rounds),
+        first.value,
+        role="rounds",
+        end_value=last.end_value,
+    )
+
+
 def _schedule_candidates(
     source: str,
     scope: int,
@@ -537,7 +581,7 @@ def _schedule_candidates(
                 "schedule",
                 row.start,
                 row.end,
-                dates[0].value,
+                _range_start(dates[0].value, dates[1].value),
                 role=role,
                 end_value=dates[1].value,
             )
@@ -714,6 +758,8 @@ def _schedule_rows(source: str, scope: _Scope, *, inherited: bool = True) -> lis
     ]
     if combined := _agenda_range(source, agenda):
         schedules.append(combined)
+    if rounds := _round_range(source, schedules):
+        schedules.append(rounds)
     day_times = [
         item for item in schedules if item.role in {"event", "agenda_row"} and "T" in item.value
     ]

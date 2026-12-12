@@ -144,7 +144,7 @@ def test_upgrade_records_the_revision_and_creates_extensions_and_view(
     with pg_migrated_engine.connect() as connection:
         assert connection.execute(
             text("SELECT version_num FROM alembic_version")
-        ).scalars().all() == ["0009"]
+        ).scalars().all() == ["0010"]
         extensions = set(connection.execute(text("SELECT extname FROM pg_extension")).scalars())
         assert {"vector", "pgcrypto", "pg_trgm"} <= extensions
         assert (
@@ -530,6 +530,8 @@ def test_inv13_the_calendar_tables_have_no_event_detail_columns(pg_migrated_engi
         "event_sync_enabled",
         "event_sync_error",
         "event_sync_pushed_at",
+        # migration 0010 (Plan 7): the student's reminder rules, NULL = default
+        "reminder_rules",
     }
 
 

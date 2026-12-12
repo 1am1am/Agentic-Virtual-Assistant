@@ -2,7 +2,7 @@
 {% from "components/badge.html" import status_badge %}
 {% set checking = tasks is defined %}
 {% block title %}{{ 'Cần kiểm tra' if checking else 'Bài đã gửi' }} · Bài viết của tôi — CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/operations.css?v={{ asset_versions['operations.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/operations.css') }}">{% endblock %}
 {% block content %}
 <main class="container posts-page">
   <header class="posts-heading">

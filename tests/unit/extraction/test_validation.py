@@ -236,6 +236,34 @@ def test_low_confidence(facts, warnings) -> None:
     assert confidence_level(facts, warnings) == ConfidenceLevel.LOW
 
 
+@pytest.mark.parametrize(
+    "field",
+    [
+        ActivityField.REGISTRATION_URL,
+        ActivityField.REGISTRATION_DEADLINE,
+        ActivityField.ORGANIZER,
+        ActivityField.LOCATION,
+        ActivityField.ATTENDANCE,
+        ActivityField.EXPLICIT_DRL,
+    ],
+)
+def test_a_contradiction_about_a_detail_is_one_counted_warning(field) -> None:
+    """An unconfirmed registration link alone dropped a real contest post (2026-12-10)."""
+    one = [warning(field, WarningCode.CONTRADICTORY_VALUES)]
+    assert confidence_level(FULL, one) == ConfidenceLevel.MEDIUM
+    two = one + [warning(ActivityField.ORGANIZER, WarningCode.CONTRADICTORY_VALUES)]
+    assert confidence_level(FULL, two) == ConfidenceLevel.LOW
+
+
+@pytest.mark.parametrize(
+    "field",
+    [None, ActivityField.TITLE, ActivityField.END, ActivityField.SESSIONS, ActivityField.STATUS],
+)
+def test_a_contradiction_about_what_or_when_is_still_low(field) -> None:
+    w = [warning(field, WarningCode.CONTRADICTORY_VALUES)]
+    assert confidence_level(FULL, w) == ConfidenceLevel.LOW
+
+
 # --- uncertain fields ------------------------------------------------------------------------------
 
 

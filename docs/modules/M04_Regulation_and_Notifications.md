@@ -25,7 +25,7 @@
 - P1: passages + `retrieve_rule_passages` for "Vì sao?" (flag `FEATURE_REGULATION_PASSAGES`).
 
 **Notifications**
-- `notify` (builds the `dedupe_key` from type + payload ids; duplicates ignored), `cancel_pending`, list/unread/mark read, delivery job every 15 min + start-up catch-up, bell partial (polls every 60 s), `/notifications` page with links (activity, confirmation screen, report page, tracker).
+- `notify` (builds the `dedupe_key` from type + payload ids; duplicates ignored), `cancel_pending`, list/unread/mark read, delivery every minute and at start-up with current reminder expiry checks, bell partial (polls every 60 s), and paginated `/notifications` with links (activity, confirmation screen, report page, tracker).
 
 Out of scope: deciding reminder times and recipients (M8, M9), scoring (M5).
 

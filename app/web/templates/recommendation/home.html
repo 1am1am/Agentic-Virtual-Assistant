@@ -2,7 +2,8 @@
 {% extends "base.html" %}
 {% from "components/icon.html" import nav_icon %}
 {% block title %}Trang chủ - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/discovery.css?v={{ asset_versions['discovery.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/discovery.css') }}">{% endblock %}
+{% block scripts %}<script src="{{ asset_url('/static/js/assistant.js') }}" defer></script>{% endblock %}
 {% block content %}
 <main class="container cq-discovery-home">
   <header class="cq-discovery-home-head">
@@ -11,18 +12,26 @@
   </header>
 
   <div class="cq-discovery-home-grid">
+    {% if assistant_questions is defined %}{% include "recommendation/assistant_questions.html" %}{% endif %}
     <section class="cq-discovery-home-card cq-discovery-upcoming" aria-labelledby="home-upcoming-title">
-      <h2 id="home-upcoming-title">Sắp diễn ra</h2>
-      {% if next_activity %}
-        <p class="cq-discovery-next-title">{{ next_activity.title }}</p>
+      <h2 id="home-upcoming-title">Đã lên kế hoạch</h2>
+      {% if next_plan %}
+        <p class="cq-discovery-next-title">{{ next_plan.activity.title }}</p>
         <p class="cq-discovery-next-time">
           <img src="/static/icons/discovery/calendar.svg" width="16" height="16" alt="">
-          <span>{{ next_activity.start_at | vn_datetime(next_activity.end_at, has_time=next_activity.start_has_time) }}{% if not next_activity.start_has_time %} · Chưa rõ giờ{% endif %}</span>
+          {% if next_plan.activity.schedule_postponed %}
+            <span>Tạm hoãn · Chưa có lịch mới</span>
+          {% elif next_plan.start_at %}
+            <span>{{ next_plan.start_at | vn_datetime(has_time=next_plan.start_has_time) }}{% if not next_plan.start_has_time %} · Chưa rõ giờ{% endif %}</span>
+          {% else %}
+            <span>Cần kiểm tra buổi tham gia</span>
+          {% endif %}
         </p>
-        <a href="/activities/{{ next_activity.id }}" role="button" class="cq-discovery-home-action">Xem hoạt động</a>
+        {% if next_plan.status == "registered" %}<p>Đã đăng ký</p>{% endif %}
+        <a href="/tracker/review/{{ next_plan.activity.id }}" role="button" class="cq-discovery-home-action">Mở kế hoạch</a>
       {% else %}
-        <p class="cq-discovery-next-time">Chưa có hoạt động sắp diễn ra phù hợp.</p>
-        <a href="/activities" role="button" class="cq-discovery-home-action">Xem hoạt động</a>
+        <p class="cq-discovery-next-time">Bạn chưa có kế hoạch sắp tới.</p>
+        <a href="/tracker" role="button" class="cq-discovery-home-action">Mở theo dõi</a>
       {% endif %}
     </section>
 
@@ -40,7 +49,6 @@
       {% endif %}
       <a href="/dashboard" role="button" class="outline cq-discovery-home-action">Mở bảng điểm</a>
     </section>
-
     <div class="cq-discovery-home-links">
       <a href="/recommendations" class="cq-discovery-home-link">
         <span class="cq-discovery-icon"><img src="/static/icons/discovery/pin.svg" width="20" height="20" alt=""></span>
@@ -54,7 +62,7 @@
         <span class="cq-discovery-icon"><img src="/static/icons/discovery/calendar.svg" width="20" height="20" alt=""></span>
         <span class="cq-discovery-home-link-copy">
           <strong>Lịch &amp; Google Calendar</strong>
-          <small>Kiểm tra hoạt động trùng giờ</small>
+          <small>Đồng bộ lịch bận và kiểm tra trùng</small>
         </span>
         <img src="/static/icons/discovery/right.svg" width="16" height="16" alt="">
       </a>

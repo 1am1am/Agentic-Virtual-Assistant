@@ -45,6 +45,7 @@ from app.llm import gateway
 from app.llm.prompts import PromptError, load_prompt
 from app.llm.schema import LLMResult
 from app.modules.catalog import service
+from app.modules.catalog.search import _can_read_public_history
 from app.modules.catalog.summary import CHANGE_SUMMARY_PROMPT_VERSION, generate_change_summary
 from app.modules.drl.regulation import get_active_regulation
 from app.modules.tracker import service as tracker_service
@@ -284,6 +285,28 @@ def build_catalog_list_context(
     quick_preserve = urllib.parse.parse_qsl(
         urllib.parse.urlsplit(build_pagination_url(query, 1, status_filter=status_filter)).query
     )
+    quick_tag_groups = [
+        ("Tất cả", []),
+        (
+            "Học thuật",
+            [
+                ActivityTag.ACADEMIC_SEMINAR,
+                ActivityTag.WORKSHOP_SKILLS,
+                ActivityTag.COMPETITION_ACADEMIC,
+            ],
+        ),
+        ("Tình nguyện", [ActivityTag.VOLUNTEER, ActivityTag.COMMUNITY_SERVICE]),
+    ]
+    quick_tag_filters = [
+        (
+            label,
+            build_pagination_url(
+                query.model_copy(update={"tags": tags}), 1, status_filter=status_filter
+            ),
+            set(tags) == selected_tags,
+        )
+        for label, tags in quick_tag_groups
+    ]
 
     advanced_filters_active = bool(
         invalid_date_range
@@ -303,6 +326,7 @@ def build_catalog_list_context(
     return {
         "page_data": page_data,
         "query": query,
+        "quick_tag_filters": quick_tag_filters,
         "quick_preserve": [(k, v) for k, v in quick_preserve if k not in {"text", "page"}],
         "catalog_period": period,
         "catalog_campus": campus,
@@ -391,6 +415,7 @@ def build_catalog_detail_context(
 
     return {
         "activity": activity,
+        "show_public_history": _can_read_public_history(activity.status),
         "safe_registration_url": safe_reg,
         "safe_canonical_url": safe_canonical,
         "source_link_items": source_link_items,

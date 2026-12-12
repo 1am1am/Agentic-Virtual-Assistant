@@ -37,8 +37,9 @@ from app.contracts.tracker import ParticipationDTO, StatusHistoryEntry, Transiti
 from app.core import events, timeutil
 from app.core.errors import InvalidTransitionError, NotFoundError, ValidationError
 from app.models.tracker import Participation
+from app.modules.catalog import service as catalog_service
 from app.modules.profile import service as profile_service
-from app.modules.tracker import evidence, integrations, reminders, state_machine, timing
+from app.modules.tracker import evidence, integrations, reminders, review, state_machine, timing
 
 PS = ParticipationStatus
 MAX_NOTE_CHARS = 1000
@@ -146,11 +147,15 @@ CALENDAR_REMOVE = frozenset({PS.INTERESTED, PS.WITHDRAWN})
 
 
 def _apply_calendar(db: Session, row: Participation, activity: ActivityDTO) -> None:
-    """Write the desired Google Calendar state of this participation (queue only, no API call)."""
+    """Write the desired Google Calendar state of this participation (queue only, no API call).
+
+    Planned/registered rows follow the activity, including its cancellation (M7 keeps the event and
+    marks it cancelled); other statuses remove the events.
+    """
     status = PS(row.status)
-    if activity.status == ActivityStatus.CANCELLED or status in CALENDAR_REMOVE:
+    if status in CALENDAR_REMOVE:
         integrations.remove_calendar_events(db, row.user_id, row.activity_id)
-    elif status in CALENDAR_ACTIVE:
+    elif status in CALENDAR_ACTIVE:  # a cancelled activity stays, marked "[Đã hủy]" by M7
         integrations.reconcile_calendar_events(db, row.user_id, activity, _selected(row) or None)
 
 
@@ -406,6 +411,49 @@ def get_participation_for_activity(
     return _to_dto(db, row, activity, timeutil.now())
 
 
+def _review_plan(
+    db: Session, user_id: UUID, activity_id: UUID, *, lock: bool = False
+) -> review.PlanReview:
+    """Read a current plan. A confirmation locks the schedule and the owner's participation."""
+    stmt = select(Participation).where(
+        Participation.user_id == user_id,
+        Participation.activity_id == activity_id,
+        Participation.status.in_(CALENDAR_ACTIVE),
+    )
+    row = db.scalar(stmt)
+    if row is None:
+        raise NotFoundError("Không tìm thấy kế hoạch của bạn cho hoạt động này.")
+    if lock:
+        catalog_service.lock_public_schedule(db, activity_id)
+        activity = catalog_service.get_activity(db, activity_id, viewer_user_id=None)
+        row = _own_row(db, user_id, row.id, for_update=True)
+    else:
+        activity = integrations.get_activity(db, activity_id, viewer_user_id=user_id)
+    if PS(row.status) not in CALENDAR_ACTIVE or activity.status not in (
+        ActivityStatus.PUBLISHED,
+        ActivityStatus.CANCELLED,
+    ):
+        raise NotFoundError("Không tìm thấy kế hoạch của bạn cho hoạt động này.")
+    now = timeutil.now()
+    return review.evaluate(db, user_id, activity, _to_dto(db, row, activity, now), now)
+
+
+def _change_review_session(
+    db: Session, user_id: UUID, activity_id: UUID, session_id: UUID, version: str
+) -> None:
+    """Validate a reviewed option again before applying a normal Tracker transition."""
+    current = _review_plan(db, user_id, activity_id, lock=True)
+    plan = current.participation
+    if current.version != version or session_id not in {slot.id for slot in current.alternatives}:
+        raise InvalidTransitionError("Lịch hoặc kế hoạch đã thay đổi. Hãy kiểm tra lại các buổi.")
+    transition(
+        db,
+        user_id,
+        plan.id,
+        TransitionRequest(to_status=plan.status, selected_session_ids=[session_id]),
+    )
+
+
 def current_reminder_expiry(
     db: Session,
     user_id: UUID,
@@ -483,6 +531,20 @@ def add_evidence_note(
     """
     row = _own_row(db, user_id, participation_id)
     evidence.save_note_or_link(db, row, user_id, EvidenceKind(kind), text)
+
+
+def add_evidence_file(db: Session, user_id: UUID, participation_id: UUID, data: bytes) -> None:
+    """[service][write] Lưu tệp minh chứng (ảnh JPEG/PNG/WebP hoặc PDF ≤ 5 MB) — P1, sau cờ.
+
+    Đầu vào: db, user_id, participation_id, data (bytes tệp).
+    Đầu ra: None.
+    Cam kết: chỉ chủ sở hữu; loại tệp theo nội dung; has_evidence = True; trạng thái không đổi;
+             tệp không bao giờ gửi cho LLM.
+    Lỗi: NotFoundError; ValidationError (cờ tắt, tệp trống/quá lớn/sai loại, quá 5 tệp).
+    Tác dụng: ghi tệp, INSERT evidence (flush).
+    """
+    row = _own_row(db, user_id, participation_id)
+    evidence.save_file(db, row, user_id, data)
 
 
 def schedule_reminders_for(db: Session, participation_id: UUID) -> None:

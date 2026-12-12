@@ -396,12 +396,17 @@ class LinkState:
     - `auto_skipped`: the app read it but did not publish it (`reason_vi`). `hidden` is True when
       every reason is final (not an activity, past event, confidence too low): `/sources` then
       shows no send button. Otherwise (cancel/postpone notice, page not read) a student may send it.
+
+    `activity_id` is the activity the link produced or merged into, when there is one.
+    `published` is True when that activity is published now (set by the service, which may read the
+    catalog): `/sources` lists only those links as processed (2026-12-10).
     """
 
     kind: Literal["auto_published", "sent", "auto_skipped"]
     activity_id: UUID | None = None
     reason_vi: str | None = None
     hidden: bool = False
+    published: bool = False
 
 
 _HIDDEN_REFUSALS_VI = (
@@ -432,7 +437,8 @@ def _is_final_refusal(outcome: PipelineOutcome) -> bool:
 def _state_of(row: RawAnnouncement) -> LinkState:
     outcomes = [PipelineOutcome.model_validate(o) for o in (row.outcome or [])]
     if row.submitted_by is not None:
-        return LinkState("sent")
+        activity_id = next((o.activity_id for o in outcomes if o.activity_id is not None), None)
+        return LinkState("sent", activity_id=activity_id)
     for outcome in outcomes:
         if outcome.kind.value in _PUBLISHED_KINDS and outcome.activity_id is not None:
             return LinkState("auto_published", activity_id=outcome.activity_id)

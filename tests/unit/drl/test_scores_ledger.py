@@ -401,11 +401,7 @@ def test_reset_term_scores_deletes_user_entries_and_preserves_estimated(monkeypa
         db,
         "scalars",
         lambda _stmt: _ScoreResult(
-            [
-                r
-                for r in db.entries.values()
-                if r.source_type != ScoreSource.SYSTEM_ESTIMATED.value
-            ]
+            [r for r in db.entries.values() if r.source_type != ScoreSource.SYSTEM_ESTIMATED.value]
         ),
         raising=False,
     )

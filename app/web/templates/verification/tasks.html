@@ -1,7 +1,8 @@
 {% extends "ingestion/submissions.html" %}
 {% block post_rows %}
   {% for t in tasks %}
-    {% set report = t.type == 'report_resolution' %}
+    {% set t_type = t.type.value if t.type.value is defined else t.type %}
+    {% set report = t_type == 'report_resolution' %}
     {% set day = t.created_at | vn_datetime(has_time=false) %}
     {% if loop.changed(day) %}<h2 class="post-day">{{ day }}</h2>{% endif %}
     <article class="post-row task-card" data-task-id="{{ t.id }}">
@@ -12,7 +13,7 @@
         {% if t.expires_at %}<p>Hạn kiểm tra · {{ t.expires_at | vn_datetime }}</p>{% endif %}
       </div>
       <div class="post-state post-state-attention">
-        {% if report %}Có báo sai{% elif t.type == 'possible_duplicate' %}Có thể trùng bài{% elif t.type == 'conflicting_update' %}Có cập nhật{% else %}Chờ xác nhận{% endif %}
+        {% if report %}Có báo sai{% elif t_type == 'possible_duplicate' %}Có thể trùng bài{% elif t_type == 'conflicting_update' %}Có cập nhật{% else %}Chờ xác nhận{% endif %}
       </div>
       <a class="post-action" href="{{ '/reports/' ~ t.id if report else '/confirm/' ~ t.activity_id }}">
         <span class="cq-line">{{ 'Xử lý báo sai' if report else 'Kiểm tra' }}</span><span aria-hidden="true">→</span>

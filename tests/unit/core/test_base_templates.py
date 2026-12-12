@@ -77,11 +77,17 @@ def test_page_skeleton_is_vietnamese_responsive_and_loads_only_local_files() -> 
     assert page.html["lang"] == "vi"
     assert 'name="viewport"' in html and "width=device-width" in html
     hrefs = [link["href"] for link in page.find_all("link", rel="stylesheet")]
-    versions = templates.env.globals["asset_versions"]
-    assert re.fullmatch(r"[0-9a-f]{12}", versions["app.css"])
-    assert hrefs == ["/static/vendor/pico.min.css", f"/static/css/app.css?v={versions['app.css']}"]
+    assert [h.split("?", 1)[0] for h in hrefs] == [
+        "/static/vendor/pico.min.css",
+        "/static/css/app.css",
+    ]
+    assert re.fullmatch(r"/static/css/app\.css\?v=[0-9a-f]{10,12}", hrefs[1])
     sources = [tag["src"] for tag in page.find_all("script", src=True)]
-    assert sources == ["/static/vendor/htmx.min.js", f"/static/js/app.js?v={versions['app.js']}"]
+    assert [s.split("?", 1)[0] for s in sources] == [
+        "/static/vendor/htmx.min.js",
+        "/static/js/app.js",
+    ]
+    assert re.fullmatch(r"/static/js/app\.js\?v=[0-9a-f]{10,12}", sources[1])
     assert all(tag.has_attr("defer") for tag in page.find_all("script", src=True))
     assert not any("http" in (tag.get("src") or "") for tag in page.find_all(["script", "img"]))
     assert not any("http" in (tag.get("href") or "") for tag in page.find_all("link"))
@@ -457,7 +463,7 @@ def test_error_page_shows_message_details_request_id_and_a_way_home(
     assert main.find("a", href="/").get_text() == "Về trang chủ"
     assert page.title.get_text() == "Đã xảy ra lỗi - CampusQuest"
     assert page.find(
-        "link", href=re.compile(r"^/static/css/app\.css\?v=[0-9a-f]{12}$")
+        "link", href=re.compile(r"^/static/css/app\.css\?v=[0-9a-f]{10,12}$")
     )  # it is on the base layout
 
 

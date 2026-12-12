@@ -53,14 +53,14 @@ Dùng lệnh thứ ba sau khi đường tra cứu sẵn sàng. Dùng lệnh th�
 2. **S02.** Qua luồng web, công bố một hoạt động, sửa lịch, hoãn chưa có lịch và hủy. Xác nhận cùng một card được cập nhật. Kiểm tra hoạt động đã có trước mốc bật feed không xuất hiện tự động.
 3. **S03.** Liên kết hai tài khoản test, một tài khoản chặn DM. Gửi tin thử, xác minh trạng thái và điều kiện bật từng nhóm.
 4. **S04.** Cho người dùng đã đồng ý theo dõi hoạt động, sau đó sửa lịch/hủy trên web. Kiểm tra người đủ điều kiện nhận DM, người chặn vẫn thấy thông báo trên web và người không liên quan không nhận gì.
-5. **S05.** Kiểm tra nhắc hạn, nhắc giờ theo buổi, hủy hoặc dời lịch trước lúc gửi và tắt consent khi job đang chờ. M4 vẫn quyết định lúc thông báo đủ điều kiện phân phối. Scheduler Discord quét mỗi 10 giây, còn job M4 xử lý nhắc nhở định kỳ 15 phút.
+5. **S05.** Kiểm tra nhắc hạn, nhắc giờ theo buổi, hủy hoặc dời lịch trước lúc gửi và tắt nhận tin khi job đang chờ. M4 kiểm tra hạn đăng ký hoặc giờ bắt đầu theo lịch hiện tại mỗi phút. Scheduler Discord quét mỗi 10 giây.
 6. **S06.** Tắt cờ DM, sau đó tắt Discord trên staging. Xác nhận web vẫn hoạt động. Kiểm tra việc khôi phục feed một hoạt động và nhật ký đã lọc thông tin nhạy cảm.
 
 Ghi SHA, phiên bản migration, ngày giờ, kết quả, tài khoản giả lập và ảnh đã che thông tin. S07 đi cùng phần digest sau MVP. [Plan và tiêu chí kiểm thử](06_Discord_Bot_Development_Plan.md#62-staging-scenarios-before-merge)
 
 ## 4. Xử lý gián đoạn
 
-Để tắt gửi cá nhân, đặt `FEATURE_DISCORD_DMS_ENABLED=false` và khởi động lại ứng dụng. Tắt toàn bộ bằng `FEATURE_DISCORD_ENABLED=false`. Giữ nguyên các bảng khi rollback ứng dụng. Tự động quét lại feed public đang theo dõi khoảng mỗi 15 phút để cập nhật khi mất quyền xem một hoạt động. Khi card đã biến mất hoặc trạng thái gửi chưa rõ, bot đánh dấu cần xem lại. Nó không tự tạo card mới ngoài cửa sổ nonce. [Discord Create Message](https://docs.discord.com/developers/resources/message#create-message)
+Để tắt gửi cá nhân, đặt `FEATURE_DISCORD_DMS_ENABLED=false` và khởi động lại ứng dụng. Tắt toàn bộ bằng `FEATURE_DISCORD_ENABLED=false`. Giữ nguyên các bảng khi rollback ứng dụng. Tác vụ công bố ghi hàng chờ feed cùng giao dịch với hoạt động. Khoảng mỗi 15 phút, bot kiểm tra bài đã đăng và các hoạt động công khai được công bố kể từ mốc bật feed. Bài Discord bị xóa có trạng thái `needs_review / missing_message`, còn hoạt động thiếu bản ghi feed có trạng thái `needs_review / missing_mapping`. Dùng lệnh đối soát ở dưới sau khi xác minh kênh. [Discord Create Message](https://docs.discord.com/developers/resources/message#create-message)
 
 ```sh
 uv run --locked python -m scripts.discord_reconcile <activity-uuid>

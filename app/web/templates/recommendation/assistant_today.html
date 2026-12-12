@@ -1,0 +1,33 @@
+{% from "recommendation/assistant_activity.html" import suggested_activity %}
+{% if attention is defined %}
+  <p class="cq-assistant-state">Kế hoạch có thay đổi</p>
+  <h3 data-assistant-heading tabindex="-1">{{ attention.title }}</h3>
+  <p>{{ attention.reason }}</p>
+  <a href="{{ attention.url }}" role="button">Kiểm tra lại kế hoạch</a>
+  <div class="cq-assistant-actions" aria-label="Xem tiếp">
+    <a href="/assistant/recent-changes" hx-get="/assistant/recent-changes">Xem các cập nhật</a>
+  </div>
+{% elif suggestions.items %}
+  <p class="cq-assistant-state">Gợi ý theo lịch của bạn</p>
+  {{ suggested_activity(suggestions.items[0], lead=true) }}
+  <p class="cq-assistant-source">{{ suggestions.schedule_source }}</p>
+  <div class="cq-assistant-actions" role="group" aria-label="Xem tiếp">
+    <a href="/assistant/free-this-week" hx-get="/assistant/free-this-week">Xem gợi ý tuần này</a>
+    <a href="/assistant/free-this-week?window=weekend" hx-get="/assistant/free-this-week?window=weekend">Chỉ xem cuối tuần</a>
+  </div>
+{% elif not suggestions.schedule_source %}
+  <h3 data-assistant-heading tabindex="-1">Thêm lịch để nhận gợi ý phù hợp</h3>
+  <p>Chưa đủ dữ liệu để kiểm tra trùng lịch.</p>
+  <a href="/profile#busy-slots" role="button">Cập nhật lịch bận</a>
+  <div class="cq-assistant-actions" aria-label="Xem tiếp">
+    <a href="/calendar/settings">Kết nối Google Calendar</a>
+    <a href="/assistant/drl-gap" hx-get="/assistant/drl-gap">Xem mục tiêu ĐRL</a>
+  </div>
+{% else %}
+  <h3 data-assistant-heading tabindex="-1">Chưa có hoạt động phù hợp</h3>
+  <p>CampusQuest đã kiểm tra lịch và điều kiện tham gia trong 14 ngày tới.</p>
+  <a href="/recommendations" role="button">Xem thêm gợi ý</a>
+  <div class="cq-assistant-actions" aria-label="Xem tiếp">
+    <a href="/assistant/drl-gap" hx-get="/assistant/drl-gap">Xem mục tiêu ĐRL</a>
+  </div>
+{% endif %}

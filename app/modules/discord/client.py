@@ -13,6 +13,7 @@ from app.config import Settings
 from app.modules.discord.security import snowflake
 
 _API = "https://discord.com/api/v10"
+_MAJOR_RESOURCES = {"channels", "guilds", "webhooks"}
 INTERACTION_TOKEN = re.compile(r"[-._a-zA-Z0-9]{1,512}")
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,8 @@ class DiscordClient:
         self.transport = transport
         self._bot_pause_until = 0.0
         self._bot_unauthorized = False
+        self._route_buckets: dict[tuple[str, str], str] = {}
+        self._route_pauses: dict[tuple[str, str], float] = {}
 
     def bot_paused(self) -> bool:
         """Pause scheduler claims after a rate limit or rejected bot credential."""
@@ -55,6 +58,13 @@ class DiscordClient:
                 return Result(401, {})
             if self._bot_pause_until > monotonic():
                 return Result(429, {}, self._bot_pause_until - monotonic())
+            major, route = _rate_limit_route(method, path)
+            bucket_key = (major, self._route_buckets.get(route, " ".join(route)))
+            now = monotonic()
+            until = self._route_pauses.get(bucket_key, 0)
+            if until > now:
+                return Result(429, {}, until - now)
+            self._route_pauses.pop(bucket_key, None)
             headers["Authorization"] = f"Bot {self.settings.discord_bot_token.get_secret_value()}"
         elif bearer is not None:
             headers["Authorization"] = f"Bearer {bearer}"
@@ -79,9 +89,23 @@ class DiscordClient:
         if bot and response.status_code == 401:
             self._bot_unauthorized = True
         if bot and response.status_code == 429:
-            self._bot_pause_until = monotonic() + (
-                delay_seconds if delay_seconds is not None else 5
-            )
+            until = monotonic() + (delay_seconds if delay_seconds is not None else 5)
+            if (
+                data.get("global") is True
+                or response.headers.get("X-RateLimit-Global") == "true"
+                or (response.headers.get("X-RateLimit-Scope") == "global")
+            ):
+                self._bot_pause_until = until
+            else:
+                bucket = response.headers.get("X-RateLimit-Bucket")
+                if bucket:
+                    self._route_buckets[route] = bucket
+                self._route_pauses = {
+                    key: pause for key, pause in self._route_pauses.items() if pause > monotonic()
+                }
+                self._route_pauses[(major, bucket or bucket_key[1])] = until
+        elif bot and (bucket := response.headers.get("X-RateLimit-Bucket")):
+            self._route_buckets[route] = bucket
         return Result(response.status_code, data, delay_seconds)
 
     def finish_interaction(self, token: str, payload: dict) -> None:
@@ -118,6 +142,13 @@ class DiscordClient:
         if not snowflake(channel) or not snowflake(message):
             return Result(400, {})
         return self.request("PATCH", f"/channels/{channel}/messages/{message}", payload)
+
+
+def _rate_limit_route(method: str, path: str) -> tuple[str, tuple[str, str]]:
+    parts = path.split("?", maxsplit=1)[0].strip("/").split("/")
+    major = "/".join(parts[:2]) if len(parts) > 1 and parts[0] in _MAJOR_RESOURCES else ""
+    route = "/".join(":id" if snowflake(part) else part for part in parts)
+    return major, (method, route)
 
 
 def _retry_delay(value: Any) -> float | None:

@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% from "components/icon.html" import icon %}
 
-{% block title %}Nguồn thông báo - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/sources.css?v={{ asset_versions['sources.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
+{% block title %}Nguồn mới - CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/sources.css') }}">{% endblock %}
 
 {% block content %}
 {% macro source_card(link, state, dom_id, csrf_field_name, csrf_token, done=False) %}
 <li class="source-card{% if done %} source-card--done{% endif %}" data-source-title="{{ link.title | lower }}">
-  {% if link.image_url and not done %}
+  {% if link.image_url %}
     <img class="source-card__thumb" src="{{ link.image_url }}" alt="" loading="lazy" onerror="this.hidden=true">
   {% endif %}
   <div class="source-card__body">
@@ -19,15 +19,9 @@
     {% endif %}
   </div>
   {% if done %}
-    {% if state.hidden %}
-    <span class="source-done__state source-done__state--hidden">
-      Đã ẩn: {{ (state.reason_vi or "không đăng")|replace("Không tự đăng: ", "") }}
+    <span class="source-done__state source-done__state--published">
+      <a href="/activities/{{ state.activity_id }}">{% if state.kind == "auto_published" %}Đã tự đăng{% else %}Đã duyệt{% endif %}</a>
     </span>
-    {% else %}
-    <span class="source-done__state{% if state.kind == 'auto_published' %} source-done__state--published{% endif %}">
-      {% if state.kind == "auto_published" %}<a href="/activities/{{ state.activity_id }}">Đã tự đăng</a>{% else %}Đã có người gửi{% endif %}
-    </span>
-    {% endif %}
   {% else %}
   <form method="post" action="/submit/url" class="source-card__form">
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
@@ -52,15 +46,18 @@
       <a href="/submit" role="button" class="outline">Gửi thông báo thủ công</a>
     </section>
   {% else %}
-    {# Classify each link once so the tab counts and article lists agree. #}
+    {# Classify each link once so the tab counts and article lists agree.
+       Open (todo): nobody sent it, the app did not publish it and did not hide it (state.hidden).
+       Processed (done): its activity is published now (state.published), by the app or after an admin approved it.
+       Any other link (hidden, or sent and not approved yet) is not listed. #}
     {% set totals = namespace(todo=0, done=0) %}
     {% for snap in snapshots %}
       {% set todo, done = [], [] %}
       {% for link in snap.links %}
         {% set state = states.get(link.url) %}
-        {% if state and (state.kind in ("auto_published", "sent") or state.hidden) %}
+        {% if state and state.published %}
           {% set _ = done.append(link) %}
-        {% else %}
+        {% elif not (state and (state.kind in ("auto_published", "sent") or state.hidden)) %}
           {% set _ = todo.append(link) %}
         {% endif %}
       {% endfor %}
@@ -84,7 +81,7 @@
   {% endif %}
 
   {% for snap, todo, done in groups %}
-    <section class="cq-tray source-tray" aria-labelledby="source-{{ snap.code }}">
+    <section class="cq-tray source-tray" aria-labelledby="source-{{ snap.code }}" data-todo="{{ todo|length }}" data-done="{{ done|length }}">
       <div class="cq-tray__head">
         <div class="source-tray__title-wrap">
           <div>

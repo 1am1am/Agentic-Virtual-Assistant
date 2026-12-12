@@ -6,3 +6,5 @@ received/
 .env
 proxies.txt
 fanpage.png
+# Danh sach fanpage tren VPS (admin sua tren /admin/crawler)
+docker-data/pages.txt

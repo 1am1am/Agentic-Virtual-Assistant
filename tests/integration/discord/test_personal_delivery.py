@@ -11,15 +11,17 @@ from sqlalchemy import select
 from app.contracts.activity import ActivityEdit
 from app.contracts.enums import NotificationType, RevisionReason
 from app.contracts.notifications import NotificationPayload
+from app.jobs import _resolve_reminder_expiry
 from app.models.catalog import Activity, ActivitySession
 from app.models.discord import DiscordDMJob, DiscordLink
 from app.models.notifications import Notification
 from app.models.profile import Term
 from app.models.tracker import Participation
 from app.modules.catalog import service as catalog
-from app.modules.discord import personal
+from app.modules.discord import links, personal
 from app.modules.discord.client import DiscordClient
 from app.modules.notifications import service as m4
+from app.modules.notifications.delivery import deliver_due_notifications_in_session
 
 
 def _link(db, cfg, user, discord_id, now, **groups):
@@ -48,7 +50,9 @@ def _provider(cfg, calls, *, blocked=(), blocked_code=50007, rate_limit=False):
             return httpx.Response(200, json={"id": f"7{body['recipient_id']}"})
         calls.append((path.split("/")[-2], body))
         if rate_limit and len(calls) == 1:
-            return httpx.Response(429, headers={"Retry-After": "45"}, json={"retry_after": 45})
+            return httpx.Response(
+                429, headers={"Retry-After": "45"}, json={"retry_after": 45, "global": True}
+            )
         if path.split("/")[-2] in blocked:
             return httpx.Response(403, json={"code": blocked_code})
         return httpx.Response(200, json={"id": "999"})
@@ -239,8 +243,9 @@ def test_multisession_reminders_use_current_selection_and_expire(
     assert personal.dispatch(session_factory, cfg, client) == 1
     assert personal.dispatch(session_factory, cfg, client) == 0
     with session_factory.begin() as db:
-        job = db.scalar(select(DiscordDMJob).where(DiscordDMJob.outcome == "temporary"))
+        job = db.scalar(select(DiscordDMJob).where(DiscordDMJob.outcome == "rate_limited"))
         assert job.due_at >= now + timedelta(seconds=45)
+        assert job.attempts == 0
         db.get(ActivitySession, second_id).start_at = now + timedelta(hours=5)
     freeze_now((now + timedelta(minutes=1)).isoformat())
     client = _provider(cfg, calls)
@@ -250,6 +255,134 @@ def test_multisession_reminders_use_current_selection_and_expire(
         catalog.set_cancelled(db, None, activity_id, None)
     freeze_now((now + timedelta(hours=24)).isoformat())
     assert personal.dispatch(session_factory, cfg, client) == 0
+
+
+def test_web_tick_and_dm_agree_on_reminder_expiry(staging, session_factory, make_user):
+    _, cfg, now, _ = staging
+    user = make_user("due@example.org")
+    with session_factory.begin() as db:
+        _link(db, cfg, user, "507", now, reminders_since=now - timedelta(days=2))
+        term = Term(
+            code="local-test",
+            name="Local",
+            start_date=now.date(),
+            end_date=(now + timedelta(days=2)).date(),
+            is_current=True,
+        )
+        activity = Activity(
+            title="Kiểm tra giờ",
+            status="published",
+            confidence_level="high",
+            start_at=now + timedelta(hours=1),
+            start_has_time=True,
+            end_at=now + timedelta(hours=3),
+            registration_deadline=now - timedelta(minutes=1),
+        )
+        db.add_all([term, activity])
+        db.flush()
+        first = ActivitySession(
+            activity_id=activity.id,
+            position=0,
+            start_at=now - timedelta(minutes=1),
+            start_has_time=True,
+        )
+        second = ActivitySession(
+            activity_id=activity.id,
+            position=1,
+            start_at=now + timedelta(hours=1),
+            start_has_time=True,
+        )
+        db.add_all([first, second])
+        db.flush()
+        db.add(
+            Participation(
+                user_id=user,
+                term_id=term.id,
+                activity_id=activity.id,
+                status="planned",
+                selected_session_ids=[first.id, second.id],
+            )
+        )
+        for item_type, due, session_id in (
+            (
+                NotificationType.REMINDER_DEADLINE,
+                activity.registration_deadline - timedelta(hours=24),
+                None,
+            ),
+            (NotificationType.REMINDER_START, first.start_at - timedelta(hours=2), first.id),
+            (NotificationType.REMINDER_START, second.start_at - timedelta(hours=2), second.id),
+        ):
+            m4.notify(
+                db,
+                user,
+                item_type,
+                activity.id,
+                "Nhắc",
+                "Mở web",
+                due_at=due,
+                payload=NotificationPayload(session_id=session_id, activity_end_at=activity.end_at),
+            )
+        assert (
+            deliver_due_notifications_in_session(db, now, reminder_expiry=_resolve_reminder_expiry)
+            == 1
+        )
+        assert (
+            deliver_due_notifications_in_session(db, now, reminder_expiry=_resolve_reminder_expiry)
+            == 0
+        )
+        assert len(m4.list_notifications(db, user)) == 1
+    calls = []
+    assert personal.dispatch(session_factory, cfg, _provider(cfg, calls)) == 1
+    assert "Bắt đầu" in calls[0][1]["content"]
+
+
+def test_retest_preserves_changes_to_different_fields(
+    staging, session_factory, make_user, freeze_now
+):
+    _, cfg, now, _ = staging
+    user = make_user("listener@example.org")
+    author = make_user("editor@example.org")
+    with session_factory.begin() as db:
+        link_id = _link(db, cfg, user, "505", now, changes_since=now - timedelta(hours=1))
+        activity = Activity(
+            title="Hoạt động", status="published", confidence_level="high", created_by=author
+        )
+        db.add(activity)
+        db.flush()
+        for edit in (
+            ActivityEdit(location_text="Hội trường mới"),
+            ActivityEdit(registration_deadline=now + timedelta(days=2)),
+            ActivityEdit(start_at=now + timedelta(days=3), start_has_time=True),
+        ):
+            revision = catalog.apply_user_changes(
+                db, author, activity.id, edit, RevisionReason.SUBMITTER_EDIT
+            )
+            m4.notify(
+                db,
+                user,
+                NotificationType.ACTIVITY_CHANGED,
+                activity.id,
+                "Cập nhật",
+                "Mở web",
+                payload=NotificationPayload(revision_id=revision.id),
+            )
+    freeze_now((now + timedelta(seconds=1)).isoformat())
+    with session_factory.begin() as db:
+        link = db.get(DiscordLink, link_id)
+        assert links.queue_test(db, link, "retest") == "queued"
+        assert links.test_attempt_status(db, link) == "queued"
+        assert link.test_result == "ok"
+    calls = []
+    assert personal.dispatch(session_factory, cfg, _provider(cfg, calls)) == 4
+    descriptions = {p["embeds"][0]["description"] for _, p in calls if p.get("embeds")}
+    assert all(
+        any(field in item for item in descriptions)
+        for field in ("Địa điểm", "Hạn đăng ký", "Giờ bắt đầu")
+    )
+    with session_factory() as db:
+        link = db.get(DiscordLink, link_id)
+        assert link.test_result_at == now - timedelta(hours=1)
+        assert links.test_attempt_status(db, link) == "ok"
 
 
 def test_notification_paging_keeps_equal_timestamps_across_ticks(

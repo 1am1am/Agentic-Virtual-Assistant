@@ -17,14 +17,15 @@ import pytest
 from sqlalchemy import String, Text, select
 
 from app.contracts.common import Interval
-from app.contracts.enums import ActivityField, IntervalKind, ParticipationStatus
+from app.contracts.enums import ActivityField, ActivityStatus, IntervalKind, ParticipationStatus
 from app.contracts.events import ActivityCancelled, ActivityMerged
 from app.contracts.tracker import TransitionRequest
 from app.models.calendar import CalendarBusyInterval, CalendarConnection, CalendarEventLink
 from app.modules.calendar import event_sync, google_client
 from app.modules.calendar import service as calendar_service
-from app.modules.tracker import handlers, integrations, reminders, service
-from tests.m8_support import vn
+from app.modules.tracker import handlers, reminders, service
+from tests import m8_fakes as fakes
+from tests.m8_support import register, vn
 from tests.unit.tracker.test_calendar_sync import (  # noqa: F401  (fixture re-export)
     _activity,
     _changed,
@@ -62,11 +63,14 @@ def test_the_whole_auto_sync_journey(env, db, clock, fake) -> None:
     moved = _activity(
         "Ngày hội việc làm", id=act.id, start_at=vn(2026, 11, 28, 14), end_at=vn(2026, 11, 28, 16)
     )
-    integrations.FAKE_OUTBOX.clear()
+    fakes.FAKE_OUTBOX.clear()
     handlers.handle_activity_changed(db, _changed(moved, [ActivityField.START], significant=True))
     _push(db, clock)
-    assert _event(fake, cal_id, db, user)["start"]["dateTime"] == "2026-11-28T07:00:00Z"
-    assert any(reminders.CALENDAR_AUTO_HINT_VI in n.message_vi for n in integrations.FAKE_OUTBOX)
+    moved_body = _event(fake, cal_id, db, user)
+    assert moved_body["start"]["dateTime"] == "2026-11-28T07:00:00Z"
+    assert moved_body["summary"] == "[Đổi giờ] Ngày hội việc làm"
+    assert "Giờ: 08:00 28/11/2026 → 14:00 28/11/2026" in moved_body["description"].splitlines()[0]
+    assert any(reminders.CALENDAR_AUTO_HINT_VI in n.message_vi for n in fakes.FAKE_OUTBOX)
 
     # 4. postponed (note), then a new date (note gone)
     postponed = _activity("Ngày hội việc làm", id=act.id, schedule_postponed=True)
@@ -74,7 +78,7 @@ def test_the_whole_auto_sync_journey(env, db, clock, fake) -> None:
         db, _changed(postponed, [ActivityField.START], significant=True)
     )
     _push(db, clock)
-    assert _event(fake, cal_id, db, user)["description"].startswith(event_sync.POSTPONED_NOTE_VI)
+    assert event_sync.POSTPONED_NOTE_VI in _event(fake, cal_id, db, user)["description"]
     fresh = _activity(
         "Ngày hội việc làm", id=act.id, start_at=vn(2026, 12, 2, 9), end_at=vn(2026, 12, 2, 11)
     )
@@ -118,11 +122,15 @@ def test_the_whole_auto_sync_journey(env, db, clock, fake) -> None:
     _push(db, clock)
     live = [e for e in fake.events.values() if e["summary"].endswith("Hội thảo khởi nghiệp")]
     assert [e["status"] for e in live] == ["confirmed"]
+    register(second.model_copy(update={"status": ActivityStatus.CANCELLED}))
     handlers.handle_activity_cancelled(
         db, ActivityCancelled(activity_id=second.id, revision_id=uuid.uuid4(), actor_user_id=None)
     )
     _push(db, clock)
-    assert [e["status"] for e in live] == ["cancelled"]
+    live = [e for e in fake.events.values() if e["summary"].endswith("Hội thảo khởi nghiệp")]
+    assert [e["status"] for e in live] == ["confirmed"]  # kept on the calendar, marked cancelled
+    assert live[0]["summary"] == "[Đã hủy] Hội thảo khởi nghiệp"
+    assert live[0]["reminders"]["overrides"] == []
 
     # 8. a registered activity is merged into another one
     old, kept = _activity("Bản cũ"), _activity("Bản giữ lại")
@@ -214,3 +222,99 @@ def test_logs_never_carry_tokens_or_event_bodies(env, db, clock, snoop, caplog) 
     assert "Tiêu đề rất riêng tư" not in text
     assert SECRET_TITLE not in text
     assert "fake-refresh" not in text and "fake-access" not in text
+
+
+# ---- Plan 7: reminders ---------------------------------------------------------------------
+
+
+def _overrides(fake_client, cal_id, db, user) -> list[int]:
+    body = _event(fake_client, cal_id, db, user)
+    assert body["reminders"]["useDefault"] is False
+    return [o["minutes"] for o in body["reminders"]["overrides"]]
+
+
+def _change_rules(db, clock, user, rules) -> None:
+    """What the settings route does: save, re-queue the plan, push."""
+    calendar_service.set_reminder_rules(db, user, rules)
+    db.commit()
+    service.resync_calendar_events(db, user)
+    _push(db, clock)
+
+
+def test_reminder_journey_default_custom_reset_and_cancelled(env, db, clock, fake) -> None:
+    from datetime import time
+
+    from app.modules.calendar.reminder_rules import KIND_AT, KIND_BEFORE, ReminderRule
+
+    user = env.user()
+    cal_id = _enable(env, db, user)
+    act = _activity("Hội thảo kỹ năng")  # 08:00 on 2026-11-28
+    _to(db, user, act, PS.PLANNED)
+    _push(db, clock)
+    assert _overrides(fake, cal_id, db, user) == [10080, 1440, 90, 60]  # the 4 defaults
+
+    custom = [
+        ReminderRule(KIND_BEFORE, minutes=2880),
+        ReminderRule(KIND_AT, days_before=1, at_time=time(20, 0)),
+    ]
+    _change_rules(db, clock, user, custom)
+    assert _overrides(fake, cal_id, db, user) == [2880, 720]  # 2 days; 20:00 the evening before
+    assert not _event(fake, cal_id, db, user)["summary"].startswith("[Đổi giờ]")
+
+    _change_rules(db, clock, user, None)  # reset
+    assert _overrides(fake, cal_id, db, user) == [10080, 1440, 90, 60]
+
+    _change_rules(db, clock, user, custom)
+    register(act.model_copy(update={"status": ActivityStatus.CANCELLED}))
+    handlers.handle_activity_cancelled(
+        db, ActivityCancelled(activity_id=act.id, revision_id=uuid.uuid4(), actor_user_id=None)
+    )
+    _push(db, clock)
+    body = _event(fake, cal_id, db, user)
+    assert body["summary"].startswith("[Đã hủy]")
+    assert body["reminders"]["overrides"] == []  # a cancelled activity never reminds
+
+
+def test_reminder_rules_apply_to_all_day_events_and_vanish_on_disconnect(
+    env, db, clock, fake
+) -> None:
+    from datetime import time
+
+    from app.modules.calendar.reminder_rules import KIND_AT, KIND_BEFORE, ReminderRule
+
+    user = env.user()
+    cal_id = _enable(env, db, user)
+    act = _activity("Ngày hội cả ngày", start_has_time=False, end_at=None)
+    _to(db, user, act, PS.PLANNED)
+    _push(db, clock)
+    assert _overrides(fake, cal_id, db, user) == [9540, 900]
+
+    _change_rules(
+        db,
+        clock,
+        user,
+        [
+            ReminderRule(KIND_BEFORE, minutes=60),
+            ReminderRule(KIND_AT, days_before=0, at_time=time(7)),
+        ],
+    )
+    assert _overrides(fake, cal_id, db, user) == [
+        9540,
+        900,
+    ]  # all drop out: the defaults apply (Plan 7c)
+
+    calendar_service.disconnect(db, user)
+    db.commit()
+    assert calendar_service.get_reminder_rules(db, user) == calendar_service.DEFAULT_RULES
+
+
+def test_event_reminders_hold_nothing_but_popups_with_minutes(env, db, clock, fake) -> None:
+    user = env.user()
+    cal_id = _enable(env, db, user)
+    _to(db, user, _activity("Buổi riêng tư"), PS.PLANNED)
+    _push(db, clock)
+    body = _event(fake, cal_id, db, user)
+    assert set(body["reminders"]) == {"useDefault", "overrides"}
+    for item in body["reminders"]["overrides"]:
+        assert set(item) == {"method", "minutes"}
+        assert item["method"] == "popup" and isinstance(item["minutes"], int)

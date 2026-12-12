@@ -219,4 +219,4 @@ def test_calendar_settings_shows_school_workspace_fallback_notice(
     page = web.get("/calendar/settings")
     assert page.status_code == 200
     assert "@student.hcmus.edu.vn" in page.text
-    assert 'href="/profile"' in page.text
+    assert 'href="/profile' in page.text

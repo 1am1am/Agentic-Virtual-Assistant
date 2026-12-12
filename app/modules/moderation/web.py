@@ -16,10 +16,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.contracts.common import CurrentUser
+from app.contracts.drl import EvaluationDTO
+from app.contracts.enums import DRLBasis
+from app.contracts.extraction import EligibilityConstraints
 from app.core.deps import get_db, require_admin
 from app.core.errors import InvalidStateError, NotFoundError, ValidationError
 from app.core.templating import templates
 from app.modules.catalog.service import admin_catalog
+from app.modules.drl import service as drl_service
 from app.modules.moderation import service as moderation_service
 
 router = APIRouter(tags=["admin"], dependencies=[Depends(require_admin)])
@@ -78,6 +82,71 @@ _REJECT_PRESET_TEXT: dict[str, str] = {
     code: label for code, label in _REJECT_REASON_PRESETS if code != "other"
 }
 _MIN_CUSTOM_REJECT_REASON_LEN = 10
+
+_FORMAT_LABELS_VI: dict[str, str] = {
+    "offline": "Trực tiếp",
+    "online": "Trực tuyến",
+    "hybrid": "Kết hợp",
+}
+_BASIS_LABELS_VI: dict[DRLBasis, str] = {
+    DRLBasis.EXPLICIT: "ghi rõ",
+    DRLBasis.ESTIMATED: "ước tính",
+    DRLBasis.UNKNOWN: "chưa rõ",
+}
+
+
+def _points_vi(low: float | None, high: float | None) -> str:
+    """``(5, 5) -> "5"``, ``(2.5, 4) -> "2,5–4"``, missing values -> ``"?"``."""
+
+    def one(value: float | None) -> str:
+        return "?" if value is None else f"{value:g}".replace(".", ",")
+
+    return one(low) if low == high else f"{one(low)}–{one(high)}"
+
+
+def drl_lines_vi(evaluation: EvaluationDTO | None) -> list[str]:
+    """One short line per ĐRL option of the current evaluation, for the admin's decision.
+
+    Pure. Every line comes from M5's evaluation (regulation rule or explicit claim); nothing here
+    computes points. An activity without an evaluation gives ``[]`` (the page shows "Chưa rõ").
+
+    >>> # option C3, explicit, 5..5  -> "C3 · +5 (ghi rõ)"
+    >>> # option C2, estimated, 2..4 -> "C2 · +2–4 (ước tính)"
+    """
+    if evaluation is None:
+        return []
+    lines: list[str] = []
+    for option in evaluation.options:
+        if option.basis == DRLBasis.UNKNOWN or option.category_code is None:
+            continue
+        points = _points_vi(option.points_min, option.points_max)
+        line = f"{option.category_code} · +{points} ({_BASIS_LABELS_VI[option.basis]})"
+        if line not in lines:
+            lines.append(line)
+    return lines
+
+
+def eligibility_vi(eligibility: EligibilityConstraints) -> str | None:
+    """Short Vietnamese audience text, or ``None`` when the announcement says nothing.
+
+    >>> eligibility_vi(EligibilityConstraints(open_to_all_students=True))
+    'Mọi sinh viên'
+    >>> eligibility_vi(EligibilityConstraints(faculty_codes=["cntt"], cohorts=["K24"]))
+    'Khoa: cntt · Khóa: K24'
+    >>> eligibility_vi(EligibilityConstraints()) is None
+    True
+    """
+    parts: list[str] = []
+    if eligibility.open_to_all_students:
+        parts.append("Mọi sinh viên")
+    faculties = [*eligibility.faculty_codes, *eligibility.unmapped_faculties]
+    if faculties:
+        parts.append("Khoa: " + ", ".join(faculties))
+    if eligibility.cohorts:
+        parts.append("Khóa: " + ", ".join(eligibility.cohorts))
+    if eligibility.other_conditions:
+        parts.append(eligibility.other_conditions)
+    return " · ".join(parts) or None
 
 
 def _resolve_reject_reason(reason_preset: str, reason_vi: str) -> str:
@@ -169,9 +238,10 @@ def _queue_context(
         page_size=normalized_size,
         policy=policy,
     )
-    media_by_activity = moderation_service.list_activity_media_ids(
-        db, [item.activity.id for item in results.items]
-    )
+    activity_ids = [item.activity.id for item in results.items]
+    media_by_activity = moderation_service.list_activity_media_ids(db, activity_ids)
+    evaluations = drl_service.get_current_evaluations(db, activity_ids)
+    drl_by_activity = {aid: drl_lines_vi(evaluations.get(aid)) for aid in activity_ids}
     flash_messages: list[dict[str, str]] = []
     if done and done in _DONE_MESSAGES_VI:
         msg = _DONE_MESSAGES_VI[done]
@@ -185,6 +255,9 @@ def _queue_context(
         "items": results.items,
         "results": results,
         "media_by_activity": media_by_activity,
+        "drl_by_activity": drl_by_activity,
+        "format_labels": _FORMAT_LABELS_VI,
+        "eligibility_vi": eligibility_vi,
         "title_filter": title,
         "source_filter": source_filter,
         "confidence_filter": confidence_filter,

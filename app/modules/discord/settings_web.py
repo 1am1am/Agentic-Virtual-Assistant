@@ -58,7 +58,7 @@ def settings_page(
         (key, label, bool(getattr(link, field, None)))
         for key, (field, label) in links.GROUPS.items()
     ]
-    test_result = link.test_result if link else None
+    test_result = links.test_attempt_status(db, link) if link else None
     if (
         link
         and test_result == "queued"
@@ -74,6 +74,9 @@ def settings_page(
         can_dm=can_dm,
         dm_test_pending=can_dm and test_result == "queued",
         test_status=STATUS_VI.get(test_result),
+        test_failed_with_active_link=bool(
+            link and link.test_result == "ok" and test_result == "failed"
+        ),
     )
 
 

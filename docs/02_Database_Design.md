@@ -454,6 +454,7 @@ The four columns (`activity_id`, `overall_basis`, `category_code`, `basis`) are 
 | app_calendar_id | varchar(255) | null; id of the CampusQuest calendar the app created |
 | event_sync_error | varchar(64) | null; short code only |
 | event_sync_pushed_at | timestamptz | null; last successful push |
+| reminder_rules | jsonb | null = default reminders (Plan 7); up to 5 rules `{"kind":"before","minutes":n}` or `{"kind":"at","days_before":n,"time":"HH:MM"}` |
 
 **calendar_busy_intervals**
 
