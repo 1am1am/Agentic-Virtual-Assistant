@@ -1,92 +1,71 @@
-{# Weekly busy grid and one-off slots | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
-   Partial (swapped as a whole). Context: slots (list[BusySlotDTO]), weekdays ([(n, label)]), errors, message, next_path.
-   Busy slots are personal and never sent to the LLM (PRO-04). #}
-{% set errors = errors or {} %}
-<section id="busy-slots">
-  <h3>Lịch học hằng tuần</h3>
-  {% set weekly = slots | selectattr("kind", "equalto", "weekly") | list %}
-  {% if weekly %}
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Lịch bận">
-    <table>
-      <thead><tr><th>Thứ</th><th>Giờ</th><th>Nội dung</th><th></th></tr></thead>
-      <tbody>
-      {% for s in weekly %}
-        <tr>
-          <td>{{ s.weekday | weekday_label }}</td>
-          <td>{{ s.start_time.strftime('%H:%M') }}–{{ s.end_time.strftime('%H:%M') }}</td>
-          <td>Lịch học{% if s.label %}: {{ s.label }}{% endif %}{% if s.source == "timetable_import" %} <small class="cq-muted">(từ thời khóa biểu)</small>{% endif %}</td>
-          <td>
-            <form method="post" action="/profile/busy-slots/{{ s.id }}/delete"
-                  hx-post="/profile/busy-slots/{{ s.id }}/delete" hx-target="#busy-slots" hx-swap="outerHTML">
-              {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-              <input type="hidden" name="next" value="{{ next_path }}">
-              <button type="submit" class="secondary">Xóa</button>
-            </form>
-          </td>
-        </tr>
+{# Shared by profile and onboarding. HTMX replaces this section after a save/delete. #}
+{% set draft = slot_draft|default({}) %}
+{% set weekly = slots|selectattr("kind", "equalto", "weekly")|list %}
+{% set once = slots|selectattr("kind", "equalto", "one_off")|list %}
+<section id="busy-slots" aria-label="Nhập lịch bận">
+  {% if saved_notice|default(none) %}<p role="status">{{ saved_notice }}</p>{% endif %}
+  {% if message and draft.get("kind") not in ["weekly", "one_off"] %}<p class="cq-error" role="alert">{{ message }}</p>{% endif %}
+  {% for kind, title in [("weekly", "Lịch học hằng tuần"), ("one_off", "Lịch bận một lần")] %}
+    {% set recurring = kind == "weekly" %}
+    {% set active = draft.get("kind") == kind %}
+    <details name="busy-entry" class="cq-busy-entry"{% if active %} open{% endif %}>
+      <summary><span class="cq-line">{{ title }}</span></summary>
+      <form method="post" action="/profile/busy-slots" class="cq-busy-form"
+            hx-post="/profile/busy-slots" hx-target="#busy-slots" hx-swap="outerHTML">
+        {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+        <input type="hidden" name="kind" value="{{ kind }}">
+        <input type="hidden" name="next" value="{{ next_path }}">
+        {% if active and message %}
+          <p class="cq-error" role="alert">{{ errors.values()|join(" ") if errors else message }}</p>
+        {% endif %}
+        <div class="cq-busy-inputs">
+          {% if recurring %}
+            <label>Thứ
+              <select id="weekday" name="weekday">
+                {% for n, day in weekdays %}<option value="{{ n }}"{% if active and draft.weekday == n|string %} selected{% endif %}>{{ day }}</option>{% endfor %}
+              </select>
+            </label>
+          {% endif %}
+          {% for prefix, caption in [("start", "Bắt đầu"), ("end", "Kết thúc")] %}
+            {% set field = prefix ~ ("_time" if recurring else "_at") %}
+            <label>{{ caption }}
+              <input type="{{ 'time' if recurring else 'datetime-local' }}" name="{{ field }}" id="{{ field }}"
+                     value="{{ draft[field] if active else '' }}" required{% if active and errors.get(field) %} aria-invalid="true"{% endif %}>
+            </label>
+          {% endfor %}
+        </div>
+        <label>{{ "Tên môn" if recurring else "Ghi chú" }} <small>(tùy chọn)</small>
+          <input name="label" maxlength="80" value="{{ draft.label if active else '' }}">
+        </label>
+        <button type="submit"><span class="cq-line">Lưu lịch</span></button>
+      </form>
+    </details>
+  {% endfor %}
+  {% if next_path == "/profile" %}
+    <details name="busy-entry" class="cq-busy-entry">
+      <summary><span class="cq-line">Dán thời khóa biểu</span></summary>
+      {% with slots=none, message=none %}{% include "profile/timetable.html" %}{% endwith %}
+    </details>
+  {% endif %}
+
+  {% for group, heading in [(weekly, "Hằng tuần"), (once, "Một lần")] if group %}
+    <h3>{{ heading }}</h3>
+    <ul class="cq-busy-list">
+      {% for s in group %}
+        <li>
+          <div>
+            <strong>{{ s.label or ("Lịch học" if s.kind == "weekly" else "Lịch bận") }}</strong>
+            <small>{% if s.kind == "weekly" %}{{ s.weekday|weekday_label }} · {{ s.start_time.strftime('%H:%M') }}–{{ s.end_time.strftime('%H:%M') }}
+            {% else %}{{ s.start_at|vn_datetime(s.end_at) }}{% endif %}</small>
+          </div>
+          <form method="post" action="/profile/busy-slots/{{ s.id }}/delete"
+                hx-post="/profile/busy-slots/{{ s.id }}/delete" hx-target="#busy-slots" hx-swap="outerHTML">
+            {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+            <input type="hidden" name="next" value="{{ next_path }}">
+            <button type="submit" aria-label="Xóa {{ s.label or 'lịch bận' }}"><span class="cq-line">Xóa</span></button>
+          </form>
+        </li>
       {% endfor %}
-      </tbody>
-    </table>
-    </div>
-  {% else %}
-    <p class="cq-muted">Thêm giờ học cố định để tránh các hoạt động trùng lịch.</p>
-  {% endif %}
-
-  <h3>Lịch bận một lần</h3>
-  {% set one_off = slots | selectattr("kind", "equalto", "one_off") | list %}
-  {% if one_off %}
-    <ul>
-    {% for s in one_off %}
-      <li>Lịch bận{% if s.label %}: {{ s.label }}{% endif %} — {{ s.start_at | vn_datetime(s.end_at) }}
-        <form method="post" action="/profile/busy-slots/{{ s.id }}/delete" class="cq-inline-form"
-              hx-post="/profile/busy-slots/{{ s.id }}/delete" hx-target="#busy-slots" hx-swap="outerHTML">
-          {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-          <input type="hidden" name="next" value="{{ next_path }}">
-          <button type="submit" class="secondary">Xóa</button>
-        </form>
-      </li>
-    {% endfor %}
     </ul>
-  {% else %}
-    <p class="cq-muted">Chưa có lịch bận một lần (ví dụ: lịch thi, việc riêng).</p>
-  {% endif %}
-
-  {% if message %}<p class="cq-error" role="alert">{{ message }}</p>{% endif %}
-
-  <details {% if errors %}open{% endif %}>
-    <summary>Thêm lịch học hằng tuần</summary>
-    <form method="post" action="/profile/busy-slots"
-          hx-post="/profile/busy-slots" hx-target="#busy-slots" hx-swap="outerHTML">
-      {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-      <input type="hidden" name="kind" value="weekly">
-      <input type="hidden" name="next" value="{{ next_path }}">
-      <label for="weekday">Thứ</label>
-      <select id="weekday" name="weekday">
-        {% for n, label in weekdays %}<option value="{{ n }}">{{ label }}</option>{% endfor %}
-      </select>
-      {% if errors.weekday %}<small class="cq-error">{{ errors.weekday }}</small>{% endif %}
-      <label for="start_time">Bắt đầu</label><input id="start_time" type="time" name="start_time" required>
-      {% if errors.start_time %}<small class="cq-error">{{ errors.start_time }}</small>{% endif %}
-      <label for="end_time">Kết thúc</label><input id="end_time" type="time" name="end_time" required>
-      {% if errors.end_time %}<small class="cq-error">{{ errors.end_time }}</small>{% endif %}
-      <label for="label_w">Tên môn (không bắt buộc)</label><input id="label_w" name="label" maxlength="80">
-      <button type="submit">Thêm lịch học</button>
-    </form>
-  </details>
-
-  <details>
-    <summary>Thêm lịch bận một lần</summary>
-    <form method="post" action="/profile/busy-slots"
-          hx-post="/profile/busy-slots" hx-target="#busy-slots" hx-swap="outerHTML">
-      {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-      <input type="hidden" name="kind" value="one_off">
-      <input type="hidden" name="next" value="{{ next_path }}">
-      <label for="start_at">Từ</label><input id="start_at" type="datetime-local" name="start_at" required>
-      {% if errors.start_at %}<small class="cq-error">{{ errors.start_at }}</small>{% endif %}
-      <label for="end_at">Đến</label><input id="end_at" type="datetime-local" name="end_at" required>
-      {% if errors.end_at %}<small class="cq-error">{{ errors.end_at }}</small>{% endif %}
-      <label for="label_o">Ghi chú (không bắt buộc)</label><input id="label_o" name="label" maxlength="80">
-      <button type="submit">Thêm lịch bận</button>
-    </form>
-  </details>
+  {% endfor %}
 </section>

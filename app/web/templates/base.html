@@ -95,7 +95,6 @@
                   <strong>{{ nav_user_name if nav_user_name else "Tài khoản" }}</strong>
                   <small>{{ "Quản trị viên" if is_admin|default(false) else "Sinh viên HCMUS" }}</small>
                 </span>
-                <button type="button" class="outline site-user-close" aria-label="Đóng menu tài khoản">{{ icon("x") }}</button>
               </li>
               <li><a href="/profile"{% if path == "/profile" or path.startswith("/profile/") %} aria-current="page"{% endif %}><span>Hồ sơ</span></a></li>
               <li><a href="/dashboard"{% if path == "/dashboard" or path.startswith("/dashboard/") %} aria-current="page"{% endif %}><span>Điểm rèn luyện</span></a></li>

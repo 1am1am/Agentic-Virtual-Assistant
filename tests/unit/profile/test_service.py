@@ -64,6 +64,29 @@ def test_ledger_switch_preserves_current_term_and_reuses_history(db, clock) -> N
         service.get_or_create_term_by_period(db, "HK4", "2025-2026")
 
 
+@pytest.mark.parametrize(
+    ("cohort", "first"),
+    [
+        ("K23", 2023),
+        ("2024", 2024),
+        ("Khóa K24", 2024),
+        ("Khoá 2024", 2024),
+        ("K2028", 2026),
+        (None, 2025),
+        ("Khoa học", 2025),
+        ("0001", 2025),
+    ],
+)
+def test_ledger_intake_and_signup_fallback(env, db, clock, cohort, first) -> None:
+    uid = env.user()
+    service.update_profile(db, uid, ProfileUpdate(cohort=cohort))
+    saved = service.get_or_create_term_by_period(db, "HK2", "2021-2022")
+    years = service.list_academic_years(
+        db, date(2026, 7, 1), date(2027, 8, 31), [saved.id], user_id=uid
+    )
+    assert years == ["2021-2022", *(f"{y}-{y + 1}" for y in range(first, 2028))]
+
+
 def test_resolve_term_prefers_profile_choice(env, db, clock) -> None:
     user = env.user()
     other = Term(

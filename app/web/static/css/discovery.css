@@ -54,6 +54,22 @@ main.container.cq-landing {
   transition: color 220ms ease;
 }
 .cq-landing-copy .cq-landing-cta { margin-top: .4rem; font-size: 1.32rem; font-weight: 700; }
+/* Reveal the rule at its final thickness, without rescaling the painted line. */
+.cq-browse-label { position: relative; }
+.cq-browse-label::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: -4px;
+  inline-size: 0;
+  block-size: 2px;
+  background: var(--cq-action);
+  pointer-events: none;
+  transition: inline-size 260ms var(--cq-ease);
+}
+:is(.cq-landing-cta, .cq-discovery-home-browse):is(:hover, :focus-visible) .cq-browse-label::before {
+  inline-size: 100%;
+}
 .cq-landing-cta::after, .cq-discovery-home-browse::after {
   content: "→";
   font: 1.45em/1 sans-serif;

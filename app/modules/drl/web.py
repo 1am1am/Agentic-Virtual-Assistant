@@ -258,7 +258,9 @@ def _dashboard_years(request: Request, db: Session, user_id: UUID) -> list[str]:
     today = timeutil.to_local(timeutil.now()).date()
     created_at = getattr(request.state, "account_created_at", None)
     joined = timeutil.to_local(created_at).date() if created_at else today
-    return profile_service.list_academic_years(db, joined, today, score_term_ids(db, user_id))
+    return profile_service.list_academic_years(
+        db, joined, today, score_term_ids(db, user_id), user_id=user_id
+    )
 
 
 @router.post("/dashboard/term")

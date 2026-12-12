@@ -268,16 +268,39 @@ def get_or_create_term_by_period(db: Session, semester: str, academic_year: str)
     return _term_dto(db.scalars(select(Term).where(Term.code == code)).one())
 
 
+def _admission_year(cohort: str | None) -> int | None:
+    """Read a year-based intake (2024, K24, Khóa 2024), ignoring unrelated profile text."""
+    match = re.fullmatch(
+        r"(?:(?:khóa|khoá|khoa)\s*)?(?:k\s*)?([0-9]{2}|20[0-9]{2})",
+        (cohort or "").strip(),
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    digits = match[1]
+    return int(digits) + (2000 if len(digits) == 2 else 0)
+
+
 def list_academic_years(
-    db: Session, joined: date, today: date, saved_term_ids: list[UUID]
+    db: Session,
+    joined: date,
+    today: date,
+    saved_term_ids: list[UUID],
+    *,
+    user_id: UUID | None = None,
 ) -> list[str]:
-    """Show the registration year through next school year, retaining imported history."""
+    """Start at intake or account creation, keeping saved history and next school year."""
 
     def school_year(day: date) -> int:
         return int(_default_term_for(day)[0].split("-", 1)[0])
 
     current = school_year(today)
-    start = min(school_year(joined), current)
+    cohort = (
+        db.scalar(select(StudentProfile.cohort).where(StudentProfile.user_id == user_id))
+        if user_id is not None
+        else None
+    )
+    start = min(_admission_year(cohort) or school_year(joined), current)
     years = {f"{y}-{y + 1}" for y in range(start, current + 2)}
     if saved_term_ids:
         for term in db.scalars(select(Term).where(Term.id.in_(saved_term_ids))):

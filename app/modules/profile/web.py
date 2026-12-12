@@ -242,7 +242,6 @@ def profile_page(
         "saved": saved,
         "next_path": "/profile",
         "privacy_warning": timetable.PRIVACY_WARNING_VI,
-        "developing": timetable.DEVELOPING_MSG_VI,
     }
     return _render(request, "profile/profile.html", context)
 
@@ -287,7 +286,6 @@ def profile_submit(
             ),
             "next_path": "/profile",
             "privacy_warning": timetable.PRIVACY_WARNING_VI,
-            "developing": timetable.DEVELOPING_MSG_VI,
         }
         return _render(request, "profile/profile.html", context, status=422)
     return _redirect(request, "/profile?saved=true", trigger="profileSaved")
@@ -336,6 +334,8 @@ def _slots_fragment(
     *,
     errors: dict[str, str] | None = None,
     message: str | None = None,
+    slot_draft: dict[str, str] | None = None,
+    saved_notice: str | None = None,
     status: int = 200,
     trigger: str | None = None,
 ) -> HTMLResponse:
@@ -345,6 +345,9 @@ def _slots_fragment(
         "weekdays": WEEKDAYS,
         "errors": errors or {},
         "message": message,
+        "slot_draft": slot_draft or {},
+        "saved_notice": saved_notice,
+        "privacy_warning": timetable.PRIVACY_WARNING_VI,
         "next_path": next_path,
     }
     return _render(request, "profile/busy_slots.html", context, status=status, trigger=trigger)
@@ -373,7 +376,22 @@ def add_busy_slot(
     except ValidationError as exc:
         db.rollback()
         return _slots_fragment(
-            request, db, user, next_path, errors=exc.details, message=exc.message_vi, status=422
+            request,
+            db,
+            user,
+            next_path,
+            errors=exc.details,
+            message=exc.message_vi,
+            slot_draft={
+                "kind": kind,
+                "weekday": weekday,
+                "start_time": start_time,
+                "end_time": end_time,
+                "start_at": start_at,
+                "end_at": end_at,
+                "label": label,
+            },
+            status=422,
         )
     if _is_htmx(request):
         return _slots_fragment(request, db, user, next_path, trigger="busySlotsChanged")
@@ -411,7 +429,6 @@ def _timetable(
         "slots": slots,
         "message": message,
         "privacy_warning": timetable.PRIVACY_WARNING_VI,
-        "developing": timetable.DEVELOPING_MSG_VI,
     }
     return _render(request, "profile/timetable.html", context, status=status, trigger=trigger)
 
@@ -463,9 +480,17 @@ def timetable_confirm(
         return _timetable(request, message=message, status=422)
     if not _is_htmx(request):
         return _redirect(request, "/profile")
-    return _timetable(
-        request, message=f"Đã lưu {count} buổi học vào lịch bận.", trigger="busySlotsChanged"
+    # Refresh saved rows together with the paste form, without a full page reload.
+    response = _slots_fragment(
+        request,
+        db,
+        user,
+        "/profile",
+        saved_notice=f"Đã lưu {count} buổi học vào lịch bận.",
+        trigger="busySlotsChanged",
     )
+    response.headers["HX-Retarget"] = "#busy-slots"
+    return response
 
 
 # --- partials ----------------------------------------------------------------------------------

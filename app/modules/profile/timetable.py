@@ -30,12 +30,8 @@ from app.modules.profile import schedule
 
 MAX_TEXT_CHARS = 5000
 MAX_SLOTS = 40
-DEVELOPING_MSG_VI = (
-    "Tính năng đọc thời khóa biểu bằng AI đang phát triển. "
-    "Bản hiện tại chỉ nhận diện các dòng dạng “Thứ 2 07:30-09:30 Tên môn”; "
-    "bạn có thể nhập tay ở bảng lịch bận."
-)
-PRIVACY_WARNING_VI = "Nội dung dán vào chỉ dùng để đọc lịch ngay lúc này và không được lưu lại."
+UNREADABLE_MSG_VI = "Chưa đọc được lịch. Hãy nhập mỗi buổi theo mẫu bên dưới."
+PRIVACY_WARNING_VI = "CampusQuest chỉ lưu những buổi bạn chọn, không lưu nội dung đã dán."
 
 _WEEKDAY_WORDS = {
     "hai": 0,
@@ -126,8 +122,7 @@ def parse_text(text: str) -> list[BusySlotCreate]:
     Đầu vào: text người dùng dán (không lưu).
     Đầu ra: list[BusySlotCreate] đã bỏ trùng, tối đa MAX_SLOTS.
     Cam kết: không gọi LLM, không lưu text.
-    Lỗi: ValidationError khi rỗng / quá dài / không nhận diện được dòng nào
-         (message_vi = "Tính năng ... đang phát triển ..." hướng dẫn nhập tay).
+    Lỗi: ValidationError khi rỗng / quá dài / không nhận diện được dòng nào.
     Tác dụng: không có.
     """
     if not text or not text.strip():
@@ -149,7 +144,7 @@ def parse_text(text: str) -> list[BusySlotCreate]:
         if len(slots) >= MAX_SLOTS:
             break
     if not slots:
-        raise ValidationError(DEVELOPING_MSG_VI, details={"text": "Không nhận diện được dòng nào."})
+        raise ValidationError(UNREADABLE_MSG_VI, details={"text": "Không nhận diện được dòng nào."})
     return slots
 
 

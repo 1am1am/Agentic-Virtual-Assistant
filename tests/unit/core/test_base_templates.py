@@ -187,6 +187,7 @@ def test_user_menu_has_a_post_logout_form_with_the_csrf_field() -> None:
     )
     summary = menu.find("summary")
     assert summary["aria-label"] == "Tài khoản"
+    assert menu.select_one(".site-user-head button") is None
     assert summary.find(class_="cq-avatar").get_text(strip=True) == "MA"
     labels = [a.get_text(strip=True) for a in menu.find_all("a")]
     assert labels == [

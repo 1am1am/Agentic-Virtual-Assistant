@@ -122,7 +122,7 @@
           {% if is_dup_task and view.candidate %}
             <div class="confirm-step-nav">
               <span>Bạn đã chọn <strong>Khác hoạt động</strong>. Hãy kiểm tra lại thông tin để tạo bài riêng.</span>
-              <a href="/confirm/{{ view.activity.id }}">Quay lại chọn Cùng / Khác</a>
+              <a href="/confirm/{{ view.activity.id }}" class="cq-return"><span class="cq-line">Quay lại chọn Cùng / Khác</span></a>
             </div>
             <input type="hidden" name="duplicate_choice" value="different">
           {% endif %}

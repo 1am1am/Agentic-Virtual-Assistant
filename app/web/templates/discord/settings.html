@@ -5,7 +5,7 @@
 {% block content %}
 <main class="container cq-page-narrow cq-settings cq-discord" aria-labelledby="discord-title">
   <header class="cq-settings-heading">
-    <a href="/account">Quay lại tài khoản</a>
+    <a href="/account" class="cq-return"><span class="cq-line">Quay lại tài khoản</span></a>
     <h1 id="discord-title">Liên kết Discord</h1>
     <p>Quản lý tin nhắn riêng về các hoạt động bạn theo dõi.</p>
   </header>
@@ -32,7 +32,7 @@
       <input type="hidden" name="reference" value="{{ reference }}">
       <button type="submit">Xác nhận liên kết</button>
     </form>
-    <p><a href="/settings/discord">Quay lại cài đặt</a></p>
+    <p><a href="/settings/discord" class="cq-return"><span class="cq-line">Quay lại cài đặt</span></a></p>
   {% elif link %}
     <p>Đã liên kết với ID {{ link.discord_user_id }}.</p>
     <div id="discord-dm-controls" class="cq-settings-connection" aria-live="polite"

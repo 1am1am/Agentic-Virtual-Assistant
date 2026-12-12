@@ -5,7 +5,7 @@
 <main class="container">
 <div class="cq-reader cq-calendar-settings">
   <nav class="cq-breadcrumb" aria-label="Điều hướng lịch">
-    <a href="/calendar">← Quay lại Lịch tháng</a>
+    <a href="/calendar" class="cq-return"><span class="cq-line">Quay lại Lịch tháng</span></a>
   </nav>
   <header>
     <h1>Kết nối Google Calendar</h1>
@@ -33,7 +33,7 @@
         <input type="hidden" name="next" value="/calendar/settings">
         <button type="submit">Kết nối Google Calendar</button>
       </form>
-      <a href="/profile#busy-slots">Tự nhập lịch học</a>
+      <a href="/profile#busy-slots"><span class="cq-line">Tự nhập lịch học</span></a>
     {% else %}
       <h2>Trạng thái kết nối</h2>
       <p>
@@ -81,7 +81,7 @@
       </div>
     {% endif %}
     {% if configured and (connection is none or is_expired) %}
-      <p><small>Nếu tài khoản trường không cho phép kết nối, hãy dùng Gmail cá nhân hoặc <a href="/profile#busy-slots">nhập lịch trong Hồ sơ</a>.</small></p>
+      <p><small>Nếu tài khoản trường không cho phép kết nối, hãy dùng Gmail cá nhân hoặc <a href="/profile#busy-slots"><span class="cq-line">nhập lịch trong Hồ sơ</span></a>.</small></p>
     {% endif %}
   </section>
 
@@ -119,7 +119,7 @@
   <section>
     <h2>Dữ liệu nào được lưu?</h2>
     <p>CampusQuest lưu giờ bắt đầu và kết thúc của các khoảng bận. Bạn có thể ngắt kết nối để xóa các khoảng bận đã nhập từ Google bất cứ lúc nào.</p>
-    <a href="/privacy">Tìm hiểu về quyền riêng tư</a>
+    <a href="/privacy"><span class="cq-line">Tìm hiểu về quyền riêng tư</span></a>
   </section>
 </div>
 </main>

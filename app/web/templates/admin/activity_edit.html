@@ -60,7 +60,7 @@
     </section>
     {% endif %}
     <footer class="cq-admin-edit-actions">
-      <a href="/admin/activities/{{ activity.id }}">Quay lại chi tiết</a>
+      <a href="/admin/activities/{{ activity.id }}" class="cq-return"><span class="cq-line">Quay lại chi tiết</span></a>
       <button type="submit" name="intent" value="preview"{% if preview %} class="secondary outline"{% endif %}>Xem trước thay đổi</button>
       {% if preview %}<button type="submit" name="intent" value="save">Lưu chỉnh sửa</button>{% endif %}
     </footer>

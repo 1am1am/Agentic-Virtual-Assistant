@@ -55,6 +55,24 @@ def setup(
         yield client, users, env
 
 
+def test_dashboard_years_follow_each_students_profile(setup, monkeypatch) -> None:
+    client, users, _ = setup
+    # The M8 fixture only stores profiles and terms.
+    monkeypatch.setattr("app.modules.drl.web.score_term_ids", lambda *_: [])
+    monkeypatch.setattr("app.modules.drl.web._get_active_regulation", lambda *_: None)
+    assert (
+        client.post("/profile", data={"cohort": "K24"}, follow_redirects=False).status_code == 303
+    )
+    assert 'value="2024-2025"' in client.get("/dashboard").text
+    selection = {"academic_year": "2024-2025", "semester": "HK2"}
+    chosen = client.post("/dashboard/term", data=selection)
+    assert chosen.status_code == 200
+    assert 'value="2024-2025" selected' in chosen.text
+    users.current = users.bob
+    assert 'value="2024-2025"' not in client.get("/dashboard").text
+    assert client.post("/dashboard/term", data=selection).status_code == 422
+
+
 def test_profile_page_and_save(setup) -> None:
     client, _, _ = setup
     page = client.get("/profile")
@@ -128,7 +146,13 @@ def test_busy_slot_in_the_past_is_422_but_ongoing_and_future_are_saved(setup) ->
         )
 
     old = post("2020-01-01T08:00", "2020-01-01T10:00")
-    assert old.status_code == 422 and "Lịch bận này đã kết thúc." in old.text
+    assert (
+        old.status_code == 422 and "Chỉ nhập lịch bận chưa diễn ra hoặc đang diễn ra." in old.text
+    )
+    assert 'value="2020-01-01T08:00"' in old.text
+    assert 'value="Thi"' in old.text
+    assert old.text.count('class="cq-busy-entry" open') == 1
+    assert old.text.index('class="cq-busy-entry" open') > old.text.index("Lịch học hằng tuần")
     yesterday = post("2026-11-17T08:00", "2026-11-17T10:00")
     assert yesterday.status_code == 422
     assert post("2026-11-18T08:00", "2026-11-18T10:00").status_code == 200  # ongoing
@@ -184,8 +208,10 @@ def test_timetable_fallback_routes(setup) -> None:
         },
     )
     assert "Đã lưu 1 buổi học" in saved.text
+    assert saved.headers["HX-Retarget"] == "#busy-slots"
+    assert "CTDL" in saved.text and "/delete" in saved.text
     nothing = client.post("/profile/timetable/parse", headers=HX, data={"text": "abc"})
-    assert nothing.status_code == 422 and "đang phát triển" in nothing.text
+    assert nothing.status_code == 422 and "Chưa đọc được lịch" in nothing.text
 
 
 def test_tracker_flow_conflict_partial_and_xss(setup) -> None:
