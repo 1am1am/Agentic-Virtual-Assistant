@@ -50,6 +50,7 @@ def test_publish_edit_cancel_one_card(staging, session_factory, make_user, freez
         old = _activity(db, now)
     with session_factory() as db:
         catalog.publish_activity(db, user, pending, None, [])
+        assert feed.entry_for(db, cfg, pending).state == "queued"
         assert feed.dispatch(session_factory, cfg, client) == 0
         db.rollback()
     assert not calls
@@ -148,6 +149,43 @@ def test_cancelled_before_drain_never_creates_card(staging, session_factory):
         assert feed.entry_for(db, cfg, activity_id).outcome == "cancelled_before_post"
 
 
+def test_audit_flags_missing_mapping_and_deleted_message_without_reposting(
+    staging, session_factory, freeze_now
+):
+    _, cfg, now, _ = staging
+    calls = []
+
+    def provider(request):
+        calls.append(request.method)
+        if request.method == "GET":
+            return httpx.Response(404, json={"code": 10008})
+        return httpx.Response(200, json={"id": "987"})
+
+    client = DiscordClient(cfg, httpx.MockTransport(provider))
+    with session_factory.begin() as db:
+        published = _activity(db, now)
+        missing = _activity(db, now)
+        hidden = _activity(db, now, status="pending_confirmation")
+        events.publish(db, ActivityPublished(activity_id=published, actor_user_id=None))
+    assert feed.dispatch(session_factory, cfg, client) == 1
+    with session_factory.begin() as db:
+        feed.audit_publications(db, cfg, None)
+        row = feed.entry_for(db, cfg, missing)
+        assert (row.state, row.outcome) == ("needs_review", "missing_mapping")
+        assert feed.entry_for(db, cfg, hidden) is None
+    freeze_now((now + timedelta(minutes=16)).isoformat())
+    assert feed.dispatch(session_factory, cfg, client) == 1
+    assert feed.dispatch(session_factory, cfg, client) == 0
+    assert calls == ["POST", "GET"]
+    with session_factory() as db:
+        row = feed.entry_for(db, cfg, published)
+        assert (row.state, row.outcome, row.message_id) == (
+            "needs_review",
+            "missing_message",
+            "987",
+        )
+
+
 def test_notice_form_postpones_and_updates_one_discord_card(
     staging, session_factory, make_user, csrf_for, freeze_now, monkeypatch, app
 ):
@@ -232,7 +270,11 @@ def test_notice_form_postpones_and_updates_one_discord_card(
             db,
             user,
             activity_id,
-            ActivityEdit(start_at=old_start + timedelta(days=2), start_has_time=True),
+            ActivityEdit(
+                start_at=old_start + timedelta(days=2),
+                start_has_time=True,
+                end_at=extraction.activities[0].notice.original_end_at + timedelta(days=2),
+            ),
             RevisionReason.SUBMITTER_EDIT,
         )
     assert feed.dispatch(session_factory, cfg, discord) == 1

@@ -4,7 +4,7 @@ import hashlib
 import json
 import logging
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from secrets import token_urlsafe
 from uuid import UUID, uuid4
 
@@ -64,7 +64,9 @@ def entry_for(
     return db.scalar(query.with_for_update() if lock else query)
 
 
-def _insert(db: Session, settings: Settings, activity_id: UUID) -> None:
+def _insert(
+    db: Session, settings: Settings, activity_id: UUID, *, missing_mapping: bool = False
+) -> None:
     db.execute(
         insert(DiscordFeedEntry)
         .values(
@@ -72,7 +74,8 @@ def _insert(db: Session, settings: Settings, activity_id: UUID) -> None:
             guild_id=settings.discord_guild_id,
             channel_id=settings.discord_feed_channel_id,
             activity_id=activity_id,
-            state="queued",
+            state="needs_review" if missing_mapping else "queued",
+            outcome="missing_mapping" if missing_mapping else None,
             due_at=timeutil.now(),
             attempts=0,
             generation=0,
@@ -80,6 +83,29 @@ def _insert(db: Session, settings: Settings, activity_id: UUID) -> None:
         )
         .on_conflict_do_nothing(index_elements=["guild_id", "channel_id", "activity_id"])
     )
+
+
+def audit_publications(
+    db: Session, settings: Settings, after: tuple[datetime, UUID] | None, *, limit: int = 100
+) -> tuple[datetime, UUID] | None:
+    """Flag missing mappings for review without automatically posting historical content."""
+    activation = settings.discord_feed_activated_at
+    if not feed_ready(settings) or activation is None:
+        return None
+    page = catalog.page_publication_ids(db, activation, after, limit=limit)
+    if not page:
+        return None
+    mapped = set(
+        db.scalars(
+            select(DiscordFeedEntry.activity_id).where(
+                *_target(settings), DiscordFeedEntry.activity_id.in_([aid for _, aid in page])
+            )
+        )
+    )
+    for _, activity_id in page:
+        if activity_id not in mapped:
+            _insert(db, settings, activity_id, missing_mapping=True)
+    return page[-1] if len(page) == limit else None
 
 
 def enqueue(db: Session, settings: Settings, event: FeedEvent) -> None:
@@ -114,6 +140,7 @@ class FeedWork:
     payload: dict
     fingerprint: str
     first_create: bool
+    verify_only: bool
 
 
 def _prepare(db: Session, settings: Settings, row: DiscordFeedEntry) -> FeedWork | None:
@@ -164,9 +191,7 @@ def _prepare(db: Session, settings: Settings, row: DiscordFeedEntry) -> FeedWork
             ],
         )
     fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
-    if row.message_id and row.fingerprint == fingerprint:
-        row.state, row.due_at = "posted", now + RESCAN_INTERVAL
-        return None
+    verify_only = bool(row.message_id and row.fingerprint == fingerprint)
     row.claim = uuid4()
     row.lease_until = now + CLAIM_TTL
     row.attempts += 1
@@ -183,6 +208,7 @@ def _prepare(db: Session, settings: Settings, row: DiscordFeedEntry) -> FeedWork
         payload,
         fingerprint,
         first_create,
+        verify_only,
     )
 
 
@@ -211,22 +237,36 @@ def _record(db: Session, item: FeedWork, result: Result) -> None:
     row.claim = row.lease_until = None
     now = timeutil.now()
     returned_id = result.body.get("id")
-    if 200 <= result.status < 300 and (item.message_id or snowflake(returned_id)):
+    valid_response = (
+        returned_id == item.message_id
+        if item.verify_only
+        else (item.message_id is not None or snowflake(returned_id))
+    )
+    if 200 <= result.status < 300 and valid_response:
         changed = row.generation != item.generation
         row.message_id = item.message_id or returned_id
         row.fingerprint = item.fingerprint
         row.state, row.outcome, row.attempts = ("queued" if changed else "posted"), "ok", 0
         row.due_at = now if changed else now + RESCAN_INTERVAL
         return
-    if item.first_create and result.status == 429:
-        row.first_create_at = None
-    transient = result.status in {0, 429} or result.status >= 500 or 200 <= result.status < 300
+    if result.status == 429:
+        if item.first_create:
+            row.first_create_at = None
+        row.attempts -= 1
+        row.state, row.outcome = "queued", "rate_limited"
+        row.due_at = now + timedelta(seconds=max(1, result.retry_after or 5))
+        return
+    transient = result.status == 0 or result.status >= 500 or 200 <= result.status < 300
     if transient and row.attempts < MAX_ATTEMPTS:
         delay = max(5, min(86400, result.retry_after or 0), 2**row.attempts)
         row.state, row.outcome = "queued", "temporary"
         row.due_at = now + timedelta(seconds=delay)
         return
-    row.state, row.outcome = "needs_review", f"http_{result.status}"
+    missing = item.message_id and result.status == 404 and result.body.get("code") == 10008
+    row.state, row.outcome = (
+        "needs_review",
+        "missing_message" if missing else f"http_{result.status}",
+    )
     logger.warning("Discord feed entry needs review (ref=%s status=%s)", row.id, result.status)
 
 
@@ -244,7 +284,9 @@ def dispatch(
             break
         if item is None:
             continue
-        if item.message_id:
+        if item.verify_only:
+            result = client.request("GET", f"/channels/{item.channel}/messages/{item.message_id}")
+        elif item.message_id:
             result = client.edit(item.channel, item.message_id, item.payload)
         else:
             result = client.send(item.channel, item.payload, item.nonce)

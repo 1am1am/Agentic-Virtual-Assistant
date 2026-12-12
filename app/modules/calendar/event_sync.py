@@ -160,15 +160,19 @@ def build_event_body(
     if activity.registration_deadline is not None:
         deadline = to_local(links.as_utc(activity.registration_deadline))
         details = f"Hạn đăng ký: {deadline:%H:%M %d/%m/%Y}\n{details}"
-    description = f"{POSTPONED_NOTE_VI}\n{details}" if activity.schedule_postponed else details
-    minutes = reminder_rules.to_override_minutes(
-        list(rules), start_local=start_local, all_day=all_day
+    minutes = (
+        []
+        if activity.schedule_postponed
+        else reminder_rules.to_override_minutes(
+            list(rules), start_local=start_local, all_day=all_day
+        )
     )
     body: dict[str, Any] = {
         "summary": links.event_title(activity, session),
-        "description": description,
+        "description": details,
         "start": start,
         "end": end,
+        "transparency": "transparent" if activity.schedule_postponed else "opaque",
         "reminders": {
             "useDefault": False,
             "overrides": [{"method": "popup", "minutes": m} for m in minutes],
@@ -184,6 +188,9 @@ def build_event_body(
     location = links.event_location(activity, session)
     if location:
         body["location"] = location
+    if activity.schedule_postponed:
+        _decorate(body, "Tạm hoãn", POSTPONED_NOTE_VI)
+        _private(body)["cq_postponed"] = "1"
     return body
 
 
@@ -253,6 +260,8 @@ def with_change_notice(
         note = f"🔔 Cập nhật {to_local(changed_at):%H:%M %d/%m} — " + "; ".join(parts)
     elif old_private.get(NOTICE_KEY):
         tag, note = old_private.get(NOTICE_TAG_KEY, CHANGED_TIME_TAG_VI), old_private[NOTICE_KEY]
+    elif old_private.get("cq_postponed"):
+        tag, note = "Có lịch mới", "Hoạt động đã có lịch mới. Xem thời gian trên sự kiện."
     else:
         return body
     noted = json.loads(json.dumps(body))
@@ -376,7 +385,7 @@ def reconcile(
             if link is None:  # never create an event for an activity that is already cancelled
                 continue
             body = mark_cancelled(body)
-        elif link is not None and link.pushed_hash is not None:
+        elif not activity.schedule_postponed and link is not None and link.pushed_hash is not None:
             body = with_change_notice(body, link.body, changed_at)
         digest = content_hash(body)
         if link is None:

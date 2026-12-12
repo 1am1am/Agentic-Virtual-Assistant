@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from threading import Lock
 from types import MappingProxyType
@@ -59,6 +59,7 @@ from app.modules.catalog.config import load_dedup_config as load_dedup_config
 from app.modules.catalog.dedup import (
     _decide_scored_pair,
     _decide_with_thresholds,
+    _DedupPolicyResult,
     _local_day,
     _similarity_with_config,
     decide,
@@ -67,6 +68,7 @@ from app.modules.catalog.dedup import (
 )
 from app.modules.catalog.embeddings import embed_activity
 from app.modules.catalog.events import _build_activity_cancelled, _build_activity_changed
+from app.modules.catalog.feed_audit import page_publication_ids as page_publication_ids
 from app.modules.catalog.fields import classify_changes
 from app.modules.catalog.merge import (
     _format_conflict_display,
@@ -1080,14 +1082,47 @@ def _content_changes(existing: ActivityDTO, projected: ActivityDTO) -> list[Fiel
     return changes
 
 
-def _edit_supplies_schedule(edit: ActivityEdit) -> bool:
-    """Return True when an ActivityEdit supplies a concrete upcoming schedule."""
-    if "start_at" in edit.model_fields_set and edit.start_at is not None:
+_SCHEDULE_FIELDS = frozenset({ActivityField.START, ActivityField.END, ActivityField.SESSIONS})
+
+
+def _can_resume_schedule(
+    existing: ActivityDTO,
+    projected: ActivityDTO,
+    *,
+    accepted_fields: frozenset[ActivityField] = frozenset(),
+    confirmed_schedule: bool = False,
+) -> bool:
+    """Resume a held schedule only after explicit confirmation or a trusted change in time."""
+    if existing.status != ActivityStatus.PUBLISHED or not existing.schedule_postponed:
+        return False
+    slots = (projected, *projected.sessions)
+    if not any(slot.start_at is not None for slot in slots) or any(
+        slot.start_at is not None and slot.end_at is not None and slot.end_at < slot.start_at
+        for slot in slots
+    ):
+        return False
+    if confirmed_schedule:
         return True
-    return bool(
-        "sessions" in edit.model_fields_set
-        and edit.sessions
-        and any(session.start_at is not None for session in edit.sessions)
+    if projected.start_at is not None and (
+        (ActivityField.START in accepted_fields and projected.start_at != existing.start_at)
+        or (
+            ActivityField.END in accepted_fields
+            and projected.end_at is not None
+            and projected.end_at != existing.end_at
+        )
+    ):
+        return True
+    if ActivityField.SESSIONS not in accepted_fields:
+        return False
+    old_starts = {session.start_at for session in existing.sessions}
+    old_ranges = {(session.start_at, session.end_at) for session in existing.sessions}
+    return any(
+        session.start_at is not None
+        and (
+            session.start_at not in old_starts
+            or (session.end_at is not None and (session.start_at, session.end_at) not in old_ranges)
+        )
+        for session in projected.sessions
     )
 
 
@@ -1177,8 +1212,13 @@ def _apply_activity_changes(
             _raise_edit_error(
                 io, "Lịch đang lưu chưa hợp lệ. Hãy công bố lịch mới.", ActivityField.START
             )
-    clears_postponed = existing.schedule_postponed and (
-        resume_postponed or _edit_supplies_schedule(clean_edit)
+    clears_postponed = _can_resume_schedule(
+        existing,
+        projected,
+        accepted_fields=frozenset(change.field for change in changes)
+        if actor_id is not None
+        else frozenset(),
+        confirmed_schedule=resume_postponed,
     )
     if not changes and not clears_postponed:
         return None
@@ -1198,7 +1238,7 @@ def _apply_activity_changes(
         timestamp,
         actor_id,
         revision_reason,
-        resumed=clears_postponed and (resume_postponed or not changes),
+        resumed=clears_postponed,
     )
     event = _build_activity_changed(requested_id, result, actor_id)
     # All input/content/history/event validation is complete before ORM mutations.
@@ -1214,10 +1254,6 @@ def _apply_activity_changes(
             timestamp,
         )
     else:
-        if not resume_postponed:
-            sources = dict(existing.field_sources)
-            sources[ActivityField.START] = ValueSource.USER
-            parent.field_sources = {field.value: source.value for field, source in sources.items()}
         parent.updated_at = timestamp
     if clears_postponed and hasattr(parent, "schedule_postponed"):
         parent.schedule_postponed = False
@@ -1532,10 +1568,9 @@ def set_postponed(
     raw_sources = snap["field_sources"]
     if not isinstance(raw_sources, Mapping):
         raise TypeError("Persisted field_sources must be a mapping")
-    sources = {
-        ActivityField(field).value: ValueSource(source).value
-        for field, source in raw_sources.items()
-    }
+    for field, source in raw_sources.items():
+        ActivityField(field)
+        ValueSource(source)
     timestamp = io.now_fn()
     if not isinstance(timestamp, datetime):
         raise TypeError("now_fn must return a timezone-aware UTC datetime")
@@ -1576,8 +1611,6 @@ def set_postponed(
 
     parent.schedule_postponed = True
     parent.updated_at = timestamp
-    sources[ActivityField.START.value] = val_source.value
-    parent.field_sources = sources
     _stage_revision(db, models, revision)
     if models.server_defaults:
         db.flush()
@@ -2020,6 +2053,13 @@ def merge_into(
         target_row, sessions=sessions[into_id], source_urls=urls[into_id], overall_basis=None
     )
     projected, changes, confirmed = _project_merge_choices(existing, source, choices)
+    clears_postponed = _can_resume_schedule(
+        existing,
+        projected,
+        accepted_fields=frozenset(
+            change.field for change in changes if choices.get(change.field) == "new"
+        ),
+    )
     timestamp = io.now_fn()
     if not isinstance(timestamp, datetime):
         raise TypeError("now_fn must return a timezone-aware UTC datetime")
@@ -2036,6 +2076,7 @@ def merge_into(
             timestamp,
             actor,
             RevisionReason.MERGE,
+            resumed=clears_postponed,
         )
         changed = _build_activity_changed(into_id, result, actor)
     merged = ActivityMerged(from_activity_id=from_id, into_activity_id=into_id, actor_user_id=actor)
@@ -2046,6 +2087,8 @@ def merge_into(
         _stage_content_edit(
             db, models, target_row, sessions[into_id], existing, projected, changes, timestamp
         )
+    if clears_postponed:
+        target_row.schedule_postponed = False
     if sources != existing.field_sources:
         target_row.field_sources = {field.value: value.value for field, value in sources.items()}
         target_row.updated_at = timestamp
@@ -2132,6 +2175,36 @@ def _build_revision(
     return revision, result
 
 
+def _resume_schedule_changes(
+    existing: ActivityDTO,
+    projected: ActivityDTO,
+    changes: Sequence[FieldChange],
+    displays: Sequence[FieldChange],
+    field_labels: Mapping[ActivityField, str],
+) -> tuple[list[FieldChange], list[FieldChange]]:
+    """Audit the transition separately from content writes and field provenance."""
+    start_payload = _field_payload(projected, ActivityField.START)
+    start_display = (
+        _format_conflict_display(ActivityField.START, start_payload, field_labels)
+        if projected.start_at is not None
+        else "Xem lịch từng buổi"
+    )
+    change = FieldChange(
+        field=ActivityField.START,
+        old={"schedule_postponed": True, **_field_payload(existing, ActivityField.START)},
+        new=start_payload,
+    )
+    display = FieldChange(
+        field=ActivityField.START,
+        old="Tạm hoãn · Chưa công bố thời gian mới",
+        new=f"Đã gỡ hoãn · {start_display}",
+    )
+    return (
+        [change, *(item for item in changes if item.field != ActivityField.START)],
+        [display, *(item for item in displays if item.field != ActivityField.START)],
+    )
+
+
 def _prepare_edit_revision(
     models: _CatalogModelsBundle,
     io: _CatalogMutationIO,
@@ -2159,29 +2232,9 @@ def _prepare_edit_revision(
         for change in changes
     ]
     if resumed:
-        # Keep this transition separate from content so unchanged sources are retained.
-        start_payload = _field_payload(projected, ActivityField.START)
-        changes = [
-            FieldChange(
-                field=ActivityField.START,
-                old={"schedule_postponed": True, **_field_payload(existing, ActivityField.START)},
-                new=start_payload,
-            ),
-            *(change for change in changes if change.field != ActivityField.START),
-        ]
-        resume_display = (
-            _format_conflict_display(ActivityField.START, start_payload, io.field_labels)
-            if projected.start_at is not None
-            else "Xem lịch từng buổi"
+        changes, display_changes = _resume_schedule_changes(
+            existing, projected, changes, display_changes, io.field_labels
         )
-        display_changes = [
-            FieldChange(
-                field=ActivityField.START,
-                old="Tạm hoãn · Chưa công bố thời gian mới",
-                new=f"Đã gỡ hoãn · {resume_display}",
-            ),
-            *(change for change in display_changes if change.field != ActivityField.START),
-        ]
     return _build_revision(
         models,
         io,
@@ -2477,8 +2530,12 @@ def _apply_notice(
         set_cancelled(db, None, target.id, raw_id)
         status = ActivityStatus.CANCELLED
         fields = [ActivityField.STATUS]
-    elif not conflict and kind == NoticeKind.POSTPONED and activity.start_at is not None:
-        if activity.sessions or db.scalar(
+    elif not conflict and kind == NoticeKind.POSTPONED:
+        if activity.start_at is None:
+            revision = set_postponed(db, None, target.id, raw_id)
+            if revision is not None:
+                fields = [change.field for change in revision.changes]
+        elif activity.sessions or db.scalar(
             select(func.count())
             .select_from(runtime.models.ActivitySession)
             .where(runtime.models.ActivitySession.activity_id == target.id)
@@ -2549,25 +2606,20 @@ def _stage_notice_schedule(
                 new=_format_conflict_display(field, new_json, io.field_labels),
             )
         )
-    was_postponed = _read_schedule_postponed(target)
-    if not changes and not was_postponed:
+    content_changes = changes
+    clears_postponed = False
+    if _read_schedule_postponed(target):
+        existing = _activity_dto_from_row(target, sessions=[], source_urls=[], overall_basis=None)
+        projected = existing.model_copy(
+            update={name: value for group in proposed.values() for name, value in group.items()}
+        )
+        clears_postponed = _can_resume_schedule(existing, projected, confirmed_schedule=True)
+        if clears_postponed:
+            changes, display_changes = _resume_schedule_changes(
+                existing, projected, changes, display_changes, io.field_labels
+            )
+    if not changes:
         return []
-    if not changes and was_postponed:
-        new_start_json = _to_json_value(proposed[ActivityField.START])
-        changes.append(
-            FieldChange(
-                field=ActivityField.START,
-                old={"schedule_postponed": True},
-                new=new_start_json,
-            )
-        )
-        display_changes.append(
-            FieldChange(
-                field=ActivityField.START,
-                old="Tạm hoãn · Chưa công bố thời gian mới",
-                new=_format_conflict_display(ActivityField.START, new_start_json, io.field_labels),
-            )
-        )
     revision, result = _build_revision(
         models,
         io,
@@ -2581,11 +2633,11 @@ def _stage_notice_schedule(
         source_raw_announcement_id=raw_id,
     )
     sources = dict(target.field_sources)
-    for change in changes:
+    for change in content_changes:
         for key, value in proposed[change.field].items():
             setattr(target, key, value)
         sources[change.field.value] = ValueSource.AI.value
-    if was_postponed and hasattr(target, "schedule_postponed"):
+    if clears_postponed:
         target.schedule_postponed = False
     target.field_sources = sources
     target.updated_at = timestamp
@@ -2659,7 +2711,12 @@ def upsert_from_extraction(
         if get_settings().text_embeddings_provider == "gemini"
         else None
     )
-    incoming, features, rows, scored, unique_url = _rank_upsert_candidates(
+    batch_raw_id = (
+        raw_announcement_id
+        if batch_activity_count is not None and batch_activity_count > 1
+        else None
+    )
+    incoming, features, rows, scored, unique_url, siblings = _rank_upsert_candidates(
         db,
         runtime,
         upsert_io,
@@ -2670,6 +2727,7 @@ def upsert_from_extraction(
         timestamp,
         fallback_on_missing_embedding=True,
         batch_activity_count=batch_activity_count,
+        batch_raw_id=batch_raw_id,
     )
     best = (
         min(scored, key=lambda item: (_DECISION_PRIORITY[item[2]], -item[1].total, item[0]))
@@ -2693,6 +2751,8 @@ def upsert_from_extraction(
                 canonical_url,
                 raw_announcement_id,
                 timestamp,
+                incoming=incoming,
+                batch_raw_id=batch_raw_id,
                 submitter_user_id=submitter_user_id,
                 similarity=best[1],
             )
@@ -2704,7 +2764,9 @@ def upsert_from_extraction(
         if selected_identity["status"] == ActivityStatus.PENDING_CONFIRMATION:
             if submitter_user_id is None or selected_identity["created_by"] != submitter_user_id:
                 raise RuntimeError("SAME update target changed; retry integration is pending")
-            if not (canonical_url and canonical_url == selected.canonical_url):
+            if selected.activity_id not in siblings and not (
+                canonical_url and canonical_url == selected.canonical_url
+            ):
                 downgrade_pending_same = True
         if not downgrade_pending_same:
             return _upsert_published_scalar_same(
@@ -2720,6 +2782,7 @@ def upsert_from_extraction(
                 timestamp,
                 submitter_user_id=submitter_user_id,
                 url_shortcut_eligible=unique_url,
+                batch_raw_id=batch_raw_id,
             )
     if not downgrade_pending_same:
         # Privacy guard (Plan 4A): never show another user's PENDING_REVIEW activity as POSSIBLE.
@@ -2836,7 +2899,7 @@ def create_manual_activity(
         if use_embeddings
         else None
     )
-    _, _, rows, scored, _ = _rank_upsert_candidates(
+    _, _, rows, scored, _, _ = _rank_upsert_candidates(
         db,
         runtime,
         upsert_io,
@@ -2919,6 +2982,74 @@ def create_manual_activity(
     return outcome
 
 
+def _only_batch_source_ids(
+    db: Session, models: _CatalogModelsBundle, activity_ids: set[UUID], raw_id: UUID | None
+) -> set[UUID]:
+    """Find candidates whose only source link is to this multi-activity announcement."""
+    if raw_id is None or not activity_ids:
+        return set()
+    link = models.ActivitySourceLink
+    return set(
+        db.scalars(
+            select(link.activity_id)
+            .where(link.activity_id.in_(activity_ids))
+            .group_by(link.activity_id)
+            .having(func.bool_and(link.raw_announcement_id == raw_id))
+        )
+    )
+
+
+def _batch_match_decision(
+    incoming: DedupFeatures, candidate: Any, decision: DuplicateDecision, *, same_batch: bool
+) -> DuplicateDecision:
+    """Only a classifier-confirmed, exact title and schedule can merge batch siblings."""
+    if not same_batch or (
+        decision == DuplicateDecision.SAME
+        and incoming.title.strip().lower() == candidate.title.strip().lower()
+        and incoming.start_at == candidate.start_at
+        and incoming.end_at == candidate.end_at
+    ):
+        return decision
+    return DuplicateDecision.DIFFERENT
+
+
+def _score_extraction_match(
+    upsert_io: _CatalogUpsertIO,
+    incoming: DedupFeatures,
+    candidate: DedupFeatures,
+    *,
+    url_shortcut_eligible: bool,
+    same_batch: bool,
+) -> _DedupPolicyResult:
+    """Apply the same URL, embedding fallback and batch rules at ranking and under lock."""
+    same_url = bool(incoming.canonical_url and incoming.canonical_url == candidate.canonical_url)
+    match = _decide_scored_pair(
+        _similarity_with_config(incoming, candidate, upsert_io.config),
+        same_url=same_url and url_shortcut_eligible,
+        dates_disjoint=_baseline_dates_disjoint(incoming, candidate),
+        config=upsert_io.config,
+    )
+    decision = _batch_match_decision(incoming, candidate, match.decision, same_batch=same_batch)
+    return replace(match, decision=decision) if decision != match.decision else match
+
+
+def _recheck_batch_match(
+    db: Session,
+    models: _CatalogModelsBundle,
+    parent: Any,
+    incoming: DedupFeatures,
+    batch_raw_id: UUID | None,
+) -> bool:
+    """Refresh provenance and exact identity after locking the target, before any write."""
+    same_batch = parent.id in _only_batch_source_ids(db, models, {parent.id}, batch_raw_id)
+    if (
+        _batch_match_decision(incoming, parent, DuplicateDecision.SAME, same_batch=same_batch)
+        != DuplicateDecision.SAME
+    ):
+        raise RuntimeError("SAME update target changed; retry integration is pending")
+    return same_batch
+
+
 def _rank_upsert_candidates(
     db: Session,
     runtime: _CatalogReadRuntime,
@@ -2931,12 +3062,14 @@ def _rank_upsert_candidates(
     *,
     fallback_on_missing_embedding: bool,
     batch_activity_count: int | None = None,
+    batch_raw_id: UUID | None = None,
 ) -> tuple[
     DedupFeatures,
     list[DedupFeatures],
     list[Any],
     list[tuple[UUID, SimilarityBreakdown, DuplicateDecision]],
     bool,
+    set[UUID],
 ]:
     """Rank visible candidates under the same-key transaction lock.
 
@@ -3033,30 +3166,30 @@ def _rank_upsert_candidates(
         )
         == 1
     )
+    siblings = _only_batch_source_ids(db, runtime.models, identities, batch_raw_id)
     scored = []
     for feature in features:
         feature = feature.model_copy(update={"session_starts": starts[feature.activity_id]})
-        pair = _similarity_with_config(incoming, feature, upsert_io.config)
-        same_url = bool(canonical_url and canonical_url == feature.canonical_url)
-        dates_disjoint = _baseline_dates_disjoint(incoming, feature)
         if fallback_on_missing_embedding:
-            match = _decide_scored_pair(
-                pair,
-                same_url=same_url and unique_url,
-                dates_disjoint=dates_disjoint,
-                config=upsert_io.config,
+            match = _score_extraction_match(
+                upsert_io,
+                incoming,
+                feature,
+                url_shortcut_eligible=unique_url,
+                same_batch=feature.activity_id in siblings,
             )
             breakdown, decision = match.similarity, match.decision
         else:
+            pair = _similarity_with_config(incoming, feature, upsert_io.config)
             breakdown = pair.breakdown
             decision = _decide_with_thresholds(
                 breakdown,
-                same_url=same_url,
-                dates_disjoint=dates_disjoint,
+                same_url=bool(canonical_url and canonical_url == feature.canonical_url),
+                dates_disjoint=_baseline_dates_disjoint(incoming, feature),
                 thresholds=upsert_io.config.thresholds,
             )
         scored.append((feature.activity_id, breakdown, decision))
-    return incoming, features, rows, scored, unique_url
+    return incoming, features, rows, scored, unique_url, siblings
 
 
 def _upsert_published_scalar_same(
@@ -3073,6 +3206,7 @@ def _upsert_published_scalar_same(
     submitter_user_id: UUID | None = None,
     *,
     url_shortcut_eligible: bool = False,
+    batch_raw_id: UUID | None = None,
 ) -> UpsertOutcome:
     """Lock/re-score the selected target and stage a validated SAME AI plan.
 
@@ -3106,10 +3240,11 @@ def _upsert_published_scalar_same(
         or (identity["created_by"] is not None and not isinstance(identity["created_by"], UUID))
     ):
         raise RuntimeError("SAME update target changed; retry integration is pending")
+    is_sibling = _recheck_batch_match(db, models, parent, incoming, batch_raw_id)
     if identity["status"] == ActivityStatus.PENDING_CONFIRMATION:
         if submitter_user_id is None or identity["created_by"] != submitter_user_id:
             raise RuntimeError("SAME update target changed; retry integration is pending")
-        if not (canonical_url and canonical_url == parent.canonical_url):
+        if not is_sibling and not (canonical_url and canonical_url == parent.canonical_url):
             raise RuntimeError("SAME update integration is pending: pending target lifecycle")
     if identity["status"] == ActivityStatus.PENDING_REVIEW:
         # Cross-source or repeat SAME match on a PENDING_REVIEW activity: record the new source link
@@ -3181,24 +3316,41 @@ def _upsert_published_scalar_same(
         candidate, [item["start_at"] for item in snapshots if item["start_at"] is not None]
     )
     same_url = bool(canonical_url and canonical_url == feature.canonical_url)
-    match = _decide_scored_pair(
-        _similarity_with_config(incoming, feature, upsert_io.config),
-        same_url=same_url and url_shortcut_eligible,
-        dates_disjoint=_baseline_dates_disjoint(incoming, feature),
-        config=upsert_io.config,
+    match = _score_extraction_match(
+        upsert_io,
+        incoming,
+        feature,
+        url_shortcut_eligible=url_shortcut_eligible,
+        same_batch=is_sibling,
     )
     if match.decision != DuplicateDecision.SAME:
         raise RuntimeError("SAME update target changed; retry integration is pending")
     projected, changes, conflicts, displays = _plan_scalar_same(
         existing, clean, same_url=same_url, field_labels=io.field_labels
     )
+    audit_changes = changes
+    clears_postponed = (
+        same_url
+        and url_shortcut_eligible
+        and not (clean.needs_user_confirmation or clean.is_cancellation_notice)
+        and not any(
+            item.field in _SCHEDULE_FIELDS for item in (*clean.uncertain_fields, *conflicts)
+        )
+        and _can_resume_schedule(
+            existing, projected, accepted_fields=frozenset(change.field for change in changes)
+        )
+    )
+    if clears_postponed:
+        audit_changes, displays = _resume_schedule_changes(
+            existing, projected, changes, displays, io.field_labels
+        )
     revision, event = None, None
     if changes:
         revision, result = _build_revision(
             models,
             io,
             target_id,
-            changes,
+            audit_changes,
             displays,
             timestamp,
             None,
@@ -3214,7 +3366,7 @@ def _upsert_published_scalar_same(
         status=ActivityStatus(parent.status),
         candidate_activity_id=None,
         similarity=match.similarity,
-        changed_fields=[change.field for change in changes],
+        changed_fields=[change.field for change in audit_changes],
         conflicts=deepcopy(conflicts),
         cancellation_conflict=False,
         needs_user_confirmation=(
@@ -3273,6 +3425,8 @@ def _upsert_published_scalar_same(
         if any(change.field in (ActivityField.TITLE, ActivityField.SUMMARY) for change in changes):
             parent.embedding = None
         _stage_revision(db, models, revision)
+    if clears_postponed:
+        parent.schedule_postponed = False
     parent.last_retrieved_at = timestamp
     db.flush()
     if event is not None:
@@ -3658,6 +3812,8 @@ def _upsert_pending_review_same(
     raw_id: UUID,
     timestamp: datetime,
     *,
+    incoming: DedupFeatures,
+    batch_raw_id: UUID | None,
     submitter_user_id: UUID | None,
     similarity: SimilarityBreakdown,
 ) -> UpsertOutcome:
@@ -3672,6 +3828,7 @@ def _upsert_pending_review_same(
     ).one_or_none()
     if parent is None:
         _raise_activity_not_found(runtime)
+    _recheck_batch_match(db, models, parent, incoming, batch_raw_id)
     if ActivityStatus(parent.status) != ActivityStatus.PENDING_REVIEW:
         return UpsertOutcome(
             decision=DuplicateDecision.SAME,

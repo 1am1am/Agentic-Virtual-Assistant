@@ -33,6 +33,10 @@ DUPLICATE_VI = "Fanpage này đã có trong danh sách."
 TOO_MANY_VI = f"Danh sách đã đủ {MAX_PAGES} fanpage. Xóa bớt trang không còn dùng trước khi thêm."
 NOT_FOUND_VI = "Fanpage này không có trong danh sách."
 NO_FILE_VI = "Chưa có tệp danh sách fanpage của crawler trên máy chủ (CRAWLER_PAGES_FILE)."
+UNREADABLE_VI = (
+    "Không đọc hoặc ghi được tệp danh sách fanpage trên máy chủ (CRAWLER_PAGES_FILE): "
+    "đường dẫn là một thư mục hoặc ứng dụng không có quyền. Người quản trị máy chủ cần sửa tệp này."
+)
 
 _HOSTS = {"facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com", "fb.com"}
 _NAME = re.compile(r"^[A-Za-z0-9.\-]{2,80}$")
@@ -178,12 +182,26 @@ def pages_file(configured: str = "") -> Path:
     return Path(configured) if configured.strip() else REPO_PAGES_FILE
 
 
-def read_fanpages(path: Path) -> list[Fanpage] | None:
-    """[file] The fanpages of `path`, or None when the file does not exist."""
+@dataclass(frozen=True)
+class FanpageFile:
+    """What /admin/crawler shows: the fanpages, or why the file cannot be used (Vietnamese)."""
+
+    pages: list[Fanpage] | None
+    problem_vi: str | None = None
+
+
+def read_fanpages(path: Path) -> FanpageFile:
+    """[file] The fanpages of `path`; a missing or unusable file is reported, never raised.
+
+    A single-file bind mount whose host file did not exist makes Docker create a DIRECTORY there,
+    and a file owned by another user cannot be read: both used to end in a 500 page (2026-12-12).
+    """
     try:
-        return parse_pages(path.read_text(encoding="utf-8"))
+        return FanpageFile(parse_pages(path.read_text(encoding="utf-8")))
     except FileNotFoundError:
-        return None
+        return FanpageFile(None, NO_FILE_VI)
+    except (OSError, UnicodeDecodeError):
+        return FanpageFile(None, UNREADABLE_VI)
 
 
 def _rewrite(path: Path, change: object) -> None:
@@ -193,8 +211,13 @@ def _rewrite(path: Path, change: object) -> None:
             handle = path.open("r+", encoding="utf-8")
         except FileNotFoundError as exc:
             raise ValidationError(NO_FILE_VI) from exc
+        except OSError as exc:
+            raise ValidationError(UNREADABLE_VI) from exc
         with handle:
-            new_text = change(handle.read())  # type: ignore[operator]
+            try:
+                new_text = change(handle.read())  # type: ignore[operator]
+            except UnicodeDecodeError as exc:
+                raise ValidationError(UNREADABLE_VI) from exc
             handle.seek(0)
             handle.write(new_text)
             handle.truncate()

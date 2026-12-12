@@ -31,8 +31,8 @@ def staging(app_settings, freeze_now, session_factory, monkeypatch):
         }
     )
     monkeypatch.setattr(events, "_subscribers", {})
+    monkeypatch.setattr(events, "_transactional_subscribers", {})
     monkeypatch.setattr(handlers, "get_settings", lambda: cfg)
-    monkeypatch.setattr(handlers, "get_session_factory", lambda: session_factory)
     monkeypatch.setattr(web, "get_session_factory", lambda: session_factory)
     monkeypatch.setattr(deps, "get_session_factory", lambda: session_factory)
     app = create_app(cfg)
