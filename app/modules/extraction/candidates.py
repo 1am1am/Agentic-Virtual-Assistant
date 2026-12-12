@@ -177,6 +177,7 @@ _NAME_LABEL = re.compile(
     re.I,
 )
 _TABLE_TITLE = re.compile(r"^\|\s*(?:\d+\s*\|\s*)?(?P<name>[^|]+?)\s*\|")
+_BRACKETED_HEADLINE = re.compile(r"\[\s*([^\[\]\n]{4,200}?)\s*\]")
 _TITLE_ALIAS = re.compile(r'(?:\[([^\]\n]{4,170})\]|["“]([^"”\n]{4,170})["”])')
 MAX_TITLES = 24
 
@@ -297,12 +298,28 @@ def _title(row: SourceSpan, primary: bool) -> SourceSpan | None:
         primary = False
     bullet = _STRIP_BULLET.match(text)
     offset = bullet.end() if bullet else 0
-    prefix = _TITLE_PREFIX.match(text[offset:])
-    if prefix:
-        offset += prefix.end()
-    if notice_prefix := _TITLE_NOTICE_PREFIX.match(text[offset:]):
-        offset += notice_prefix.end()
+    # A Facebook headline "[XUÂN TÌNH NGUYỆN 2027 | MẶT TRẬN TOÁN - TIN HỌC]" or "HỒI ỨC CHIẾN SỰ |
+    # BẠN ĐÃ SẴN SÀNG ...?": without this the post had no title candidate, Jev could not name
+    # the activity and the post failed three times (2026-12-12). Table rows start with "|".
+    bracketed = False
+    if (
+        primary
+        and "|" in text[offset:]
+        and not text.lstrip().startswith("|")
+        and (whole := _BRACKETED_HEADLINE.fullmatch(text[offset:].rstrip()))
+    ):
+        offset += whole.start(1)
+        text = text[: offset + len(whole.group(1))]
+        bracketed = True
+    if not bracketed:
+        prefix = _TITLE_PREFIX.match(text[offset:])
+        if prefix:
+            offset += prefix.end()
+        if notice_prefix := _TITLE_NOTICE_PREFIX.match(text[offset:]):
+            offset += notice_prefix.end()
     body = text[offset:]
+    if primary and not bracketed and "|" in body and not text.lstrip().startswith("|"):
+        body = body[: body.index("|")].rstrip(" \t-–—")
     if (
         not body
         or _TITLE_SECTION.fullmatch(body)
@@ -320,7 +337,7 @@ def _title(row: SourceSpan, primary: bool) -> SourceSpan | None:
             )
         )
         or CLOCK_PATTERN.match(body)
-        or "|" in body
+        or ("|" in body and not bracketed)
     ):
         return None
     stop = _TITLE_END.search(body)

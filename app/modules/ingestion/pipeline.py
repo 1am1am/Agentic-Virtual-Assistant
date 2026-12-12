@@ -74,6 +74,11 @@ def _open_pipeline_session() -> Session:
     return get_session_factory()()
 
 
+# Failures worth retrying (the AI or the database may answer next time); any other failure is final.
+EXTRACTION_ERROR_VI = "Đã xảy ra lỗi khi trích xuất thông báo. Vui lòng thử lại."
+SAVE_ERROR_VI = "Không thể lưu hoạt động này do lỗi hệ thống."
+
+
 def row_to_raw_dto(row: RawAnnouncement) -> RawAnnouncementDTO:
     """Convert a `RawAnnouncement` ORM row to `RawAnnouncementDTO`."""
     return RawAnnouncementDTO(
@@ -441,7 +446,7 @@ def process_raw_announcement_in_session(
             PipelineOutcome(
                 kind=PipelineOutcomeKind.FAILED,
                 activity_id=None,
-                message_vi="Đã xảy ra lỗi khi trích xuất thông báo. Vui lòng thử lại.",
+                message_vi=EXTRACTION_ERROR_VI,
             ).model_dump(mode="json")
         ]
         db.flush()
@@ -608,7 +613,7 @@ def process_raw_announcement_in_session(
                 PipelineOutcome(
                     kind=PipelineOutcomeKind.FAILED,
                     activity_id=None,
-                    message_vi="Không thể lưu hoạt động này do lỗi hệ thống.",
+                    message_vi=SAVE_ERROR_VI,
                 )
             )
 

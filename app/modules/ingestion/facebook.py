@@ -52,6 +52,7 @@ from pydantic import (
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+import app.modules.extraction.service as _extraction_service
 from app.contracts.enums import (
     ConfidenceLevel,
     FetchStatus,
@@ -524,6 +525,40 @@ def _release_for_retry(db: Session, raw_id: UUID, config: QueueConfig) -> None:
     db.flush()
 
 
+def _is_transient(message: str | None) -> bool:
+    """[pure] True when a failed post is worth another attempt (AI busy, unexpected error).
+
+    A failure with any other reason (no activity name, nothing valid to extract) gives the same
+    result again, since the AI answer is cached: retrying only burns the attempts (2026-12-12).
+
+    >>> _is_transient("Hệ thống AI đang bận, vui lòng thử lại sau."), _is_transient(None)
+    (True, True)
+    >>> _is_transient("AI nhận ra đây là thông báo hoạt động nhưng không xác định được tên hoạt động.")
+    False
+    """
+    # Read at call time: `pipeline` imports this module's package while it initializes.
+    transient = {
+        _extraction_service.AI_BUSY_VI,
+        _pipeline.EXTRACTION_ERROR_VI,
+        _pipeline.SAVE_ERROR_VI,
+    }
+    return message is None or message in transient
+
+
+def _first_message(outcome: object) -> str | None:
+    """[pure] The Vietnamese message of the first pipeline outcome, for a log line.
+
+    >>> _first_message([{"kind": "failed", "message_vi": "Hệ thống AI đang bận."}])
+    'Hệ thống AI đang bận.'
+    >>> _first_message([]) is None, _first_message(None) is None
+    (True, True)
+    """
+    if isinstance(outcome, list) and outcome and isinstance(outcome[0], dict):
+        message = outcome[0].get("message_vi")
+        return str(message) if message else None
+    return None
+
+
 def process_claimed(
     db: Session, raw_id: UUID, *, transcribe: Transcriber, config: QueueConfig
 ) -> bool:
@@ -558,7 +593,30 @@ def process_claimed(
     row.content_hash = digest
     db.flush()
     _pipeline.process_raw_announcement_in_session(db, raw_id, auto_publish=config.review_policy())
+    reason = _first_message(row.outcome)
+    if row.status == RawStatus.FAILED.value and not _is_transient(reason):
+        logger.warning(
+            "facebook queue item failed for good: post=%s attempt=%s prompt=%s reason=%s",
+            row.source_post_id,
+            row.attempts,
+            row.extraction_prompt_version,
+            reason,
+        )
+        row.claimed_at = None
+        _delete_media(db, raw_id)
+        db.flush()
+        return True
     if row.status != RawStatus.DONE.value:
+        # The caller rolls this transaction back (outcome and extraction run included), so the
+        # reason would be lost: log it, without post text (2026-12-12, three posts failed silently).
+        logger.warning(
+            "facebook queue item not finished: post=%s attempt=%s status=%s prompt=%s reason=%s",
+            row.source_post_id,
+            row.attempts,
+            row.status,
+            row.extraction_prompt_version,
+            reason,
+        )
         return False
     row.claimed_at = None
     _delete_media(db, raw_id)

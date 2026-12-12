@@ -35,6 +35,12 @@ from app.modules.extraction.messages import warning
 from app.modules.extraction.uncertainty import needs_user_confirmation, uncertain_fields
 
 _AI_ERROR_VI = "Hệ thống AI đang bận, vui lòng thử lại sau."
+AI_BUSY_VI = _AI_ERROR_VI  # public: ingestion retries a Facebook post only for this reason
+# The model said "activity" but no activity survived normalization (for example no title among the
+# candidates): the same input gives the same cached answer, so this is not a transient error.
+_NO_ACTIVITY_NAME_VI = (
+    "AI nhận ra đây là thông báo hoạt động nhưng không xác định được tên hoạt động."
+)
 _REGULATION_CODES = frozenset(
     {UncertaintyCode.POINTS_OVER_CATEGORY_MAX, UncertaintyCode.CATEGORY_UNMAPPED}
 )
@@ -91,6 +97,8 @@ def extract(db: Session, raw: RawAnnouncementDTO) -> ExtractionResult:
                 if activities:
                     status = ExtractionStatus.OK
                     error_message_vi = None
+                else:
+                    error_message_vi = _NO_ACTIVITY_NAME_VI
             else:
                 status = ExtractionStatus.NOT_ACTIVITY
                 error_message_vi = None

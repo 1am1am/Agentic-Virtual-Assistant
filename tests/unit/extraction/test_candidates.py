@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from app.modules.extraction.candidates import build_candidates, candidates_from_excerpt
 
 _ROOT = Path(__file__).resolve().parents[3]
@@ -358,4 +360,34 @@ def test_one_dated_range_is_not_a_contest_in_rounds() -> None:
     (title,) = index.for_kind("title")
     assert [(c.role, c.value, c.end_value) for c in index.for_activity(title, "schedule")] == [
         ("event", "2026-12-07", "2026-12-13")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("headline", "title"),
+    [
+        (
+            "[XUÂN TÌNH NGUYỆN 2027 | MẶT TRẬN TOÁN - TIN HỌC | TUYỂN CHIẾN SĨ]",
+            "XUÂN TÌNH NGUYỆN 2027 | MẶT TRẬN TOÁN - TIN HỌC | TUYỂN CHIẾN SĨ",
+        ),
+        (
+            "[XUÂN TÌNH NGUYỆN 2027 | MẶT TRẬN TOÁN - TIN HỌC]",
+            "XUÂN TÌNH NGUYỆN 2027 | MẶT TRẬN TOÁN - TIN HỌC",
+        ),
+        (
+            "HỒI ỨC CHIẾN SỰ- GHI SỬ CÔNG ƠN | BẠN ĐÃ SẴN SÀNG CHINH PHỤC HÀNH TRÌNH LỊCH SỬ?",
+            "HỒI ỨC CHIẾN SỰ- GHI SỬ CÔNG ƠN",
+        ),
+    ],
+)
+def test_a_facebook_headline_with_pipes_is_the_title(headline: str, title: str) -> None:
+    """Without a title candidate Jev could not name the activity: 3 posts failed (2026-12-12)."""
+    source = f"{headline}\nMỗi độ xuân về, đất trời lại khoác lên mình tấm áo mới.\n"
+    assert [c.value for c in build_candidates(source).for_kind("title")] == [title]
+
+
+def test_a_tag_in_brackets_is_still_stripped_from_the_title() -> None:
+    source = "[HTTT] [XTN27] CHÍNH THỨC MỞ ĐƠN TUYỂN CHIẾN SĨ! Tiếp nối hành trình\n"
+    assert [c.value for c in build_candidates(source).for_kind("title")] == [
+        "CHÍNH THỨC MỞ ĐƠN TUYỂN CHIẾN SĨ"
     ]

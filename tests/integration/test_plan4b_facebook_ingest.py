@@ -381,6 +381,30 @@ def test_a_low_confidence_activity_is_dropped_not_queued_for_the_admin(
     assert count(session_factory, RawMedia) == 0
 
 
+def test_an_activity_without_a_name_fails_at_once_instead_of_three_times(
+    queue_env: None, session_factory: sessionmaker[Session]
+) -> None:
+    """The AI says "activity" but no title survives: the cached answer would only repeat (2026-12-12)."""
+    marker = "Bài tuyển quân không tên hoạt động"
+    untitled = json.loads(json.dumps(EXTRACTION_ANSWER))
+    untitled["activities"][0]["title"] = " "
+    untitled["activities"][0]["field_evidence"] = {
+        **untitled["activities"][0]["field_evidence"],
+        "title": None,
+    }
+    FakeLLM.register(LLMPurpose.EXTRACTION, lambda r: marker in r.user_content, untitled)
+    raw_id = import_post(session_factory, "untitled1", text=f"{marker}. Mời các bạn đăng ký.")
+
+    assert fb.process_ingest_queue(session_factory, transcribe=lambda images: None) == 1
+
+    with session_factory() as db:
+        row = db.get(RawAnnouncement, raw_id)
+        assert row is not None
+        assert (row.status, row.attempts, row.claimed_at) == (RawStatus.FAILED.value, 1, None)
+        assert "không xác định được tên hoạt động" in row.outcome[0]["message_vi"]
+    assert count(session_factory, RawMedia) == 0
+
+
 def test_admin_crawler_page_lists_only_crawled_activities(
     queue_env: None,
     session_factory: sessionmaker[Session],
