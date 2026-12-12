@@ -18,6 +18,7 @@ from app.models.calendar import CalendarBusyInterval, CalendarConnection, Calend
 from app.modules.calendar import event_sync, google_client
 from app.modules.calendar import service as calendar_service
 from app.modules.tracker import handlers, integrations, reminders, service
+from tests import m8_fakes as fakes
 from tests.m8_support import make_activity, make_session, register, vn
 
 PS = ParticipationStatus
@@ -185,22 +186,22 @@ def test_organizer_change_updates_body_without_a_notification_for_title(
     _push(db, clock)
     [link] = _links(db, user).values()
     moved = _activity(id=act.id, start_at=vn(2026, 11, 28, 14), end_at=vn(2026, 11, 28, 16))
-    before = len(integrations.FAKE_OUTBOX)
+    before = len(fakes.FAKE_OUTBOX)
     handlers.handle_activity_changed(db, _changed(moved, [ActivityField.START], significant=True))
     _push(db, clock)
     assert fake.events[(cal_id, link.google_event_id)]["start"]["dateTime"] == (
         "2026-11-28T07:00:00Z"
     )
-    assert len(integrations.FAKE_OUTBOX) > before
+    assert len(fakes.FAKE_OUTBOX) > before
 
     retitled = _activity("Tên mới", id=act.id, start_at=moved.start_at, end_at=moved.end_at)
-    outbox = len(integrations.FAKE_OUTBOX)
+    outbox = len(fakes.FAKE_OUTBOX)
     handlers.handle_activity_changed(
         db, _changed(retitled, [ActivityField.TITLE], significant=False)
     )
     _push(db, clock)
     assert fake.events[(cal_id, link.google_event_id)]["summary"].endswith("Tên mới")
-    assert len(integrations.FAKE_OUTBOX) == outbox
+    assert len(fakes.FAKE_OUTBOX) == outbox
 
 
 def test_postponed_note_then_new_date(env, db, clock, fake) -> None:
@@ -312,18 +313,14 @@ def test_notice_wording_follows_the_sync_state(env, db, clock, fake) -> None:
     _to(db, synced, act, PS.PLANNED)
     _to(db, plain, act, PS.PLANNED)
     handlers.handle_activity_changed(db, _changed(act, [ActivityField.LOCATION], significant=True))
-    notes = {
-        n.user_id: n.message_vi for n in integrations.FAKE_OUTBOX if n.type == NT.ACTIVITY_CHANGED
-    }
+    notes = {n.user_id: n.message_vi for n in fakes.FAKE_OUTBOX if n.type == NT.ACTIVITY_CHANGED}
     assert reminders.CALENDAR_AUTO_HINT_VI in notes[synced]
     assert reminders.CALENDAR_HINT_VI in notes[plain]
-    integrations.FAKE_OUTBOX.clear()
+    fakes.FAKE_OUTBOX.clear()
     handlers.handle_activity_cancelled(
         db, ActivityCancelled(activity_id=act.id, revision_id=uuid.uuid4(), actor_user_id=None)
     )
-    notes = {
-        n.user_id: n.message_vi for n in integrations.FAKE_OUTBOX if n.type == NT.ACTIVITY_CHANGED
-    }
+    notes = {n.user_id: n.message_vi for n in fakes.FAKE_OUTBOX if n.type == NT.ACTIVITY_CHANGED}
     assert reminders.CANCEL_AUTO_HINT_VI in notes[synced]
     assert reminders.CANCEL_AUTO_HINT_VI not in notes[plain]
 

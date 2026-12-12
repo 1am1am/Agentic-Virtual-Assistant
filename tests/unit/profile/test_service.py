@@ -18,7 +18,8 @@ from app.core import events
 from app.core.errors import NotFoundError, ValidationError
 from app.models.profile import StudentProfile, Term
 from app.models.tracker import Participation
-from app.modules.profile import integrations, service
+from app.modules.profile import service
+from tests import m8_fakes as fakes
 from tests.m8_support import make_activity, make_session, queued_events, register, vn
 
 
@@ -129,7 +130,7 @@ def test_busy_intervals_merge_all_sources(env, db, clock) -> None:
             label="Thi",
         ),
     )
-    integrations.set_fake_google_intervals(
+    fakes.set_google_intervals(
         user,
         [Interval(start=vn(2026, 11, 21, 18), end=vn(2026, 11, 21, 19), kind=IntervalKind.GOOGLE)],
     )
@@ -183,7 +184,7 @@ def test_check_conflict_adds_no_google_note_and_excludes_self(env, db, clock) ->
     assert r.message_vi.endswith("(chưa có lịch Google)")
     # user added S1 itself to Google Calendar: no self-conflict (ADR-12)
     user2 = env.user()
-    integrations.set_fake_google_intervals(
+    fakes.set_google_intervals(
         user2,
         [
             Interval(

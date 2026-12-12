@@ -10,7 +10,8 @@ from app.contracts.events import ActivityCancelled, ActivityChanged, ActivityMer
 from app.contracts.tracker import TransitionRequest
 from app.core import events
 from app.models.tracker import Participation
-from app.modules.tracker import handlers, integrations, service
+from app.modules.tracker import handlers, service
+from tests import m8_fakes as fakes
 from tests.m8_support import make_activity, register, vn
 
 PS = ParticipationStatus
@@ -61,14 +62,14 @@ def test_changed_notifies_only_planned_registered_except_actor(env, db, clock) -
     _at(db, actor, act, PS.PLANNED)
     event = _changed(act, actor=actor)
     assert handlers.handle_activity_changed(db, event) == 2
-    notified = {n.user_id for n in integrations.FAKE_OUTBOX if n.type == NT.ACTIVITY_CHANGED}
+    notified = {n.user_id for n in fakes.FAKE_OUTBOX if n.type == NT.ACTIVITY_CHANGED}
     assert notified == {planned, registered}
-    note = next(n for n in integrations.FAKE_OUTBOX if n.type == NT.ACTIVITY_CHANGED)
+    note = next(n for n in fakes.FAKE_OUTBOX if n.type == NT.ACTIVITY_CHANGED)
     assert "Google Calendar" in note.message_vi and note.payload.changes[0].new == "E.301"
     assert note.payload.revision_id == event.revision_id
     # idempotent: the same revision delivered twice creates no duplicate (dedupe key)
     handlers.handle_activity_changed(db, event)
-    assert len([n for n in integrations.FAKE_OUTBOX if n.type == NT.ACTIVITY_CHANGED]) == 2
+    assert len([n for n in fakes.FAKE_OUTBOX if n.type == NT.ACTIVITY_CHANGED]) == 2
 
 
 def test_insignificant_change_does_nothing(env, db, clock) -> None:
@@ -81,11 +82,11 @@ def test_cancelled_notifies_and_cancels_reminders_without_changing_status(env, d
     act = _activity()
     user = env.user()
     p = _at(db, user, act, PS.PLANNED)
-    assert any(n.type == NT.REMINDER_START for n in integrations.FAKE_OUTBOX)
+    assert any(n.type == NT.REMINDER_START for n in fakes.FAKE_OUTBOX)
     handlers.handle_activity_cancelled(
         db, ActivityCancelled(activity_id=act.id, revision_id=uuid.uuid4(), actor_user_id=None)
     )
-    types = [n.type for n in integrations.FAKE_OUTBOX if n.user_id == user]
+    types = [n.type for n in fakes.FAKE_OUTBOX if n.user_id == user]
     assert types == [NT.ACTIVITY_CHANGED]
     assert service.get_participation(db, user, p.id).status == PS.PLANNED
 
@@ -121,7 +122,7 @@ def test_subscriber_never_raises_and_commits(env, clock, monkeypatch) -> None:
         _at(s, user, act, PS.PLANNED)
         s.commit()
     handlers.on_activity_changed(_changed(act))  # real path: own session + commit
-    assert any(n.type == NT.ACTIVITY_CHANGED for n in integrations.FAKE_OUTBOX)
+    assert any(n.type == NT.ACTIVITY_CHANGED for n in fakes.FAKE_OUTBOX)
     handlers.on_activity_merged(  # broken input -> logged, not raised
         ActivityMerged(from_activity_id=act.id, into_activity_id=uuid.uuid4(), actor_user_id=user)
     )

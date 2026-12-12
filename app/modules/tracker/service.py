@@ -500,6 +500,20 @@ def add_evidence_note(
     evidence.save_note_or_link(db, row, user_id, EvidenceKind(kind), text)
 
 
+def add_evidence_file(db: Session, user_id: UUID, participation_id: UUID, data: bytes) -> None:
+    """[service][write] Lưu tệp minh chứng (ảnh JPEG/PNG/WebP hoặc PDF ≤ 5 MB) — P1, sau cờ.
+
+    Đầu vào: db, user_id, participation_id, data (bytes tệp).
+    Đầu ra: None.
+    Cam kết: chỉ chủ sở hữu; loại tệp theo nội dung; has_evidence = True; trạng thái không đổi;
+             tệp không bao giờ gửi cho LLM.
+    Lỗi: NotFoundError; ValidationError (cờ tắt, tệp trống/quá lớn/sai loại, quá 5 tệp).
+    Tác dụng: ghi tệp, INSERT evidence (flush).
+    """
+    row = _own_row(db, user_id, participation_id)
+    evidence.save_file(db, row, user_id, data)
+
+
 def schedule_reminders_for(db: Session, participation_id: UUID) -> None:
     """[service][write] Tính lại toàn bộ nhắc nhở của một participation (dùng bởi handler/job).
 
