@@ -1,55 +1,22 @@
-{#- Public landing page for anonymous visitors on GET / (Plan 2).
-    Owner: M7 / M1 | Conventions: docs/modules/Frontend_and_User_Interface.md
-    Uses the shared shell; show_regulation_footer=false avoids DB queries. -#}
+{# Public introduction and first visit for guests. #}
 {% extends "base.html" %}
 {% set show_regulation_footer = false %}
-{% from "components/icon.html" import icon, nav_icon %}
+{% from "components/icon.html" import icon %}
 {% block title %}CampusQuest - Trợ lý hoạt động và Điểm Rèn Luyện HCMUS{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/discovery.css">{% endblock %}
 {% block content %}
 <main class="container cq-landing">
-  <header class="cq-landing-intro">
+  <div class="cq-landing-intro">
     <div class="cq-landing-copy">
-      <p class="cq-campus-kicker">Dành cho sinh viên HCMUS</p>
-      <h1>Tìm hoạt động,<br> theo dõi ĐRL</h1>
-      <p>Xem lịch, hạn đăng ký và theo dõi Điểm Rèn Luyện (ĐRL) từ các hoạt động bạn đã tham gia.</p>
-      <div class="cq-cluster">
-        <a href="/activities" class="cq-landing-cta">Xem hoạt động {{ nav_icon('right') }}</a>
-        <a href="/register" class="cq-landing-cta cq-landing-cta--secondary">Đăng ký tài khoản</a>
-        <a href="/login" class="cq-landing-login">Đăng nhập</a>
-      </div>
+      <h1>Không còn nỗi lo thiếu <strong>Điểm rèn luyện</strong></h1>
+      <ul class="cq-landing-points">
+        <li>{{ icon("check") }} Tìm hoạt động từ các khoa và câu lạc bộ</li>
+        <li>{{ icon("check") }} Chọn hoạt động phù hợp với lịch học</li>
+        <li>{{ icon("check") }} Theo dõi tiến độ và ước tính điểm rèn luyện</li>
+      </ul>
+      <a href="/activities" class="cq-landing-cta">Khám phá ngay</a>
     </div>
     {% include "components/campus_photo.html" %}
-  </header>
-
-  <section class="cq-landing-features" aria-labelledby="landing-features-title">
-    <h2 id="landing-features-title">Từ tìm hoạt động đến ghi nhận ĐRL</h2>
-    <ul class="cq-landing-feature-list">
-      <li>
-        {{ icon("check") }}
-        <h3>Gợi ý hoạt động hợp lịch</h3>
-        <p>Nhận gợi ý theo sở thích, cơ sở học và thời gian rảnh, kèm lý do và cảnh báo trùng lịch.</p>
-      </li>
-      <li>
-        {{ nav_icon("award") }}
-        <h3>Theo dõi và ước lượng ĐRL</h3>
-        <p>Ghi nhận việc tham gia, lưu minh chứng và xem điểm Tiềm năng, Dự kiến, Đã xác nhận theo từng tiêu chí.</p>
-      </li>
-      <li>
-        {{ icon("calendar") }}
-        <h3>Đồng bộ lịch bận</h3>
-        <p>Kết nối Google Calendar để đối chiếu khoảng bận trong 60 ngày tới hoặc tự nhập lịch bận.</p>
-      </li>
-    </ul>
-  </section>
-
-  <section class="cq-landing-privacy" aria-labelledby="landing-privacy-title">
-    <h2 id="landing-privacy-title">Quyền riêng tư &amp; dữ liệu minh bạch</h2>
-    <p>Khi bạn chọn kết nối Google Calendar, ứng dụng chỉ yêu cầu quyền chỉ đọc khoảng bận/rảnh (<code>calendar.freebusy</code>) và danh sách lịch (<code>calendar.calendarlist.readonly</code>), mã hóa refresh token bằng Fernet và hỗ trợ xóa dữ liệu ngay khi ngắt kết nối.</p>
-    <p class="cq-cluster">
-      <a href="/privacy">Chính sách quyền riêng tư</a>
-      <a href="/terms">Điều khoản sử dụng</a>
-    </p>
-  </section>
+  </div>
 </main>
 {% endblock %}

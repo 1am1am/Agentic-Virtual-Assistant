@@ -60,11 +60,10 @@ def overlay(**sources: str) -> Environment:
 
 AUTHED = {"is_authenticated": True, "csrf_token": TOKEN, "csrf_field_name": "csrf_token"}
 NAV = [
-    ("Hoạt động", "/activities"),
+    ("Khám phá", "/activities"),
     ("Gợi ý", "/recommendations"),
     ("Nguồn", "/sources"),
     ("Theo dõi", "/tracker"),
-    ("ĐRL của tôi", "/dashboard"),
     ("Lịch", "/calendar"),
 ]
 
@@ -82,7 +81,10 @@ def test_page_skeleton_is_vietnamese_responsive_and_loads_only_local_files() -> 
     sources = [tag["src"] for tag in page.find_all("script", src=True)]
     assert sources == ["/static/vendor/htmx.min.js", "/static/js/app.js"]
     assert all(tag.has_attr("defer") for tag in page.find_all("script", src=True))
-    assert "http" not in html  # no CDN, no external link anywhere in the layout
+    assert not any("http" in (tag.get("src") or "") for tag in page.find_all(["script", "img"]))
+    assert not any("http" in (tag.get("href") or "") for tag in page.find_all("link"))
+    external_links = [tag["href"] for tag in page.find_all("a", href=True) if "http" in tag["href"]]
+    assert set(external_links) <= {"https://discord.gg/RQs7QsduWG"}
 
 
 def test_the_layout_has_no_main_element_so_pages_bring_their_own() -> None:
@@ -132,44 +134,35 @@ def test_htmx_swaps_error_responses_and_refuses_script_tags() -> None:
 # --------------------------------------------------------------------------- navigation and user menu
 
 
-def test_anonymous_visitors_see_only_the_brand() -> None:
-    page = soup(render())
-    assert page.find(class_="site-brand").get_text(strip=True) == "CampusQuest"
-    assert page.find("nav") is None
-    assert page.find("details") is None
-    assert page.find("form") is None
-
-
-def test_guests_browsing_the_catalogue_get_public_navigation_and_search() -> None:
+def test_guests_get_the_public_header_and_account_links() -> None:
     page = soup(render(current_path="/activities/123"))
+    brand = page.select_one("header .site-brand")
+    assert brand.get_text(strip=True) == "CampusQuest"
+    assert brand["href"] == "/about"
     login = page.select_one('.site-tools a[href^="/login"]')
-    assert login is not None and login["href"] == "/login?next=/activities/123"
-    nav = page.select_one(".site-guest-nav")
-    assert [a["href"] for a in nav.find_all("a")] == ["/activities", "/about"]
+    assert login["href"] == "/login?next=/activities/123"
     assert page.select_one('.site-tools a[href="/register"]') is not None
-    form = page.select_one('form[role="search"]')
-    assert form["method"] == "get" and form["action"] == "/activities"
-    assert form.select_one('input[name="text"]') is not None
-    assert page.select_one(".site-drawer, .site-user") is None
-    assert page.select_one('form[method="post"]') is None
-    assert soup(render(current_path="/privacy")).find(class_="site-tools") is None
+    assert page.select_one(".site-user, form[method='post']") is None
+    assert page.select_one("header form[role='search']") is None
 
 
-def test_logged_in_users_get_the_six_links_in_order() -> None:
-    nav = soup(render(**AUTHED)).find("nav", attrs={"aria-label": "Điều hướng chính"})
-    links = [(a.get_text(strip=True), a["href"]) for a in nav.find_all("a")]
+@pytest.mark.parametrize("context", [{}, AUTHED])
+def test_header_links_match_the_five_main_sections(context: dict[str, object]) -> None:
+    nav = soup(render(**context)).select_one("#site-nav")
+    links = [
+        (a.get_text(strip=True), a["href"]) for a in nav.select("li:not(.site-drawer-signup) a")
+    ]
     assert links == NAV
 
 
 @pytest.mark.parametrize(
     ("path", "active"),
     [
-        ("/activities", "Hoạt động"),
-        ("/activities/00000000-0000-0000-0000-000000000001", "Hoạt động"),
+        ("/activities", "Khám phá"),
+        ("/activities/00000000-0000-0000-0000-000000000001", "Khám phá"),
         ("/recommendations", "Gợi ý"),
         ("/sources", "Nguồn"),
         ("/tracker", "Theo dõi"),
-        ("/dashboard", "ĐRL của tôi"),
         ("/calendar", "Lịch"),
         ("/calendar/oauth/callback", "Lịch"),
     ],
@@ -200,6 +193,7 @@ def test_user_menu_has_a_post_logout_form_with_the_csrf_field() -> None:
         "Tài khoản",
         "Hồ sơ",
         "Hoạt động cần kiểm tra",
+        "ĐRL của tôi",
         "Quy định ĐRL",
     ]
     assert menu.find("a", href="/submit").get_text(strip=True) == "Gửi thông báo hoạt động"
@@ -272,7 +266,8 @@ def test_footer_links_privacy_and_terms_for_anonymous_and_logged_in_users(
     for context in ({}, AUTHED):
         footer = soup(render(**context)).find("footer")
         links = {a["href"]: a.get_text(strip=True) for a in footer.find_all("a")}
-        assert links["/about"] == "Về CampusQuest"
+        assert links["/about"] == "Giới thiệu"
+        assert footer.select_one(".site-footer-discord")["href"] == "https://discord.gg/RQs7QsduWG"
         assert links["/privacy"] == "Quyền riêng tư"
         assert links["/terms"] == "Điều khoản"
 

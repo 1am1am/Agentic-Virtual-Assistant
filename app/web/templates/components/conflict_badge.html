@@ -20,7 +20,11 @@
     {% if conflict.conflicts_with and conflict.status != "unknown" %}
       <span class="cq-sources">— {% for src in conflict.conflicts_with %}{{ source_text(src) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
     {% endif %}
-    {% if conflict.message_vi and conflict.message_vi != meta[1] %}<small class="cq-conflict-note">{{ conflict.message_vi }}</small>{% endif %}
+    {% if conflict.message_vi and conflict.message_vi != meta[1] %}
+      {% set note = conflict.message_vi %}
+      {% if note.startswith(meta[1] ~ ' (') %}{% set note = note.removeprefix(meta[1]).strip() %}{% endif %}
+      <small class="cq-conflict-note">{{ note }}</small>
+    {% endif %}
   </div>
 {% endif %}
 {%- endmacro %}

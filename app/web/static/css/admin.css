@@ -24,7 +24,7 @@
     inset-block-start: calc(var(--cq-header-h) + var(--cq-s4));
     min-block-size: calc(100dvh - 8.5rem);
     padding: var(--cq-s5);
-    border-radius: 18px;
+    border-radius: var(--cq-radius-card);
     background: var(--cq-action);
     color: var(--cq-action-ink);
   }
@@ -58,7 +58,7 @@
     padding: var(--cq-s6);
     background: var(--cq-surface);
     border: 1px solid var(--cq-rule);
-    border-radius: 18px;
+    border-radius: var(--cq-radius-card);
     box-shadow: var(--cq-shadow-label);
   }
 }

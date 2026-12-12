@@ -83,9 +83,12 @@ def test_login_form_fields_and_the_csrf_token_the_tests_read() -> None:
     assert form.find("button").get_text() == "Đăng nhập"
 
 
-def test_anonymous_login_page_shows_no_navigation_and_no_logout_form() -> None:
+def test_anonymous_login_page_shows_public_header_and_no_logout_form() -> None:
     page = soup(login())
-    assert page.find("nav") is None
+    assert page.select_one("#site-nav") is not None
+    assert page.select_one(".site-user") is None
+    assert page.select_one('.site-tools a[href^="/login"]') is not None
+    assert page.select_one('.site-tools a[href="/register"]') is not None
     assert [f["action"] for f in page.find_all("form")] == ["/login"]
 
 
@@ -315,7 +318,10 @@ def test_the_real_auth_pages_use_the_layout_and_start_a_session(
     token = TOKEN_RE.search(html).group(1)
     assert token
     assert json_header(html) == token  # the same token is on <body hx-headers>
-    assert soup(html).find("nav") is None  # not logged in
+    page = soup(html)
+    assert page.select_one("#site-nav") is not None
+    assert page.select_one(".site-user") is None  # not logged in
+    assert page.select_one('form[action="/logout"]') is None
 
 
 def json_header(html: str) -> str:

@@ -1,0 +1,27 @@
+{# Replaced in place by HTMX. The saved link also works after a normal page load. #}
+{% from "components/icon.html" import nav_icon %}
+<div id="bookmark-btn-{{ activity_id }}" class="cq-bookmark-wrap">
+  {% if participation or is_tracked|default(false) %}
+    <a href="/tracker{% if participation %}#p-{{ participation.id }}{% endif %}" class="cq-bookmark-btn is-tracked"
+       aria-label="Đang theo dõi, mở trang Theo dõi" title="Xem trong Theo dõi">
+      {{ nav_icon("bookmark_filled") }}
+    </a>
+    {% if just_tracked|default(false) %}<span class="visually-hidden" role="status">Đã thêm vào Theo dõi</span>{% endif %}
+  {% elif error|default(false) %}
+    <p role="alert" tabindex="-1" class="cq-field-error">{{ error }}</p>
+  {% elif is_authenticated|default(false) %}
+    <form method="post" action="/tracker/track/{{ activity_id }}"
+          hx-post="/tracker/track/{{ activity_id }}?variant=bookmark"
+          hx-target="closest .cq-bookmark-wrap" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+      <button type="submit" class="outline cq-bookmark-btn" aria-label="Theo dõi nhanh hoạt động" title="Theo dõi nhanh">
+        {{ nav_icon("bookmark") }}
+      </button>
+    </form>
+  {% else %}
+    <a href="/login?next=/activities/{{ activity_id }}" class="cq-bookmark-btn"
+       aria-label="Đăng nhập để theo dõi hoạt động" title="Đăng nhập để theo dõi">
+      {{ nav_icon("bookmark") }}
+    </a>
+  {% endif %}
+</div>

@@ -1,42 +1,32 @@
-/* Month-view calendar & modal styles (Plan 5). All colour literals live exclusively inside :root. */
+/* Month view and event dialogs use the same category accents as the ĐRL dashboard. */
 
 :root {
-  /* ĐRL categories C1-C5 (accessible dark ink on soft tint) */
-  --cq-cal-c1-bg: #e7f0fc;
-  --cq-cal-c1-edge: #1f5aa6;
-  --cq-cal-c1-ink: #10325e;
-
-  --cq-cal-c2-bg: #e4f4eb;
-  --cq-cal-c2-edge: #0c7447;
-  --cq-cal-c2-ink: #074429;
-
-  --cq-cal-c3-bg: #fff1d9;
-  --cq-cal-c3-edge: #a65c00;
-  --cq-cal-c3-ink: #573000;
-
-  --cq-cal-c4-bg: #f1eafc;
-  --cq-cal-c4-edge: #6a3ab2;
-  --cq-cal-c4-ink: #3c1c6b;
-
-  --cq-cal-c5-bg: #fce9ef;
-  --cq-cal-c5-edge: #ad2d57;
-  --cq-cal-c5-ink: #641530;
-
-  /* Busy & layer fallbacks */
-  --cq-cal-busy-bg: #eceee9;
-  --cq-cal-busy-edge: #7d8792;
-  --cq-cal-busy-ink: #3b4351;
-
-  --cq-cal-tracked-edge: #006e42;
-  --cq-cal-rec-edge: #1f4e8c;
-  --cq-cal-all-edge: #6c757d;
-
-  --cq-cal-outside-bg: #f6f3ea;
-  --cq-cal-today-bg: #f2fbf5;
-  --cq-cal-modal-backdrop: rgb(20 32 48 / .48);
+  --cq-cal-c1-bg: color-mix(in srgb, var(--cq-cat-c1) 16%, var(--cq-surface));
+  --cq-cal-c1-edge: var(--cq-cat-c1);
+  --cq-cal-c1-ink: var(--cq-ink);
+  --cq-cal-c2-bg: var(--cq-mint);
+  --cq-cal-c2-edge: var(--cq-cat-c2);
+  --cq-cal-c2-ink: var(--cq-success-ink);
+  --cq-cal-c3-bg: color-mix(in srgb, var(--cq-cat-c3) 16%, var(--cq-surface));
+  --cq-cal-c3-edge: var(--cq-cat-c3);
+  --cq-cal-c3-ink: var(--cq-ink);
+  --cq-cal-c4-bg: var(--cq-cream);
+  --cq-cal-c4-edge: var(--cq-cat-c4);
+  --cq-cal-c4-ink: var(--cq-warning-ink);
+  --cq-cal-c5-bg: color-mix(in srgb, var(--cq-cat-c5) 10%, var(--cq-surface));
+  --cq-cal-c5-edge: var(--cq-cat-c5);
+  --cq-cal-c5-ink: var(--cq-ink);
+  --cq-cal-busy-bg: var(--cq-offwhite);
+  --cq-cal-busy-edge: var(--cq-sand);
+  --cq-cal-busy-ink: var(--cq-ink-2);
+  --cq-cal-tracked-edge: var(--cq-sage);
+  --cq-cal-rec-edge: var(--cq-gray);
+  --cq-cal-all-edge: var(--cq-rule-strong);
+  --cq-cal-modal-backdrop: rgb(26 26 26 / .4);
 }
 
 /* --- page header & controls -------------------------------------------------------------------- */
+main.cq-calendar-final > .cq-cal-page-head:first-child { margin: 0; }
 .cq-cal-page-head {
   display: flex;
   flex-wrap: wrap;
@@ -54,8 +44,9 @@
 }
 
 .cq-cal-controls {
-  margin-block-end: var(--cq-s4);
-  padding: var(--cq-s3) var(--cq-s4);
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .cq-cal-filter-form { margin: 0; }
 .cq-cal-filter-list {
@@ -63,6 +54,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--cq-s2) var(--cq-s4);
+  box-shadow: none;
 }
 .cq-cal-filter-chip {
   display: inline-flex;
@@ -116,29 +108,31 @@
 }
 
 /* --- toolbar & calendar grid ------------------------------------------------------------------- */
-.cq-cal-shell {
-  background: var(--cq-surface);
-  border: 1px solid var(--cq-rule);
-  border-radius: var(--cq-radius-card);
-  overflow: hidden;
-}
 .cq-cal-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--cq-s2) var(--cq-s4);
-  padding: var(--cq-s3) var(--cq-s4);
-  background: var(--cq-paper-2);
-  border-block-end: 1px solid var(--cq-rule);
+  margin-block-end: var(--cq-s3);
 }
 .cq-cal-month-title { margin: 0; font-size: var(--cq-text-lg); }
 .cq-cal-nav {
+  margin: 0;
   display: flex;
   flex-wrap: wrap;
   gap: var(--cq-s2);
 }
-.cq-cal-nav [role="button"] { margin: 0; }
+.cq-cal-nav [role="button"].outline {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0 var(--cq-s2);
+  border: 0;
+  min-inline-size: var(--cq-tap);
+  font-size: var(--cq-text-sm);
+}
+.cq-cal-nav [role="button"].outline:hover { background: var(--cq-paper-2); }
 
 .cq-cal-empty-banner {
   margin: var(--cq-s3);
@@ -148,7 +142,6 @@
 .cq-cal-weekdays {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  background: var(--cq-paper-2);
   border-block-end: 1px solid var(--cq-rule);
 }
 .cq-cal-grid {
@@ -167,14 +160,13 @@
   font-weight: 600;
   color: var(--cq-ink);
 }
-.cq-cal-weekday abbr { text-decoration: none; }
+.cq-cal-weekday abbr[title] { text-decoration: none; border: 0; }
 
 .cq-cal-cell {
   grid-row: 1;
   min-inline-size: 0;
-  min-block-size: 7.5rem;
-  padding: var(--cq-s2);
-  border-inline-end: 1px solid var(--cq-rule);
+  min-block-size: 6.5rem;
+  padding: var(--cq-s2) var(--cq-s1);
   border-block-end: 1px solid var(--cq-rule);
   background: var(--cq-surface);
   overflow: hidden;
@@ -188,38 +180,19 @@
 .cq-cal-cell:nth-child(4) { grid-column: 4; }
 .cq-cal-cell:nth-child(5) { grid-column: 5; }
 .cq-cal-cell:nth-child(6) { grid-column: 6; }
-.cq-cal-cell:nth-child(7) { grid-column: 7; border-inline-end: 0; }
+.cq-cal-cell:nth-child(7) { grid-column: 7; }
 .cq-cal-week:last-child .cq-cal-cell { border-block-end: 0; }
-.cq-cal-cell.is-outside-month {
-  background: var(--cq-cal-outside-bg);
-  color: var(--cq-muted);
-}
-.cq-cal-cell.is-past {
-  background: color-mix(in srgb, var(--cq-neutral-bg) 75%, var(--cq-surface));
-  color: var(--cq-muted);
-}
-.cq-cal-cell.is-today {
-  background: var(--cq-cal-today-bg);
-  box-shadow: inset 0 3px 0 var(--cq-action);
-}
-
-.cq-cal-cell__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cq-s1);
-  font-size: var(--cq-text-xs);
-  line-height: 1.25;
-}
+.cq-cal-cell.is-outside-month { background: var(--cq-paper-2); }
+.cq-cal-cell.is-today .cq-cal-day-num { text-decoration: underline; text-underline-offset: .2em; }
 .cq-cal-day-weekday,
 .cq-cal-day-month-mobile,
 .cq-cal-mobile-empty { display: none; }
 .cq-cal-day-num {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--cq-ink);
+  color: inherit;
 }
-.cq-cal-cell:is(.is-outside-month, .is-past) .cq-cal-day-num { color: var(--cq-muted); }
+.cq-cal-cell.is-past .cq-cal-day-choice:not([aria-pressed="true"]) .cq-cal-day-num { color: var(--cq-muted); }
 .cq-cal-today-tag {
   padding: 0 var(--cq-s1);
   border-radius: var(--cq-radius-pill);
@@ -267,9 +240,9 @@
   padding: .15rem .35rem;
   background: var(--cq-cal-event-bg, var(--cq-pill-bg, var(--cq-surface)));
   color: var(--cq-pill-ink, var(--cq-ink));
-  border: 1px solid var(--cq-pill-edge, var(--cq-rule-strong));
-  border-inline-start-width: 3px;
-  border-radius: 5px;
+  border: 0;
+  border-inline-start: 3px solid var(--cq-pill-edge, var(--cq-rule-strong));
+  border-radius: 0;
   font-size: var(--cq-text-xs);
   font-weight: 500;
   line-height: 1.3;
@@ -325,10 +298,25 @@
 }
 
 /* Layer indicators */
-.cq-cal-cell .cq-cal-pill--layer-tracked { border-style: solid; }
-.cq-cal-cell .cq-cal-pill--layer-recommended { border-top-style: dashed; border-right-style: dashed; border-bottom-style: dashed; }
-.cq-cal-cell .cq-cal-pill--layer-all { border-style: dotted; }
-.cq-cal-cell .cq-cal-pill--layer-busy { border-style: solid; }
+.cq-cal-cell :is(a, button).cq-cal-pill--layer-recommended,
+a.cq-cal-span-bar.cq-cal-pill--layer-recommended { border-inline-start-style: dashed; }
+.cq-cal-cell :is(a, button).cq-cal-pill--layer-all,
+a.cq-cal-span-bar.cq-cal-pill--layer-all { border-inline-start-style: dotted; }
+
+/* Keep times readable in narrow cells. Multi-day events span several columns. */
+@media (min-width: 640.02px) {
+  .cq-cal-cell :is(a, button).cq-cal-pill,
+  .cq-cal-cell :is(a, button).cq-cal-pill:hover {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    row-gap: 2px;
+    padding-block: var(--cq-s1);
+  }
+  .cq-cal-pill .cq-cal-pill__title {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
 
 /* Cancelled activities stay visible but struck through */
 .cq-cal-pill--cancelled .cq-cal-pill__title,
@@ -344,8 +332,7 @@
   margin: auto 0 0;
   padding: .1rem .35rem;
   background: transparent;
-  border: 1px dashed var(--cq-rule-strong);
-  border-radius: 5px;
+  border: 0;
   color: var(--cq-ink);
   font-size: var(--cq-text-xs);
   font-weight: 600;
@@ -379,14 +366,14 @@ a.cq-cal-span-bar:hover {
   gap: var(--cq-s1);
   min-inline-size: 0;
   min-block-size: 1.6rem;
-  margin-block-start: calc(var(--cq-s2) + 1.35rem + var(--cq-span-lane, 0) * 1.85rem);
+  margin-block-start: calc(var(--cq-s2) + var(--cq-tap) + var(--cq-s1) + var(--cq-span-lane, 0) * 1.85rem);
   margin-inline: 5px;
   padding: .15rem .45rem;
   background: var(--cq-cal-event-bg, var(--cq-pill-bg, var(--cq-surface)));
   color: var(--cq-pill-ink, var(--cq-ink));
-  border: 1px solid var(--cq-pill-edge, var(--cq-rule-strong));
-  border-inline-start-width: 3px;
-  border-radius: 5px;
+  border: 0;
+  border-inline-start: 3px solid var(--cq-pill-edge, var(--cq-rule-strong));
+  border-radius: 0;
   font-size: var(--cq-text-xs);
   font-weight: 500;
   line-height: 1.3;
@@ -399,8 +386,6 @@ a.cq-cal-span-bar:hover {
 }
 a.cq-cal-span-bar:hover { filter: brightness(.97); }
 a.cq-cal-span-bar:focus-visible { outline: 2px solid var(--cq-ink); outline-offset: 1px; box-shadow: none; }
-.cq-cal-span-bar.cq-cal-pill--layer-recommended { border-top-style: dashed; border-right-style: dashed; border-bottom-style: dashed; }
-.cq-cal-span-bar.cq-cal-pill--layer-all { border-style: dotted; }
 .cq-cal-span-bar.is-cont-prev {
   margin-inline-start: 0;
   border-start-start-radius: 0;
@@ -533,9 +518,9 @@ a.cq-cal-span-bar:focus-visible { outline: 2px solid var(--cq-ink); outline-offs
   padding: var(--cq-s2) var(--cq-s3);
   background: var(--cq-pill-bg, var(--cq-surface));
   color: var(--cq-pill-ink, var(--cq-ink));
-  border: 1px solid var(--cq-pill-edge, var(--cq-rule-strong));
-  border-inline-start-width: 4px;
-  border-radius: var(--cq-radius);
+  border: 0;
+  border-inline-start: 3px solid var(--cq-pill-edge, var(--cq-rule-strong));
+  border-radius: 0;
   text-align: start;
   box-shadow: none;
   cursor: pointer;
@@ -562,20 +547,12 @@ a.cq-cal-span-bar:focus-visible { outline: 2px solid var(--cq-ink); outline-offs
 
 /* --- responsive mobile (<= 640px: vertical agenda list, clean at 375px) ------------------------ */
 @media (max-width: 640px) {
-  .cq-cal-controls { padding: var(--cq-s3); }
   .cq-cal-filter-list { gap: var(--cq-s1) var(--cq-s3); }
   .cq-cal-filter-submit { inline-size: 100%; margin-inline-start: 0; }
-  .cq-cal-toolbar { padding: var(--cq-s3); }
-  .cq-cal-nav { inline-size: 100%; }
-  .cq-cal-nav [role="button"] { flex: 1 1 auto; }
+  .cq-cal-toolbar { margin-block-end: 0; }
+  .cq-cal-month-title { font-size: var(--cq-text-md); }
 
   .cq-cal-weekdays { display: none; }
-  .cq-cal-grid {
-    display: flex;
-    flex-direction: column;
-    gap: var(--cq-s2);
-    padding: var(--cq-s2);
-  }
   .cq-cal-week { display: contents; }
   .cq-cal-span-bar,
   a.cq-cal-span-bar { display: none; }
@@ -583,35 +560,14 @@ a.cq-cal-span-bar:focus-visible { outline: 2px solid var(--cq-ink); outline-offs
   .cq-cal-cell--lanes-1 .cq-cal-cell__pills,
   .cq-cal-cell--lanes-2 .cq-cal-cell__pills,
   .cq-cal-cell--lanes-3 .cq-cal-cell__pills { margin-block-start: 0; }
-  .cq-cal-cell {
-    min-block-size: 0;
-    border: 1px solid var(--cq-rule);
-    border-radius: var(--cq-radius);
-    padding: var(--cq-s3);
-  }
-  .cq-cal-cell:nth-child(7),
-  .cq-cal-week:last-child .cq-cal-cell {
-    border-inline-end: 1px solid var(--cq-rule);
-    border-block-end: 1px solid var(--cq-rule);
-  }
+  .cq-cal-cell { min-block-size: 0; padding: var(--cq-s2) 0; border: 0; }
   .cq-cal-cell.is-outside-month,
   .cq-cal-cell.is-empty-day:not(.is-today) { display: none; }
   .cq-cal-day-weekday,
   .cq-cal-day-month-mobile { display: inline; }
-  .cq-cal-cell__head {
-    justify-content: flex-start;
-    font-size: var(--cq-text-sm);
-    padding-block-end: var(--cq-s1);
-    border-block-end: 1px solid var(--cq-rule);
-    margin-block-end: var(--cq-s1);
-  }
-  .cq-cal-today-tag { margin-inline-start: auto; }
-  .cq-cal-mobile-empty {
-    display: block;
-    margin: 0;
-    color: var(--cq-muted);
-    font-size: var(--cq-text-sm);
-  }
+  .cq-cal-pill .cq-cal-pill__title { white-space: normal; overflow-wrap: anywhere; }
+  .cq-cal-pill .cq-cal-pill__time { margin-inline-end: var(--cq-s1); }
+  .cq-cal-cell .cq-cal-date-dot { display: none; }
   .cq-cal-cell .cq-cal-pill,
   .cq-cal-cell button.cq-cal-pill,
   .cq-cal-cell button.cq-cal-pill:hover,

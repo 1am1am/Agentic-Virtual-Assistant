@@ -11,7 +11,7 @@ M7's add-to-calendar and "Dành cho bạn" partials reload themselves.
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
@@ -130,18 +130,28 @@ def track(
     request: Request,
     background_tasks: BackgroundTasks,
     activity_id: UUID,
+    variant: str | None = Query(default=None),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> Response:
     """POST /tracker/track/{activity_id} — theo dõi (idempotent); HTMX trả lại nút theo dõi."""
+    template = (
+        "components/bookmark_button.html"
+        if _is_htmx(request) and variant == "bookmark"
+        else "components/track_button.html"
+    )
     try:
         participation = service.track(db, user.id, activity_id)
     except (InvalidTransitionError, NotFoundError, ValidationError) as exc:
         db.rollback()
         if not _is_htmx(request) and not isinstance(exc, ValidationError):
             raise
-        context = {"activity_id": activity_id, "participation": None, "error": exc.message_vi}
-        return _render(request, "components/track_button.html", context, status=exc.status)
+        context = {
+            "activity_id": activity_id,
+            "participation": None,
+            "error": exc.message_vi,
+        }
+        return _render(request, template, context, status=exc.status)
     _push_calendar_soon(background_tasks, user.id)
     if not _is_htmx(request):
         return RedirectResponse("/tracker", status_code=303)
@@ -151,7 +161,7 @@ def track(
         "error": None,
         "just_tracked": True,
     }
-    return _render(request, "components/track_button.html", context, trigger=TRIGGER)
+    return _render(request, template, context, trigger=TRIGGER)
 
 
 def _push_calendar_soon(background_tasks: BackgroundTasks, user_id: UUID) -> None:

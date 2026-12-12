@@ -13,7 +13,7 @@
 </header>
 {% set any_items = groups | map(attribute=2) | map("length") | sum %}
 {% if any_items %}
-  <div class="cq-tracker-filters" data-tracker-filters role="group" aria-label="Lọc hoạt động theo dõi" hidden>
+  <div class="cq-tracker-filters cq-section-tabs" data-tracker-filters role="group" aria-label="Lọc hoạt động theo dõi" hidden>
     <button type="button" class="secondary outline" data-tracker-filter="all" aria-pressed="true">Tất cả</button>
     <button type="button" class="secondary outline" data-tracker-filter="active" aria-pressed="false">Sắp tới</button>
     <button type="button" class="secondary outline" data-tracker-filter="attended" aria-pressed="false">Đã tham gia</button>

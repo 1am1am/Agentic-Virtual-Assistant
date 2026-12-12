@@ -2,7 +2,9 @@
 {% from "components/activity_card.html" import activity_card %}
 {% set activity = rec.activity %}
 {% set interest_matches = activity.tags | select("in", user_interest_tags) | list %}
-{% call activity_card(activity, extras={"conflict": none, "useful_gain": none, "reasons_vi": [], "warnings_vi": []}, show_cta=false) %}
+{% call activity_card(activity, show_cta=false, compact=true, cover_index=cover_index, gallery=gallery,
+                      authed=is_authenticated|default(false), csrf_token=csrf_token|default(''),
+                      csrf_field_name=csrf_field_name|default('csrf_token')) %}
   <div class="cq-discovery-card-score">
     {% if rec.useful_gain.max > 0 %}
       <span class="badge cq-discovery-gain">
@@ -44,6 +46,4 @@
       {% endif %}
     </div>
   </details>
-
-  <a href="/activities/{{ activity.id }}" role="button" class="cq-discovery-card-cta">Xem chi tiết</a>
 {% endcall %}

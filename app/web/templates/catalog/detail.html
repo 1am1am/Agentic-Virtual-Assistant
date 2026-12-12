@@ -20,14 +20,26 @@
   {% endif %}
 
   <header class="activity-header">
-    {% if activity.tags %}
-      {% set first_tag = activity.tags[0] %}
-      {% set tag = first_tag.value if first_tag.value is defined else first_tag %}
-      <a class="cq-detail-category" href="/activities?tags={{ tag | urlencode }}">{{ tag | tag_label }}</a>
-    {% endif %}
     <h1 class="activity-title">{{ activity.title }}</h1>
-    {% if activity.status and st != 'published' %}
-      <div class="activity-status-bar">{{ status_badge(activity.status) }}</div>
+    {% if activity.tags or activity.overall_basis is not none or (activity.schedule_postponed | default(false)) or (activity.status and st != 'published') %}
+    <div class="cq-detail-pills">
+      {% if activity.tags %}
+        {% set first_tag = activity.tags[0] %}
+        {% set tag = first_tag.value if first_tag.value is defined else first_tag %}
+        <a class="cq-detail-category" href="/activities?tags={{ tag | urlencode }}">{{ tag | tag_label }}</a>
+      {% endif %}
+      {% if activity.overall_basis == "mixed" %}
+        {{ basis_badge("explicit") }} {{ basis_badge("estimated") }}
+      {% elif activity.overall_basis is not none %}
+        {{ basis_badge(activity.overall_basis) }}
+      {% endif %}
+      {% if activity.schedule_postponed | default(false) %}
+        {{ postponed_badge() }}
+      {% endif %}
+      {% if activity.status and st != 'published' %}
+        {{ status_badge(activity.status) }}
+      {% endif %}
+    </div>
     {% endif %}
   </header>
 
@@ -85,6 +97,15 @@
       </div>
       {% endif %}
     </dl>
+
+    {% if safe_canonical_url %}
+    <a class="cq-detail-source-card" href="{{ safe_canonical_url }}" target="_blank" rel="noopener noreferrer nofollow">
+      <span class="cq-detail-source-copy">
+        <strong>Xem thông báo gốc</strong>
+      </span>
+      {{ nav_icon("external") }}
+    </a>
+    {% endif %}
 
     <!-- Summary section -->
     <section class="activity-section activity-summary-section" aria-label="Mô tả hoạt động">
@@ -177,25 +198,14 @@
     </details>
   </section>
   {% endif %}
-  {% if safe_canonical_url %}
-  <a class="cq-detail-source-card" href="{{ safe_canonical_url }}" target="_blank" rel="noopener noreferrer nofollow">
-    Nguồn bài viết {{ nav_icon("external") }}
-  </a>
-  {% endif %}
   <details class="cq-detail-facts">
   <summary>Thông tin chi tiết và nguồn</summary>
   <div class="cq-detail-provenance">
     <div class="activity-status-bar">
       {% if activity.status %}{{ status_badge(activity.status) }}{% endif %}
-      {% if activity.schedule_postponed | default(false) %}{{ postponed_badge() }}{% endif %}
-      {% if activity.overall_basis == "mixed" %}
-        {{ basis_badge("explicit") }} {{ basis_badge("estimated") }}
-      {% elif activity.overall_basis is not none %}
-        {{ basis_badge(activity.overall_basis) }}
-      {% endif %}
       {{ field_source(field_sources.get('status') if field_sources is defined else none) }}
     </div>
-    <small>Nguồn tiêu đề: {{ field_source(field_sources.get('title') if field_sources is defined else none) }} · Nguồn mô tả: {{ field_source(field_sources.get('summary') if field_sources is defined else none) }}</small>
+    <small>Nguồn thông tin tiêu đề: {{ field_source(field_sources.get('title') if field_sources is defined else none) }} · Nguồn mô tả: {{ field_source(field_sources.get('summary') if field_sources is defined else none) }}</small>
   </div>
   <!-- Facts definition list -->
   <details class="activity-section activity-facts-section">

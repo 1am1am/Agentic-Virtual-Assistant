@@ -1,191 +1,198 @@
 {# Catalog list page with search filters | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
 {% from "components/activity_card.html" import activity_card %}
-{% from "components/activity_search.html" import activity_search %}
+{% from "components/icon.html" import nav_icon %}
 
 {% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
 {% block title %}Danh mục hoạt động - CampusQuest{% endblock %}
 
-{% block site_search %}{{ activity_search(query.text or '', quick_preserve, catalog=true) }}{% endblock %}
 {% block content %}
 <main class="container catalog-page">
   <h1 class="visually-hidden">Khám phá hoạt động</h1>
   {% set campus_short_labels = {'nvc': 'Nguyễn Văn Cừ', 'linh_trung': 'Linh Trung'} %}
   <div class="catalog-layout">
-  <section class="catalog-filters-section" aria-label="Bộ lọc tìm kiếm">
-    <div class="catalog-quickbar">
-      <nav class="catalog-tag-tabs" aria-label="Loại hoạt động">
-        {% for label, url, active in quick_tag_filters %}
-          <a class="catalog-tag-tab" href="{{ url }}"{% if active %} aria-current="page"{% endif %}>{{ label }}</a>
-        {% endfor %}
-      </nav>
-      <div class="catalog-quick-controls">
-        <label for="catalog-period" class="visually-hidden">Thời gian</label>
-        <select id="catalog-period" name="period" form="catalog-quick-form" data-submit-filter>
-          <option value="all"{% if catalog_period == 'all' %} selected{% endif %}>Mọi thời gian</option>
-          <option value="week"{% if catalog_period == 'week' %} selected{% endif %}>7 ngày tới</option>
-          <option value="month"{% if catalog_period == 'month' %} selected{% endif %}>30 ngày tới</option>
-          {% if catalog_period == 'custom' %}<option value="custom" selected>Ngày đã chọn</option>{% endif %}
-        </select>
-        <label for="catalog-campus" class="visually-hidden">Cơ sở</label>
-        <select id="catalog-campus" name="campus" form="catalog-quick-form" data-submit-filter>
-          <option value="">Tất cả cơ sở</option>
-          {% if catalog_campus == 'multiple' %}<option value="multiple" selected>Nhiều cơ sở</option>{% endif %}
-          {% for code, label in campus_options %}
-            <option value="{{ code }}"{% if catalog_campus == code %} selected{% endif %}>{{ campus_short_labels.get(code, label) }}</option>
-          {% endfor %}
-        </select>
-      </div>
-    </div>
-  </section>
+  <section class="catalog-controls" aria-label="Bộ lọc hoạt động">
+    <details class="catalog-filters-details{% if advanced_filters_active %} has-filters{% endif %}"{% if invalid_date_range %} open{% endif %}>
+      <summary aria-label="{{ 'Bộ lọc nâng cao đang áp dụng' if advanced_filters_active and not invalid_date_range else 'Bộ lọc nâng cao' }}">
+        {{ nav_icon("filter") }}
+      </summary>
+      <form method="get" action="/activities" class="catalog-filter-form" id="catalog-filter-form">
+        <div class="filter-scroll">
+          <label for="filter-text">Tìm hoạt động</label>
+          <input type="search" id="filter-text" placeholder="Nhập tên hoạt động" name="text" value="{{ query.text or '' }}">
 
-  <section class="catalog-more-filters" aria-label="Bộ lọc chi tiết">
-    <form method="get" action="/activities" class="catalog-filter-form" id="catalog-filter-form">
-      <input type="hidden" name="text" value="{{ query.text or '' }}">
-      <details class="catalog-filters-details"{% if invalid_date_range %} open{% endif %}>
-        <summary>{{ 'Bộ lọc đang áp dụng' if advanced_filters_active and not invalid_date_range else 'Bộ lọc' }}</summary>
-
-        <div class="grid">
-          <!-- Date range -->
-          <div class="form-group">
-            <label for="filter-date-from">Từ ngày</label>
-            <input type="date" id="filter-date-from" name="date_from" value="{{ query.date_from.isoformat() if query.date_from else '' }}"{% if invalid_date_range %} aria-invalid="true" aria-describedby="catalog-date-error"{% endif %}>
+          <div class="grid">
+            <!-- Date range -->
+            <div class="form-group">
+              <label for="filter-date-from">Từ ngày</label>
+              <input type="date" id="filter-date-from" name="date_from" value="{{ query.date_from.isoformat() if query.date_from else '' }}"{% if invalid_date_range %} aria-invalid="true" aria-describedby="catalog-date-error"{% endif %}>
+            </div>
+            <div class="form-group">
+              <label for="filter-date-to">Đến ngày</label>
+              <input type="date" id="filter-date-to" name="date_to" value="{{ query.date_to.isoformat() if query.date_to else '' }}">
+            </div>
           </div>
-          <div class="form-group">
-            <label for="filter-date-to">Đến ngày</label>
-            <input type="date" id="filter-date-to" name="date_to" value="{{ query.date_to.isoformat() if query.date_to else '' }}">
-          </div>
-        </div>
 
-        {% if invalid_date_range %}
-          <p id="catalog-date-error" class="cq-field-error" role="alert">Từ ngày phải trước hoặc bằng Đến ngày. Kiểm tra lại khoảng ngày.</p>
-        {% endif %}
+          {% if invalid_date_range %}
+            <p id="catalog-date-error" class="cq-field-error" role="alert">Từ ngày phải trước hoặc bằng Đến ngày. Kiểm tra lại khoảng ngày.</p>
+          {% endif %}
 
-        <!-- Formats -->
-        {% if format_options %}
-        <fieldset class="form-group">
-          <legend>Hình thức</legend>
-          <div class="checkbox-group">
-            {% for fmt_val, fmt_label in format_options %}
-              <label for="fmt-{{ fmt_val }}">
-                <input type="checkbox" id="fmt-{{ fmt_val }}" name="formats" value="{{ fmt_val }}" {% if fmt_val in selected_formats %}checked{% endif %}>
-                {{ fmt_label }}
-              </label>
-            {% endfor %}
-          </div>
-        </fieldset>
-        {% endif %}
-
-        <!-- Campus -->
-        {% if campus_options %}
-        <fieldset class="form-group">
-          <legend>Cơ sở</legend>
-          <div class="checkbox-group">
-            {% for c_code, c_name in campus_options %}
-              <label for="campus-{{ c_code }}">
-                <input type="checkbox" id="campus-{{ c_code }}" name="campus_codes" value="{{ c_code }}" {% if c_code in selected_campuses %}checked{% endif %}>
-                {{ c_name }}
-              </label>
-            {% endfor %}
-          </div>
-        </fieldset>
-        {% endif %}
-
-        <!-- Tags -->
-        {% if tag_options %}
-        <fieldset class="form-group">
-          <legend>Loại hoạt động</legend>
-          <div class="checkbox-group tags-checkbox-group">
-            {% for t_val, t_label in tag_options %}
-              <label for="tag-{{ t_val }}">
-                <input type="checkbox" id="tag-{{ t_val }}" name="tags" value="{{ t_val }}" {% if t_val in selected_tags %}checked{% endif %}>
-                {{ t_label }}
-              </label>
-            {% endfor %}
-          </div>
-        </fieldset>
-        {% endif %}
-
-        <!-- Optional M5 category & basis controls ONLY when m5_available is True -->
-        {% if m5_available %}
-          {% if category_options %}
+          <!-- Formats -->
+          {% if format_options %}
           <fieldset class="form-group">
-            <legend>Tiêu chí ĐRL</legend>
+            <legend>Hình thức</legend>
             <div class="checkbox-group">
-              {% for cat_code, cat_label in category_options %}
-                <label for="cat-{{ cat_code }}">
-                  <input type="checkbox" id="cat-{{ cat_code }}" name="category_codes" value="{{ cat_code }}" {% if cat_code in selected_categories %}checked{% endif %}>
-                  {{ cat_label }}
+              {% for fmt_val, fmt_label in format_options %}
+                <label for="fmt-{{ fmt_val }}">
+                  <input type="checkbox" id="fmt-{{ fmt_val }}" name="formats" value="{{ fmt_val }}" {% if fmt_val in selected_formats %}checked{% endif %}>
+                  {{ fmt_label }}
                 </label>
               {% endfor %}
             </div>
           </fieldset>
           {% endif %}
 
-          {% if basis_options %}
+          <!-- Campus -->
+          {% if campus_options %}
           <fieldset class="form-group">
-            <legend>Căn cứ ĐRL</legend>
+            <legend>Cơ sở</legend>
             <div class="checkbox-group">
-              {% for b_val, b_label in basis_options %}
-                <label for="basis-{{ b_val }}">
-                  <input type="checkbox" id="basis-{{ b_val }}" name="bases" value="{{ b_val }}" {% if b_val in selected_bases %}checked{% endif %}>
-                  {{ b_label }}
+              {% for c_code, c_name in campus_options %}
+                <label for="campus-{{ c_code }}">
+                  <input type="checkbox" id="campus-{{ c_code }}" name="campus_codes" value="{{ c_code }}" {% if c_code in selected_campuses %}checked{% endif %}>
+                  {{ c_name }}
                 </label>
               {% endfor %}
             </div>
           </fieldset>
           {% endif %}
-        {% endif %}
 
-        <div class="form-group">
-          <label for="filter-status">Trạng thái</label>
-          <select id="filter-status" name="status">
-            <option value="all"{% if status_filter == 'all' %} selected{% endif %}>Tất cả</option>
-            <option value="published"{% if status_filter == 'published' %} selected{% endif %}>Đã công bố</option>
-            <option value="cancelled"{% if status_filter == 'cancelled' %} selected{% endif %}>Đã hủy</option>
-          </select>
-        </div>
+          <!-- Tags -->
+          {% if tag_options %}
+          <fieldset class="form-group">
+            <legend>Loại hoạt động</legend>
+            <div class="checkbox-group tags-checkbox-group">
+              {% for t_val, t_label in tag_options %}
+                <label for="tag-{{ t_val }}">
+                  <input type="checkbox" id="tag-{{ t_val }}" name="tags" value="{{ t_val }}" {% if t_val in selected_tags %}checked{% endif %}>
+                  {{ t_label }}
+                </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          {% endif %}
 
-        <!-- Additional flags -->
-        <fieldset class="form-group">
-          <legend>Tùy chọn khác</legend>
-          <div class="checkbox-group">
-            <label for="flag-reg-open">
-              <input type="checkbox" id="flag-reg-open" name="registration_open_only" value="true" {% if query.registration_open_only %}checked{% endif %}>
-              Còn hạn đăng ký
-            </label>
-            <label for="flag-include-past">
-              <input type="checkbox" id="flag-include-past" name="include_past" value="true" {% if query.include_past %}checked{% endif %}>
-              Bao gồm hoạt động đã diễn ra
-            </label>
+          <!-- Optional M5 category & basis controls ONLY when m5_available is True -->
+          {% if m5_available %}
+            {% if category_options %}
+            <fieldset class="form-group">
+              <legend>Tiêu chí ĐRL</legend>
+              <div class="checkbox-group">
+                {% for cat_code, cat_label in category_options %}
+                  <label for="cat-{{ cat_code }}">
+                    <input type="checkbox" id="cat-{{ cat_code }}" name="category_codes" value="{{ cat_code }}" {% if cat_code in selected_categories %}checked{% endif %}>
+                    {{ cat_label }}
+                  </label>
+                {% endfor %}
+              </div>
+            </fieldset>
+            {% endif %}
+
+            {% if basis_options %}
+            <fieldset class="form-group">
+              <legend>Căn cứ ĐRL</legend>
+              <div class="checkbox-group">
+                {% for b_val, b_label in basis_options %}
+                  <label for="basis-{{ b_val }}">
+                    <input type="checkbox" id="basis-{{ b_val }}" name="bases" value="{{ b_val }}" {% if b_val in selected_bases %}checked{% endif %}>
+                    {{ b_label }}
+                  </label>
+                {% endfor %}
+              </div>
+            </fieldset>
+            {% endif %}
+          {% endif %}
+
+          <div class="form-group">
+            <label for="filter-status">Trạng thái</label>
+            <select id="filter-status" name="status">
+              <option value="all"{% if status_filter == 'all' %} selected{% endif %}>Tất cả</option>
+              <option value="published"{% if status_filter == 'published' %} selected{% endif %}>Đã công bố</option>
+              <option value="cancelled"{% if status_filter == 'cancelled' %} selected{% endif %}>Đã hủy</option>
+            </select>
           </div>
-        </fieldset>
 
-        <!-- Preserve page_size, NO page hidden input so filter apply resets to page 1 -->
-        <input type="hidden" name="page_size" value="{{ page_size }}">
+          <!-- Additional flags -->
+          <fieldset class="form-group">
+            <legend>Tùy chọn khác</legend>
+            <div class="checkbox-group">
+              <label for="flag-reg-open">
+                <input type="checkbox" id="flag-reg-open" name="registration_open_only" value="true" {% if query.registration_open_only %}checked{% endif %}>
+                Còn hạn đăng ký
+              </label>
+              <label for="flag-include-past">
+                <input type="checkbox" id="flag-include-past" name="include_past" value="true" {% if query.include_past %}checked{% endif %}>
+                Bao gồm hoạt động đã diễn ra
+              </label>
+            </div>
+          </fieldset>
 
+          <!-- Preserve page_size, NO page hidden input so filter apply resets to page 1 -->
+          <input type="hidden" name="page_size" value="{{ page_size }}">
+        </div>
         <div class="filter-actions">
           <button type="submit">Áp dụng bộ lọc</button>
           <a href="/activities" role="button" class="secondary outline">Đặt lại</a>
         </div>
-      </details>
+        {% if not invalid_date_range %}
+          <noscript><a class="catalog-past-toggle" href="{{ past_toggle_url }}">{{ 'Ẩn hoạt động đã diễn ra' if query.include_past else 'Xem cả hoạt động đã diễn ra' }}</a></noscript>
+        {% endif %}
+      </form>
+    </details>
+    <form method="get" action="/activities" class="catalog-quick-controls" id="catalog-quick-form">
+      {% if query.text %}<input type="hidden" name="text" value="{{ query.text }}">{% endif %}
+      {% for name, value in quick_preserve %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      <label for="catalog-campus" class="visually-hidden">Cơ sở</label>
+      <select id="catalog-campus" name="campus" data-submit-filter>
+        <option value="">Cơ sở</option>
+        {% if catalog_campus == 'multiple' %}<option value="multiple" selected>Nhiều cơ sở</option>{% endif %}
+        {% for code, label in campus_options %}
+          <option value="{{ code }}"{% if catalog_campus == code %} selected{% endif %}>{{ campus_short_labels.get(code, label) }}</option>
+        {% endfor %}
+      </select>
+      <label for="catalog-period" class="visually-hidden">Thời gian</label>
+      <select id="catalog-period" name="period" data-submit-filter>
+        <option value="all"{% if catalog_period == 'all' %} selected{% endif %}>Thời gian</option>
+        <option value="week"{% if catalog_period == 'week' %} selected{% endif %}>7 ngày tới</option>
+        <option value="month"{% if catalog_period == 'month' %} selected{% endif %}>30 ngày tới</option>
+        {% if catalog_period == 'custom' %}<option value="custom" selected>Tùy chọn</option>{% endif %}
+      </select>
+      <noscript><button type="submit">Áp dụng bộ lọc</button></noscript>
     </form>
-  </section>
-
-  {% if not invalid_date_range %}
-  <section class="catalog-results-section" aria-label="Danh sách kết quả">
-    <div class="catalog-results-meta">
+    {% if not invalid_date_range %}
       <div class="catalog-results-heading">
-        <h2 id="catalog-results-title">{{ 'Kết quả hoạt động' if query.include_past or status_filter == 'cancelled' else 'Sắp diễn ra' }}</h2>
+        <h2 id="catalog-results-title">
+          {% if query.text %}“{{ query.text }}”
+          {% elif query.include_past or status_filter == 'cancelled' %}Kết quả hoạt động
+          {% else %}Sắp diễn ra{% endif %}
+        </h2>
         <p class="results-count">{{ total }} hoạt động</p>
       </div>
-      <a class="catalog-past-toggle" href="{{ past_toggle_url }}">{{ 'Ẩn hoạt động đã diễn ra' if query.include_past else 'Xem cả hoạt động đã diễn ra' }}</a>
-    </div>
+    {% endif %}
+  </section>
 
+  {% if invalid_date_range %}
+  <p class="catalog-date-recovery">Khoảng ngày không hợp lệ. <a href="/activities">Đặt lại bộ lọc</a></p>
+  {% else %}
+  <section class="catalog-results-section" aria-label="Danh sách kết quả">
     {% if items %}
+      {% set gallery = namespace(recent=[]) %}
       <div class="activity-cards-list">
         {% for activity in items %}
-          {{ activity_card(activity, show_cta=false, compact=true, cover_index=loop.index0) }}
+          {{ activity_card(activity, show_cta=false, compact=true, cover_index=loop.index0, gallery=gallery,
+                           authed=is_authenticated|default(false), csrf_token=csrf_token|default(''),
+                           csrf_field_name=csrf_field_name|default('csrf_token'),
+                           is_tracked=(activity.id in (tracked_activity_ids|default([])))) }}
         {% endfor %}
       </div>
 
@@ -219,6 +226,9 @@
       <div class="empty-state">
         <h3>Không tìm thấy hoạt động</h3>
         <p>Không có hoạt động nào phù hợp với bộ lọc hiện tại của bạn.</p>
+        {% if not query.include_past %}
+          <a class="catalog-past-toggle" href="{{ past_toggle_url }}">Xem cả hoạt động đã diễn ra</a>
+        {% endif %}
         <a href="/activities" role="button" class="secondary">Đặt lại bộ lọc</a>
       </div>
     {% endif %}

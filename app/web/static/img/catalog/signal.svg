@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480">
+  <defs>
+    <ellipse id="loop" cx="0" cy="0" rx="195" ry="70"/>
+    <g id="bundle">
+      <use href="#loop"/>
+      <use href="#loop" transform="rotate(5)"/>
+      <use href="#loop" transform="rotate(10)"/>
+      <use href="#loop" transform="rotate(15)"/>
+      <use href="#loop" transform="rotate(20)"/>
+      <use href="#loop" transform="rotate(25)"/>
+    </g>
+  </defs>
+  <path fill="#1a1a1a" d="M0 0h720v480H0z"/>
+  <g transform="translate(360 240) rotate(-28) scale(1.27 .86)" fill="none" stroke="#faf7ef" stroke-width="1.8">
+    <use href="#bundle"/>
+    <use href="#bundle" transform="rotate(30)"/>
+    <use href="#bundle" transform="rotate(60)"/>
+    <use href="#bundle" transform="rotate(90)"/>
+    <use href="#bundle" transform="rotate(120)"/>
+    <use href="#bundle" transform="rotate(150)"/>
+  </g>
+  <circle cx="360" cy="240" r="32" fill="#a1bc98"/>
+</svg>

@@ -40,7 +40,7 @@
 <main class="container sources-page">
   <header>
     <h1>Nguồn thông báo</h1>
-    <p>Xem bài đăng công khai từ Trường và Khoa. Gửi bài còn thiếu để CampusQuest trích xuất thông tin.</p>
+    <p>Xem thông báo từ Trường và Khoa, gửi những bài còn thiếu.</p>
     <span class="visually-hidden">Thông báo mới từ trang của Trường và Khoa. Cập nhật nguồn lúc {{ run_hours_vi }} hằng ngày.{% if auto_publish %} Bài mới được hệ thống tự trích xuất và tự đăng khi AI đủ tự tin.{% endif %}</span>
   </header>
 
@@ -52,11 +52,19 @@
       <a href="/submit" role="button" class="outline">Gửi thông báo thủ công</a>
     </section>
   {% else %}
-    <div class="source-tabs" role="group" aria-label="Lọc theo trạng thái nguồn">
+    <div class="source-tabs cq-section-tabs" role="group" aria-label="Lọc theo trạng thái nguồn">
       <button type="button" class="source-tab outline is-active" data-source-tab="all" aria-pressed="true">Tất cả</button>
       <button type="button" class="source-tab outline" data-source-tab="todo" aria-pressed="false">Có bài mới</button>
       <button type="button" class="source-tab outline" data-source-tab="done" aria-pressed="false">Đã xử lý</button>
     </div>
+    <details class="source-tools">
+      <summary>Tìm và lọc bài viết</summary>
+      <div class="source-filter-controls">
+        <input id="sources-search-input" type="search" placeholder="Tìm theo tiêu đề" aria-label="Tìm theo tiêu đề">
+        <label class="source-filter-check"><input id="sources-hide-lists" type="checkbox">Ẩn thông báo “Danh sách...”</label>
+        <a href="/submit">Gửi thông báo thủ công</a>
+      </div>
+    </details>
     <p id="sources-filter-status" class="cq-muted" role="status"></p>
   {% endif %}
 
@@ -76,10 +84,9 @@
     <section class="cq-tray source-tray" aria-labelledby="source-{{ snap.code }}" data-todo="{{ ns.todo }}" data-done="{{ ns.done }}">
       <div class="cq-tray__head">
         <div class="source-tray__title-wrap">
-          <span class="source-tray__icon"><img src="/static/img/operations/folder.svg" alt=""></span>
           <div>
             <h2 id="source-{{ snap.code }}">{{ snap.name }}</h2>
-            <p class="source-tray__checked" title="Kiểm tra lúc {{ snap.checked_at|vn_datetime }}">Kiểm tra <time datetime="{{ snap.checked_at.isoformat() }}">{{ snap.checked_at|vn_datetime }}</time></p>
+            <p class="source-tray__checked" title="Kiểm tra lúc {{ snap.checked_at|vn_datetime }}">Kiểm tra lúc <time datetime="{{ snap.checked_at.isoformat() }}">{{ snap.checked_at|vn_datetime }}</time></p>
           </div>
         </div>
         <div class="source-tray__status">
@@ -140,16 +147,6 @@
     </section>
   {% endfor %}
 
-  {% if snapshots %}
-  <details class="source-tools">
-    <summary>Tìm và lọc bài viết</summary>
-    <div class="source-filter-controls">
-      <input id="sources-search-input" type="search" placeholder="Tìm theo tiêu đề" aria-label="Tìm theo tiêu đề">
-      <label class="source-filter-check"><input id="sources-hide-lists" type="checkbox">Ẩn thông báo “Danh sách...”</label>
-      <a href="/submit">Gửi thông báo thủ công</a>
-    </div>
-  </details>
-  {% endif %}
 </main>
 
 <script>

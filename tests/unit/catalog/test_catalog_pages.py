@@ -51,6 +51,7 @@ from uuid import UUID, uuid4
 
 import jinja2
 import pytest
+from bs4 import BeautifulSoup
 
 from app.contracts.activity import (
     ActivityDTO,
@@ -512,20 +513,18 @@ def test_build_catalog_list_context_maths() -> None:
     assert "page=3" in str(ctx_p2["next_url"])
 
 
-def test_quick_tag_filters_preserve_search_and_expose_advanced_filters() -> None:
+def test_quick_controls_keep_advanced_filters_and_reset_pagination() -> None:
     query = ActivitySearchQuery(text="Hội thảo & AI", tags=[ActivityTag.CAREER], page_size=30)
     page = Page[ActivitySummaryDTO](items=[], total=0, page=2, page_size=30)
 
     context = build_catalog_list_context(page, query)
 
     assert context["advanced_filters_active"]
-    assert not any(active for _, _, active in context["quick_tag_filters"])
-    tabs = {label: url for label, url, _ in context["quick_tag_filters"]}
-    academic = urllib.parse.parse_qs(urllib.parse.urlsplit(tabs["Học thuật"]).query)
-    assert academic["text"] == ["Hội thảo & AI"]
-    assert academic["page"] == ["1"]
-    assert academic["page_size"] == ["30"]
-    assert "academic_seminar" in academic["tags"] and "career" not in academic["tags"]
+    assert context["query"].text == "Hội thảo & AI"
+    preserved = context["quick_preserve"]
+    assert ("tags", "career") in preserved
+    assert ("page_size", "30") in preserved
+    assert all(name not in {"page", "text"} for name, _ in preserved)
 
 
 def test_build_catalog_detail_context_pairing_and_privacy() -> None:
@@ -651,7 +650,19 @@ def test_catalog_list_template_filter_controls_checked_and_mobile_details(
     # Collapsible semantic details for mobile
     assert "<details" in rendered
     assert "<summary" in rendered
-    assert "Bộ lọc</summary>" in rendered
+    assert 'aria-label="Bộ lọc nâng cao' in rendered
+    assert "cq-nav-icon-filter" in rendered
+
+    controls = BeautifulSoup(rendered, "html.parser").select_one(".catalog-controls")
+    assert [select["name"] for select in controls.select(".catalog-quick-controls select")] == [
+        "campus",
+        "period",
+    ]
+    assert len(controls.select('input[type="search"]')) == 1
+    assert controls.select_one('details input[type="search"]')["value"] == "Ngày hội"
+    assert controls.select_one('.catalog-quick-controls input[name="text"]')["value"] == "Ngày hội"
+    assert controls.select_one("details .filter-actions button") is not None
+    assert controls.select_one(":scope > form:not(.catalog-quick-controls)") is None
 
     # Controlled values
     assert 'value="Ngày hội"' in rendered

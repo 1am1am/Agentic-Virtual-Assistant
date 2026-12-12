@@ -1,128 +1,153 @@
 {# /recommendations | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
+{% from "components/icon.html" import nav_icon %}
 {% block title %}Gợi ý cho bạn - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/discovery.css">{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="/static/css/catalog.css">
+  <link rel="stylesheet" href="/static/css/discovery.css">
+{% endblock %}
 {% block scripts %}<script src="/static/js/recommendations.js" defer></script>{% endblock %}
 {% block content %}
-<main class="container cq-discovery-recommendations">
-  <div class="cq-discovery-recommendations-head">
-    <h1>Hoạt động gợi ý cho bạn</h1>
-    <p>Hoạt động được đề xuất dựa trên sở thích, lịch học và mục tiêu ĐRL của bạn.</p>
-  </div>
+<main class="container catalog-page cq-discovery-recommendations">
+  <h1 class="visually-hidden">Hoạt động gợi ý cho bạn</h1>
+  {% set campus_short_labels = {'nvc': 'Nguyễn Văn Cừ', 'linh_trung': 'Linh Trung'} %}
+  {% set advanced_filters_active = (selected_topic or search_query or date_from or date_to or selected_categories or selected_formats) %}
+  <div class="catalog-layout">
+    <section class="catalog-controls" aria-label="Bộ lọc gợi ý">
+      <details class="catalog-filters-details{% if advanced_filters_active %} has-filters{% endif %}"{% if filter_error_vi %} open{% endif %}>
+        <summary aria-label="{{ 'Bộ lọc nâng cao đang áp dụng' if advanced_filters_active and not filter_error_vi else 'Bộ lọc nâng cao' }}">
+          {{ nav_icon("filter") }}
+        </summary>
+        <form method="get" action="/recommendations" class="catalog-filter-form" id="recommendation-advanced-form">
+          <div class="filter-scroll">
+            {% if filter_error_vi %}<p class="cq-field-error" role="alert">{{ filter_error_vi }}</p>{% endif %}
+            <label for="recommendation-search">Tìm hoạt động</label>
+            <input id="recommendation-search" type="search" name="q" value="{{ search_query }}" placeholder="Tìm theo tên, đơn vị hoặc nội dung" maxlength="150">
 
-  <div class="cq-discovery-filter-bar">
-    <nav class="cq-discovery-topics" aria-label="Loại hoạt động">
-      {% for value, label, url in topic_links %}
-        <a href="{{ url }}"{% if value == selected_topic %} aria-current="true"{% endif %}>{{ label }}</a>
-      {% endfor %}
-    </nav>
+            <fieldset class="form-group">
+              <legend>Chủ đề</legend>
+              <div class="checkbox-group">
+                {% for value, label, _url in topic_links %}
+                  <label for="rec-topic-{{ value or 'all' }}">
+                    <input type="radio" id="rec-topic-{{ value or 'all' }}" name="topic" value="{{ value }}"{% if value == selected_topic %} checked{% endif %}>
+                    {{ label }}
+                  </label>
+                {% endfor %}
+              </div>
+            </fieldset>
 
-    <form id="recommendation-filters" class="cq-discovery-filters" method="get" action="/recommendations" role="search" aria-label="Tìm hoạt động gợi ý">
-      <input type="hidden" name="topic" value="{{ selected_topic }}">
-      <div class="cq-discovery-search">
-        <button type="submit" aria-label="Tìm hoạt động"><img src="/static/icons/discovery/search.svg" width="17" height="17" alt=""></button>
-        <label class="visually-hidden" for="recommendation-search">Tìm hoạt động</label>
-        <input id="recommendation-search" type="search" name="q" value="{{ search_query }}" placeholder="Tìm hoạt động" maxlength="150">
+            <div class="grid">
+              <div class="form-group">
+                <label for="rec-date-from">Từ ngày</label>
+                <input type="date" id="rec-date-from" name="date_from" value="{{ date_from }}">
+              </div>
+              <div class="form-group">
+                <label for="rec-date-to">Đến ngày</label>
+                <input type="date" id="rec-date-to" name="date_to" value="{{ date_to }}">
+              </div>
+            </div>
+
+            {% if categories %}
+            <fieldset class="form-group">
+              <legend>Tiêu chí ĐRL</legend>
+              <div class="checkbox-group">
+                {% for cat in categories %}
+                  <label for="rec-cat-{{ cat.code }}">
+                    <input type="checkbox" id="rec-cat-{{ cat.code }}" name="category_codes" value="{{ cat.code }}"{% if cat.code in selected_categories %} checked{% endif %}>
+                    {{ cat.code }} — {{ cat.name }}
+                  </label>
+                {% endfor %}
+              </div>
+            </fieldset>
+            {% endif %}
+
+            <fieldset class="form-group">
+              <legend>Hình thức</legend>
+              <div class="checkbox-group">
+                {% for value, label in format_options %}
+                  <label for="rec-fmt-{{ value }}">
+                    <input type="checkbox" id="rec-fmt-{{ value }}" name="formats" value="{{ value }}"{% if value in selected_formats %} checked{% endif %}>
+                    {{ label }}
+                  </label>
+                {% endfor %}
+              </div>
+            </fieldset>
+
+            {% if selected_campus %}<input type="hidden" name="campus" value="{{ selected_campus }}">{% endif %}
+            {% if selected_period %}<input type="hidden" name="period" value="{{ selected_period }}">{% endif %}
+
+          </div>
+          <div class="filter-actions">
+            <button type="submit">Áp dụng bộ lọc</button>
+            <a href="/recommendations" role="button" class="secondary outline">Đặt lại</a>
+          </div>
+        </form>
+      </details>
+
+      <form id="recommendation-filters" class="catalog-quick-controls" method="get" action="/recommendations" aria-label="Bộ lọc nhanh gợi ý">
+        {% if selected_topic %}<input type="hidden" name="topic" value="{{ selected_topic }}">{% endif %}
+        {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}">{% endif %}
+        {% if date_from %}<input type="hidden" name="date_from" value="{{ date_from }}">{% endif %}
+        {% if date_to %}<input type="hidden" name="date_to" value="{{ date_to }}">{% endif %}
+        {% for cat_code in selected_categories %}<input type="hidden" name="category_codes" value="{{ cat_code }}">{% endfor %}
+        {% for fmt in selected_formats %}<input type="hidden" name="formats" value="{{ fmt }}">{% endfor %}
+        <label class="visually-hidden" for="recommendation-campus">Cơ sở</label>
+        <select id="recommendation-campus" name="campus" data-recommendation-autosubmit>
+          <option value="">Cơ sở</option>
+          {% for value, label in campus_options %}
+            <option value="{{ value }}"{% if value == selected_campus %} selected{% endif %}>{{ campus_short_labels.get(value, label) }}</option>
+          {% endfor %}
+        </select>
+        <label class="visually-hidden" for="recommendation-period">Thời gian</label>
+        <select id="recommendation-period" name="period" data-recommendation-autosubmit>
+          <option value="">Thời gian</option>
+          {% for value, label in period_options %}
+            <option value="{{ value }}"{% if value == selected_period %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <noscript><button type="submit">Áp dụng bộ lọc</button></noscript>
+      </form>
+      <div class="catalog-results-heading">
+        <h2 id="recommendations-title">{% if search_query %}“{{ search_query }}”{% else %}Gợi ý cho bạn{% endif %}</h2>
+        <p class="results-count">{{ items | length }} hoạt động</p>
       </div>
-      <label class="visually-hidden" for="recommendation-period">Thời gian</label>
-      <select id="recommendation-period" name="period" data-recommendation-autosubmit>
-        <option value="">Mọi thời gian</option>
-        {% for value, label in period_options %}
-          <option value="{{ value }}"{% if value == selected_period %} selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-      <label class="visually-hidden" for="recommendation-campus">Cơ sở</label>
-      <select id="recommendation-campus" name="campus" data-recommendation-autosubmit>
-        <option value="">Tất cả cơ sở</option>
-        {% for value, label in campus_options %}
-          <option value="{{ value }}"{% if value == selected_campus %} selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-      <noscript><button type="submit">Áp dụng bộ lọc</button></noscript>
-    </form>
-  </div>
+    </section>
 
-  {% if filter_error_vi %}
-    <div class="flash flash-warning" role="alert">
-      <span class="flash-icon" aria-hidden="true">!</span>
-      <span class="flash-text">{{ filter_error_vi }}</span>
-    </div>
-  {% endif %}
-
-  <section aria-labelledby="recommendations-title">
-    <div class="cq-discovery-results-head">
-      <h2 id="recommendations-title">Hoạt động phù hợp</h2>
-      <p>{{ items | length }} hoạt động</p>
-    </div>
-    {% if items %}
-      <div class="cq-discovery-results">
-        {% for rec in items %}
-          {% set reasons_open = loop.first %}
-          {% include "recommendation/item.html" %}
-        {% endfor %}
-      </div>
-    {% else %}
-      <div class="empty-state">
-        <strong class="empty-state-title">Chưa có hoạt động gợi ý phù hợp</strong>
-        <p class="empty-state-hint">Hãy nới lỏng bộ lọc, gửi thêm thông báo hoạt động mới hoặc xem toàn bộ danh mục.</p>
-        <div class="grid">
-          <a href="/activities" role="button" class="outline">Xem tất cả hoạt động</a>
-          <a href="/submit" role="button">Gửi thông báo mới</a>
+    <section class="catalog-results-section" aria-labelledby="recommendations-title">
+      {% if items %}
+        {% set gallery = namespace(recent=[]) %}
+        <div class="activity-cards-list cq-discovery-results">
+          {% for rec in items %}
+            {% set cover_index = loop.index0 %}
+            {% set reasons_open = false %}
+            {% include "recommendation/item.html" %}
+          {% endfor %}
         </div>
-      </div>
-    {% endif %}
-  </section>
+      {% else %}
+        <div class="empty-state">
+          <strong class="empty-state-title">Chưa có hoạt động gợi ý phù hợp</strong>
+          <p class="empty-state-hint">Thử đổi cơ sở hoặc thời gian.</p>
+          <div class="grid">
+            <a href="/activities" role="button" class="outline">Xem tất cả hoạt động</a>
+            <a href="/submit" role="button">Gửi thông báo mới</a>
+          </div>
+        </div>
+      {% endif %}
+    </section>
 
-  <details class="cq-discovery-advanced"{% if filter_error_vi or date_from or date_to or selected_categories or selected_formats %} open{% endif %}>
-    <summary>Bộ lọc nâng cao</summary>
-    <div class="cq-discovery-advanced-dates">
-      <div>
-        <label for="rec-date-from">Từ ngày</label>
-        <input type="date" id="rec-date-from" name="date_from" value="{{ date_from }}" form="recommendation-filters">
-      </div>
-      <div>
-        <label for="rec-date-to">Đến ngày</label>
-        <input type="date" id="rec-date-to" name="date_to" value="{{ date_to }}" form="recommendation-filters">
-      </div>
-    </div>
-    {% if categories %}
-      <fieldset>
-        <legend>Tiêu chí ĐRL</legend>
-        {% for cat in categories %}
-          <label>
-            <input type="checkbox" name="category_codes" value="{{ cat.code }}" form="recommendation-filters"{% if cat.code in selected_categories %} checked{% endif %}>
-            {{ cat.code }} — {{ cat.name }}
-          </label>
-        {% endfor %}
-      </fieldset>
+    {% if profile_incomplete or not recommendations.calendar_connected or recommendations.target_reached %}
+      <aside aria-label="Thiết lập gợi ý" class="cq-discovery-notices">
+        {% if profile_incomplete %}
+          <p>Hoàn thành hồ sơ để có gợi ý chính xác hơn. <a href="/profile">Cập nhật hồ sơ</a></p>
+        {% endif %}
+        {% if not recommendations.calendar_connected %}
+          <p>Kết nối Google Calendar để kiểm tra trùng lịch chính xác hơn. <a href="/calendar/settings">Kết nối Google Calendar</a></p>
+        {% endif %}
+        {% if recommendations.target_reached %}
+          <p>Bạn đã đạt mục tiêu ĐRL. Các hoạt động vẫn được sắp xếp theo sở thích và lịch học của bạn.</p>
+        {% endif %}
+      </aside>
     {% endif %}
-    <fieldset>
-      <legend>Hình thức</legend>
-      {% for value, label in format_options %}
-        <label>
-          <input type="checkbox" name="formats" value="{{ value }}" form="recommendation-filters"{% if value in selected_formats %} checked{% endif %}>
-          {{ label }}
-        </label>
-      {% endfor %}
-    </fieldset>
-    <div class="cq-discovery-advanced-actions">
-      <button type="submit" form="recommendation-filters">Áp dụng bộ lọc</button>
-      <a href="/recommendations" role="button" class="outline">Xóa bộ lọc</a>
-    </div>
-  </details>
-
-  {% if profile_incomplete or not recommendations.calendar_connected or recommendations.target_reached %}
-    <aside aria-label="Thiết lập gợi ý" class="cq-discovery-notices">
-      {% if profile_incomplete %}
-        <p>Hoàn thành hồ sơ để có gợi ý chính xác hơn. <a href="/profile">Cập nhật hồ sơ</a></p>
-      {% endif %}
-      {% if not recommendations.calendar_connected %}
-        <p>Kết nối Google Calendar để kiểm tra trùng lịch chính xác hơn. <a href="/calendar/settings">Kết nối Google Calendar</a></p>
-      {% endif %}
-      {% if recommendations.target_reached %}
-        <p>Bạn đã đạt mục tiêu ĐRL học kỳ. Gợi ý đang ưu tiên theo sở thích và lịch rảnh.</p>
-      {% endif %}
-    </aside>
-  {% endif %}
+  </div>
 </main>
 {% endblock %}

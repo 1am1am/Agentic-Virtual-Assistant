@@ -238,6 +238,7 @@
   const siteDrawer = document.getElementById("site-drawer");
   const siteNav = document.getElementById("site-nav");
   const account = document.querySelector(".site-user");
+  const catalogFilters = document.querySelector(".catalog-filters-details");
   const scrim = document.querySelector(".site-user-scrim");
 
   function setDrawer(open) {
@@ -260,7 +261,7 @@
       closeAccount();
       setDrawer(!open);
     });
-    matchMedia("(min-width: 75rem)").addEventListener("change", () => setDrawer(false));
+    matchMedia("(min-width: 51rem)").addEventListener("change", () => setDrawer(false));
   }
 
   account?.addEventListener("toggle", () => {
@@ -271,12 +272,28 @@
   scrim?.addEventListener("click", () => closeAccount(true));
 
   document.addEventListener("click", event => {
+    if (catalogFilters?.open && !catalogFilters.contains(event.target)) catalogFilters.open = false;
     if (!account?.contains(event.target)) closeAccount();
     if (!siteDrawer?.contains(event.target) && !menuToggle?.contains(event.target)) setDrawer(false);
   });
 
+  // A quick save replaces the form with a direct link to the tracked event.
+  body.addEventListener("htmx:afterSwap", ({ detail }) => {
+    if (detail.target?.matches(".cq-bookmark-wrap") && document.activeElement === body) {
+      document.getElementById(detail.target.id)?.querySelector(".cq-bookmark-btn, [role=alert]")?.focus({ preventScroll: true });
+    }
+  });
+
+  catalogFilters?.addEventListener("focusout", event => {
+    if (event.relatedTarget && !catalogFilters.contains(event.relatedTarget)) catalogFilters.open = false;
+  });
+
   body.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
+    if (catalogFilters?.open) {
+      catalogFilters.open = false;
+      catalogFilters.querySelector("summary").focus();
+    }
     if (account?.open) closeAccount(true);
     if (siteDrawer?.classList.contains("is-open")) {
       setDrawer(false);

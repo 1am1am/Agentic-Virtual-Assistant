@@ -205,7 +205,7 @@ def test_an_error_page_is_served_on_the_layout_without_a_regulation_lookup(
     assert 'href="/static/css/app.css"' in response.text
     assert "Mã yêu cầu" in response.text
     assert calls == []  # the lookup is skipped on error pages
-    assert 'aria-label="Điều hướng chính"' not in response.text  # anonymous: no navigation
+    assert 'class="site-user"' not in response.text  # anonymous: no account menu
 
 
 def test_the_static_files_of_the_layout_are_served(monkeypatch: pytest.MonkeyPatch) -> None:

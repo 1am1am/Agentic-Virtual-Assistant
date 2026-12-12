@@ -4,17 +4,17 @@
 
 CampusQuest giúp sinh viên HCMUS xem lịch, chọn hoạt động, kiểm tra thông tin và theo dõi ĐRL. Thiết kế theo hướng **modern-minimal**, sáng và nhẹ, với mốc thời gian dễ quét và một hành động chính trong mỗi nhóm tác vụ.
 
-Bản [Eventure trong Figma](https://www.figma.com/design/2DnFPG6kMwobIgabcyMjul?node-id=118-1490) dùng nền tím nhạt, thẻ trắng, điều hướng ngang trên desktop và menu thu gọn trên mobile. Danh mục dùng thông tin thời gian, cơ sở và hạn đăng ký. Các hoạt động thiếu ảnh dùng thẻ nội dung liền mạch.
+Dùng nền trắng, chữ đen và xám. Màu xanh xám đánh dấu lựa chọn, màu cát dành cho điểm nhấn nhỏ. Lưới ảnh, nhịp chữ và khoảng trắng phân tách nội dung. Hạn chế khung lồng nhau và hiệu ứng chuyển màu.
 
 Đọc [AGENTS.md](AGENTS.md) để biết phạm vi thay đổi, [quy ước frontend](docs/modules/Frontend_and_User_Interface.md) cho nhãn và hành vi, và [style guide T1.7](docs/notes/t1-7-style-guide.md) cho cách tích hợp Jinja và HTMX. Tài liệu này ghi quy tắc thị giác dùng chung cho các màn hình.
 
 ## Danh mục và hình ảnh
 
-Danh mục lấy nhịp đọc từ trang Khám phá của Dribbble. Ô tìm kiếm nằm trong thanh điều hướng, bộ lọc ở ngay trên lưới, ảnh đặt trước tiêu đề và thời gian. Lưới có tới bốn cột ở màn hình rộng. Trên điện thoại, ô tìm kiếm tách dòng dưới tên CampusQuest. [Dribbble](https://dribbble.com/)
+Danh mục dùng lưới ảnh rộng và hàng điều khiển gồm bộ lọc nâng cao, Cơ sở và Thời gian. Tìm theo tên, chọn loại hoạt động, khoảng ngày, trạng thái và tiêu chí ĐRL trong bộ lọc nâng cao. Ngày và giờ luôn nằm ngay dưới ảnh, tiếp theo là tên hoạt động, cơ sở và hạn đăng ký khi có. Bấm ảnh hoặc tiêu đề để xem chi tiết. Biểu tượng đánh dấu cho phép theo dõi nhanh và mở hoạt động đã lưu. Trang chi tiết tách ngày giờ và địa điểm bằng nhãn riêng.
 
-Nền trắng, chữ màu mực và điểm nhấn đỏ gạch giúp các nút chính dễ tìm. Không gian trắng phân tách các thẻ. Mỗi thẻ hiển thị ngày giờ, cơ sở hoặc địa điểm và hạn đăng ký khi có. Trang chi tiết tách các thông tin này bằng nhãn riêng và để căn cứ ĐRL cùng nguồn thông tin trong phần mở rộng. Hoạt động tạm hoãn hoặc chưa có lịch giữ nguyên nhãn trạng thái. [Barlow Condensed](https://fonts.google.com/specimen/Barlow+Condensed)
+Header dùng năm mục điều hướng theo thiết kế CampusQuest. Tên CampusQuest mở trang giới thiệu. Mục ĐRL của tôi nằm trong menu tài khoản. Footer có liên kết hỗ trợ và biểu tượng mời vào máy chủ CampusQuest HCMUS. [Biểu tượng Discord](https://github.com/simple-icons/simple-icons/blob/develop/icons/discord.svg)
 
-Hình được lưu cục bộ dưới dạng WebP. Ảnh danh mục minh họa thể loại hoạt động. Ảnh trang chào chụp Tòa I ở cơ sở Nguyễn Văn Cừ và được ghi nhận theo CC0 1.0. [Ảnh HCMUS](https://commons.wikimedia.org/wiki/File:T%C3%B2a_nh%C3%A0_I_Tr%C6%B0%E1%BB%9Dng_%C4%90%E1%BA%A1i_h%E1%BB%8Dc_Khoa_h%E1%BB%8Dc_T%E1%BB%B1_nhi%C3%AAn_(C%C6%A1_s%E1%BB%9F_227_Nguy%E1%BB%85n_V%C4%83n_C%E1%BB%AB).jpg)
+Ảnh WebP và ba hình minh họa SVG được lưu trong repo. Ảnh bìa minh họa chủ đề, ưu tiên tránh lặp ảnh giữa các mục liền nhau. Ảnh trang chào chụp Tòa I ở cơ sở Nguyễn Văn Cừ và được ghi nhận theo CC0 1.0. [Ảnh HCMUS](https://commons.wikimedia.org/wiki/File:T%C3%B2a_nh%C3%A0_I_Tr%C6%B0%E1%BB%9Dng_%C4%90%E1%BA%A1i_h%E1%BB%8Dc_Khoa_h%E1%BB%8Dc_T%E1%BB%B1_nhi%C3%AAn_(C%C6%A1_s%E1%BB%9F_227_Nguy%E1%BB%85n_V%C4%83n_C%E1%BB%AB).jpg)
 
 ### Nguồn ảnh danh mục
 
@@ -31,14 +31,14 @@ Các ảnh dưới đây dùng [Unsplash License](https://unsplash.com/license).
 
 | Thành phần | Cách dùng |
 | --- | --- |
-| Nền và bề mặt | `--cq-paper` cho nền, `--cq-surface` cho panel và nhãn trắng, `--cq-tray-mint` và `--cq-tray-cream` cho nhóm nội dung. Dùng viền mảnh để phân lớp và bóng nhẹ cho menu nổi. |
-| Chữ | `--cq-font` dùng Be Vietnam Pro lưu trong repo, với các trọng lượng 400, 500 và 600. Dùng thang `--cq-text-*`; nội dung thường ở `1rem`. Giờ, ngày và điểm dùng số có độ rộng đều. |
+| Nền và bề mặt | `--cq-paper` cho nền, `--cq-surface` cho panel và nhãn trắng, `--cq-tray-mint` và `--cq-tray-cream` cho nhóm nội dung. Chỉ dùng viền mảnh cho điều khiển và vạch phân cách cần thiết. Dùng bóng nhẹ cho menu nổi. |
+| Chữ | `--cq-font` dùng Be Vietnam Pro lưu trong repo, với các trọng lượng 400, 500, 600 và 700. Thang thiết kế dùng 64, 36, 20 và 16 px cho các cấp chữ chính. Giờ, ngày và điểm dùng số có độ rộng đều. |
 | Màu hành động | `--cq-action` cho nút chính, `--cq-action-deep` cho hover và cạnh nút, `--cq-mint` cho lựa chọn. Cảnh báo, lỗi, xác nhận và thông tin dùng các token ngữ nghĩa riêng. |
-| Kích thước | Dùng thang `--cq-s*` theo bước 4 px. Container mặc định tối đa `71.75rem` với lề tối thiểu 16 px. Bo góc 10 px cho control, 14 px cho panel, pill cho badge. Nút và ô nhập dùng `--cq-tap` (`2.75rem`). |
+| Kích thước | Dùng thang `--cq-s*` theo bước 4 px. Container mặc định tối đa `71.75rem` với lề tối thiểu 16 px. Bo góc 6 px cho điều khiển và 8 px cho panel. Dùng dạng viên cho nút đăng nhập và nút chính của trang giới thiệu. Nút và ô nhập dùng `--cq-tap` (`2.75rem`). |
 
 - Trang đầy đủ dùng [base.html](app/web/templates/base.html), tự khai báo một `<main class="container">` và một tiêu đề chính. Form và nội dung hẹp có thể dùng `.cq-page-narrow` hoặc mẫu trang xác thực. Giữ shell chung, nhãn điều hướng và `aria-current`.
 - Danh sách thời gian dùng `.cq-tray` và hàng trắng với cột giờ, tiêu đề, thông tin cần quyết định và hành động nếu có. Xem [activity card](app/web/templates/components/activity_card.html). Khi hẹp, xếp các phần theo thứ tự đọc. Bảng rộng cuộn trong `.table-scroll`.
-- Dùng nút chính màu mực hoặc đỏ gạch, nút phụ dạng viền và liên kết cho điều hướng. Ưu tiên dùng lại [component chung](app/web/templates/components/) và CSS theo phạm vi module. Thay đổi token, shell hoặc component chung cần phối hợp với M1 hoặc chủ component.
+- Dùng nút chính màu mực, nút phụ dạng viền và liên kết cho điều hướng. Ưu tiên dùng lại [component chung](app/web/templates/components/) và CSS theo phạm vi module. Thay đổi token, shell hoặc component chung cần phối hợp với M1 hoặc chủ component.
 
 ## Trạng thái và khả năng tiếp cận
 

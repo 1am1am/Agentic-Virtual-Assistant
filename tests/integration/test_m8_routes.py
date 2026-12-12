@@ -239,6 +239,26 @@ def test_tracking_feedback_is_inline_and_only_confirmed_after_post(setup) -> Non
     assert "data-track-form" not in existing.text
 
 
+def test_gallery_bookmark_returns_a_link_or_an_inline_conflict(setup) -> None:
+    client, _, _ = setup
+    activity = register(make_activity())
+    saved = client.post(f"/tracker/track/{activity.id}?variant=bookmark", headers=HX)
+    assert saved.status_code == 200
+    assert saved.headers["HX-Trigger"] == "participationChanged"
+    assert f'id="bookmark-btn-{activity.id}"' in saved.text
+    assert 'href="/tracker#p-' in saved.text
+    assert "Đã thêm vào Theo dõi" in saved.text
+    assert "<form" not in saved.text
+
+    cancelled = register(make_activity(status="cancelled"))
+    failed = client.post(f"/tracker/track/{cancelled.id}?variant=bookmark", headers=HX)
+    assert failed.status_code == 409
+    assert 'role="alert"' in failed.text
+    assert "Chỉ theo dõi được hoạt động đã công bố và chưa bị hủy." in failed.text
+    assert "<form" not in failed.text
+    assert "HX-Trigger" not in failed.headers
+
+
 def test_follow_refused_for_cancelled_activity_is_an_inline_conflict(setup) -> None:
     client, _, _ = setup
     activity = register(make_activity(status="cancelled"))

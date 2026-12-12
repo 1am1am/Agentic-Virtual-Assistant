@@ -305,8 +305,9 @@ def test_legal_pages_link_disconnect_to_calendar_settings(
 ) -> None:
     response = TestClient(build(), follow_redirects=False).get(path)
     assert response.status_code == 200
-    assert 'href="/calendar/settings"' in response.text
-    assert 'href="/calendar"' not in response.text
+    main_html = response.text.split("<main", 1)[1].split("</main>", 1)[0]
+    assert 'href="/calendar/settings"' in main_html
+    assert 'href="/calendar"' not in main_html
 
 
 @pytest.mark.parametrize("path", ["/recommendations", "/calendar"])

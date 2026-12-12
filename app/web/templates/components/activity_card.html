@@ -1,7 +1,35 @@
-{# Activity summary with an optional compact catalog layout and optional caller actions. #}
+{# Activity summary card shared across /activities and /recommendations. #}
 {% from "components/badge.html" import basis_badge, postponed_badge, status_badge %}
-{% from "components/icon.html" import icon %}
-{% macro activity_card(activity, extras=None, show_cta=None, compact=false, cover_index=0) %}
+{# These local covers illustrate a subject. A gallery prefers a different cover from its neighbors. #}
+{% set academic = ('lecture.webp', 'library.webp', 'auditorium.webp', 'pathways.svg', 'team.webp') %}
+{% set career = ('flight.svg', 'team.webp', 'notes.webp', 'atrium.webp', 'pathways.svg') %}
+{% set cover_groups = {
+  'career': career,
+  'workshop_skills': ('notes.webp', 'team.webp', 'flight.svg', 'lecture.webp'),
+  'academic_seminar': academic,
+  'competition_academic': ('team.webp', 'signal.svg', 'library.webp', 'lecture.webp'),
+  'volunteer': ('community.webp', 'team.webp'),
+  'community_service': ('community.webp', 'team.webp'),
+  'environment': ('community.webp', 'pathways.svg'),
+  'sports': ('sports.webp',),
+  'competition_sports': ('sports.webp',)
+} %}
+{% macro activity_cover(activity, tag, index, gallery) %}
+  {% set covers = cover_groups.get(tag, ('pathways.svg', 'notes.webp', 'team.webp', 'atrium.webp', 'library.webp')) %}
+  {% if activity.campus_code == 'online' %}
+    {% set covers = ('signal.svg', 'notes.webp') + covers %}
+  {% elif activity.campus_code == 'other' and tag == 'career' %}
+    {% set covers = ('atrium.webp', 'pathways.svg') + covers %}
+  {% elif activity.campus_code == 'other' and tag == 'academic_seminar' %}
+    {% set covers = ('library.webp', 'pathways.svg') + covers %}
+  {% endif %}
+  {% set available = covers | reject('in', gallery.recent) | list %}
+  {% set cover = available[0] if available else (gallery.recent | select('in', covers) | first) %}
+  {% set gallery.recent = (gallery.recent + [cover])[-8:] %}
+  <img src="/static/img/catalog/{{ cover }}" alt="" width="720" height="480"{% if index > 3 %} loading="lazy"{% endif %}>
+{% endmacro %}
+
+{% macro activity_card(activity, extras=None, show_cta=None, compact=false, cover_index=0, gallery=none, authed=false, csrf_token='', csrf_field_name='csrf_token', is_tracked=false) %}
 {% set render_cta = (extras is none) if show_cta is none else show_cta %}
 {% set start_str = none %}
 {% if activity.start_at is not none and not (activity.schedule_postponed | default(false)) %}
@@ -9,219 +37,128 @@
 {% endif %}
 {% set first_tag = activity.tags[0] if activity.tags else none %}
 {% set first_tag_val = first_tag.value if first_tag.value is defined else first_tag %}
+{% set gallery = gallery or namespace(recent=[]) %}
 <article class="activity-card{% if compact %} activity-card--catalog{% endif %}" data-activity-id="{{ activity.id }}">
-  {% if compact %}
-    <header class="activity-card__head">
-      <h3 class="activity-title">
-        <a href="/activities/{{ activity.id }}">
-          {% set cover_groups = {
-            'career': ('notes', 'atrium', 'team'),
-            'academic_seminar': ('lecture', 'library', 'auditorium'),
-            'workshop_skills': ('notes', 'team', 'lecture'),
-            'competition_academic': ('team', 'library', 'lecture'),
-            'volunteer': ('community',),
-            'community_service': ('community',),
-            'environment': ('community',),
-            'sports': ('sports',),
-            'competition_sports': ('sports',)
-          } %}
-          {% set covers = cover_groups.get(first_tag_val, ()) %}
-          <span class="activity-card__cover{% if not covers %} activity-card__cover--text{% endif %}" aria-hidden="true">
-            {% if covers %}
-              {% set cover = covers[cover_index % (covers | length)] %}
-              <img src="/static/img/catalog/{{ cover }}.webp" alt="" width="768" height="480"{% if cover_index > 2 %} loading="lazy"{% endif %}>
-            {% elif first_tag_val %}
-              <span>{{ first_tag_val | tag_label }}</span>
-            {% else %}
-              {{ icon('calendar') }}
-            {% endif %}
-          </span>
-          <span class="activity-card__title-line clamp-2">{{ activity.title }}</span>
-        </a>
-      </h3>
-    </header>
-    <dl class="activity-card__facts">
-      <div>
-        <dt class="visually-hidden">Thời gian</dt>
-        <dd class="activity-card__date">
-          {% if activity.schedule_postponed | default(false) %}
-            Tạm hoãn · Chưa có lịch mới
-          {% elif start_str %}
-            {% set date_and_time = start_str.split(' · ', 1) %}
-            {{ date_and_time[0].split(', ', 1)[-1] }}
-            {%- if date_and_time | length > 1 %} · {{ date_and_time[1] }}{% else %} · Chưa rõ giờ{% endif -%}
-            {%- if activity.end_at is not none %}
-              {% set end_date = (activity.end_at | vn_date).split(', ', 1)[-1] %}
-              {% if end_date == date_and_time[0].split(', ', 1)[-1] %}
-                {%- if date_and_time | length > 1 %}–{{ (activity.end_at | vn_datetime).split(' · ', 1)[-1] }}{% endif -%}
-              {% else %}
-                – {{ end_date }}{% if date_and_time | length > 1 %} · {{ (activity.end_at | vn_datetime).split(' · ', 1)[-1] }}{% endif %}
-              {% endif %}
-            {% endif %}
-          {% else %}
-            Chưa rõ thời gian
+  <a href="/activities/{{ activity.id }}" class="activity-card__cover-link" aria-hidden="true" tabindex="-1">
+    <span class="activity-card__cover">{{ activity_cover(activity, first_tag_val, cover_index, gallery) }}</span>
+  </a>
+  <div class="activity-card__body">
+    <div class="activity-card__top">
+      <div class="activity-card__when">
+        <span class="visually-hidden">Thời gian</span>
+        {% if activity.schedule_postponed | default(false) %}
+          {{ postponed_badge() }} Chưa có lịch mới
+        {% elif start_str %}
+          {% set start = start_str.split(' · ', 1) %}
+          {% set end = ((activity.end_at | vn_datetime) if activity.start_has_time else (activity.end_at | vn_date)).split(' · ', 1) if activity.end_at else [] %}
+          <span class="activity-card__date">{{ start[0] }}</span>
+          {% if start | length > 1 %}
+            <span class="activity-card__time">{{ start[1] }}{% if end | length > 1 and start[0] == end[0] %}–{{ end[1] }}{% endif %}</span>
           {% endif %}
-        </dd>
+          {% if end and end[0] != start[0] %}
+            <span>– {{ end | join(' · ') }}</span>
+          {% endif %}
+          {% if not activity.start_has_time %}<span class="activity-card__time">Chưa rõ giờ</span>{% endif %}
+        {% else %}
+          <span>Chưa rõ thời gian</span>
+        {% endif %}
       </div>
-      <div>
-        <dt class="visually-hidden">Địa điểm</dt>
-        <dd class="activity-card__place">{{ (activity.campus_code | campus_label) if activity.campus_code else 'Chưa rõ địa điểm' }}</dd>
-      </div>
-      {% if activity.registration_deadline is not none %}
-      <div>
-        <dt class="visually-hidden">Hạn đăng ký</dt>
-        <dd class="activity-card__deadline">Đăng ký đến {{ (activity.registration_deadline | vn_datetime).split(', ', 1)[-1] }}</dd>
-      </div>
+      {% if activity.status == "published" %}
+        {% with activity_id=activity.id, participation=none, is_authenticated=authed %}
+          {% include "components/bookmark_button.html" %}
+        {% endwith %}
       {% endif %}
-    </dl>
+    </div>
+    <h3 class="activity-title">
+      <a href="/activities/{{ activity.id }}"><span class="activity-card__title-line clamp-2" title="{{ activity.title }}">{{ activity.title }}</span></a>
+    </h3>
+    <p class="activity-card__place">
+      <span class="visually-hidden">Địa điểm</span>
+      {{ (activity.campus_code | campus_label) if activity.campus_code else 'Chưa rõ địa điểm' }}
+    </p>
+    {% if activity.registration_deadline is not none %}
+      <p class="activity-card__deadline">Hạn đăng ký {{ (activity.registration_deadline | vn_datetime).split(', ', 1)[-1] }}</p>
+    {% endif %}
     {% if activity.status and activity.status != 'published' %}
       <div class="activity-meta-badges">{{ status_badge(activity.status) }}</div>
     {% endif %}
-  {% else %}
-  <div class="activity-card__top">
-    <div class="activity-meta-badges">
-      {% if first_tag_val %}
-        <a href="/activities?tags={{ first_tag_val | urlencode }}" class="badge badge-tag badge-tag--primary">{{ first_tag_val | tag_label }}</a>
-      {% endif %}
-      {% if activity.overall_basis == "mixed" %}
-        {{ basis_badge("explicit") }} {{ basis_badge("estimated") }}
-      {% elif activity.overall_basis is not none %}
-        {{ basis_badge(activity.overall_basis) }}
-      {% endif %}
-      {% if activity.schedule_postponed | default(false) %}
-        {{ postponed_badge() }}
-      {% endif %}
-      {% if activity.status %}
-        {{ status_badge(activity.status) }}
-      {% endif %}
-    </div>
-    {% if extras is not none and extras.useful_gain is not none %}
-      <span class="badge badge-drl-gain extras-useful-gain">
-        <span class="visually-hidden useful-gain-label">ĐRL có thể nhận:</span>
-        <span class="useful-gain-value">
-          {%- if extras.useful_gain.min == extras.useful_gain.max -%}
-            +{{ extras.useful_gain.min }}
-          {%- else -%}
-            +{{ extras.useful_gain.min }}–{{ extras.useful_gain.max }}
-          {%- endif %} ĐRL</span>
-        <span class="visually-hidden useful-gain-estimate">(Ước tính)</span>
-        {% if extras.useful_gain.uncertain %}
-          <span class="useful-gain-uncertain">· Cần kiểm tra</span>
+    {% if not compact %}
+      <div class="activity-meta-badges">
+        {% if activity.status == 'published' %}{{ status_badge(activity.status) }}{% endif %}
+        {% if first_tag_val %}
+          <a href="/activities?tags={{ first_tag_val | urlencode }}" class="badge badge-tag">{{ first_tag_val | tag_label }}</a>
         {% endif %}
-      </span>
-    {% endif %}
-  </div>
-
-  <div class="activity-card__hero">
-    <header class="activity-card__head">
-      <h3 class="activity-title">
-        <a href="/activities/{{ activity.id }}">{{ activity.title }}</a>
-      </h3>
-    </header>
-  </div>
-
-  <ul class="activity-card__meta-list">
-    <li class="activity-card__meta-row">
-      {{ icon("calendar") }}
-      <div class="cq-when activity-schedule activity-card__when-inline">
-        <span class="schedule-label">Thời gian:</span>
-        {% if activity.schedule_postponed | default(false) %}
-          <span class="schedule-value cq-when__date">Tạm hoãn</span>
-          <span class="cq-when__time is-unknown">Chưa công bố lịch mới</span>
-          {% if activity.start_at is not none %}
-            <span class="cq-when__end">(Lịch cũ: {{ activity.start_at | vn_datetime if activity.start_has_time else activity.start_at | vn_date }})</span>
-          {% endif %}
-        {% elif activity.start_at is not none %}
-          {% if activity.start_has_time %}
-            {% set start_parts = start_str.split(' · ') %}
-            <span class="schedule-value cq-when__date">{{ start_parts[0] }}</span>
-            {% if start_parts | length > 1 %}<span class="cq-when__sep" aria-hidden="true">·</span><span class="cq-when__time">{{ start_parts[1] }}</span>{% endif %}
-            {% if activity.end_at is not none %}
-              {% set end_parts = (activity.end_at | vn_datetime).split(' · ') %}
-              <span class="cq-when__end">– {{ end_parts[1] if (end_parts | length > 1 and end_parts[0] == start_parts[0]) else end_parts | join(' · ') }}</span>
-            {% endif %}
-          {% else %}
-            <span class="schedule-value cq-when__date">{{ start_str }}</span>
-            <span class="cq-when__time is-unknown">Chưa rõ giờ</span>
-            {% if activity.end_at is not none %}<span class="cq-when__end">– {{ activity.end_at | vn_date }}</span>{% endif %}
-          {% endif %}
-        {% else %}
-          <span class="schedule-value schedule-unknown cq-when__time is-unknown">Chưa rõ thời gian</span>
+        {% if activity.overall_basis == "mixed" %}
+          {{ basis_badge("explicit") }} {{ basis_badge("estimated") }}
+        {% elif activity.overall_basis is not none %}
+          {{ basis_badge(activity.overall_basis) }}
         {% endif %}
       </div>
-    </li>
+      {% if activity.organizer %}<p class="activity-organizer">{{ activity.organizer }}</p>{% endif %}
+      {% if extras is not none and extras.useful_gain is not none %}
+        <span class="badge badge-drl-gain extras-useful-gain">
+          <span class="visually-hidden useful-gain-label">ĐRL có thể nhận:</span>
+          <span class="useful-gain-value">
+            {%- if extras.useful_gain.min == extras.useful_gain.max -%}
+              +{{ extras.useful_gain.min }}
+            {%- else -%}
+              +{{ extras.useful_gain.min }}–{{ extras.useful_gain.max }}
+            {%- endif %} ĐRL</span>
+          <span class="visually-hidden useful-gain-estimate">(Ước tính)</span>
+          {% if extras.useful_gain.uncertain %}
+            <span class="useful-gain-uncertain">· Cần kiểm tra</span>
+          {% endif %}
+        </span>
+      {% endif %}
+      {% if activity.summary %}
+        <p class="activity-summary">{{ activity.summary }}</p>
+      {% endif %}
 
-    {% if activity.campus_code or activity.organizer %}
-    <li class="activity-card__meta-row">
-      {{ icon("pin") }}
-      <span class="activity-organizer">
-        {% if activity.campus_code %}<span class="badge-campus">{{ activity.campus_code | campus_label }}</span>{% endif %}
-        {% if activity.campus_code and activity.organizer %}<span class="activity-meta-dot" aria-hidden="true">·</span>{% endif %}
-        {% if activity.organizer %}<span class="activity-org-name">{{ activity.organizer }}</span>{% endif %}
-      </span>
-    </li>
-    {% endif %}
+      {% if activity.tags and activity.tags | length > 1 %}
+      <div class="activity-footer-tags">
+        <div class="activity-tags-list">
+          {% for tag in activity.tags[1:] %}
+            {% set tag_val = tag.value if tag.value is defined else tag %}
+            <a href="/activities?tags={{ tag_val | urlencode }}" class="badge badge-tag">{{ tag_val | tag_label }}</a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
 
-    {% if activity.registration_deadline is not none %}
-    <li class="activity-card__meta-row activity-card__meta-row--deadline activity-deadline">
-      {{ icon("clock") }}
-      <span>
-        <span class="deadline-label">Hạn đăng ký:</span>
-        <strong class="deadline-value">{{ activity.registration_deadline | vn_datetime }}</strong>
-      </span>
-    </li>
-    {% endif %}
-  </ul>
+      {% if extras is not none and (extras.conflict is not none or extras.reasons_vi or extras.warnings_vi) %}
+        <div class="activity-card-extras">
+          {% if extras.conflict is not none %}
+            <div class="extras-conflict">
+              <span class="conflict-message">{{ extras.conflict.message_vi }}</span>
+            </div>
+          {% endif %}
 
-  {% if activity.summary %}
-    <p class="activity-summary">{{ activity.summary }}</p>
-  {% endif %}
+          {% if extras.reasons_vi %}
+            <ul class="extras-reasons">
+              {% for reason in extras.reasons_vi %}
+                <li>{{ reason }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
 
-  {% if activity.tags and activity.tags | length > 1 %}
-  <div class="activity-footer-tags">
-    <div class="activity-tags-list">
-      {% for tag in activity.tags[1:] %}
-        {% set tag_val = tag.value if tag.value is defined else tag %}
-        <a href="/activities?tags={{ tag_val | urlencode }}" class="badge badge-tag">{{ tag_val | tag_label }}</a>
-      {% endfor %}
-    </div>
-  </div>
-  {% endif %}
-
-  {% if extras is not none and (extras.conflict is not none or extras.reasons_vi or extras.warnings_vi) %}
-    <div class="activity-card-extras">
-      {% if extras.conflict is not none %}
-        <div class="extras-conflict">
-          <span class="conflict-message">{{ extras.conflict.message_vi }}</span>
+          {% if extras.warnings_vi %}
+            <ul class="extras-warnings">
+              {% for warning in extras.warnings_vi %}
+                <li>{{ warning }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
         </div>
       {% endif %}
+    {% endif %}
 
-      {% if extras.reasons_vi %}
-        <ul class="extras-reasons">
-          {% for reason in extras.reasons_vi %}
-            <li>{{ reason }}</li>
-          {% endfor %}
-        </ul>
-      {% endif %}
+    {% if caller is defined %}{{ caller() }}{% endif %}
 
-      {% if extras.warnings_vi %}
-        <ul class="extras-warnings">
-          {% for warning in extras.warnings_vi %}
-            <li>{{ warning }}</li>
-          {% endfor %}
-        </ul>
-      {% endif %}
+    {% if render_cta %}
+    <div class="activity-card__footer">
+      <a href="/activities/{{ activity.id }}" class="cq-card-cta">Xem chi tiết</a>
     </div>
-  {% endif %}
-
-  {% endif %}
-
-  {% if caller is defined %}{{ caller() }}{% endif %}
-
-  {% if render_cta %}
-  <div class="activity-card__footer">
-    <a href="/activities/{{ activity.id }}" role="button" class="activity-card__cta">Xem chi tiết</a>
+    {% endif %}
   </div>
-  {% endif %}
 </article>
 {% endmacro %}
