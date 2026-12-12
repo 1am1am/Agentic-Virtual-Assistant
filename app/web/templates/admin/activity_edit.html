@@ -8,7 +8,6 @@
   <header class="cq-page-head">
     <a class="cq-admin-back" href="/admin/activities/{{ activity.id }}">Thông tin và báo sai</a>
     <h1 id="edit-title">Sửa hoạt động</h1>
-    <p>{{ activity.title }}</p>
   </header>
   <form class="cq-panel cq-admin-edit" method="post" action="/admin/activities/{{ activity.id }}/edit">
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
@@ -21,9 +20,14 @@
       {% endif %}
     </div>
     {% endif %}
-    <p id="admin-time-hint">Dùng giờ Việt Nam. Ví dụ <strong>2026-12-12 08:00</strong> hoặc <strong>2026-12-12</strong> nếu chưa rõ giờ.</p>
     <div class="cq-admin-edit-fields">
       {% for field, label in fields %}
+      {% if field == "start_at" %}
+      <div class="cq-admin-wide cq-edit-schedule">
+        <h2>Lịch và đăng ký</h2>
+        <p id="admin-time-hint">Giờ Việt Nam · Ví dụ 2026-12-12 08:00. Nếu chưa rõ giờ, chỉ nhập ngày.</p>
+      </div>
+      {% endif %}
       <div{% if field in ("title", "summary") %} class="cq-admin-wide"{% endif %}>
         <label for="edit-{{ field }}">{{ label }}{% if field == "title" %} <small>(bắt buộc)</small>{% endif %}</label>
         {% if field == "summary" %}

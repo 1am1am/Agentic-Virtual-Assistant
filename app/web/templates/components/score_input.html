@@ -1,0 +1,42 @@
+{% from "components/category_short.html" import short_category %}
+<div id="score-input">
+  {% if error_vi %}
+    <p role="alert"><small>{{ error_vi }}</small></p>
+  {% endif %}
+
+  <form method="post" action="/scores" hx-post="/scores" hx-swap="outerHTML">
+    <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+    <input type="hidden" name="term_id" value="{{ term_id }}">
+
+    <div class="grid">
+      <label>
+        Tiêu chí
+        <select name="category_code" required>
+          {% for cat in categories %}
+            <option value="{{ cat.code }}"{% if selected_category_code == cat.code %} selected{% endif %}>{{ cat.code }} · {{ short_category(cat, plain=true) }} · {{ "%g"|format(cat.max_points) }} điểm</option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <label>
+        Số điểm
+        <input type="number" name="points" step="0.25" min="0" max="100" value="{{ "%g"|format(entered_points) if entered_points is defined and entered_points is not none else "" }}" required>
+      </label>
+
+      <label>
+        Loại điểm
+        <select name="source_type">
+          <option value="self_reported"{% if selected_source_type is not defined or selected_source_type != "official" %} selected{% endif %}>Tự nhập</option>
+          <option value="official"{% if selected_source_type is defined and selected_source_type == "official" %} selected{% endif %}>Đã xác nhận</option>
+        </select>
+      </label>
+    </div>
+
+    <label>
+      Ghi chú
+      <input type="text" name="note" maxlength="300" value="{{ entered_note if entered_note is defined and entered_note is not none else "" }}" placeholder="Ví dụ: Minh chứng tham gia">
+    </label>
+
+    <button type="submit">Lưu điểm</button>
+  </form>
+</div>

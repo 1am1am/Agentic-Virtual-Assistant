@@ -1,4 +1,19 @@
 <dl class="cq-admin-summary">
-  <div><dt>Bài chờ duyệt</dt><dd>{{ pending_total }}</dd></div>
-  <div><dt>Hoạt động có báo sai</dt><dd>{{ reported_total }}</dd></div>
+  <div><dt><a href="/admin/moderation?view=compact">Bài chờ duyệt</a></dt><dd>{{ pending_total }}</dd></div>
+  <div><dt><a href="/admin/activities?reported=true&amp;view=compact">Hoạt động có báo sai</a></dt><dd>{{ reported_total }}</dd></div>
 </dl>
+{% if pending_items %}
+  <h3>Trong hàng đợi</h3>
+  <ul class="cq-admin-inbox">
+    {% for item in pending_items %}
+    <li>
+      <a href="/admin/activities/{{ item.id }}">
+        <span>{{ item.title }}</span>
+        <time datetime="{{ item.updated_at.isoformat() }}">{{ (item.updated_at | vn_datetime).split(', ', 1)[-1] }}</time>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>Không có bài chờ duyệt.</p>
+{% endif %}

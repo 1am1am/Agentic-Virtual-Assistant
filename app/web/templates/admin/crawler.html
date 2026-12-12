@@ -11,12 +11,15 @@
 <main class="container cq-admin-crawler" aria-labelledby="crawler-title">
   <header class="cq-page-head">
     <h1 id="crawler-title">Hoạt động từ Facebook</h1>
-    <p>
-      Danh sách chỉ gồm các bài đã tạo thành hoạt động. Bài thiếu thông tin và thông báo hủy hoặc hoãn không có trong hàng đợi.
-    </p>
+    <a class="cq-admin-jump" href="/admin/moderation?source=facebook">Bài Facebook chờ duyệt <span aria-hidden="true">→</span></a>
   </header>
 
   {% if items %}
+  <div class="cq-admin-lookup" hidden>
+    <label class="visually-hidden" for="facebook-query">Tìm hoạt động hoặc trang Facebook</label>
+    <input id="facebook-query" type="search" placeholder="Tìm hoạt động hoặc trang Facebook">
+    <span role="status" aria-live="polite"></span>
+  </div>
   <figure class="cq-table-wrap" tabindex="0" aria-label="Hoạt động từ Facebook">
     <table class="cq-admin-compact-table">
       <thead>
@@ -33,11 +36,7 @@
         {% for item in items %}
         <tr>
           <td>
-            {% if item.activity.status == "pending_review" %}
-            <a href="/admin/moderation">{{ item.activity.title }}</a>
-            {% else %}
-            <a href="/activities/{{ item.activity.id }}">{{ item.activity.title }}</a>
-            {% endif %}
+            <a class="cq-compact-title" href="/admin/activities/{{ item.activity.id }}">{{ item.activity.title }}</a>
           </td>
           <td>{{ status_badge(item.activity.status) }}</td>
           <td>{{ confidence_badge(item.activity.confidence_level) }}</td>
@@ -56,7 +55,30 @@
     </table>
   </figure>
   {% else %}
-  <p role="status">Chưa có hoạt động nào từ Facebook.</p>
+  <p class="cq-admin-empty" role="status">Chưa có hoạt động nào từ Facebook.</p>
+  {% endif %}
+  {% if items %}
+  <script>
+    (() => {
+      const search = document.getElementById("facebook-query");
+      const count = search.nextElementSibling;
+      const rows = Array.from(document.querySelectorAll(".cq-admin-crawler tbody tr"));
+      const normalize = value => value.toLocaleLowerCase("vi").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replaceAll("đ", "d");
+      const titles = rows.map(row => normalize(row.cells[0].textContent + " " + row.cells[4].textContent));
+      function filter() {
+        const term = normalize(search.value.trim());
+        let visible = 0;
+        rows.forEach((row, i) => {
+          row.hidden = !titles[i].includes(term);
+          if (!row.hidden) visible++;
+        });
+        count.textContent = visible ? visible + " hoạt động" : "Không tìm thấy hoạt động";
+      }
+      search.parentElement.hidden = false;
+      search.addEventListener("input", filter);
+      filter();
+    })();
+  </script>
   {% endif %}
 </main>
 </div>

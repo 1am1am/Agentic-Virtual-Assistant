@@ -1,5 +1,6 @@
 {# ĐRL Dashboard (/dashboard) | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
+{% from "components/icon.html" import nav_icon %}
 {% block title %}Bảng điểm rèn luyện — CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/personal.css?v={{ asset_versions['personal.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% from "components/category_short.html" import short_category %}
@@ -35,6 +36,10 @@
         <a href="#edit-score"><span class="cq-line">Nhập điểm</span></a>
         <a href="#edit-target"><span class="cq-line">Sửa mục tiêu</span></a>
         <a href="/regulation"><span class="cq-line">Quy định điểm rèn luyện</span></a>
+        <button type="button" class="outline cq-drl-reset-btn" data-drl-reset-open
+                aria-label="Đặt lại toàn bộ điểm học kỳ này" title="Đặt lại toàn bộ điểm">
+          {{ nav_icon("reset") }}
+        </button>
       </div>
       {% endif %}
     </div>
@@ -51,9 +56,9 @@
             <a href="#score-overview" class="cq-score-close">Đóng</a>
           </div>
         </div>
-        <div id="edit-score" class="cq-score-tool" tabindex="-1">
+        <div id="edit-score" class="cq-score-tool" tabindex="-1" hx-target="#score-input" hx-select="#score-input">
           <div>
-            {% include "components/score_form.html" %}
+            {% include "components/score_input.html" %}
             <a href="#score-overview" class="cq-score-close">Đóng</a>
           </div>
         </div>
@@ -75,7 +80,6 @@
               </div>
             {% endif %}
           </div>
-          {% if history_rows %}<a href="#score-history">Lịch sử điểm ({{ history_rows | length }}) <span aria-hidden="true">↓</span></a>{% endif %}
         </div>
         {% if summary.categories %}
         <div class="cq-drl-chart-panel">
@@ -83,6 +87,7 @@
           <ul class="cq-drl-hbars">
             {% for cat in summary.categories %}
               {% set pct_current = ((cat.current / cat.max_points * 100) | round(0) | int) if cat.max_points > 0 else 0 %}
+              {% set pct_current_clamped = [pct_current, 100] | min %}
               <li class="cq-drl-hbar-item"
                   data-drl-visual-row
                   data-max="{{ cat.max_points }}"
@@ -93,8 +98,10 @@
                   <strong>{{ short_category(cat) }}</strong>
                   <span data-drl-hbar-pts>{{ cat.current | points }} / {{ cat.max_points | points }}</span>
                 </div>
-                <div class="cq-drl-hbar-track" aria-hidden="true">
-                  <div class="cq-drl-hbar-fill" data-drl-hbar-fill style="inline-size: {{ [pct_current, 100] | min }}%"></div>
+                <div class="cq-liquid-track" aria-hidden="true">
+                  <div class="cq-liquid-fill{% if pct_current_clamped <= 0 %} is-empty{% endif %}"
+                       data-drl-hbar-fill
+                       style="inline-size: {{ pct_current_clamped }}%"></div>
                 </div>
               </li>
             {% endfor %}
@@ -103,6 +110,19 @@
         {% endif %}
       </section>
 
+      {% if history_rows %}
+      <section class="cq-history" aria-label="Lịch sử điểm">
+        <a href="#score-history" class="cq-history-toggle">Lịch sử điểm ({{ history_rows | length }})</a>
+        <div id="score-history" class="cq-score-tool" tabindex="-1"
+             hx-target="#score-history-content" hx-select="#score-history-content">
+          <div>
+            {% with hide_history_title=true %}
+              {% include "components/score_history.html" %}
+            {% endwith %}
+          </div>
+        </div>
+      </section>
+      {% endif %}
       <details class="cq-panel cq-drl-table-details">
         <summary id="drl-category-title"><span class="cq-line">Hoạt động đóng góp và bảng điểm</span></summary>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Bảng chi tiết theo tiêu chí điểm rèn luyện">
@@ -174,6 +194,20 @@
         </table>
         </div>
       </details>
+      <dialog id="drl-reset-dialog" class="cq-confirm-dialog" aria-labelledby="drl-reset-title">
+        <h3 id="drl-reset-title">Đặt lại điểm rèn luyện?</h3>
+        <p>Thao tác này sẽ xóa toàn bộ điểm bạn đã tự nhập hoặc xác nhận thủ công trong <strong>{{ selected_semester|default('HK1') }} · {{ selected_academic_year|default('2026-2027') }}</strong>. Điểm ước tính từ hoạt động bạn đang theo dõi vẫn được giữ nguyên.</p>
+        <div class="cq-confirm-actions">
+          <button type="button" class="outline" data-drl-reset-cancel>Hủy</button>
+          <form method="post" action="/scores/reset" class="cq-inline-form">
+            <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+            <input type="hidden" name="term_id" value="{{ term_id }}">
+            <input type="hidden" name="semester" value="{{ selected_semester|default('HK1') }}">
+            <input type="hidden" name="academic_year" value="{{ selected_academic_year|default('2026-2027') }}">
+            <button type="submit" class="cq-danger">Xác nhận đặt lại</button>
+          </form>
+        </div>
+      </dialog>
     {% else %}
       <p>Chọn học kỳ để xem và cập nhật sổ điểm rèn luyện.</p>
     {% endif %}
@@ -186,6 +220,17 @@
         sel.form.requestSubmit();
       });
     });
+
+    var resetBtn = document.querySelector('[data-drl-reset-open]');
+    var resetDialog = document.getElementById('drl-reset-dialog');
+    var cancelBtn = document.querySelector('[data-drl-reset-cancel]');
+    if (resetBtn && resetDialog && typeof resetDialog.showModal === 'function') {
+      resetBtn.addEventListener('click', function () { resetDialog.showModal(); });
+      cancelBtn?.addEventListener('click', function () { resetDialog.close(); });
+      resetDialog.addEventListener('click', function (ev) {
+        if (ev.target === resetDialog) resetDialog.close();
+      });
+    }
 
     document.body.addEventListener('scoresSaved', function () {
       window.location.reload();
@@ -253,7 +298,10 @@
         var pct = maxV > 0 ? Math.min(100, Math.max(0, Math.round((val / maxV) * 100))) : 0;
         var fill = row.querySelector('[data-drl-hbar-fill]');
         var pts = row.querySelector('[data-drl-hbar-pts]');
-        if (fill) fill.style.inlineSize = pct + '%';
+        if (fill) {
+          fill.style.inlineSize = pct + '%';
+          fill.classList.toggle('is-empty', pct <= 0);
+        }
         if (pts) pts.textContent = fmtPts(val) + ' / ' + fmtPts(maxV);
       });
       toggles.forEach(function (btn) {

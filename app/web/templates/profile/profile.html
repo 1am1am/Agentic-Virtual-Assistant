@@ -19,7 +19,7 @@
   <form method="post" action="/profile">
     {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
     {% include "profile/_profile_fields.html" %}
-    <button type="submit">Lưu hồ sơ</button>
+    <button type="submit" class="cq-save-action">Lưu hồ sơ</button>
   </form>
 </section>
 

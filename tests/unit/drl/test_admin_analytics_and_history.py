@@ -316,6 +316,12 @@ def test_drl_score_history_links_to_activities_and_marks_superseded(
     dash_resp = client.get(f"/dashboard?term_id={term_id}")
     assert dash_resp.status_code == 200
     dash_soup = BeautifulSoup(dash_resp.text, "html.parser")
+    assert dash_soup.select_one('a[href="#score-history"]')
+    assert dash_soup.select_one('#edit-score form[action="/scores"]')
+    assert not dash_soup.select_one("#edit-score .cq-score-history-table")
+    assert dash_soup.select_one('#score-history form[action$="/delete"]')
+    assert not dash_soup.select_one('#score-history form[action="/scores"]')
+    assert len(dash_soup.select("#score-history .cq-score-history-table")) == 1
     contrib_rows = dash_soup.select("tr.cq-cat-contrib-row")
     assert len(contrib_rows) == 2
     assert "Điểm học tập" in contrib_rows[0].get_text(" ", strip=True)

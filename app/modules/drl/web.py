@@ -7,6 +7,7 @@ Routes and partials of this module. Edge layer: may call any module's service.py
 from __future__ import annotations
 
 from datetime import timedelta
+from urllib.parse import urlencode
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, Query, Request
@@ -32,11 +33,19 @@ from app.modules.drl.scores import (
     get_admin_drl_confirmation_stats,
     get_score_summary,
     list_score_entries,
+    reset_term_scores,
     score_term_ids,
     set_target,
     update_score_entry,
 )
 
+SHORT_CATEGORY_NAMES: dict[str, str] = {
+    "C1": "Nội quy và pháp luật",
+    "C2": "Trách nhiệm học tập",
+    "C3": "Hoạt động chính trị – xã hội",
+    "C4": "Trách nhiệm với cộng đồng",
+    "C5": "Công tác tập thể, thành tích",
+}
 _SEMESTER_OPTIONS: list[tuple[str, str]] = [
     ("HK1", "Học kỳ 1"),
     ("HK2", "Học kỳ 2"),
@@ -337,6 +346,7 @@ def drl_dashboard(
             "category_contributors": _group_contributors_by_category(history_rows),
             "categories": categories,
             "category_names": category_names,
+            "short_category_names": SHORT_CATEGORY_NAMES,
             "error_vi": error_vi,
         },
     )
@@ -395,6 +405,24 @@ def create_score_entry(
         ctx,
         headers={"HX-Trigger": "scoresSaved"},
     )
+
+
+@router.post("/scores/reset")
+def reset_scores(
+    term_id: UUID = Form(...),
+    semester: str | None = Form(default=None),
+    academic_year: str | None = Form(default=None),
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    """Delete all user-entered ĐRL scores for the selected term and redirect back."""
+    reset_term_scores(db, user.id, term_id)
+    if semester and academic_year:
+        query = urlencode({"semester": semester, "academic_year": academic_year})
+        url = f"/dashboard?{query}"
+    else:
+        url = f"/dashboard?term_id={term_id}"
+    return RedirectResponse(url, status_code=303)
 
 
 @router.post("/scores/{entry_id}", response_class=HTMLResponse)

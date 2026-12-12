@@ -1,14 +1,16 @@
 {% if is_admin|default(false) %}
+{% from "components/icon.html" import icon, nav_icon %}
 {% set cur = current_path|default("") %}
 <aside class="cq-admin-rail" aria-label="Điều hướng quản trị">
+  <p class="cq-admin-label">Quản trị</p>
   <nav aria-label="Khu vực quản trị">
     <ul>
-      <li><a href="/admin"{% if cur == "/admin" %} aria-current="page"{% endif %}>Tổng quan</a></li>
-      <li><a href="/admin/moderation"{% if cur.startswith("/admin/moderation") %} aria-current="page"{% endif %}>Duyệt bài</a></li>
-      <li><a href="/admin/activities"{% if cur.startswith("/admin/activities") %} aria-current="page"{% endif %}>Hoạt động</a></li>
-      <li><a href="/admin/crawler"{% if cur.startswith("/admin/crawler") %} aria-current="page"{% endif %}>Facebook</a></li>
+      <li><a href="/admin"{% if cur == "/admin" %} aria-current="page"{% endif %}>{{ nav_icon("grid") }}Tổng quan</a></li>
+      <li><a href="/admin/moderation"{% if cur.startswith("/admin/moderation") %} aria-current="page"{% endif %}>{{ nav_icon("shield") }}Duyệt bài</a></li>
+      <li><a href="/admin/activities?view=compact"{% if cur.startswith("/admin/activities") %} aria-current="page"{% endif %}>{{ icon("calendar") }}Hoạt động</a></li>
+      <li><a href="/admin/crawler"{% if cur.startswith("/admin/crawler") %} aria-current="page"{% endif %}>{{ nav_icon("file") }}Facebook</a></li>
       {% if dev_tools_enabled|default(false) %}
-      <li><a href="/dev/llm-logs"{% if cur.startswith("/dev/llm-logs") %} aria-current="page"{% endif %}>Nhật ký LLM</a></li>
+      <li><a href="/dev/llm-logs"{% if cur.startswith("/dev/llm-logs") %} aria-current="page"{% endif %}>{{ nav_icon("book") }}Nhật ký LLM</a></li>
       {% endif %}
     </ul>
   </nav>

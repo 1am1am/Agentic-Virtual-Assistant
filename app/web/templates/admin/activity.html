@@ -178,7 +178,8 @@
   </section>
 
   <section class="cq-panel" aria-labelledby="activity-history-title">
-    <h2 id="activity-history-title">Lịch sử chỉnh sửa</h2>
+    <details class="cq-admin-revisions">
+    <summary id="activity-history-title">Lịch sử chỉnh sửa{% if history %} ({{ history | length }}){% endif %}</summary>
     {% if history %}
     <ol class="cq-admin-history">
       {% for entry in history %}
@@ -197,6 +198,7 @@
     {% else %}
     <p>Chưa có thay đổi được ghi lại.</p>
     {% endif %}
+    </details>
   </section>
 </main>
 </div>

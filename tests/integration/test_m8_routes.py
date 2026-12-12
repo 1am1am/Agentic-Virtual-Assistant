@@ -78,6 +78,7 @@ def test_profile_page_and_save(setup) -> None:
     page = client.get("/profile")
     assert page.status_code == 200
     assert "Hồ sơ của bạn" in page.text and "Lịch học hằng tuần" in page.text
+    assert 'class="cq-save-action">Lưu hồ sơ</button>' in page.text
     ok = client.post(
         "/profile",
         data={"faculty_code": "cntt", "cohort": "K2024", "interest_tags": ["volunteer"]},
@@ -212,6 +213,16 @@ def test_timetable_fallback_routes(setup) -> None:
     assert "CTDL" in saved.text and "/delete" in saved.text
     nothing = client.post("/profile/timetable/parse", headers=HX, data={"text": "abc"})
     assert nothing.status_code == 422 and "Chưa đọc được lịch" in nothing.text
+
+
+def test_tracker_empty_state_offers_both_destinations(setup) -> None:
+    client, _, _ = setup
+    page = client.get("/tracker")
+    assert page.status_code == 200
+    links = page.text.split('class="cq-tracker-links">', 1)[1].split("</div>", 1)[0]
+    assert 'href="/activities"' in links and 'href="/recommendations"' in links
+    assert links.count('class="cq-line"') == 2
+    assert 'role="button"' not in links
 
 
 def test_tracker_flow_conflict_partial_and_xss(setup) -> None:

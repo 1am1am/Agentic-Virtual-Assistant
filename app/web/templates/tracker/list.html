@@ -2,6 +2,7 @@
    Context: groups ([(status, label, [ParticipationDTO])]), activities (id -> ActivityDTO), evidence (pid -> items),
    status_labels, role_labels, show_add_to_calendar. #}
 {% extends "base.html" %}
+{% from "components/icon.html" import nav_icon %}
 {% block head %}<link rel="stylesheet" href="/static/css/catalog.css?v={{ asset_versions['catalog.css'] if asset_versions is defined else 'dev' }}"><link rel="stylesheet" href="/static/css/m8.css?v={{ asset_versions['m8.css'] if asset_versions is defined else 'dev' }}"><link rel="stylesheet" href="/static/css/personal.css?v={{ asset_versions['personal.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block title %}Theo dõi hoạt động{% endblock %}
 {% block content %}
@@ -21,14 +22,15 @@
   </div>
   <p class="empty-state" data-tracker-empty role="status" hidden>Chưa có hoạt động trong nhóm này.</p>
 {% else %}
-  <div class="empty-state">
-    <strong class="empty-state-title">Bạn chưa theo dõi hoạt động nào</strong>
-    <p class="empty-state-hint">Chọn “Theo dõi” trên trang hoạt động để lưu vào đây.</p>
-    <div class="cq-cluster cq-empty-actions">
-      <a href="/activities" role="button" class="outline">Xem danh mục hoạt động</a>
-      <a href="/recommendations">Gợi ý cho bạn</a>
+  <section class="cq-tracker-start" aria-labelledby="tracker-start-title">
+    {{ nav_icon("bookmark") }}
+    <h2 id="tracker-start-title">Bạn chưa theo dõi hoạt động nào</h2>
+    <p>Nhấn biểu tượng dấu trang để lưu hoạt động vào đây.</p>
+    <div class="cq-tracker-links">
+      <a href="/activities">{{ nav_icon("grid") }}<span class="cq-line">Khám phá hoạt động</span></a>
+      <a href="/recommendations">{{ nav_icon("sparkles") }}<span class="cq-line">Gợi ý cho bạn</span></a>
     </div>
-  </div>
+  </section>
 {% endif %}
 <div class="catalog-results-section">
 <div class="activity-cards-list">

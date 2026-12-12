@@ -1306,6 +1306,21 @@ article.recommendation-item:hover,
 .cq-drl-hbar-row span { color: var(--cq-action-deep); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cq-drl-hbar-track { block-size: .5rem; border-radius: var(--cq-radius-pill); background: var(--cq-paper-2); overflow: hidden; }
 .cq-drl-hbar-fill { block-size: 100%; border-radius: var(--cq-radius-pill); background: var(--cq-action); transition: inline-size var(--cq-dur) var(--cq-ease); }
+.cq-liquid-track {
+  position: relative;
+  block-size: .625rem;
+  border-radius: var(--cq-radius-pill);
+  background: var(--cq-paper-2);
+  overflow: hidden;
+}
+.cq-liquid-track--goal { block-size: .75rem; }
+.cq-liquid-fill {
+  position: relative;
+  block-size: 100%;
+  border-radius: var(--cq-radius-pill);
+  background-color: var(--cq-sage);
+  transition: inline-size 360ms var(--cq-ease);
+}
 .cq-drl-fill--1 { background: var(--cq-cat-c1); }
 .cq-drl-fill--2 { background: var(--cq-cat-c2); }
 .cq-drl-fill--3 { background: var(--cq-cat-c3); }
@@ -1569,18 +1584,12 @@ article.recommendation-item:hover,
 .cq-reader #event-sync { padding: 0; border: none; }
 #busy-slots { scroll-margin-top: calc(var(--cq-header-h) + var(--cq-s5)); }
 
-/* Keep pointer and keyboard cues consistent across navigation and disclosures. */
+/* Lines mark navigation and text links. Disclosures use their own indicators. */
 :is(.cq-section-tabs[role="group"] > button[aria-pressed], .cq-reg-chips button,
-    nav.submit-tabs li > a, .post-filters nav a, #notifications-page nav a, .cq-admin-rail nav a,
-    .site-footer a:not(.site-footer-discord, .site-footer-brand), .cq-discovery-reasons summary span,
-    .source-tools summary span, .cq-line, .cq-score-close, .site-signin, .site-signup,
-    .cq-score-summary > a, .source-tray__ext, .source-more-btn, .source-card__form button,
-    .source-filter-controls > a, .cq-admin-view-btn, .cq-compact-title, .cq-btn-compact-link,
-    .operation-text-link, .operation-back, .cq-admin-card h2 a,
-    .cq-discovery-home-link strong, .cq-personal-link strong, .cq-cat-toggle [data-cat-summary],
-    .cq-track-button .cq-track-selected, .cq-detail-actions .cq-track-button button[type="submit"],
-    .filter-actions > :is(a,button), .cq-calendar-status button,
-    .cq-cal-selection-item .outline, .cq-score-tools button[type="submit"], .cq-discovery-home-action) {
+    nav.submit-tabs li > a, .post-filters nav a, #notifications-page nav a,
+    .site-footer a:not(.site-footer-discord, .site-footer-brand), .site-signin, .site-signup,
+    .source-tray__ext, .source-filter-controls > a,
+    .cq-calendar-settings p a > .cq-line) {
   position: relative;
   text-decoration: none;
   &::before {
@@ -1602,21 +1611,34 @@ article.recommendation-item:hover,
     &:hover::before { transform: scaleX(1); }
   }
 }
-.cq-line, .source-filter-controls > a, .cq-cat-toggle [data-cat-summary],
-:is(.cq-discovery-home-link, .cq-personal-link) strong { --line-bottom: -.28em; }
-:is(a, button, summary):is(:hover,:focus-visible,[aria-expanded="true"]) > .cq-line::before,
-.cq-drl-table-details[open] > summary .cq-line::before,
-:is(.cq-discovery-home-link, .cq-personal-link):is(:hover,:focus-visible) strong::before,
-.cq-cat-toggle:is(:hover,:focus-visible,[aria-expanded="true"]) [data-cat-summary]::before { transform: scaleX(1); }
-.source-card__form button { --line-inset: var(--cq-s3); }
-.cq-admin-view-btn { --line-inset: .9rem; }
-:is(.cq-discovery-home-link, .cq-personal-link) strong { width: fit-content; }
+.source-filter-controls > a, .cq-calendar-settings p a > .cq-line { --line-bottom: -.28em; }
+.cq-calendar-settings p a:is(:hover,:focus-visible) > .cq-line::before { transform: scaleX(1); }
 .site-footer .site-footer-brand:is(:hover,:focus-visible) { color: var(--cq-ink); text-decoration: none; }
 .cq-section-tabs[role="group"] > button { --line-inset: clamp(.55rem, 1.5vw, 1.125rem); }
-.cq-admin-rail nav a, nav.submit-tabs a, .cq-reg-chips button { --line-inset: .55rem; }
-:is(.cq-discovery-reasons, .source-tools) summary span { --line-bottom: -.35rem; }
-:is(.cq-discovery-reasons, .source-tools):is([open], :has(> summary:hover)) summary span::before { transform: scaleX(1); }
-:is(.cq-discovery-reasons, .source-tools)[open] summary span { color: var(--cq-action-deep); }
+nav.submit-tabs a, .cq-reg-chips button { --line-inset: .55rem; }
+
+:is(.cq-discovery-reasons, .source-tools) summary span,
+:is(.cq-discovery-home-link, .cq-personal-link) strong,
+a:has(> .cq-line), .cq-score-close, .cq-discovery-home-action, .operation-back {
+  text-decoration: none;
+  transition: color 200ms ease, translate 220ms var(--cq-ease);
+}
+:is(.cq-discovery-reasons, .source-tools)[open] summary span,
+:is(.cq-discovery-reasons, .source-tools) summary:is(:hover, :focus-visible) span,
+:is(.cq-discovery-home-action, .cq-score-close, .operation-back):is(:hover, :focus-visible) {
+  color: var(--cq-action-deep);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :is(.source-more-btn, .source-card__form button, .cq-admin-view-btn,
+      .filter-actions > :is(a,button), .cq-score-tools button[type="submit"],
+      .cq-discovery-home-action, .cq-calendar-status button, .cq-score-close):hover {
+    translate: 0 -2px;
+  }
+}
+:is(.source-more-btn, .source-card__form button, .cq-admin-view-btn, .filter-actions > :is(a,button),
+    .cq-score-tools button[type="submit"], .cq-calendar-status button) {
+  transition: color 200ms ease, translate 220ms var(--cq-ease), transform 160ms ease;
+}
 
 @media (prefers-reduced-motion: no-preference) {
   @supports (interpolate-size: allow-keywords) and selector(details::details-content) {

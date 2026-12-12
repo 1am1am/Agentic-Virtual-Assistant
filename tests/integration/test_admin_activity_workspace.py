@@ -110,6 +110,8 @@ def test_queue_filters_by_source_before_paginating(
     assert "queue-student@hcmus.edu.vn" not in str(filtered)
     counts = _html(client.get("/admin/summary"))
     assert counts.select_one("dd").get_text(strip=True) == "107"
+    assert len(counts.select(".cq-admin-inbox a")) == 4
+    assert counts.select_one('a[href*="reported=true"]')
 
 
 @pytest.mark.parametrize(

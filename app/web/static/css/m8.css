@@ -6,6 +6,33 @@
 .cq-participation details { margin-block: .85rem 0; }
 .cq-participation details > summary { min-block-size: var(--app-tap); padding-block: .5rem; }
 
+.cq-tracker-start {
+  display: grid; justify-items: center; text-align: center;
+  padding-block: clamp(2rem, 12vh, 9rem);
+}
+.cq-tracker-start > .cq-icon {
+  width: 2.75rem; height: 2.75rem; margin-bottom: var(--cq-s3);
+  color: var(--cq-action); fill: var(--cq-mint);
+}
+.cq-tracker-start h2 { font-size: clamp(1.125rem, 1rem + .4vw, 1.375rem); margin: 0; text-wrap: balance; }
+.cq-tracker-start p { margin: .55rem 0 1rem; font-size: var(--cq-text-sm); color: var(--cq-muted); text-wrap: balance; }
+.cq-tracker-links { display: flex; align-items: center; justify-content: center; gap: 0 2rem; flex-wrap: wrap; }
+.cq-tracker-links a {
+  display: inline-flex; align-items: center; min-block-size: var(--cq-tap); gap: .55rem;
+  font-size: var(--cq-text-sm); font-weight: 600; color: var(--cq-ink);
+  text-decoration: none; transition: color 220ms ease;
+}
+.cq-tracker-links a:first-child, .cq-tracker-links a:is(:hover, :focus-visible) {
+  color: var(--cq-action); text-decoration: none;
+}
+.cq-tracker-links .cq-icon { width: 1.2rem; height: 1.2rem; transition: transform 250ms var(--cq-ease); }
+@media (prefers-reduced-motion: no-preference) {
+  .cq-tracker-links a:is(:hover, :focus-visible) .cq-icon { transform: translateY(-2px); }
+}
+@media (max-width: 25rem) {
+  .cq-tracker-links { flex-direction: column; align-items: flex-start; }
+}
+
 .cq-tracker-filters {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--cq-s2);
   margin-block-end: var(--cq-s5); max-inline-size: 33rem;

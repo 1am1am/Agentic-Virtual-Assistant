@@ -1,0 +1,99 @@
+{% from "components/category_short.html" import short_category %}
+<div id="score-history-content">
+  {% if history_error %}<p role="alert">{{ history_error }}</p>{% endif %}
+  {% if history_rows is defined and history_rows %}
+    {% if not hide_history_title %}<h3 class="cq-score-history-title">Lịch sử nhận điểm rèn luyện</h3>{% endif %}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Lịch sử nhận điểm rèn luyện">
+    <table class="cq-score-history-table">
+      <thead>
+        <tr>
+          <th>Hoạt động / Nguồn</th>
+          <th>Tiêu chí</th>
+          <th>Trạng thái</th>
+          <th class="cq-score-col-pts">Điểm</th>
+          <th>Ghi chú</th>
+          <th class="cq-score-col-actions">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in history_rows %}
+          {% set entry = row.entry %}
+          <tr{% if entry.superseded %} class="is-superseded"{% endif %}>
+            <td class="cq-score-col-source">
+              {% if row.activity_id %}
+                <a href="/activities/{{ row.activity_id }}" class="cq-score-activity-link">{{ row.activity_title }}</a>
+              {% else %}
+                <span>Nhập thủ công</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="cq-score-cat-wrap">
+                <span class="cq-score-cat-code">{{ entry.category_code }}</span>
+                <span class="cq-score-cat-name" title="{{ row.category_name }}">{{ short_category({"code": entry.category_code, "name": row.category_name}, plain=true) }}</span>
+              </div>
+            </td>
+            <td class="cq-score-col-status">
+              <span class="cq-score-status cq-score-status--{{ entry.source_type.value }}">{{ row.status_label }}</span>
+              {% if entry.superseded %}
+                <span class="cq-score-superseded-note">(Đã thay thế)</span>
+              {% endif %}
+            </td>
+            <td class="cq-score-pts">{{ row.points_label }}</td>
+            <td class="cq-score-col-note">{% if entry.note %}{{ entry.note }}{% else %}<span aria-hidden="true">—</span>{% endif %}</td>
+            <td class="cq-score-col-actions">
+              {% if entry.source_type.value != "system_estimated" %}
+                <form method="post" action="/scores/{{ entry.id }}/delete" hx-post="/scores/{{ entry.id }}/delete" hx-swap="outerHTML" class="cq-inline-form">
+                  <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+                  <input type="hidden" name="term_id" value="{{ term_id }}">
+                  <button type="submit" class="secondary outline">Xóa</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% elif entries %}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Điểm đã nhập">
+    <table>
+      <thead>
+        <tr>
+          <th>Tiêu chí</th>
+          <th>Nguồn</th>
+          <th>Điểm</th>
+          <th>Ghi chú</th>
+          <th>Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in entries %}
+          <tr>
+            <td>{{ category_names.get(entry.category_code, entry.category_code) if category_names is defined else entry.category_code }}</td>
+            <td>
+              {% if entry.source_type == "official" %}
+                Đã xác nhận
+              {% elif entry.source_type == "self_reported" %}
+                Tự nhập
+              {% else %}
+                Ước tính
+              {% endif %}
+            </td>
+            <td>{{ "%g"|format(entry.points) }}</td>
+            <td>{{ entry.note or "—" }}</td>
+            <td>
+              {% if entry.source_type != "system_estimated" %}
+                <form method="post" action="/scores/{{ entry.id }}/delete" hx-post="/scores/{{ entry.id }}/delete" hx-swap="outerHTML" class="cq-inline-form">
+                  <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+                  <input type="hidden" name="term_id" value="{{ term_id }}">
+                  <button type="submit" class="secondary outline">Xóa</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% endif %}
+</div>

@@ -197,13 +197,24 @@
     document.querySelectorAll('form[aria-busy="true"]').forEach(form => form.removeAttribute("aria-busy"));
   });
 
-  // Open the selected form in place. Links still navigate to the form without JS.
-  const tools = document.querySelector(".cq-score-tools");
+  const adminSearch = document.querySelector(".cq-admin-search");
+  if (adminSearch) {
+    const narrow = window.matchMedia("(max-width: 51.99rem)");
+    const fitSearch = () => {
+      adminSearch.open = !narrow.matches || adminSearch.hasAttribute("data-filtered");
+    };
+    fitSearch();
+    narrow.addEventListener("change", fitSearch);
+  }
+
+  // Keep score panels mounted so the draft survives closing or switching panels.
+  const tools = document.querySelector(".cq-dashboard");
   if (tools) {
-    const actions = document.querySelectorAll('.cq-drl-head-actions a[href^="#edit-"]');
+    const actions = tools.querySelectorAll('.cq-drl-head-actions a[href^="#edit-"], .cq-history-toggle');
     function showEditor(id) {
       for (const action of actions) {
-        const form = document.querySelector(action.hash);
+        const form = tools.querySelector(action.hash);
+        if (!form) continue;
         const expanded = form.id === id;
         form.classList.toggle("is-open", expanded);
         form.inert = !expanded;
@@ -214,7 +225,7 @@
       else delete tools.dataset.editor;
     }
     function syncEditor() {
-      showEditor(document.querySelector(":target")?.closest(".cq-score-tool")?.id);
+      showEditor(document.getElementById(location.hash.slice(1))?.closest(".cq-score-tool")?.id);
     }
     syncEditor();
     for (const link of [...actions, ...tools.querySelectorAll(".cq-score-close")]) {
@@ -229,7 +240,7 @@
           document.querySelector('[href="#' + previous + '"]')?.focus({preventScroll: true});
         } else {
           showEditor(id);
-          document.getElementById(id).focus({preventScroll: true});
+          document.getElementById(id)?.focus({preventScroll: true});
         }
       });
     }

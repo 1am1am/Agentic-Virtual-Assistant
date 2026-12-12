@@ -8,7 +8,7 @@
     </div>
     <div>
       <dt>Hoạt động hợp lệ</dt>
-      <dd>{{ funnel.valid_activities }} <span class="cq-admin-metric-sub">({{ funnel.valid_pct }}%)</span></dd>
+      <dd>{{ funnel.valid_activities }} {% if funnel.total_posts %}<span class="cq-admin-metric-sub">({{ funnel.valid_pct }}%)</span>{% endif %}</dd>
     </div>
     <div>
       <dt>Bài bị lọc bỏ</dt>
@@ -25,7 +25,6 @@
       <div class="cq-admin-chart-head">
         <div>
           <h2 id="admin-trend-ingest-title">Bài đăng trong 14 ngày qua</h2>
-          <p class="cq-admin-chart-hint">So sánh tổng bài thu thập được với số bài trở thành hoạt động hợp lệ mỗi ngày.</p>
         </div>
         <div class="cq-admin-legend" aria-hidden="true">
           <span><i class="cq-admin-swatch cq-admin-swatch--posts"></i>Tổng bài</span>
