@@ -564,7 +564,7 @@ def test_calendar_month_route_defaults_layers_and_htmx(
     resp = client.get("/calendar?month=2026-12")
     assert resp.status_code == 200
     assert "Tháng 12 / 2026" in resp.text
-    assert 'href="/calendar/settings"' in resp.text
+    assert 'href="/calendar/settings?next=/calendar%3Fmonth%3D2026-12' in resp.text
     assert "Google Calendar" in resp.text
     assert calls["participations"] == 1
     assert calls["recommendations"] == 1

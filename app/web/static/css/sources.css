@@ -9,7 +9,7 @@ main.sources-page > header:first-child { margin: 0; }
   font-variant-numeric: tabular-nums;
 }
 .source-tab [data-count] { font-weight: 500; }
-.sources-page > :is(.source-tray, .source-tabs, .source-tools) { margin: 0; }
+.sources-page :is(.source-tray, .source-tabs, .source-tools) { margin: 0; }
 .sources-page [hidden], #sources-filter-status:empty { display: none; }
 
 /* Group each publication's metadata beside the feed on wide screens. */
@@ -147,8 +147,8 @@ main.sources-page > header:first-child { margin: 0; }
   min-height: var(--cq-tap); margin-block: 0;
 }
 @media (min-width: 42.01rem) {
-  .sources-page > :is(.source-tabs, .source-tools) { grid-area: 2 / 1; }
-  .sources-page > .source-tabs { justify-self: start; width: fit-content; z-index: 1; }
+  .source-toolbar > :is(.source-tabs, .source-tools) { grid-area: 1 / 1; }
+  .source-toolbar > .source-tabs { justify-self: start; width: fit-content; z-index: 1; }
   .source-tools > summary { width: fit-content; margin-inline-start: auto; }
 
 }
@@ -161,7 +161,7 @@ main.sources-page > header:first-child { margin: 0; }
   .sources-page .source-tray { grid-template-columns: minmax(16rem, .95fr) minmax(0, 2.5fr); }
   .source-tray > :not(.cq-tray__head) { grid-column: 2; }
   .source-tray .cq-tray__head { grid-area: 1 / 1 / span 3; padding-block-start: var(--cq-s3); }
-  .source-tray .cq-tray__head { position: sticky; top: calc(var(--cq-header-h) + var(--cq-s4)); }
+  .source-tray .cq-tray__head { position: sticky; top: calc(var(--cq-header-h) + 5rem); }
 }
 @media (max-width: 42rem) {
   .source-tray__status { justify-content: space-between; }
@@ -189,4 +189,15 @@ main.sources-page > header:first-child { margin: 0; }
   @starting-style {
     .sources-page :is(.source-card, .source-tray):not([hidden]) { opacity: 0; transform: translateY(-.35rem); }
   }
+}
+
+.source-toolbar { display: grid; align-items: start; gap: var(--cq-s1); }
+.sources-page .source-tray .cq-tray__head {
+  padding: var(--cq-section-inset);
+  background: var(--cq-section-bg);
+  border-radius: .75rem;
+}
+@media (min-height: 30.01rem) {
+  .source-toolbar:has(details[open]) { max-block-size: 48dvh; overflow-y: auto; }
+  .sources-page:has(.source-tools[open]) .source-tray .cq-tray__head { position: static; }
 }

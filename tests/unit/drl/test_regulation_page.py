@@ -86,9 +86,10 @@ def test_regulation_page_renders_test_fixture_banner_and_rules(monkeypatch) -> N
     assert resp.status_code == 200
     body = resp.text
     assert "Dữ liệu quy định thử nghiệm" in body
-    assert "TEST-FIXTURE-0" in body
-    assert "C1" in body and "Chấp hành nội quy" in body
-    assert "C1.R1" in body and "5 điểm" in body and "Tối đa 10 điểm/kỳ" in body
+    assert "TEST-FIXTURE-0" not in body.partition("</main>")[0]
+    assert "Chấp hành nội quy" in body and ">C1<" not in body
+    assert "C1.R1" not in body and "Mã quy tắc" not in body
+    assert "5 điểm" in body and "Tối đa 10 điểm/kỳ" in body
     assert "Điều 17, khoản 1" in body
     assert "Chưa rõ" in body
     # Categories ordered by position (C1 before C2)
@@ -100,7 +101,7 @@ def test_regulation_page_hides_test_banner_for_official_regulation(monkeypatch) 
     resp = client.get("/regulation")
     assert resp.status_code == 200
     assert "Dữ liệu quy định thử nghiệm" not in resp.text
-    assert "HCMUS-DRL-2026" in resp.text
+    assert "HCMUS-DRL-2026" not in resp.text.partition("</main>")[0]
     assert "Theo học kỳ" in resp.text
 
 

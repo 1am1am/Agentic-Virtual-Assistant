@@ -8,16 +8,25 @@
   if (!modal || !dialog || !modalBody) return;
 
   let lastTrigger = null;
-  let activeDay = null;
+  const requestedDay = new URLSearchParams(location.search).get("day");
+  let activeDay = /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) ? requestedDay : null;
+  const settingsLink = document.querySelector("[data-calendar-origin]");
   const gridRegion = document.getElementById("calendar-grid-region");
   const dayPanel = document.getElementById("calendar-day-selection");
-  const todayMobile = document.getElementById("calendar-mobile-today");
 
   function selectDay(button) {
     if (!button || !dayPanel) return;
     activeDay = button.dataset.calendarDay;
     const details = gridRegion.querySelector(`template[data-calendar-day-details="${activeDay}"]`);
     if (!details) return;
+
+    // The grid may have changed month or layers via HTMX since the sidebar was rendered.
+    const currentGrid = gridRegion.querySelector(".cq-cal-shell")?.dataset.canonicalUrl;
+    if (settingsLink && currentGrid) {
+      const back = new URL(currentGrid, location.origin);
+      back.searchParams.set("day", activeDay);
+      settingsLink.href = "/calendar/settings?" + new URLSearchParams({ next: back.pathname + back.search });
+    }
 
     for (const day of gridRegion.querySelectorAll("[data-calendar-day]")) {
       day.setAttribute("aria-pressed", String(day === button));
@@ -30,11 +39,6 @@
     if (!gridRegion) return;
     const previous = activeDay && gridRegion.querySelector(`[data-calendar-day="${activeDay}"]`);
     selectDay(previous || gridRegion.querySelector('[aria-current="date"]') || gridRegion.querySelector("[data-calendar-day]"));
-    const todayLink = gridRegion.querySelector("template[data-calendar-today-mobile]");
-    if (todayMobile && todayLink) {
-      todayMobile.replaceChildren(todayLink.content.cloneNode(true));
-      window.htmx?.process(todayMobile);
-    }
   }
 
   gridRegion?.addEventListener("click", event => {

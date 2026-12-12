@@ -96,54 +96,69 @@
   </header>
 
   {% set has_active_filters = title_filter or source_filter != "all" or confidence_filter != "all" or readiness_filter != "all" %}
-  <details class="cq-admin-search"{% if has_active_filters %} data-filtered{% endif %} open>
-    <summary>Tìm và lọc{% if has_active_filters %} · Đang lọc{% endif %}</summary>
-    <form class="cq-panel cq-admin-filters cq-admin-filters--queue" action="/admin/moderation" method="get" role="search">
+  {% set filter_count = [title_filter, source_filter != "all", confidence_filter != "all", readiness_filter != "all"] | select | list | length %}
+  {% set base_filter_qs %}q={{ title_filter | urlencode }}&source={{ source_filter }}&confidence={{ confidence_filter }}&readiness={{ readiness_filter }}{% if page_size != 12 %}&page_size={{ page_size }}{% endif %}{% if results.page > 1 %}&page={{ results.page }}{% endif %}{% endset %}
+  <div class="cq-admin-toolbar">
+    <form class="cq-admin-filters" action="/admin/moderation" method="get" role="search">
       <input type="hidden" name="view" value="{{ view_mode }}">
-      <div>
-        <label for="queue-query">Tên hoạt động</label>
+      <div class="cq-admin-query">
+        <label class="visually-hidden" for="queue-query">Tên hoạt động</label>
         <input id="queue-query" type="search" name="q" value="{{ title_filter }}" maxlength="160" placeholder="Tìm trong hàng đợi">
       </div>
-      <div>
-        <label for="queue-source">Nguồn</label>
-        <select id="queue-source" name="source">
-          {% for code, label in source_options %}
-          <option value="{{ code }}"{% if source_filter == code %} selected{% endif %}>{{ "Tất cả" if code == "all" else label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label for="queue-confidence">Độ tin cậy</label>
-        <select id="queue-confidence" name="confidence">
-          {% for code, label in confidence_options %}
-          <option value="{{ code }}"{% if confidence_filter == code %} selected{% endif %}>{{ "Tất cả" if code == "all" else label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label for="queue-readiness">Tình trạng</label>
-        <select id="queue-readiness" name="readiness">
-          {% for code, label in readiness_options %}
-          <option value="{{ code }}"{% if readiness_filter == code %} selected{% endif %}>{{ "Tất cả" if code == "all" else label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label for="queue-page-size">Hiển thị</label>
-        <select id="queue-page-size" name="page_size">
-          {% for size in page_size_options %}
-          <option value="{{ size }}"{% if page_size == size %} selected{% endif %}>{{ size }} bài/trang</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="cq-admin-filter-actions">
-        <button type="submit">Lọc bài</button>
-        {% if has_active_filters %}
-        <a class="cq-admin-reset-link" href="/admin/moderation{% if view_mode == 'compact' %}?view=compact{% endif %}">Xóa bộ lọc</a>
-        {% endif %}
-      </div>
+      <button class="cq-query-submit" type="submit">Tìm</button>
+      <details class="cq-admin-search">
+        <summary>Bộ lọc{% if filter_count %} ({{ filter_count }}){% endif %}</summary>
+        <div class="cq-filter-options">
+          <div>
+            <label for="queue-source">Nguồn</label>
+            <select id="queue-source" name="source">
+              {% for code, label in source_options %}
+              <option value="{{ code }}"{% if source_filter == code %} selected{% endif %}>{{ "Tất cả" if code == "all" else label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="queue-confidence">Độ tin cậy</label>
+            <select id="queue-confidence" name="confidence">
+              {% for code, label in confidence_options %}
+              <option value="{{ code }}"{% if confidence_filter == code %} selected{% endif %}>{{ "Tất cả" if code == "all" else label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="queue-readiness">Tình trạng</label>
+            <select id="queue-readiness" name="readiness">
+              {% for code, label in readiness_options %}
+              <option value="{{ code }}"{% if readiness_filter == code %} selected{% endif %}>{{ "Tất cả" if code == "all" else label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="queue-page-size">Số bài mỗi trang</label>
+            <select id="queue-page-size" name="page_size">
+              {% for size in page_size_options %}
+              <option value="{{ size }}"{% if page_size == size %} selected{% endif %}>{{ size }} bài/trang</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="cq-admin-filter-actions">
+            <button type="submit">Lọc bài</button>
+            {% if has_active_filters %}
+            <a class="cq-admin-reset-link" href="/admin/moderation{% if view_mode == 'compact' %}?view=compact{% endif %}">Xóa bộ lọc</a>
+            {% endif %}
+          </div>
+        </div>
+      </details>
     </form>
-  </details>
+    <div class="cq-admin-view-toggle" aria-label="Chế độ hiển thị hàng đợi">
+      <a href="/admin/moderation?{{ base_filter_qs }}&view=detail"
+         class="cq-admin-view-btn{% if view_mode == 'detail' %} is-active{% endif %}"
+         {% if view_mode == 'detail' %}aria-current="true"{% endif %}>Chi tiết</a>
+      <a href="/admin/moderation?{{ base_filter_qs }}&view=compact"
+         class="cq-admin-view-btn{% if view_mode == 'compact' %} is-active{% endif %}"
+         {% if view_mode == 'compact' %}aria-current="true"{% endif %}>Tóm tắt</a>
+    </div>
+  </div>
 
   {% if error_message_vi and not ("reason_preset" in form_values and error_activity_id in (items | map(attribute="activity.id") | list)) %}
   <div class="cq-panel cq-admin-error" role="alert">
@@ -164,17 +179,8 @@
     {% endif %}
   </section>
   {% else %}
-  {% set base_filter_qs %}q={{ title_filter | urlencode }}&source={{ source_filter }}&confidence={{ confidence_filter }}&readiness={{ readiness_filter }}{% if page_size != 12 %}&page_size={{ page_size }}{% endif %}{% if results.page > 1 %}&page={{ results.page }}{% endif %}{% endset %}
   <div class="cq-admin-view-bar">
     <p class="cq-admin-results"><strong>{{ results.total }}</strong> bài chờ duyệt{% if has_active_filters %} khớp bộ lọc{% endif %}. <span class="cq-page-count">Đang xem {{ items|length }} bài.</span></p>
-    <div class="cq-admin-view-toggle" aria-label="Chế độ hiển thị hàng đợi">
-      <a href="/admin/moderation?{{ base_filter_qs }}&view=detail"
-         class="cq-admin-view-btn{% if view_mode == 'detail' %} is-active{% endif %}"
-         {% if view_mode == 'detail' %}aria-current="true"{% endif %}>Chi tiết</a>
-      <a href="/admin/moderation?{{ base_filter_qs }}&view=compact"
-         class="cq-admin-view-btn{% if view_mode == 'compact' %} is-active{% endif %}"
-         {% if view_mode == 'compact' %}aria-current="true"{% endif %}>Tóm tắt</a>
-    </div>
   </div>
 
   <section class="cq-panel cq-admin-bulk-bar" aria-label="Thao tác đồng loạt"{% if clear_bulk_selection %} data-clear-bulk-selection{% endif %}>
@@ -257,7 +263,7 @@
               <img class="cq-compact-thumb" src="/admin/moderation/media/{{ act_media[0] }}" alt="" width="44" height="44" loading="lazy">
               {% endif %}
               <div class="cq-compact-title-text">
-                <a class="cq-compact-title" href="/admin/activities/{{ act.id }}">{{ act.title }}</a>
+                <a class="cq-compact-title clamp-2" title="{{ act.title }}" href="/admin/activities/{{ act.id }}">{{ act.title }}</a>
                 <div class="cq-compact-sub">{{ act.organizer or "Chưa rõ đơn vị" }}</div>
                 <div class="cq-compact-sub cq-col-drl">ĐRL dự kiến: {{ drl_text(act) }}</div>
               </div>
@@ -265,12 +271,25 @@
           </td>
           <td class="cq-col-time">
             <div>{{ when_text(act) }}</div>
-            <div class="cq-compact-sub">{{ place_text(act) }}</div>
+            <div class="cq-compact-sub clamp-2" title="{{ place_text(act) }}">{{ place_text(act) }}</div>
             {% if act.registration_deadline %}<div class="cq-compact-sub">Hạn ĐK: {{ act.registration_deadline | vn_datetime }}</div>{% endif %}
           </td>
           <td class="cq-col-status">
             <div class="cq-compact-badges">
-              <span>{{ source_labels.get(item.source_kind, item.source_kind) }}</span>
+              {% set source = source_labels.get(item.source_kind, item.source_kind) %}
+              {% if item.raw_url and item.raw_url.startswith(("https://", "http://")) %}
+                <a class="cq-queue-source" href="{{ item.raw_url }}" target="_blank" rel="noopener noreferrer nofollow"
+                   aria-label="Mở nguồn {{ source }} của {{ act.title }} trong tab mới">{{ "Mở nguồn" if source == "Đường dẫn" else source }} <span aria-hidden="true">↗</span></a>
+              {% elif item.raw_text %}
+                <details class="cq-queue-original">
+                  <summary>Xem bản gốc</summary>
+                  <p>{{ item.raw_text }}</p>
+                </details>
+              {% elif act_media %}
+                <a class="cq-queue-source" href="/admin/moderation/media/{{ act_media[0] }}" target="_blank" rel="noopener noreferrer">Ảnh gốc ↗</a>
+              {% else %}
+                <span>Chưa có nguồn</span>
+              {% endif %}
               {{ confidence_badge(act.confidence_level) }}
             </div>
           </td>

@@ -7,7 +7,7 @@
       <p class="flash flash-warning" role="alert"><span class="flash-text">Lịch CampusQuest đã bị xóa trên Google.</span></p>
     {% endif %}
     <p>Các hoạt động bạn dự định tham gia hoặc đã đăng ký sẽ xuất hiện trên Google Calendar. Lịch sẽ cập nhật khi hoạt động đổi giờ, đổi địa điểm hoặc bị hủy.</p>
-    <form method="post" action="/calendar/event-sync/enable">
+    <form method="post" action="/calendar/event-sync/enable{{ calendar_query }}">
       {{ csrf|safe }}
       <button type="submit">{% if event_sync is not none and event_sync.error_code == "app_calendar_deleted" %}Bật lại{% else %}Bật tự đồng bộ{% endif %}</button>
     </form>
@@ -26,7 +26,7 @@
     {% endif %}
     {% if event_sync.error_code == "push_failed" %}
       <p class="flash flash-warning" role="alert"><span class="flash-text">Một số sự kiện chưa đồng bộ được.</span></p>
-      <form method="post" action="/calendar/event-sync/retry">
+      <form method="post" action="/calendar/event-sync/retry{{ calendar_query }}">
         {{ csrf|safe }}
         <button type="submit">Thử lại</button>
       </form>
@@ -34,14 +34,14 @@
       <p class="flash flash-warning" role="alert"><span class="flash-text">Kết nối Google Calendar đã hết hạn nên chưa đồng bộ được.</span></p>
       <form method="post" action="/calendar/connect">
         {{ csrf|safe }}
-        <input type="hidden" name="next" value="/calendar/settings">
+        <input type="hidden" name="next" value="{{ calendar_next }}">
         <button type="submit">Kết nối lại</button>
       </form>
     {% endif %}
     <p class="cq-muted"><small>Nếu bạn sửa sự kiện trong lịch CampusQuest, thay đổi có thể bị ghi đè khi hoạt động cập nhật.</small></p>
     <details class="cq-confirm">
       <summary role="button" class="secondary outline">Tắt tự đồng bộ</summary>
-      <form method="post" action="/calendar/event-sync/disable">
+      <form method="post" action="/calendar/event-sync/disable{{ calendar_query }}">
         {{ csrf|safe }}
         <p>Bạn muốn giữ hay xóa lịch CampusQuest cùng các hoạt động trong lịch này trên Google?</p>
         <div class="form-actions">

@@ -12,48 +12,49 @@
   </header>
 
   {% set has_active_filters = query or status != "all" or reported %}
-  <details class="cq-admin-search"{% if has_active_filters %} data-filtered{% endif %} open>
-    <summary>Tìm và lọc{% if has_active_filters %} · Đang lọc{% endif %}</summary>
-    <form class="cq-panel cq-admin-filters cq-admin-filters--activities" action="/admin/activities" method="get" role="search">
+  {% set filter_count = [query, status != "all", reported] | select | list | length %}
+  {% set base_filter_qs %}q={{ query | urlencode }}&status={{ status }}{% if reported %}&reported=true{% endif %}{% if page_size != 12 %}&page_size={{ page_size }}{% endif %}{% if results.page > 1 %}&page={{ results.page }}{% endif %}{% endset %}
+  <div class="cq-admin-toolbar">
+    <form class="cq-admin-filters" action="/admin/activities" method="get" role="search">
       <input type="hidden" name="view" value="{{ view_mode }}">
-      <div>
-        <label for="activity-query">Tên hoạt động</label>
+      <div class="cq-admin-query">
+        <label class="visually-hidden" for="activity-query">Tên hoạt động</label>
         <input id="activity-query" type="search" name="q" value="{{ query }}" maxlength="160" placeholder="Tìm hoạt động">
       </div>
-      <div>
-        <label for="activity-status">Trạng thái</label>
-        <select id="activity-status" name="status">
-          <option value="all">Tất cả</option>
-          {% for code, label in status_labels.items() %}
-          <option value="{{ code }}"{% if status == code %} selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label for="activity-page-size">Hiển thị</label>
-        <select id="activity-page-size" name="page_size">
-          {% for size in page_size_options %}
-          <option value="{{ size }}"{% if page_size == size %} selected{% endif %}>{{ size }} bài/trang</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="cq-admin-filter-actions">
-        <button type="submit">Lọc bài</button>
-        {% if has_active_filters %}
-        <a class="cq-admin-reset-link" href="/admin/activities{% if view_mode == 'compact' %}?view=compact{% endif %}">Xóa bộ lọc</a>
-        {% endif %}
-      </div>
-      <label class="cq-admin-checkbox">
-        <input type="checkbox" name="reported" value="true"{% if reported %} checked{% endif %}>
-        Chỉ hiện bài có báo sai
-      </label>
+      <button class="cq-query-submit" type="submit">Tìm</button>
+      <details class="cq-admin-search">
+        <summary>Bộ lọc{% if filter_count %} ({{ filter_count }}){% endif %}</summary>
+        <div class="cq-filter-options">
+          <div>
+            <label for="activity-status">Trạng thái</label>
+            <select id="activity-status" name="status">
+              <option value="all">Tất cả</option>
+              {% for code, label in status_labels.items() %}
+              <option value="{{ code }}"{% if status == code %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="activity-page-size">Số bài mỗi trang</label>
+            <select id="activity-page-size" name="page_size">
+              {% for size in page_size_options %}
+              <option value="{{ size }}"{% if page_size == size %} selected{% endif %}>{{ size }} bài/trang</option>
+              {% endfor %}
+            </select>
+          </div>
+          <label class="cq-admin-checkbox">
+            <input type="checkbox" name="reported" value="true"{% if reported %} checked{% endif %}>
+            Chỉ hiện bài có báo sai
+          </label>
+          <div class="cq-admin-filter-actions">
+            <button type="submit">Lọc bài</button>
+            {% if has_active_filters %}
+            <a class="cq-admin-reset-link" href="/admin/activities{% if view_mode == 'compact' %}?view=compact{% endif %}">Xóa bộ lọc</a>
+            {% endif %}
+          </div>
+        </div>
+      </details>
     </form>
-  </details>
-
-  {% if results.items %}
-  {% set base_filter_qs %}q={{ query | urlencode }}&status={{ status }}{% if reported %}&reported=true{% endif %}{% if page_size != 12 %}&page_size={{ page_size }}{% endif %}{% if results.page > 1 %}&page={{ results.page }}{% endif %}{% endset %}
-  <div class="cq-admin-view-bar">
-    <p class="cq-admin-results"><strong>{{ results.total }}</strong> hoạt động{% if has_active_filters %} khớp bộ lọc{% endif %}. <span class="cq-page-count">Đang xem {{ results.items | length }}.</span></p>
     <div class="cq-admin-view-toggle" aria-label="Chế độ hiển thị danh sách">
       <a href="/admin/activities?{{ base_filter_qs }}&view=detail"
          class="cq-admin-view-btn{% if view_mode == 'detail' %} is-active{% endif %}"
@@ -62,6 +63,11 @@
          class="cq-admin-view-btn{% if view_mode == 'compact' %} is-active{% endif %}"
          {% if view_mode == 'compact' %}aria-current="true"{% endif %}>Tóm tắt</a>
     </div>
+  </div>
+
+  {% if results.items %}
+  <div class="cq-admin-view-bar">
+    <p class="cq-admin-results"><strong>{{ results.total }}</strong> hoạt động{% if has_active_filters %} khớp bộ lọc{% endif %}. <span class="cq-page-count">Đang xem {{ results.items | length }}.</span></p>
   </div>
 
   {% if view_mode == "compact" %}

@@ -49,7 +49,7 @@ SHORT_CATEGORY_NAMES: dict[str, str] = {
 _SEMESTER_OPTIONS: list[tuple[str, str]] = [
     ("HK1", "Học kỳ 1"),
     ("HK2", "Học kỳ 2"),
-    ("HK3", "HK3"),
+    ("HK3", "Học kỳ 3"),
 ]
 
 router = APIRouter(tags=["drl"])

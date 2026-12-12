@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date, datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, Query, Request
@@ -551,6 +551,62 @@ def calendar_busy_modal(
     )
 
 
+_RETURN_LABELS = {
+    "/": "Trang chủ",
+    "/profile": "Hồ sơ",
+    "/recommendations": "Gợi ý",
+    "/tracker": "Theo dõi",
+    "/calendar": "Lịch tháng",
+    "/activities": "Khám phá",
+    "/onboarding": "Thiết lập hồ sơ",
+    "/privacy": "Quyền riêng tư",
+    "/terms": "Điều khoản sử dụng",
+    "/assistant/today": "Lịch hôm nay",
+    "/assistant/free-this-week": "Gợi ý trong tuần",
+}
+
+
+def _calendar_return_path(value: str | None) -> str:
+    """Limit return URLs to internal pages that fit in the signed OAuth cookie."""
+    if not value or len(value.encode()) > 1800:
+        return _SETTINGS_PATH
+    path = value.split("?", 1)[0].split("#", 1)[0]
+    if path.startswith("/calendar/"):
+        return _SETTINGS_PATH
+    # These read-only pages also link to settings but are outside the login allowlist.
+    if path in {"/privacy", "/terms", "/assistant/today", "/assistant/free-this-week"}:
+        # Preserve the query and fragment only for an exact, known page.
+        if any(ord(ch) < 32 or ord(ch) == 127 or ch == "\\" for ch in value):
+            return _SETTINGS_PATH
+        return value
+    return safe_next(value, _SETTINGS_PATH)
+
+
+def _settings_origin(request: Request) -> str:
+    if "next" in request.query_params:
+        return _calendar_return_path(request.query_params["next"])
+    # A plain link opened in a new tab may not run the click handler.
+    if request.method == "GET" and "notice" not in request.query_params:
+        try:
+            source = urlsplit(request.headers.get("referer", ""))
+        except ValueError:
+            return _SETTINGS_PATH
+        if source.scheme == request.url.scheme and source.netloc == request.url.netloc:
+            return _calendar_return_path(source.path + (f"?{source.query}" if source.query else ""))
+    return _SETTINGS_PATH
+
+
+def _settings_url(notice: str, origin: str = _SETTINGS_PATH) -> str:
+    params = {"notice": notice}
+    if origin != _SETTINGS_PATH:
+        params["next"] = origin
+    return f"{_SETTINGS_PATH}?{urlencode(params)}"
+
+
+def _settings_redirect(request: Request, notice: str) -> RedirectResponse:
+    return RedirectResponse(_settings_url(notice, _settings_origin(request)), status_code=303)
+
+
 def _settings_response(
     request: Request,
     db: Session,
@@ -577,7 +633,13 @@ def _settings_response(
         if reminder_rules.all_same_day_fixed(rules)
         else None
     )
+    origin = _settings_origin(request)
+    back = "/calendar" if origin == _SETTINGS_PATH else origin
     context: dict[str, object] = {
+        "calendar_next": origin,
+        "calendar_back": back,
+        "calendar_back_label": _RETURN_LABELS.get(urlsplit(back).path, ""),
+        "calendar_query": "" if origin == _SETTINGS_PATH else "?" + urlencode({"next": origin}),
         "configured": service.is_configured(),
         "connection": connection,
         "calendars": calendars or [],
@@ -690,7 +752,7 @@ def calendar_connect(
         raise CalendarNotConfiguredError()
     auth_url, state, code_verifier = service.start_oauth(user.id)
     return _oauth_redirect(
-        request, user.id, auth_url, state, code_verifier, next_path=safe_next(next, _SETTINGS_PATH)
+        request, user.id, auth_url, state, code_verifier, next_path=_calendar_return_path(next)
     )
 
 
@@ -730,16 +792,17 @@ def calendar_oauth_callback(
         return _clear_oauth_cookie(response)
 
     event_sync_flow = payload.purpose == "event_sync"
+    origin = _calendar_return_path(payload.next_path)
+
+    def settings_notice(notice: str) -> Response:
+        return _clear_oauth_cookie(RedirectResponse(_settings_url(notice, origin), status_code=303))
+
     if error:
         notice = "event_sync_denied" if event_sync_flow else "denied"
-        return _clear_oauth_cookie(
-            RedirectResponse(f"{_SETTINGS_PATH}?notice={notice}", status_code=303)
-        )
+        return settings_notice(notice)
 
     if not code or not code.strip():
-        return _clear_oauth_cookie(
-            RedirectResponse(f"{_SETTINGS_PATH}?notice=oauth_error", status_code=303)
-        )
+        return settings_notice("oauth_error")
 
     started_at = timeutil.now()
     try:
@@ -762,35 +825,24 @@ def calendar_oauth_callback(
             notice = "denied"
         else:
             notice = "event_sync_failed" if event_sync_flow else "oauth_error"
-        return _clear_oauth_cookie(
-            RedirectResponse(f"{_SETTINGS_PATH}?notice={notice}", status_code=303)
-        )
+        return settings_notice(notice)
     except CalendarNotConfiguredError:
         db.rollback()
-        return _clear_oauth_cookie(
-            RedirectResponse(f"{_SETTINGS_PATH}?notice=not_configured", status_code=303)
-        )
+        return settings_notice("not_configured")
     except (CalendarUnavailableError, CalendarAuthExpiredError):
         db.rollback()
-        return _clear_oauth_cookie(
-            RedirectResponse(f"{_SETTINGS_PATH}?notice=oauth_error", status_code=303)
-        )
+        return settings_notice("oauth_error")
 
     if event_sync_flow:
         _backfill_and_push(db, background_tasks, user.id)
-        return _clear_oauth_cookie(
-            RedirectResponse(f"{_SETTINGS_PATH}?notice=event_sync_on", status_code=303)
-        )
-
-    target = payload.next_path
-    if target == _SETTINGS_PATH:
-        if conn.status == CalendarStatus.EXPIRED:
-            target = f"{_SETTINGS_PATH}?notice=expired"
-        elif conn.last_synced_at is None or conn.last_synced_at < started_at:
-            target = f"{_SETTINGS_PATH}?notice=connected_sync_failed"
-        else:
-            target = f"{_SETTINGS_PATH}?notice=connected"
-    return _clear_oauth_cookie(RedirectResponse(target, status_code=303))
+        return settings_notice("event_sync_on")
+    if conn.status == CalendarStatus.EXPIRED:
+        return settings_notice("expired")
+    if conn.last_synced_at is None or conn.last_synced_at < started_at:
+        return settings_notice("connected_sync_failed")
+    if origin == _SETTINGS_PATH:
+        return settings_notice("connected")
+    return _clear_oauth_cookie(RedirectResponse(origin, status_code=303))
 
 
 @router.post("/calendar/sync", response_model=None)
@@ -805,7 +857,8 @@ def calendar_sync(
     if _is_htmx(request):
         if not result.ok and result.error_code == CalendarAuthExpiredError.CODE:
             return Response(
-                status_code=200, headers={"HX-Redirect": f"{_SETTINGS_PATH}?notice=expired"}
+                status_code=200,
+                headers={"HX-Redirect": _settings_url("expired", _settings_origin(request))},
             )
         error_message = None if result.ok else "Không cập nhật được lịch Google lúc này."
         context = _preview_context(db, user.id, error_message=error_message)
@@ -815,14 +868,15 @@ def calendar_sync(
         return response
 
     if result.ok:
-        return RedirectResponse(f"{_SETTINGS_PATH}?notice=synced", status_code=303)
+        return _settings_redirect(request, "synced")
     if result.error_code == CalendarAuthExpiredError.CODE:
-        return RedirectResponse(f"{_SETTINGS_PATH}?notice=expired", status_code=303)
-    return RedirectResponse(f"{_SETTINGS_PATH}?notice=unavailable", status_code=303)
+        return _settings_redirect(request, "expired")
+    return _settings_redirect(request, "unavailable")
 
 
 @router.post("/calendar/calendars", response_model=None)
 def calendar_select(
+    request: Request,
     calendar_ids: list[str] = Form([]),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
@@ -833,18 +887,19 @@ def calendar_select(
         db.commit()
     except ValidationError:
         db.rollback()
-        return RedirectResponse(f"{_SETTINGS_PATH}?notice=invalid_calendars", status_code=303)
+        return _settings_redirect(request, "invalid_calendars")
     except CalendarAuthExpiredError:
         db.commit()
-        return RedirectResponse(f"{_SETTINGS_PATH}?notice=expired", status_code=303)
+        return _settings_redirect(request, "expired")
     except CalendarUnavailableError:
         db.rollback()
-        return RedirectResponse(f"{_SETTINGS_PATH}?notice=unavailable", status_code=303)
-    return RedirectResponse(f"{_SETTINGS_PATH}?notice=calendars_saved", status_code=303)
+        return _settings_redirect(request, "unavailable")
+    return _settings_redirect(request, "calendars_saved")
 
 
 @router.post("/calendar/disconnect", response_model=None)
 def calendar_disconnect(
+    request: Request,
     delete_calendar: str = Form("0"),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
@@ -852,7 +907,7 @@ def calendar_disconnect(
     """POST /calendar/disconnect — thu hồi token (nếu được) và xóa toàn bộ dữ liệu lịch."""
     service.disconnect(db, user.id, delete_calendar=delete_calendar == "1")
     db.commit()
-    return RedirectResponse(f"{_SETTINGS_PATH}?notice=disconnected", status_code=303)
+    return _settings_redirect(request, "disconnected")
 
 
 @router.post("/calendar/event-sync/enable", response_model=None)
@@ -864,27 +919,36 @@ def calendar_event_sync_enable(
 ) -> Response:
     """POST /calendar/event-sync/enable — bật tự đồng bộ (xin thêm quyền nếu còn thiếu)."""
     if service.get_connection(db, user.id) is None:
-        return RedirectResponse(f"{_SETTINGS_PATH}?notice=connect_first", status_code=303)
+        return _settings_redirect(request, "connect_first")
     if not service.has_event_sync_scope(db, user.id):
         if not service.is_configured():
             raise CalendarNotConfiguredError()
         auth_url, state, verifier = service.start_event_sync_oauth(user.id)
-        return _oauth_redirect(request, user.id, auth_url, state, verifier, purpose="event_sync")
+        return _oauth_redirect(
+            request,
+            user.id,
+            auth_url,
+            state,
+            verifier,
+            next_path=_settings_origin(request),
+            purpose="event_sync",
+        )
     try:
         service.enable_event_sync(db, user.id)
         db.commit()
     except CalendarAuthExpiredError:
         db.commit()
-        return RedirectResponse(f"{_SETTINGS_PATH}?notice=expired", status_code=303)
+        return _settings_redirect(request, "expired")
     except ValidationError:
         db.rollback()
-        return RedirectResponse(f"{_SETTINGS_PATH}?notice=event_sync_failed", status_code=303)
+        return _settings_redirect(request, "event_sync_failed")
     _backfill_and_push(db, background_tasks, user.id)
-    return RedirectResponse(f"{_SETTINGS_PATH}?notice=event_sync_on", status_code=303)
+    return _settings_redirect(request, "event_sync_on")
 
 
 @router.post("/calendar/event-sync/disable", response_model=None)
 def calendar_event_sync_disable(
+    request: Request,
     delete_calendar: str = Form("0"),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
@@ -893,11 +957,12 @@ def calendar_event_sync_disable(
     ok = service.disable_event_sync(db, user.id, delete_calendar=delete_calendar == "1")
     db.commit()
     notice = "event_sync_off" if ok else "event_sync_off_delete_failed"
-    return RedirectResponse(f"{_SETTINGS_PATH}?notice={notice}", status_code=303)
+    return _settings_redirect(request, notice)
 
 
 @router.post("/calendar/event-sync/retry", response_model=None)
 def calendar_event_sync_retry(
+    request: Request,
     background_tasks: BackgroundTasks,
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
@@ -906,7 +971,7 @@ def calendar_event_sync_retry(
     service.retry_event_sync(db, user.id)
     db.commit()
     background_tasks.add_task(service.push_pending_events, timeutil.now(), user_id=user.id)
-    return RedirectResponse(f"{_SETTINGS_PATH}?notice=event_sync_retry", status_code=303)
+    return _settings_redirect(request, "event_sync_retry")
 
 
 @router.post("/calendar/reminders", response_model=None)
@@ -924,7 +989,7 @@ def calendar_reminders_save(
     """POST /calendar/reminders — lưu mốc nhắc riêng và cập nhật các sự kiện sắp tới."""
     connection = service.get_connection(db, user.id)
     if connection is None:
-        return RedirectResponse(f"{_SETTINGS_PATH}?notice=connect_first", status_code=303)
+        return _settings_redirect(request, "connect_first")
     try:
         rules = reminder_rules.parse_form(kind, amount, unit, days_before, at_time)
     except reminder_rules.ReminderRuleError as exc:
@@ -939,22 +1004,24 @@ def calendar_reminders_save(
             reminder_errors=exc.field_errors,
             status_code=400,
         )
-    return _store_reminders(db, background_tasks, user.id, rules, "reminders_saved")
+    return _store_reminders(request, db, background_tasks, user.id, rules, "reminders_saved")
 
 
 @router.post("/calendar/reminders/reset", response_model=None)
 def calendar_reminders_reset(
+    request: Request,
     background_tasks: BackgroundTasks,
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> Response:
     """POST /calendar/reminders/reset — quay về 4 mốc nhắc mặc định."""
     if service.get_connection(db, user.id) is None:
-        return RedirectResponse(f"{_SETTINGS_PATH}?notice=connect_first", status_code=303)
-    return _store_reminders(db, background_tasks, user.id, None, "reminders_reset")
+        return _settings_redirect(request, "connect_first")
+    return _store_reminders(request, db, background_tasks, user.id, None, "reminders_reset")
 
 
 def _store_reminders(
+    request: Request,
     db: Session,
     background_tasks: BackgroundTasks,
     user_id: UUID,
@@ -967,7 +1034,7 @@ def _store_reminders(
         _backfill_and_push(db, background_tasks, user_id)
     elif notice == "reminders_saved":
         notice = "reminders_saved_sync_off"
-    return RedirectResponse(f"{_SETTINGS_PATH}?notice={notice}", status_code=303)
+    return _settings_redirect(request, notice)
 
 
 @router.get("/partials/add-to-calendar/{participation_id}", response_class=HTMLResponse)

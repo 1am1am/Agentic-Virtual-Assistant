@@ -225,6 +225,9 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
     dash = client.get(f"/dashboard?term_id={tid}")
     assert dash.status_code == 200
     assert 'action="/dashboard/term"' in dash.text
+    for number in (1, 2, 3):
+        assert f'value="HK{number}"' in dash.text
+        assert f">Học kỳ {number}</option>" in dash.text
     assert 'class="cq-progress-legend"' not in dash.text
     assert 'data-tier-col="current" class="is-tier-col-active"' in dash.text
     assert "Đã xác nhận" in dash.text

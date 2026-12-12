@@ -45,6 +45,7 @@ def test_ledger_switch_preserves_current_term_and_reuses_history(db, clock) -> N
     assert not past.is_current and not summer.is_current
     assert past.end_date == date(2026, 6, 30)
     assert summer.start_date == date(2026, 7, 1)
+    assert summer.name == "Học kỳ 3, năm học 2025–2026"
     assert service.parse_term_code(past.code) == ("HK2", "2025-2026")
     assert service.parse_term_code("custom", summer.start_date) == ("HK3", "2025-2026")
     joined = date(2026, 9, 1)

@@ -8,19 +8,19 @@
     <header>
       <h1>Thông báo</h1>
       {% if unread_count %}<p>Bạn có {{ unread_count }} thông báo chưa đọc.</p>{% endif %}
-      <nav aria-label="Bộ lọc thông báo">
-        <ul>
-          <li><a href="/notifications"{% if not unread_only %} aria-current="page"{% endif %}>Tất cả</a></li>
-          <li><a href="/notifications?unread_only=true"{% if unread_only %} aria-current="page"{% endif %}>Chưa đọc</a></li>
-        </ul>
-        {% if unread_count > 0 %}
-          <form method="post" action="/notifications/read-all{{ page_query }}" hx-post="/notifications/read-all{{ page_query }}" hx-target="#notifications-page" hx-swap="outerHTML" hx-disabled-elt="find button">
-            <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-            <button type="submit" class="secondary outline">Đánh dấu tất cả đã đọc</button>
-          </form>
-        {% endif %}
-      </nav>
     </header>
+    <nav class="cq-notice-filters" aria-label="Bộ lọc thông báo">
+      <ul>
+        <li><a href="/notifications"{% if not unread_only %} aria-current="page"{% endif %}>Tất cả</a></li>
+        <li><a href="/notifications?unread_only=true"{% if unread_only %} aria-current="page"{% endif %}>Chưa đọc</a></li>
+      </ul>
+      {% if unread_count > 0 %}
+        <form method="post" action="/notifications/read-all{{ page_query }}" hx-post="/notifications/read-all{{ page_query }}" hx-target="#notifications-page" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+          <button type="submit" class="secondary outline">Đánh dấu tất cả đã đọc</button>
+        </form>
+      {% endif %}
+    </nav>
 
     {% if notifications %}
       <section class="cq-personal-card cq-notification-list" aria-label="Danh sách thông báo">

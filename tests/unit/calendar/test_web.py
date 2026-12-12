@@ -103,6 +103,36 @@ def test_calendar_page_connect_select_sync_and_disconnect(web_setup) -> None:
     assert "Chưa kết nối" in client.get("/calendar/settings").text
 
 
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "/calendar?month=2026-12&layers=tracked,busy&day=2026-12-13",
+        "/recommendations?campus=online&period=week",
+    ],
+)
+def test_calendar_settings_preserve_origin_through_oauth_and_disconnect(web_setup, origin) -> None:
+    client, _, _ = web_setup
+    page = client.get("/calendar/settings", params={"next": origin})
+    html = BeautifulSoup(page.text, "html.parser")
+    assert html.select_one("a.cq-return")["href"] == origin
+    hidden = html.select_one('form[action="/calendar/connect"] input[name="next"]')
+    assert hidden["value"] == origin
+    start = client.post("/calendar/connect", data={"next": hidden["value"]})
+    callback = client.get(start.headers["location"])
+    assert callback.status_code == 303
+    assert callback.headers["location"] == origin
+
+    page = client.get("/calendar/settings", params={"next": origin})
+    form = BeautifulSoup(page.text, "html.parser").select_one(
+        'form[action^="/calendar/disconnect"]'
+    )
+    result = client.post(form["action"])
+    assert result.status_code == 303
+    redirect = urlsplit(result.headers["location"])
+    assert redirect.path == "/calendar/settings"
+    assert parse_qs(redirect.query) == {"notice": ["disconnected"], "next": [origin]}
+
+
 def test_oauth_callback_denied_invalid_state_and_custom_next(web_setup) -> None:
     client, _, _ = web_setup
     bad = client.get("/calendar/oauth/callback?code=x&state=bad")

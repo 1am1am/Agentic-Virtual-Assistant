@@ -6,7 +6,7 @@
 <main class="container">
 <div class="cq-reader cq-calendar-settings">
   <nav class="cq-breadcrumb" aria-label="Điều hướng lịch">
-    <a href="/calendar" class="cq-return"><span class="cq-line">Quay lại Lịch tháng</span></a>
+    <a href="{{ calendar_back }}" class="cq-return"><span class="cq-line">Quay lại{% if calendar_back_label %} {{ calendar_back_label }}{% endif %}</span></a>
   </nav>
   <header>
     <h1>Kết nối Google Calendar</h1>
@@ -31,7 +31,7 @@
       {% if calendar_mode == "fake" %}<p><small>Bản dùng thử sử dụng lịch mẫu, không kết nối với tài khoản Google thật.</small></p>{% endif %}
       <form method="post" action="/calendar/connect">
         <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
-        <input type="hidden" name="next" value="/calendar/settings">
+        <input type="hidden" name="next" value="{{ calendar_next }}">
         <button type="submit">Kết nối Google Calendar</button>
       </form>
       <a href="/profile#busy-slots"><span class="cq-line">Tự nhập lịch học</span></a>
@@ -51,11 +51,11 @@
         {% if is_expired %}
           <form method="post" action="/calendar/connect">
             <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
-            <input type="hidden" name="next" value="/calendar/settings">
+            <input type="hidden" name="next" value="{{ calendar_next }}">
             <button type="submit">Kết nối lại Google Calendar</button>
           </form>
         {% else %}
-          <form method="post" action="/calendar/sync" hx-post="/calendar/sync" hx-target="#calendar-preview" hx-swap="outerHTML">
+          <form method="post" action="/calendar/sync{{ calendar_query }}" hx-post="/calendar/sync{{ calendar_query }}" hx-target="#calendar-preview" hx-swap="outerHTML">
             <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
             <button type="submit">Cập nhật lịch</button>
           </form>
@@ -64,7 +64,7 @@
         {% if event_sync is not none and event_sync.enabled %}
         <details class="cq-confirm">
           <summary role="button" class="secondary outline">Ngắt kết nối</summary>
-          <form method="post" action="/calendar/disconnect">
+          <form method="post" action="/calendar/disconnect{{ calendar_query }}">
             <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
             <p>Bạn muốn giữ hay xóa lịch CampusQuest cùng các hoạt động trong lịch này trên Google?</p>
             <div class="form-actions">
@@ -74,7 +74,7 @@
           </form>
         </details>
         {% else %}
-        <form method="post" action="/calendar/disconnect">
+        <form method="post" action="/calendar/disconnect{{ calendar_query }}">
           <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
           <button type="submit" class="secondary outline">Ngắt kết nối</button>
         </form>
@@ -99,7 +99,7 @@
     {% elif not connection.can_select_calendars %}
       <p class="cq-muted">CampusQuest đang kiểm tra giờ bận trên <strong>Lịch chính</strong>.</p>
     {% else %}
-      <form method="post" action="/calendar/calendars">
+      <form method="post" action="/calendar/calendars{{ calendar_query }}">
         <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
         <fieldset>
           <legend>Các lịch Google của bạn</legend>
