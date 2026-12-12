@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from threading import Lock
 from types import MappingProxyType
@@ -59,6 +59,7 @@ from app.modules.catalog.config import load_dedup_config as load_dedup_config
 from app.modules.catalog.dedup import (
     _decide_scored_pair,
     _decide_with_thresholds,
+    _DedupPolicyResult,
     _local_day,
     _similarity_with_config,
     decide,
@@ -2659,7 +2660,12 @@ def upsert_from_extraction(
         if get_settings().text_embeddings_provider == "gemini"
         else None
     )
-    incoming, features, rows, scored, unique_url = _rank_upsert_candidates(
+    batch_raw_id = (
+        raw_announcement_id
+        if batch_activity_count is not None and batch_activity_count > 1
+        else None
+    )
+    incoming, features, rows, scored, unique_url, siblings = _rank_upsert_candidates(
         db,
         runtime,
         upsert_io,
@@ -2670,6 +2676,7 @@ def upsert_from_extraction(
         timestamp,
         fallback_on_missing_embedding=True,
         batch_activity_count=batch_activity_count,
+        batch_raw_id=batch_raw_id,
     )
     best = (
         min(scored, key=lambda item: (_DECISION_PRIORITY[item[2]], -item[1].total, item[0]))
@@ -2693,6 +2700,8 @@ def upsert_from_extraction(
                 canonical_url,
                 raw_announcement_id,
                 timestamp,
+                incoming=incoming,
+                batch_raw_id=batch_raw_id,
                 submitter_user_id=submitter_user_id,
                 similarity=best[1],
             )
@@ -2704,7 +2713,9 @@ def upsert_from_extraction(
         if selected_identity["status"] == ActivityStatus.PENDING_CONFIRMATION:
             if submitter_user_id is None or selected_identity["created_by"] != submitter_user_id:
                 raise RuntimeError("SAME update target changed; retry integration is pending")
-            if not (canonical_url and canonical_url == selected.canonical_url):
+            if selected.activity_id not in siblings and not (
+                canonical_url and canonical_url == selected.canonical_url
+            ):
                 downgrade_pending_same = True
         if not downgrade_pending_same:
             return _upsert_published_scalar_same(
@@ -2720,6 +2731,7 @@ def upsert_from_extraction(
                 timestamp,
                 submitter_user_id=submitter_user_id,
                 url_shortcut_eligible=unique_url,
+                batch_raw_id=batch_raw_id,
             )
     if not downgrade_pending_same:
         # Privacy guard (Plan 4A): never show another user's PENDING_REVIEW activity as POSSIBLE.
@@ -2836,7 +2848,7 @@ def create_manual_activity(
         if use_embeddings
         else None
     )
-    _, _, rows, scored, _ = _rank_upsert_candidates(
+    _, _, rows, scored, _, _ = _rank_upsert_candidates(
         db,
         runtime,
         upsert_io,
@@ -2919,6 +2931,74 @@ def create_manual_activity(
     return outcome
 
 
+def _only_batch_source_ids(
+    db: Session, models: _CatalogModelsBundle, activity_ids: set[UUID], raw_id: UUID | None
+) -> set[UUID]:
+    """Find candidates whose only source link is to this multi-activity announcement."""
+    if raw_id is None or not activity_ids:
+        return set()
+    link = models.ActivitySourceLink
+    return set(
+        db.scalars(
+            select(link.activity_id)
+            .where(link.activity_id.in_(activity_ids))
+            .group_by(link.activity_id)
+            .having(func.bool_and(link.raw_announcement_id == raw_id))
+        )
+    )
+
+
+def _batch_match_decision(
+    incoming: DedupFeatures, candidate: Any, decision: DuplicateDecision, *, same_batch: bool
+) -> DuplicateDecision:
+    """Only a classifier-confirmed, exact title and schedule can merge batch siblings."""
+    if not same_batch or (
+        decision == DuplicateDecision.SAME
+        and incoming.title.strip().lower() == candidate.title.strip().lower()
+        and incoming.start_at == candidate.start_at
+        and incoming.end_at == candidate.end_at
+    ):
+        return decision
+    return DuplicateDecision.DIFFERENT
+
+
+def _score_extraction_match(
+    upsert_io: _CatalogUpsertIO,
+    incoming: DedupFeatures,
+    candidate: DedupFeatures,
+    *,
+    url_shortcut_eligible: bool,
+    same_batch: bool,
+) -> _DedupPolicyResult:
+    """Apply the same URL, embedding fallback and batch rules at ranking and under lock."""
+    same_url = bool(incoming.canonical_url and incoming.canonical_url == candidate.canonical_url)
+    match = _decide_scored_pair(
+        _similarity_with_config(incoming, candidate, upsert_io.config),
+        same_url=same_url and url_shortcut_eligible,
+        dates_disjoint=_baseline_dates_disjoint(incoming, candidate),
+        config=upsert_io.config,
+    )
+    decision = _batch_match_decision(incoming, candidate, match.decision, same_batch=same_batch)
+    return replace(match, decision=decision) if decision != match.decision else match
+
+
+def _recheck_batch_match(
+    db: Session,
+    models: _CatalogModelsBundle,
+    parent: Any,
+    incoming: DedupFeatures,
+    batch_raw_id: UUID | None,
+) -> bool:
+    """Refresh provenance and exact identity after locking the target, before any write."""
+    same_batch = parent.id in _only_batch_source_ids(db, models, {parent.id}, batch_raw_id)
+    if (
+        _batch_match_decision(incoming, parent, DuplicateDecision.SAME, same_batch=same_batch)
+        != DuplicateDecision.SAME
+    ):
+        raise RuntimeError("SAME update target changed; retry integration is pending")
+    return same_batch
+
+
 def _rank_upsert_candidates(
     db: Session,
     runtime: _CatalogReadRuntime,
@@ -2931,12 +3011,14 @@ def _rank_upsert_candidates(
     *,
     fallback_on_missing_embedding: bool,
     batch_activity_count: int | None = None,
+    batch_raw_id: UUID | None = None,
 ) -> tuple[
     DedupFeatures,
     list[DedupFeatures],
     list[Any],
     list[tuple[UUID, SimilarityBreakdown, DuplicateDecision]],
     bool,
+    set[UUID],
 ]:
     """Rank visible candidates under the same-key transaction lock.
 
@@ -3033,30 +3115,30 @@ def _rank_upsert_candidates(
         )
         == 1
     )
+    siblings = _only_batch_source_ids(db, runtime.models, identities, batch_raw_id)
     scored = []
     for feature in features:
         feature = feature.model_copy(update={"session_starts": starts[feature.activity_id]})
-        pair = _similarity_with_config(incoming, feature, upsert_io.config)
-        same_url = bool(canonical_url and canonical_url == feature.canonical_url)
-        dates_disjoint = _baseline_dates_disjoint(incoming, feature)
         if fallback_on_missing_embedding:
-            match = _decide_scored_pair(
-                pair,
-                same_url=same_url and unique_url,
-                dates_disjoint=dates_disjoint,
-                config=upsert_io.config,
+            match = _score_extraction_match(
+                upsert_io,
+                incoming,
+                feature,
+                url_shortcut_eligible=unique_url,
+                same_batch=feature.activity_id in siblings,
             )
             breakdown, decision = match.similarity, match.decision
         else:
+            pair = _similarity_with_config(incoming, feature, upsert_io.config)
             breakdown = pair.breakdown
             decision = _decide_with_thresholds(
                 breakdown,
-                same_url=same_url,
-                dates_disjoint=dates_disjoint,
+                same_url=bool(canonical_url and canonical_url == feature.canonical_url),
+                dates_disjoint=_baseline_dates_disjoint(incoming, feature),
                 thresholds=upsert_io.config.thresholds,
             )
         scored.append((feature.activity_id, breakdown, decision))
-    return incoming, features, rows, scored, unique_url
+    return incoming, features, rows, scored, unique_url, siblings
 
 
 def _upsert_published_scalar_same(
@@ -3073,6 +3155,7 @@ def _upsert_published_scalar_same(
     submitter_user_id: UUID | None = None,
     *,
     url_shortcut_eligible: bool = False,
+    batch_raw_id: UUID | None = None,
 ) -> UpsertOutcome:
     """Lock/re-score the selected target and stage a validated SAME AI plan.
 
@@ -3106,10 +3189,11 @@ def _upsert_published_scalar_same(
         or (identity["created_by"] is not None and not isinstance(identity["created_by"], UUID))
     ):
         raise RuntimeError("SAME update target changed; retry integration is pending")
+    is_sibling = _recheck_batch_match(db, models, parent, incoming, batch_raw_id)
     if identity["status"] == ActivityStatus.PENDING_CONFIRMATION:
         if submitter_user_id is None or identity["created_by"] != submitter_user_id:
             raise RuntimeError("SAME update target changed; retry integration is pending")
-        if not (canonical_url and canonical_url == parent.canonical_url):
+        if not is_sibling and not (canonical_url and canonical_url == parent.canonical_url):
             raise RuntimeError("SAME update integration is pending: pending target lifecycle")
     if identity["status"] == ActivityStatus.PENDING_REVIEW:
         # Cross-source or repeat SAME match on a PENDING_REVIEW activity: record the new source link
@@ -3181,11 +3265,12 @@ def _upsert_published_scalar_same(
         candidate, [item["start_at"] for item in snapshots if item["start_at"] is not None]
     )
     same_url = bool(canonical_url and canonical_url == feature.canonical_url)
-    match = _decide_scored_pair(
-        _similarity_with_config(incoming, feature, upsert_io.config),
-        same_url=same_url and url_shortcut_eligible,
-        dates_disjoint=_baseline_dates_disjoint(incoming, feature),
-        config=upsert_io.config,
+    match = _score_extraction_match(
+        upsert_io,
+        incoming,
+        feature,
+        url_shortcut_eligible=url_shortcut_eligible,
+        same_batch=is_sibling,
     )
     if match.decision != DuplicateDecision.SAME:
         raise RuntimeError("SAME update target changed; retry integration is pending")
@@ -3658,6 +3743,8 @@ def _upsert_pending_review_same(
     raw_id: UUID,
     timestamp: datetime,
     *,
+    incoming: DedupFeatures,
+    batch_raw_id: UUID | None,
     submitter_user_id: UUID | None,
     similarity: SimilarityBreakdown,
 ) -> UpsertOutcome:
@@ -3672,6 +3759,7 @@ def _upsert_pending_review_same(
     ).one_or_none()
     if parent is None:
         _raise_activity_not_found(runtime)
+    _recheck_batch_match(db, models, parent, incoming, batch_raw_id)
     if ActivityStatus(parent.status) != ActivityStatus.PENDING_REVIEW:
         return UpsertOutcome(
             decision=DuplicateDecision.SAME,
