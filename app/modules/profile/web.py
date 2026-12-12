@@ -235,8 +235,9 @@ def profile_page(
         "terms": pages.list_terms(db),
         "saved": saved,
         "next_path": "/profile",
-        "privacy_warning": timetable.PRIVACY_WARNING_VI,
-        "developing": timetable.DEVELOPING_MSG_VI,
+        "privacy_warning": timetable.privacy_warning(),
+        "developing": timetable.developing_message(),
+        "ai_enabled": timetable.feature_enabled(),
     }
     return _render(request, "profile/profile.html", context)
 
@@ -280,8 +281,9 @@ def profile_submit(
                 current_term_id,
             ),
             "next_path": "/profile",
-            "privacy_warning": timetable.PRIVACY_WARNING_VI,
-            "developing": timetable.DEVELOPING_MSG_VI,
+            "privacy_warning": timetable.privacy_warning(),
+            "developing": timetable.developing_message(),
+            "ai_enabled": timetable.feature_enabled(),
         }
         return _render(request, "profile/profile.html", context, status=422)
     return _redirect(request, "/profile?saved=true", trigger="profileSaved")
@@ -404,8 +406,9 @@ def _timetable(
     context: dict[str, object] = {
         "slots": slots,
         "message": message,
-        "privacy_warning": timetable.PRIVACY_WARNING_VI,
-        "developing": timetable.DEVELOPING_MSG_VI,
+        "privacy_warning": timetable.privacy_warning(),
+        "developing": timetable.developing_message(),
+        "ai_enabled": timetable.feature_enabled(),
     }
     return _render(request, "profile/timetable.html", context, status=status, trigger=trigger)
 

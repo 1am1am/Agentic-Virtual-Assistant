@@ -1,6 +1,6 @@
 {# One participation with allowed actions | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
    Partial (swapped as a whole). Context: p (ParticipationDTO), activity (ActivityDTO | None), status_labels,
-   role_labels, error, show_add_to_calendar, evidence_items.
+   role_labels, error, show_add_to_calendar, evidence_items (EvidenceItem), upload_enabled.
    Only the allowed transitions are shown (M08 §11). "Đã tham gia" ≠ "Đã xác nhận". #}
 {% from "components/conflict_badge.html" import conflict_badge %}
 <article id="p-{{ p.id }}" class="cq-participation" data-participation-status="{{ p.status }}">
@@ -102,8 +102,8 @@
   <details>
     <summary>Minh chứng tham gia</summary>
     {% if evidence_items %}
-      <ul>{% for kind, value in evidence_items %}
-        <li>{% if kind == "link" %}<a href="{{ value }}" target="_blank" rel="noopener noreferrer nofollow">{{ value }}</a>{% else %}{{ value }}{% endif %}</li>
+      <ul>{% for ev in evidence_items %}
+        <li>{% if ev.kind == "link" %}<a href="{{ ev.value }}" target="_blank" rel="noopener noreferrer nofollow">{{ ev.value }}</a>{% elif ev.kind == "file" %}<a href="/tracker/evidence/{{ ev.id }}/file" download>Tệp minh chứng ({{ ((ev.size_bytes or 0) / 1024) | round(0) | int }} KB)</a>{% else %}{{ ev.value }}{% endif %}</li>
       {% endfor %}</ul>
     {% endif %}
     <form method="post" action="/tracker/{{ p.id }}/evidence"
@@ -113,12 +113,22 @@
       <select id="ev-kind-{{ p.id }}" name="kind">
         <option value="note">Ghi chú</option>
         <option value="link">Đường dẫn</option>
-        <option value="file">Tải tệp (đang phát triển)</option>
       </select>
       <label for="ev-text-{{ p.id }}">Nội dung</label>
       <input id="ev-text-{{ p.id }}" name="text" maxlength="2000">
       <button type="submit">Lưu minh chứng</button>
     </form>
+    {% if upload_enabled %}
+    <form method="post" action="/tracker/{{ p.id }}/evidence/file" enctype="multipart/form-data"
+          hx-post="/tracker/{{ p.id }}/evidence/file" hx-encoding="multipart/form-data" hx-target="#p-{{ p.id }}" hx-swap="outerHTML" hx-disabled-elt="find button">
+      {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+      <label for="ev-file-{{ p.id }}">Tải tệp (ảnh JPEG/PNG/WebP hoặc PDF, tối đa 5 MB)</label>
+      <input id="ev-file-{{ p.id }}" type="file" name="file" accept="image/jpeg,image/png,image/webp,application/pdf" required>
+      <button type="submit" class="secondary outline">Tải tệp lên</button>
+    </form>
+    {% else %}
+    <p><small class="muted">Tải tệp minh chứng (ảnh/PDF) đang phát triển.</small></p>
+    {% endif %}
   </details>
   {% endif %}
     </div>

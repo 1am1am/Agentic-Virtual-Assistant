@@ -11,8 +11,8 @@ M7's add-to-calendar and "Dành cho bạn" partials reload themselves.
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.contracts.common import CurrentUser
@@ -101,6 +101,7 @@ def _item(
         "activity": activity,
         "error": error,
         "evidence_items": evidence.list_evidence(db, user.id, p.id),
+        "upload_enabled": evidence.upload_enabled(),
     }
     return _render(request, "tracker/item.html", context, status=status, trigger=trigger)
 
@@ -121,6 +122,7 @@ def tracker_page(
         "groups": groups,
         "activities": activities,
         "evidence": {p.id: evidence.list_evidence(db, user.id, p.id) for p in items},
+        "upload_enabled": evidence.upload_enabled(),
     }
     return _render(request, "tracker/list.html", context)
 
@@ -235,7 +237,11 @@ def add_evidence(
     status = 200
     try:
         if kind == EvidenceKind.FILE:
-            raise ValidationError(evidence.UPLOAD_DEVELOPING_VI)
+            raise ValidationError(
+                "Hãy dùng ô tải tệp bên dưới."
+                if evidence.upload_enabled()
+                else evidence.UPLOAD_DEVELOPING_VI
+            )
         if kind not in (EvidenceKind.NOTE, EvidenceKind.LINK):
             raise ValidationError("Loại minh chứng không hợp lệ.")
         service.add_evidence_note(db, user.id, participation_id, EvidenceKind(kind), text)
@@ -247,6 +253,51 @@ def add_evidence(
         return RedirectResponse(f"/tracker#p-{participation_id}", status_code=303)
     return _item(
         request, db, user, current, error=error, status=status, trigger=None if error else TRIGGER
+    )
+
+
+@router.post("/tracker/{participation_id}/evidence/file", response_model=None)
+async def add_evidence_file(
+    request: Request,
+    participation_id: UUID,
+    file: UploadFile = File(...),
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """POST /tracker/{pid}/evidence/file — tải tệp minh chứng (P1, sau cờ); đọc tối đa 5 MB + 1."""
+    error = None
+    status = 200
+    data = await file.read(evidence.EVIDENCE_MAX_BYTES + 1)
+    try:
+        service.add_evidence_file(db, user.id, participation_id, data)
+    except ValidationError as exc:
+        db.rollback()
+        error, status = exc.message_vi, 422
+    current = service.get_participation(db, user.id, participation_id)
+    if not _is_htmx(request):
+        return RedirectResponse(f"/tracker#p-{participation_id}", status_code=303)
+    return _item(
+        request, db, user, current, error=error, status=status, trigger=None if error else TRIGGER
+    )
+
+
+@router.get("/tracker/evidence/{evidence_id}/file", response_model=None)
+def download_evidence_file(
+    evidence_id: UUID,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """GET /tracker/evidence/{id}/file — tải tệp minh chứng; chỉ chủ sở hữu, còn lại 404."""
+    path, mime = evidence.open_file(db, user.id, evidence_id)
+    suffix = path.suffix
+    return FileResponse(
+        path,
+        media_type=mime,
+        headers={
+            "Content-Disposition": f'attachment; filename="minh-chung{suffix}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
     )
 
 

@@ -621,6 +621,7 @@ def list_participations(db, user_id: UUID, statuses: list[ParticipationStatus] |
 def get_participation_for_activity(db, user_id: UUID, activity_id: UUID) -> ParticipationDTO | None
 def list_tracker_user_ids(db, activity_id: UUID, statuses: list[ParticipationStatus]) -> list[UUID]
 def add_evidence_note(db, user_id: UUID, participation_id: UUID, kind: Literal["note", "link"], text: str) -> None
+def add_evidence_file(db, user_id: UUID, participation_id: UUID, data: bytes) -> None   # P1, FEATURE_EVIDENCE_UPLOAD; owner-only; JPEG/PNG/WebP/PDF <= 5 MB by magic bytes; never sent to the LLM
 def schedule_reminders_for(db, participation_id: UUID) -> None
 ```
 

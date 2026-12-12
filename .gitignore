@@ -20,6 +20,7 @@ htmlcov/
 backups/
 *.dump
 data/uploads/
+var/
 reports/eval/*.json
 
 # Tooling and OS

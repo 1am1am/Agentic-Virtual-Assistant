@@ -13,7 +13,8 @@ from app.contracts.enums import (
 )
 from app.contracts.tracker import TransitionRequest
 from app.core.errors import InvalidTransitionError, NotFoundError, ValidationError
-from app.modules.tracker import integrations, service
+from app.modules.tracker import service
+from tests import m8_fakes as fakes
 from tests.m8_support import make_activity, make_session, queued_events, register, vn
 
 PS = ParticipationStatus
@@ -35,9 +36,7 @@ def blood_donation():
 
 def outbox(user, types=None):
     return [
-        n
-        for n in integrations.FAKE_OUTBOX
-        if n.user_id == user and (types is None or n.type in types)
+        n for n in fakes.FAKE_OUTBOX if n.user_id == user and (types is None or n.type in types)
     ]
 
 
@@ -49,7 +48,7 @@ def test_track_is_idempotent_and_schedules_deadline(env, db, clock) -> None:
     assert first.id == again.id and first.status == PS.INTERESTED
     assert [h.status for h in again.status_history] == [PS.INTERESTED]
     assert [n.type for n in outbox(user)] == [NT.REMINDER_DEADLINE]
-    assert integrations.SYNC_CALLS[-1].status == PS.INTERESTED
+    assert fakes.SYNC_CALLS[-1].status == PS.INTERESTED
     assert first.allowed_transitions == [PS.PLANNED, PS.WITHDRAWN]
     assert first.conflict is not None and first.conflict.status == ConflictStatus.NO_CONFLICT
     assert "participation" in [e.reason for e in queued_events(db)]
@@ -102,10 +101,10 @@ def test_full_lifecycle_with_score_sync_and_reminders(env, db, clock) -> None:
         PS.ATTENDED,
         PS.CONFIRMED,
     ]
-    statuses = [s.status for s in integrations.SYNC_CALLS]
+    statuses = [s.status for s in fakes.SYNC_CALLS]
     assert statuses == [PS.INTERESTED, PS.PLANNED, PS.REGISTERED, PS.ATTENDED, PS.CONFIRMED]
-    assert integrations.SYNC_CALLS[-1].official_points == points
-    assert integrations.SYNC_CALLS[1].role == ParticipantRole.VOLUNTEER
+    assert fakes.SYNC_CALLS[-1].official_points == points
+    assert fakes.SYNC_CALLS[1].role == ParticipantRole.VOLUNTEER
 
 
 def test_confirmed_from_interested_rejected(env, db, clock) -> None:

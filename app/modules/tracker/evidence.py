@@ -1,24 +1,34 @@
-"""Evidence note/link (file upload is P1).
+"""Evidence note/link and file upload.
 
-Owner: M8 | Layer: L5 | Status: implemented (note/link, P0); file upload = fallback stub (P1)
+Owner: M8 | Layer: L5 | Status: implemented (note/link P0; file upload P1 behind FEATURE_EVIDENCE_UPLOAD)
 Private to this module: other modules must not import it.
 Module doc: docs/modules/M08_Profile_Schedule_and_Tracker.md
 
 Evidence is personal data: it is only shown to its owner and never reaches the LLM (IO-57).
 "Evidence is a flag, not a status" (spec §6.6.9): saving evidence sets
 ``participations.has_evidence`` and never changes the participation status.
+
+Files (spec §6.6.12): JPEG/PNG/WebP/PDF, at most ``EVIDENCE_MAX_BYTES``, type decided by the
+content (magic bytes, never by the client's name or header), stored under a random name in
+``storage_dir()`` (outside the web root), downloadable only by the owner, never sent to the LLM.
+Account deletion would have to delete these files too (the DB rows go with ``ON DELETE CASCADE``).
 """
 
+import hashlib
 import os
+import re
+import secrets
+from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.contracts.enums import EvidenceKind
-from app.core.errors import ValidationError
-from app.models.tracker import Evidence, Participation
+from app.core.errors import NotFoundError, ValidationError
+from app.models.tracker import EVIDENCE_MAX_BYTES, Evidence, Participation
 
 MAX_NOTE_CHARS = 2000
 MAX_URL_CHARS = 2000
@@ -26,6 +36,29 @@ UPLOAD_DEVELOPING_VI = (
     "Tính năng tải tệp minh chứng (ảnh/PDF) đang phát triển. "
     "Hiện bạn có thể lưu ghi chú hoặc đường dẫn tới minh chứng."
 )
+MAX_FILES_PER_PARTICIPATION = 5
+EMPTY_FILE_VI = "Tệp trống. Hãy chọn một tệp ảnh hoặc PDF."
+TOO_BIG_VI = "Tệp quá lớn (tối đa 5 MB)."
+BAD_TYPE_VI = "Chỉ nhận ảnh JPEG, PNG, WebP hoặc PDF."
+TOO_MANY_VI = "Mỗi hoạt động chỉ lưu tối đa 5 tệp minh chứng."
+_EXT_BY_MIME = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "application/pdf": "pdf",
+}
+_MIME_BY_EXT = {ext: mime for mime, ext in _EXT_BY_MIME.items()}
+_STORAGE_KEY = re.compile(r"^[0-9a-f]{32}\.(jpg|png|webp|pdf)$")
+
+
+class EvidenceItem(NamedTuple):
+    """Một minh chứng để hiển thị (chỉ dùng trong tracker)."""
+
+    id: UUID
+    kind: str
+    value: str
+    mime_type: str | None
+    size_bytes: int | None
 
 
 def upload_enabled() -> bool:
@@ -116,35 +149,147 @@ def save_note_or_link(
     db.flush()
 
 
-def save_file(db: Session, participation: Participation, owner_id: UUID, data: bytes) -> None:
-    """[service][write] P1: lưu tệp minh chứng — HIỆN LÀ STUB, luôn báo "đang phát triển".
+def storage_dir() -> Path:
+    """[config] Thư mục lưu tệp minh chứng (EVIDENCE_STORAGE_DIR, mặc định var/evidence).
 
-    Đầu vào: db, participation, owner_id, data (bytes tệp).
-    Đầu ra: None.
-    Cam kết: chưa lưu gì cho tới khi P1 được làm.
-    Lỗi: ValidationError(UPLOAD_DEVELOPING_VI).
+    Đầu vào: biến môi trường.
+    Đầu ra: Path (chưa tạo).
+    Cam kết: không nằm trong app/web/static (không phục vụ công khai).
+    Lỗi: không có.
     Tác dụng: không có.
     """
-    # TODO: Future update - P1 evidence upload (PRO-05, spec §6.6.12), this function: check
-    # upload_enabled(); accept JPEG/PNG/WebP/PDF <= EVIDENCE_MAX_BYTES (app/models/tracker.py)
-    # checked by content (magic bytes); store under a random name outside the web root; save
-    # storage_key/mime_type/size_bytes/sha256 in `evidence`; owner-only download route in web.py.
-    del db, participation, owner_id, data
-    raise ValidationError(UPLOAD_DEVELOPING_VI, details={"file": "Tính năng đang phát triển."})
+    # TODO: Future update - M1 Settings: read get_settings().evidence_storage_dir instead.
+    return Path(os.getenv("EVIDENCE_STORAGE_DIR") or "var/evidence")
 
 
-def list_evidence(db: Session, owner_id: UUID, participation_id: UUID) -> list[tuple[str, str]]:
-    """[service][read] (kind, nội dung) các minh chứng của chính user — chỉ dùng trong tracker.
+def sniff_mime(data: bytes) -> str | None:
+    """[pure] Nhận loại tệp theo nội dung (magic bytes).
+
+    Đầu vào: data.
+    Đầu ra: "image/jpeg" | "image/png" | "image/webp" | "application/pdf" | None.
+    Cam kết: không tin tên tệp hay header của client.
+    Lỗi: không có.
+    Tác dụng: không có.
+
+    >>> sniff_mime(b"%PDF-1.7 rest")
+    'application/pdf'
+    >>> sniff_mime(b"MZ\\x90")
+    """
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data.startswith(b"%PDF-"):
+        return "application/pdf"
+    return None
+
+
+def save_file(db: Session, participation: Participation, owner_id: UUID, data: bytes) -> None:
+    """[service][write] Lưu một tệp minh chứng (ảnh/PDF).
+
+    Đầu vào: db, participation (đã kiểm tra chủ sở hữu), owner_id, data (bytes tệp).
+    Đầu ra: None.
+    Cam kết: cờ tắt → không lưu gì; tên ngẫu nhiên; has_evidence = True; trạng thái không đổi;
+             lỗi DB → tệp vừa ghi bị xóa; tối đa 5 tệp mỗi participation.
+    Lỗi: ValidationError (cờ tắt, tệp trống, quá 5 MB, sai loại, quá 5 tệp).
+    Tác dụng: ghi tệp vào storage_dir(), INSERT evidence, UPDATE participations (flush).
+    """
+    if not upload_enabled():
+        raise ValidationError(UPLOAD_DEVELOPING_VI, details={"file": "Tính năng đang phát triển."})
+    if participation.user_id != owner_id:
+        raise NotFoundError("Không tìm thấy hoạt động đang theo dõi.")
+    if not data:
+        raise ValidationError(EMPTY_FILE_VI, details={"file": "Tệp trống."})
+    if len(data) > EVIDENCE_MAX_BYTES:
+        raise ValidationError(TOO_BIG_VI, details={"file": "Tối đa 5 MB."})
+    mime = sniff_mime(data)
+    if mime is None:
+        raise ValidationError(BAD_TYPE_VI, details={"file": "Sai loại tệp."})
+    count = db.scalar(
+        select(func.count())
+        .select_from(Evidence)
+        .where(
+            Evidence.participation_id == participation.id,
+            Evidence.owner_id == owner_id,
+            Evidence.kind == EvidenceKind.FILE.value,
+        )
+    )
+    if (count or 0) >= MAX_FILES_PER_PARTICIPATION:
+        raise ValidationError(TOO_MANY_VI, details={"file": "Quá số tệp cho phép."})
+
+    key = f"{secrets.token_hex(16)}.{_EXT_BY_MIME[mime]}"
+    folder = storage_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / key
+    temp = folder / f".{key}.tmp"
+    try:
+        temp.write_bytes(data)
+        os.replace(temp, target)
+        db.add(
+            Evidence(
+                participation_id=participation.id,
+                owner_id=owner_id,
+                kind=EvidenceKind.FILE.value,
+                storage_key=key,
+                mime_type=mime,
+                size_bytes=len(data),
+                sha256=hashlib.sha256(data).hexdigest(),
+            )
+        )
+        participation.has_evidence = True
+        db.flush()
+    except Exception:
+        temp.unlink(missing_ok=True)
+        target.unlink(missing_ok=True)
+        raise
+
+
+def open_file(db: Session, owner_id: UUID, evidence_id: UUID) -> tuple[Path, str]:
+    """[service][read] Đường dẫn tệp minh chứng để tải về — chỉ chủ sở hữu.
+
+    Đầu vào: db, owner_id, evidence_id.
+    Đầu ra: (Path của tệp, mime_type).
+    Cam kết: chỉ dòng kind=file của owner_id; storage_key phải đúng dạng
+             ``<32 hex>.(jpg|png|webp|pdf)`` nên không thể thoát khỏi storage_dir().
+    Lỗi: NotFoundError (không phải chủ, không phải tệp, khóa lạ, tệp mất).
+    Tác dụng: chỉ đọc.
+    """
+    row = db.scalar(
+        select(Evidence).where(
+            Evidence.id == evidence_id,
+            Evidence.owner_id == owner_id,
+            Evidence.kind == EvidenceKind.FILE.value,
+        )
+    )
+    missing = NotFoundError("Không tìm thấy tệp minh chứng.")
+    if row is None or not row.storage_key or not _STORAGE_KEY.fullmatch(row.storage_key):
+        raise missing
+    path = storage_dir() / row.storage_key
+    if not path.is_file():
+        raise missing
+    return path, _MIME_BY_EXT[row.storage_key.rsplit(".", 1)[1]]
+
+
+def list_evidence(db: Session, owner_id: UUID, participation_id: UUID) -> list[EvidenceItem]:
+    """[service][read] Các minh chứng của chính user — chỉ dùng trong tracker.
 
     Đầu vào: db, owner_id, participation_id.
-    Đầu ra: list (kind, text_or_url) theo thời gian tạo; giá trị nội bộ của module.
-    Cam kết: chỉ dòng của owner_id.
+    Đầu ra: list EvidenceItem(id, kind, value, mime_type, size_bytes) theo thời gian tạo.
+    Cam kết: chỉ dòng của owner_id; tệp không lộ storage_key.
     Lỗi: không có.
     Tác dụng: chỉ đọc.
     """
     rows = db.execute(
-        select(Evidence.kind, Evidence.text_or_url)
+        select(
+            Evidence.id,
+            Evidence.kind,
+            Evidence.text_or_url,
+            Evidence.mime_type,
+            Evidence.size_bytes,
+        )
         .where(Evidence.owner_id == owner_id, Evidence.participation_id == participation_id)
         .order_by(Evidence.created_at)
     ).all()
-    return [(k, v or "") for k, v in rows]
+    return [EvidenceItem(i, k, v or "", m, n) for i, k, v, m, n in rows]
