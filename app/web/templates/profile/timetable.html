@@ -1,9 +1,10 @@
-{# P1 timetable paste: form + preview of recognised weekly slots | Owner: M8 | Status: fallback (rule-based, no AI yet)
-   Partial. Context: slots (list[BusySlotCreate] | None), message, privacy_warning, developing.
+{# P1 timetable paste: form + preview of recognised weekly slots | Owner: M8 | Status: implemented (LLM when FEATURE_TIMETABLE_PARSE on, rule-based fallback)
+   Partial. Context: slots (list[BusySlotCreate] | None), message, privacy_warning, developing, ai_enabled.
    The pasted text is never stored and never echoed back. #}
 <section id="timetable">
   <h3>Dán thời khóa biểu <small class="cq-muted">(thử nghiệm)</small></h3>
-  <p class="cq-muted"><small>{{ privacy_warning }}</small></p>
+  {% if ai_enabled %}<p role="note"><strong>{{ privacy_warning }}</strong></p>
+  {% else %}<p class="cq-muted" role="note"><small>{{ privacy_warning }}</small></p>{% endif %}
   {% if message %}<p class="cq-error" role="alert">{{ message }}</p>{% endif %}
   {% if slots %}
     <form method="post" action="/profile/timetable/confirm"
@@ -33,7 +34,7 @@
     <form method="post" action="/profile/timetable/parse"
           hx-post="/profile/timetable/parse" hx-target="#timetable" hx-swap="outerHTML">
       {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-      <label for="timetable_text">Mỗi dòng một buổi, ví dụ: “Thứ 2 07:30-09:30 Cấu trúc dữ liệu”</label>
+      <label for="timetable_text">{% if ai_enabled %}Dán thời khóa biểu (copy từ cổng đào tạo hoặc tự gõ){% else %}Mỗi dòng một buổi, ví dụ: “Thứ 2 07:30-09:30 Cấu trúc dữ liệu”{% endif %}</label>
       <textarea id="timetable_text" name="text" rows="6" maxlength="5000"></textarea>
       <button type="submit">Đọc thời khóa biểu</button>
     </form>

@@ -23,7 +23,8 @@ from app.contracts.tracker import TransitionRequest
 from app.models.calendar import CalendarBusyInterval, CalendarConnection, CalendarEventLink
 from app.modules.calendar import event_sync, google_client
 from app.modules.calendar import service as calendar_service
-from app.modules.tracker import handlers, integrations, reminders, service
+from app.modules.tracker import handlers, reminders, service
+from tests import m8_fakes as fakes
 from tests.m8_support import register, vn
 from tests.unit.tracker.test_calendar_sync import (  # noqa: F401  (fixture re-export)
     _activity,
@@ -62,14 +63,14 @@ def test_the_whole_auto_sync_journey(env, db, clock, fake) -> None:
     moved = _activity(
         "Ngày hội việc làm", id=act.id, start_at=vn(2026, 11, 28, 14), end_at=vn(2026, 11, 28, 16)
     )
-    integrations.FAKE_OUTBOX.clear()
+    fakes.FAKE_OUTBOX.clear()
     handlers.handle_activity_changed(db, _changed(moved, [ActivityField.START], significant=True))
     _push(db, clock)
     moved_body = _event(fake, cal_id, db, user)
     assert moved_body["start"]["dateTime"] == "2026-11-28T07:00:00Z"
     assert moved_body["summary"] == "[Đổi giờ] Ngày hội việc làm"
     assert "Giờ: 08:00 28/11/2026 → 14:00 28/11/2026" in moved_body["description"].splitlines()[0]
-    assert any(reminders.CALENDAR_AUTO_HINT_VI in n.message_vi for n in integrations.FAKE_OUTBOX)
+    assert any(reminders.CALENDAR_AUTO_HINT_VI in n.message_vi for n in fakes.FAKE_OUTBOX)
 
     # 4. postponed (note), then a new date (note gone)
     postponed = _activity("Ngày hội việc làm", id=act.id, schedule_postponed=True)

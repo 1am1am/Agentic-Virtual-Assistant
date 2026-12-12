@@ -10,6 +10,7 @@ from app.contracts.common import CurrentUser
 from app.core.deps import csrf_protect, get_db, require_user
 from app.main import create_app
 from app.models.profile import StudentProfile
+from app.modules.profile import service
 from tests.m8_support import M8Env, clock, env, make_activity, register, vn  # noqa: F401
 
 HX = {"HX-Request": "true"}
@@ -179,6 +180,19 @@ def test_timetable_fallback_routes(setup) -> None:
     assert "Đã lưu 1 buổi học" in saved.text
     nothing = client.post("/profile/timetable/parse", headers=HX, data={"text": "abc"})
     assert nothing.status_code == 422 and "đang phát triển" in nothing.text
+
+
+def test_timetable_ai_flag_on_shows_ai_warning(
+    setup, fake_llm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _, _ = setup
+    monkeypatch.setenv("FEATURE_TIMETABLE_PARSE", "true")
+    monkeypatch.setattr(service, "take_attempt", lambda *args: True)
+    page = client.get("/profile")
+    assert "gửi cho dịch vụ AI" in page.text and "đang phát triển" not in page.text
+    nothing = client.post("/profile/timetable/parse", headers=HX, data={"text": "abc"})
+    assert nothing.status_code == 422
+    assert "đang phát triển" not in nothing.text and "Không đọc được buổi học nào" in nothing.text
 
 
 def test_tracker_flow_conflict_partial_and_xss(setup) -> None:

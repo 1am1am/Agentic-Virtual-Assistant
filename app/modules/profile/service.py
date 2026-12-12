@@ -22,6 +22,7 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.contracts.activity import ActivityDTO
 from app.contracts.common import Interval
 from app.contracts.enums import (
@@ -43,6 +44,7 @@ from app.contracts.profile import (
     TermDTO,
 )
 from app.core import events, timeutil
+from app.core.accounts import take_attempt
 from app.core.errors import NotFoundError, ValidationError
 from app.models.profile import BusySlot, StudentProfile, Term
 from app.models.tracker import Participation
@@ -501,9 +503,25 @@ def parse_timetable_text(db: Session, user_id: UUID, text: str) -> list[BusySlot
 
     Đầu vào: db, user_id, text (chỉ dùng trong lần gọi này, KHÔNG lưu, IO-57).
     Đầu ra: list[BusySlotCreate] kind=weekly để user xem lại rồi xác nhận.
-    Cam kết: bản tạm dùng bộ nhận diện theo quy tắc (không gọi LLM); xem timetable.py.
+    Cam kết: khi FEATURE_TIMETABLE_PARSE bật thì dùng LLM (chỉ đoạn text dán, IO-57), lỗi LLM thì
+             rơi về bộ nhận diện theo quy tắc; tắt cờ thì chỉ dùng bộ theo quy tắc; xem timetable.py.
     Lỗi: ValidationError khi text rỗng/quá dài hoặc không nhận diện được dòng nào.
-    Tác dụng: không ghi DB.
+    Tác dụng: khi cờ bật ghi 1 dòng đếm lượt vào auth_rate_limits (tối đa 5 lần/10 phút/người
+             dùng, vượt thì chỉ dùng bộ theo quy tắc); không lưu text.
     """
-    del db, user_id  # used by the future LLM path (rate limit per user, IO §10.1)
-    return timetable.parse_text(text)
+    allow_llm = True
+    if timetable.feature_enabled():
+        allow_llm = take_attempt(
+            db,
+            get_settings().secret_key,
+            f"timetable:{user_id}",
+            timetable.LLM_MAX_PER_WINDOW,
+            timetable.LLM_WINDOW,
+        )
+        db.commit()  # keep the count even when a later step fails
+    try:
+        return timetable.parse_with_fallback(text, user_id, allow_llm=allow_llm)
+    except ValidationError as exc:
+        if not allow_llm and (exc.details or {}).get("text") == "Không nhận diện được dòng nào.":
+            raise ValidationError(timetable.RATE_LIMITED_VI, details=exc.details) from exc
+        raise
