@@ -189,6 +189,15 @@ Status: **waiting for M7 and M1 approval; must be approved before PR1 merges.**
 | Scope check result | **To fill in after the OAuth Playground test (Plan 6 F0 step 1):** create calendar, insert with own id, second insert gives 409, delete, PATCH `status=confirmed` revives, delete calendar. If creating the calendar fails, use the fallback in Plan 6 §0.6 and tell M7 | M7 |
 | Docs to change in F6 | `docs/modules/M07_Recommendation_and_Google_Calendar.md` (rule "no write API"), `docs/00_Product_Specification.md` (I-25, CAL-02), `docs/01_Architecture_Overview.md`, `docs/02_Database_Design.md` (INV-13, new table), `docs/handoff/Module_IO_Rules.md` §M7, `docs/modules/M08_Profile_Schedule_and_Tracker.md` | M1, M7, M8 |
 
+## Calendar reminders: start-time rule and default fallback (Plan 7c, recorded on 2026-12-12)
+
+| Topic | Decision | Affects |
+|---|---|---|
+| Rule | A reminder at the start time is kept; one after the start is dropped for that event only; if every custom reminder of an event is dropped, the default reminders are used for it (all-day events: 09:00 one week before and 09:00 the day before) | M7, M8 |
+| Notice | The student sees the fallback on the add-to-calendar partial and on the reminder settings card. A student on the default rules never sees it | M8 |
+| New function | `calendar.service.reminder_fallbacks` (read only, no Google call); `tests/contract/signatures.txt` has one new line, M1 must approve | M1, M7 |
+| Not changed | `app/contracts/*`, `DEFAULT_RULES`, the settings form validation. Existing events pick up the change at the next `reconcile` (the content hash changes) | M1 |
+
 ## GitHub setup (repository `1am1am/Agentic-Virtual-Assistant`)
 
 Done in the repository files: PR template, issue templates (Task, Contract change), CODEOWNERS skeleton, `.gitattributes`, CI workflow (`.github/workflows/ci.yml`), pre-commit config (T1.1).

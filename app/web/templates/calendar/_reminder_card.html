@@ -6,6 +6,13 @@
   <ul>
     {% for label in reminder_rules %}<li>{{ label }}</li>{% endfor %}
   </ul>
+  <p class="cq-muted"><small>Mốc trùng giờ bắt đầu vẫn được nhắc. Mốc rơi sau giờ bắt đầu sẽ bị bỏ cho hoạt động đó; nếu mọi mốc đều bị bỏ, CampusQuest tự nhắc theo mặc định.</small></p>
+  {% if reminder_same_day_from %}
+  <p class="flash"><span class="flash-text">Tất cả mốc của bạn đều là giờ cố định trong ngày diễn ra. Hoạt động bắt đầu trước {{ reminder_same_day_from }} sẽ được nhắc theo mặc định.</span></p>
+  {% endif %}
+  {% if reminder_event_day_only %}
+  <p class="flash"><span class="flash-text">Mọi mốc của bạn đều trong ngày diễn ra, nên hoạt động cả ngày (chưa rõ giờ) sẽ được nhắc theo mặc định: 09:00 một tuần trước và 09:00 hôm trước.</span></p>
+  {% endif %}
   <details class="cq-confirm"{% if reminder_open %} open{% endif %}>
     <summary role="button" class="secondary outline">Chỉnh mốc nhắc</summary>
     <form method="post" action="/calendar/reminders">

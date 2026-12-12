@@ -69,23 +69,86 @@ def _minutes_for(rule: ReminderRule, start_local: datetime, all_day: bool) -> in
     return int((start_local - target).total_seconds() // 60)
 
 
-def to_override_minutes(
-    rules: tuple[ReminderRule, ...] | list[ReminderRule], *, start_local: datetime, all_day: bool
+def _collect(
+    rules: tuple[ReminderRule, ...] | list[ReminderRule], start_local: datetime, all_day: bool
 ) -> list[int]:
-    """Google ``minutes`` values, furthest first, at most 5, deduplicated.
-
-    A reminder that would fall after the start, or more than 4 weeks before it, is dropped. An
-    all-day event whose rules all drop out still gets one reminder (09:00 the day before).
-    """
+    """Valid minutes of ``rules`` for one event, furthest first, deduplicated (not yet capped)."""
     found: set[int] = set()
     for rule in rules:
         minutes = _minutes_for(rule, start_local, all_day)
         if minutes is not None and 0 <= minutes <= MAX_MINUTES:
             found.add(minutes)
-    result = sorted(found, reverse=True)[:MAX_RULES]
-    if not result and all_day:
-        return [ALL_DAY_FALLBACK_MINUTES]
-    return result
+    return sorted(found, reverse=True)
+
+
+def resolve_override_minutes(
+    rules: tuple[ReminderRule, ...] | list[ReminderRule], *, start_local: datetime, all_day: bool
+) -> tuple[list[int], bool]:
+    """``(minutes, used_default)`` for one event (Plan 7c).
+
+    A reminder at the start (0 minutes) is kept; one after the start, or more than 4 weeks before
+    it, is dropped for this event only. When nothing is left and the rules are not the defaults,
+    the default rules are used instead and ``used_default`` is True.
+    """
+    result = _collect(rules, start_local, all_day)[:MAX_RULES]
+    if result:
+        return result, False
+    if tuple(rules) != DEFAULT_RULES:
+        fallback = _collect(DEFAULT_RULES, start_local, all_day)[:MAX_RULES]
+        if fallback:
+            return fallback, True
+    if all_day:
+        return [ALL_DAY_FALLBACK_MINUTES], False
+    return [], False
+
+
+def to_override_minutes(
+    rules: tuple[ReminderRule, ...] | list[ReminderRule], *, start_local: datetime, all_day: bool
+) -> list[int]:
+    """Google ``minutes`` values, furthest first, at most 5, deduplicated.
+
+    See ``resolve_override_minutes``: reminders after the start are dropped, and when all of them
+    drop out the default reminders are used.
+    """
+    return resolve_override_minutes(rules, start_local=start_local, all_day=all_day)[0]
+
+
+def default_labels(*, start_local: datetime, all_day: bool) -> list[str]:
+    """Vietnamese labels of the default reminders that apply to this event, furthest first."""
+    if not all_day:
+        out: list[tuple[int, bool, str]] = []
+        for rule in DEFAULT_RULES:
+            minutes = _minutes_for(rule, start_local, all_day)
+            if minutes is not None and 0 <= minutes <= MAX_MINUTES:
+                out.append((minutes, rule.kind != KIND_BEFORE, describe_vi(rule)))
+        out.sort(key=lambda item: (-item[0], item[1]))  # on a tie the "before" label wins
+        seen: set[int] = set()
+        labels: list[str] = []
+        for minutes, _, label in out:
+            if minutes not in seen:
+                seen.add(minutes)
+                labels.append(label)
+        return labels
+    labels = []
+    for minutes in _collect(DEFAULT_RULES, start_local, True):
+        days = -(-minutes // 1440)
+        clock = f"{(days * 1440 - minutes) // 60:02d}:{(days * 1440 - minutes) % 60:02d}"
+        labels.append(f"{clock} hôm trước" if days == 1 else f"{clock}, {days} ngày trước")
+    return labels
+
+
+def all_same_day_fixed(rules: tuple[ReminderRule, ...] | list[ReminderRule]) -> bool:
+    """True when every rule is a fixed clock time on the day of the event."""
+    return bool(rules) and all(r.kind == KIND_AT and r.days_before == 0 for r in rules)
+
+
+def all_within_event_day(rules: tuple[ReminderRule, ...] | list[ReminderRule]) -> bool:
+    """True when no rule reaches back to an earlier day (so an all-day event drops them all)."""
+    return bool(rules) and all(
+        (r.kind == KIND_AT and r.days_before == 0)
+        or (r.kind == KIND_BEFORE and (r.minutes or 0) < 1440)
+        for r in rules
+    )
 
 
 def dump_rules(rules: tuple[ReminderRule, ...] | list[ReminderRule]) -> list[dict[str, Any]] | None:
