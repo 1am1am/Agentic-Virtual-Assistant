@@ -3,7 +3,7 @@
 {% from "components/activity_card.html" import activity_card %}
 {% from "components/icon.html" import nav_icon %}
 
-{% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/catalog.css?v={{ asset_versions['catalog.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block title %}Danh mục hoạt động - CampusQuest{% endblock %}
 
 {% block content %}

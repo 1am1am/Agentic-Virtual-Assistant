@@ -52,10 +52,10 @@
   <title>{% block title %}CampusQuest{% endblock %}</title>
   <meta name="description" content="CampusQuest: tìm hoạt động hợp lịch, theo dõi Điểm Rèn Luyện và xác nhận thông báo cho sinh viên HCMUS.">
   <link rel="stylesheet" href="/static/vendor/pico.min.css">
-  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ asset_versions['app.css'] if asset_versions is defined else 'dev' }}">
   {% block head %}{% endblock %}
   <script src="/static/vendor/htmx.min.js" defer></script>
-  <script src="/static/js/app.js" defer></script>
+  <script src="/static/js/app.js?v={{ asset_versions['app.js'] if asset_versions is defined else 'dev' }}" defer></script>
 </head>
 <body hx-headers='{{ {"X-CSRF-Token": csrf_token|default("")}|tojson }}'>
   <a class="skip-link" href="#content">Bỏ qua điều hướng</a>

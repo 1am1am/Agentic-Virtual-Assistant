@@ -19,8 +19,8 @@
   border-radius: var(--cq-radius); color: var(--cq-ink);
   transition: background-color var(--cq-dur) ease;
 }
-.cq-admin-rail nav a:hover { background: var(--cq-mint); color: var(--cq-action-deep); }
-.cq-admin-rail nav a[aria-current] { color: var(--cq-action-ink); background: var(--cq-action); }
+.cq-admin-rail nav a:hover { color: var(--cq-action-deep); text-decoration: underline; }
+.cq-admin-rail nav a[aria-current] { color: var(--cq-action); font-weight: 600; text-decoration: underline; text-underline-offset: .55em; text-decoration-thickness: 2px; }
 .admin-shell main.container > header.cq-page-head { margin-bottom: var(--cq-s2); }
 .admin-shell main.container > header.cq-page-head p { font-size: var(--cq-text-sm); color: var(--cq-muted); }
 .cq-admin-home > *, .cq-admin-workspace > *, .cq-admin-chart-panel, .cq-admin-filters > * { min-width: 0; }
@@ -183,27 +183,19 @@
   font-size: var(--cq-text-sm);
   line-height: 1.2;
 }
-.admin-shell button.cq-admin-reject-btn {
-  background: var(--cq-danger-bg);
-  border-color: var(--cq-danger-bg);
-  color: var(--cq-danger-ink);
-  box-shadow: none;
-}
-.admin-shell button.cq-admin-reject-btn:hover,
-.admin-shell button.cq-admin-reject-confirm.secondary,
-.admin-shell button.cq-admin-reject-confirm.secondary:hover,
-#bulk-reject-form button[type="submit"] {
-  background: var(--cq-danger);
-  border-color: var(--cq-danger);
-  color: var(--cq-action-ink);
-}
+.admin-shell button.cq-admin-reject-btn, .admin-shell button.cq-admin-reject-confirm.secondary,
+#bulk-reject-form button[type="submit"] { color: var(--cq-danger); background: transparent; border: 0; }
+.cq-admin-overview { gap: var(--cq-s4) var(--cq-s3); grid-template-columns: max-content minmax(0,1fr); }
+.cq-admin-when strong { display: block; font-weight: 600; color: var(--cq-action); font-size: var(--cq-text-md); font-variant-numeric: tabular-nums; }
+.cq-admin-section-head a[role="button"] { color: var(--cq-action); padding-inline: 0; }
+.cq-admin-meta .badge { background: transparent; border: 0; padding: 0; font-weight: 600; }
+.admin-shell #manage-activity-title { font-size: clamp(1.5rem, 2.4vw, 2rem); text-wrap: pretty; }
+.cq-admin-back::before { content: "‹"; margin-right: .45em; }
 .cq-admin-back {
   display: inline-flex;
   align-items: center;
   min-block-size: var(--cq-tap);
-  padding: 0 var(--cq-s3);
-  border-radius: var(--cq-radius);
-  background: var(--cq-paper);
+  padding: 0;
   color: var(--cq-action-deep);
   font-size: var(--cq-text-xs);
   font-weight: 600;
@@ -396,7 +388,6 @@
   inline-size: auto;
   flex: 0 0 auto;
   border-radius: var(--cq-radius);
-  background: var(--cq-paper-2);
   padding: 0;
   gap: 3px;
 }
@@ -412,8 +403,7 @@
 }
 .cq-admin-view-btn.is-active,
 .cq-admin-view-btn.is-active:hover {
-  background: var(--cq-action);
-  color: var(--cq-surface);
+  color: var(--cq-action); font-weight: 600; text-decoration: underline; text-underline-offset: .5em;
 }
 
 .cq-admin-bulk-bar {
@@ -601,15 +591,8 @@
   border-radius: var(--cq-radius);
   text-decoration: none;
 }
-.cq-btn-compact-link {
-  border: 1px solid var(--cq-rule);
-  background: var(--cq-surface);
-  color: var(--cq-ink);
-}
-.cq-btn-compact-link:hover {
-  background: var(--cq-paper-2);
-}
-
+.cq-btn-compact-link { color: var(--cq-action); }
+.cq-btn-compact-link:hover { text-decoration: underline; }
 @media (min-width: 52rem) {
   .cq-admin-summary--analytics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .cq-admin-charts { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
@@ -662,8 +645,6 @@
 .cq-admin-card:has(.cq-bulk-item-check:checked) h2 { color: var(--cq-action); }
 .cq-admin-compact-table tr:has(.cq-bulk-item-check:checked) td { background: var(--cq-mint); }
 .cq-compact-actions { flex-wrap: wrap; }
-.cq-compact-actions .cq-btn-compact-link:first-child { background: var(--cq-mint); color: var(--cq-action-deep); border: none; }
-.cq-compact-actions .cq-btn-compact-link:hover { background: var(--cq-action); color: var(--cq-surface); }
 @media (min-width: 70rem) {
   .cq-admin-filters--queue { grid-template-columns: minmax(11rem,1.5fr) repeat(4,minmax(8rem,1fr)) auto; }
 }

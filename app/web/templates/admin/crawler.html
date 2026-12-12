@@ -3,7 +3,7 @@
 {% from "components/badge.html" import status_badge, confidence_badge %}
 
 {% block title %}Hoạt động từ Facebook — Quản trị — CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/admin.css?v={{ asset_versions['admin.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 
 {% block content %}
 <div class="admin-shell">

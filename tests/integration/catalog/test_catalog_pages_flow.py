@@ -63,6 +63,7 @@ from app.modules.catalog.web import (
     build_catalog_detail_context,
     build_catalog_list_context,
 )
+from app.web.filters import vn_time
 from tests.unit.catalog import test_read_projection as fixtures
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[3] / "app" / "web" / "templates"
@@ -79,7 +80,11 @@ class PlatformFilterDoubles:
     """Standard Jinja filter implementations conforming to docs/modules/Frontend_and_User_Interface.md §5."""
 
     @staticmethod
-    def vn_datetime(dt: Any) -> str:
+    def vn_datetime(dt: Any, end: Any = None, *, has_time: bool = True) -> str:
+        if end is not None or not has_time:
+            from app.web.filters import vn_datetime
+
+            return vn_datetime(dt, end, has_time=has_time)
         if isinstance(dt, datetime):
             if dt.tzinfo is not None:
                 dt = dt.astimezone(VN_TZ)
@@ -183,6 +188,7 @@ def create_platform_jinja_env() -> jinja2.Environment:
         undefined=jinja2.StrictUndefined,
     )
     env.filters["vn_datetime"] = PlatformFilterDoubles.vn_datetime
+    env.filters["vn_time"] = vn_time
     env.filters["vn_date"] = PlatformFilterDoubles.vn_date
     env.filters["campus_label"] = PlatformFilterDoubles.campus_label
     env.filters["tag_label"] = PlatformFilterDoubles.tag_label

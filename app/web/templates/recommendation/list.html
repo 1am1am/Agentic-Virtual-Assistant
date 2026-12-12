@@ -1,12 +1,14 @@
 {# /recommendations | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
+{% from "components/category_short.html" import short_category %}
+
 {% from "components/icon.html" import nav_icon %}
 {% block title %}Gợi ý cho bạn - CampusQuest{% endblock %}
 {% block head %}
-  <link rel="stylesheet" href="/static/css/catalog.css">
-  <link rel="stylesheet" href="/static/css/discovery.css">
+  <link rel="stylesheet" href="/static/css/catalog.css?v={{ asset_versions['catalog.css'] if asset_versions is defined else 'dev' }}">
+  <link rel="stylesheet" href="/static/css/discovery.css?v={{ asset_versions['discovery.css'] if asset_versions is defined else 'dev' }}">
 {% endblock %}
-{% block scripts %}<script src="/static/js/recommendations.js" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/js/recommendations.js?v={{ asset_versions['recommendations.js'] if asset_versions is defined else 'dev' }}" defer></script>{% endblock %}
 {% block content %}
 <main class="container catalog-page cq-discovery-recommendations">
   <h1 class="visually-hidden">Hoạt động gợi ý cho bạn</h1>
@@ -54,7 +56,7 @@
                 {% for cat in categories %}
                   <label for="rec-cat-{{ cat.code }}">
                     <input type="checkbox" id="rec-cat-{{ cat.code }}" name="category_codes" value="{{ cat.code }}"{% if cat.code in selected_categories %} checked{% endif %}>
-                    {{ cat.code }} — {{ cat.name }}
+                    {{ cat.code }} — {{ short_category(cat) }}
                   </label>
                 {% endfor %}
               </div>

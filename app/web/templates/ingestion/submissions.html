@@ -2,7 +2,7 @@
 {% from "components/badge.html" import status_badge %}
 
 {% block title %}Bài tôi đã gửi — CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/operations.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/operations.css?v={{ asset_versions['operations.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 
 {% block content %}
 <main class="container operation-workspace submissions-page">

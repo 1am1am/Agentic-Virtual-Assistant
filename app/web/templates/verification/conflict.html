@@ -4,7 +4,7 @@
 {% from "verification/_diff.html" import render_diff_segments, diff_legend, diff_full_text_details %}
 
 {% block title %}Xác nhận cập nhật hoạt động - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/operations.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/operations.css?v={{ asset_versions['operations.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 
 {% macro field_error(base, message) -%}
   {% if message %}<small id="{{ base }}-error" class="cq-field-error">{{ icon("x") }}<span>{{ message }}</span></small>{% endif %}

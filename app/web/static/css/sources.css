@@ -80,12 +80,7 @@ main.sources-page > header:first-child > p {
 .source-card__title { margin: 0; font-size: var(--cq-text-md); line-height: 1.55; font-weight: 500; text-wrap: initial; }
 .source-card__title a { color: var(--cq-ink); text-decoration: none; overflow-wrap: anywhere; }
 .source-card__title a:hover { color: var(--cq-action); text-decoration: underline; }
-.source-card { transition: background-color var(--cq-dur) ease; }
-.source-card:is(:hover,:focus-within) { background: var(--cq-paper-2); }
-.sources-page .source-card:is(:hover,:focus-within) .source-card__form button {
-  background: var(--cq-action); color: var(--cq-action-ink);
-}
-.sources-page .source-card .source-card__form button:active { background: var(--cq-action-deep); }
+.source-card:is(:hover,:focus-within) .source-card__title a { color: var(--cq-action); }
 .source-card__form { flex: none; }
 .source-card__reason { display: flex; align-items: start; gap: var(--cq-s1); margin: var(--cq-s1) 0 0; color: var(--cq-muted); font-size: var(--cq-text-xs); }
 .source-card__reason .cq-icon { flex: none; inline-size: 1rem; block-size: 1rem; margin-block-start: .1rem; }
@@ -96,15 +91,14 @@ main.sources-page > header:first-child > p {
   padding-inline: var(--cq-s3);
   border: 0;
   border-radius: var(--cq-radius);
-  background: var(--cq-accent-bg);
-  color: var(--cq-action-deep);
+  background: transparent;
+  color: var(--cq-action);
   box-shadow: none;
   font-size: var(--cq-text-sm);
   font-weight: 600;
 }
 .sources-page .source-card .source-card__form button:is(:hover, :focus-visible) {
-  background: var(--cq-action);
-  color: var(--cq-surface);
+  color: var(--cq-action-deep); text-decoration: underline;
 }
 .source-tray__more:has(button[hidden]) { display: none; }
 .source-tray__more .source-more-btn { width: auto; margin: 0; border: 0; color: var(--cq-action); }

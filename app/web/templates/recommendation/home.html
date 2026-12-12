@@ -2,7 +2,7 @@
 {% extends "base.html" %}
 {% from "components/icon.html" import nav_icon %}
 {% block title %}Trang chủ - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/discovery.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/discovery.css?v={{ asset_versions['discovery.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block content %}
 <main class="container cq-discovery-home">
   <header class="cq-discovery-home-head">

@@ -44,24 +44,6 @@
 .submit-announcement-card .submit-tabs { margin: 0 0 12px; }
 .submit-announcement-card .submit-tabs ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
 .submit-announcement-card .submit-tabs li { display: block; margin: 0; padding: 0; }
-.submit-announcement-card .submit-tabs a[role="button"] {
-  display: inline-flex;
-  align-items: center;
-  margin: 0;
-  padding: 0 12px;
-  color: var(--cq-ink);
-  border: 1px solid var(--cq-rule);
-  background: var(--cq-surface);
-  border-radius: var(--cq-radius);
-  box-shadow: none;
-  font-size: 13px;
-  font-weight: 600;
-}
-.submit-announcement-card .submit-tabs a[aria-current="page"] {
-  color: var(--cq-action-ink);
-  border-color: var(--cq-action);
-  background: var(--cq-action);
-}
 .submit-form-panel, .submit-form-panel form { margin: 0; }
 .submit-form-panel form { display: grid; gap: 12px; }
 .submit-form-panel form label, .login-card form label { margin: 0; color: var(--cq-ink); font-size: 13px; line-height: 19px; }

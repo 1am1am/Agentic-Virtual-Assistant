@@ -394,6 +394,9 @@ def test_admin_can_publish_postponed_schedule(
         page.select_one('#notice-action option[value="resume"]').text
         == "Gỡ hoãn và dùng lịch đang lưu"
     )
+    when = page.select_one(".cq-admin-when").get_text(" ", strip=True)
+    assert when.count("21/12/2026") == 1
+    assert "08:00–10:00" in when
     assert "21/12/2026" in page.select_one('[data-for-action="resume"]').text
     assert "Tham quan" in page.select_one('[data-for-action="resume"]').text
     data = {

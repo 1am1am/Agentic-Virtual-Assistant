@@ -1,9 +1,11 @@
 {% for item in items %}
+  {% set stamp = time_label(item).split(' · ', 1) %}
+  {% if stamp|length == 2 and loop.changed(stamp[0]) %}<h2 class="notice-day">{{ stamp[0] }}</h2>{% endif %}
   <a href="/notifications#notice-{{ item.id }}" class="notice-item" data-read="{{ 'true' if item.read else 'false' }}">
     {% if not item.read %}<span class="visually-hidden">Chưa đọc</span>{% endif %}
     <strong>{{ item.title_vi }}</strong>
     <span>{{ item.message_vi }}</span>
-    <small>{{ time_label(item) }}</small>
+    <small>{{ stamp[-1] }}</small>
   </a>
 {% else %}
   <p>Bạn chưa có thông báo mới.</p>

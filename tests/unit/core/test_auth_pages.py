@@ -53,7 +53,7 @@ def register(**context: object) -> str:
 def on_the_layout(html: str) -> None:
     page = soup(html)
     assert page.html["lang"] == "vi"
-    assert page.find("link", href="/static/css/app.css") is not None
+    assert page.find("link", href=re.compile(r"^/static/css/app\.css\?v=[0-9a-f]{12}$")) is not None
     assert page.find("a", class_="skip-link") is not None
     assert page.find(id="content").find("main") is not None  # the page brings the only <main>
     assert len(page.find_all("main")) == 1

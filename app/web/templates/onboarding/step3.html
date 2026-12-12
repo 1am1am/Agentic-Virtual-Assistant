@@ -2,7 +2,7 @@
    Context: steps, step, calendar_configured, google_connected, slots, weekdays, intervals, term.
    The connect button is M7's normal form POST (full redirect, not HTMX), returning to /onboarding via `next`. #}
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="/static/css/m8.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/m8.css?v={{ asset_versions['m8.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block title %}Làm quen — Lịch bận{% endblock %}
 {% block content %}
 <main class="container">

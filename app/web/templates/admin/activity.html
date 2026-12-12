@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/schedule.html" import schedule %}
 {% from "components/badge.html" import status_badge %}
 {% macro schedule_field(id, name, label, value, error) %}
 <label for="{{ id }}">{{ label }}</label>
@@ -6,7 +7,7 @@
 {% if error %}<p id="{{ id }}-error" class="cq-field-error" role="alert">{{ error }}</p>{% endif %}
 {% endmacro %}
 {% block title %}{{ activity.title }} - Quản trị - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/admin.css?v={{ asset_versions['admin.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block content %}
 <div class="admin-shell">
 {% include "admin/_rail.html" %}
@@ -17,25 +18,29 @@
     <div class="cq-admin-meta">
       {{ status_badge(activity.status) }}
       {% if activity.schedule_postponed %}<span>Đang tạm hoãn</span>{% endif %}
-      <span>Cập nhật {{ activity.updated_at | vn_datetime }}</span>
+      <time datetime="{{ activity.updated_at.isoformat() }}">Cập nhật {{ (activity.updated_at | vn_datetime).split(', ', 1)[-1] }}</time>
     </div>
   </header>
 
   <div class="cq-admin-detail-grid">
     <section class="cq-panel" aria-labelledby="activity-current">
       <header class="cq-admin-section-head">
-        <h2 id="activity-current">Thông tin hiện tại</h2>
+        <h2 id="activity-current">Thông tin</h2>
         {% if editable %}
         <a href="/admin/activities/{{ activity.id }}/edit" role="button">Sửa hoạt động</a>
         {% endif %}
       </header>
-      <dl class="cq-admin-facts">
-        <dt>Đơn vị tổ chức</dt><dd>{{ activity.organizer or "Chưa rõ" }}</dd>
-        <dt>Bắt đầu</dt><dd>{{ (activity.start_at | vn_datetime(has_time=activity.start_has_time)) if activity.start_at else "Chưa rõ" }}</dd>
-        <dt>Kết thúc</dt><dd>{{ (activity.end_at | vn_datetime) if activity.end_at else "Chưa rõ" }}</dd>
-        <dt>Địa điểm</dt><dd>{{ activity.location_text or "Chưa rõ" }}</dd>
-        <dt>Hạn đăng ký</dt><dd>{{ (activity.registration_deadline | vn_datetime) if activity.registration_deadline else "Chưa rõ" }}</dd>
-        <dt>Liên kết đăng ký</dt><dd>{{ activity.registration_url or "Chưa có" }}</dd>
+      <dl class="cq-admin-facts cq-admin-overview">
+        <dt>{{ "Lịch cũ" if activity.schedule_postponed else "Thời gian" }}</dt>
+        <dd class="cq-admin-when">{{ schedule(activity, split=true) }}</dd>
+        <dt>Địa điểm</dt><dd>{{ activity.location_text or activity.online_platform or "Chưa rõ" }}</dd>
+        <dt>Tổ chức</dt><dd>{{ activity.organizer or "Chưa rõ" }}</dd>
+        {% if activity.registration_deadline %}
+          <dt>Hạn đăng ký</dt><dd>{{ activity.registration_deadline | vn_datetime }}</dd>
+        {% endif %}
+        {% if activity.registration_url %}
+          <dt>Đăng ký</dt><dd>{% if activity.registration_url.startswith(("https://", "http://")) %}<a href="{{ activity.registration_url }}" target="_blank" rel="noopener noreferrer nofollow">Mở trang đăng ký</a>{% else %}{{ activity.registration_url }}{% endif %}</dd>
+        {% endif %}
       </dl>
       {% if activity.summary %}<p>{{ activity.summary }}</p>{% endif %}
       {% if activity.source_urls %}
@@ -120,14 +125,13 @@
             <p><strong>Lịch sẽ dùng sau khi gỡ hoãn</strong></p>
             {% if activity.start_at %}
             <p>
-              {{ activity.start_at | vn_datetime(has_time=activity.start_has_time) }}
-              {% if activity.end_at %} – {{ activity.end_at | vn_datetime }}{% endif %}
+              {{ schedule(activity) }}
             </p>
             {% endif %}
             {% if activity.sessions %}
             <ul>
               {% for session in activity.sessions %}
-              <li>{{ session.label or ("Buổi " ~ loop.index) }} · {{ (session.start_at | vn_datetime(has_time=session.start_has_time)) if session.start_at else "Chưa rõ lịch" }}{% if session.end_at %} – {{ session.end_at | vn_datetime }}{% endif %}</li>
+              <li>{{ session.label or ("Buổi " ~ loop.index) }} · {{ schedule(session) }}</li>
               {% endfor %}
             </ul>
             {% endif %}
@@ -197,4 +201,4 @@
 </main>
 </div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/admin-dialog.js" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/js/admin-dialog.js?v={{ asset_versions['admin-dialog.js'] if asset_versions is defined else 'dev' }}" defer></script>{% endblock %}

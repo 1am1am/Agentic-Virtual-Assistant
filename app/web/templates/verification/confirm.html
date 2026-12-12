@@ -36,7 +36,7 @@
 
 {% block title %}Kiểm tra và xác nhận hoạt động - CampusQuest{% endblock %}
 
-{% block head %}<link rel="stylesheet" href="/static/css/operations.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/operations.css?v={{ asset_versions['operations.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 
 {% block content %}
 {% set submitted = form_values|default({}) %}

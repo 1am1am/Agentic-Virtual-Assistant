@@ -13,7 +13,7 @@
 .cq-tracker-filters[hidden] { display: none; }
 .cq-tracker-filters button { margin: 0; padding-inline: var(--cq-s2); font-size: var(--cq-text-sm); }
 .cq-tracker-filters button[aria-pressed="true"] {
-  background: var(--cq-mint); border-color: var(--cq-tray-mint-edge); color: var(--cq-action-deep);
+  background: transparent; color: var(--cq-action); text-decoration: underline;
 }
 .cq-participation__status strong { display: inline-block; color: var(--cq-action-deep); }
 @media (max-width: 37rem) {

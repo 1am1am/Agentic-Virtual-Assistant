@@ -202,7 +202,7 @@ def test_an_error_page_is_served_on_the_layout_without_a_regulation_lookup(
     monkeypatch.setitem(templates.env.globals, "regulation_footer", lambda: calls.append(1))
     response = client.get("/no-such-page")
     assert response.status_code == 404
-    assert 'href="/static/css/app.css"' in response.text
+    assert 'href="/static/css/app.css?v=' in response.text
     assert "Mã yêu cầu" in response.text
     assert calls == []  # the lookup is skipped on error pages
     assert 'class="site-user"' not in response.text  # anonymous: no account menu

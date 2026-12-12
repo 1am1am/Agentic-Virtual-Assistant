@@ -19,6 +19,7 @@ For HTMX, ``base.html`` (T1.7) puts the header on ``<body>``:
 ``<body hx-headers='{{ {"X-CSRF-Token": csrf_token}|tojson }}'>``.
 """
 
+from hashlib import sha256
 from pathlib import Path
 
 from starlette.requests import Request
@@ -28,6 +29,15 @@ from app.core.deps import get_app_settings
 from app.core.security import CSRF_FIELD_NAME, SessionData, csrf_token, read_session
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[1] / "web" / "templates"
+
+
+def _asset_versions(directory: Path) -> dict[str, str]:
+    """Fingerprint first-party styles and scripts once per process, including in production."""
+    return {
+        file.name: sha256(file.read_bytes()).hexdigest()[:12]
+        for pattern in ("css/*.css", "js/*.js")
+        for file in directory.glob(pattern)
+    }
 
 
 def _session_of(request: Request) -> SessionData | None:
@@ -104,3 +114,4 @@ templates = Jinja2Templates(
     directory=TEMPLATES_DIR, context_processors=[csrf_context, layout_context]
 )
 templates.env.globals.setdefault("regulation_footer", _no_regulation)
+templates.env.globals["asset_versions"] = _asset_versions(TEMPLATES_DIR.parent / "static")

@@ -1,6 +1,6 @@
 {# /notifications | Owner: M4 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/personal.css?v={{ asset_versions['personal.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block title %}Thông báo — CampusQuest{% endblock %}
 
 {% macro notifications_main() %}
@@ -25,6 +25,8 @@
     {% if notifications %}
       <section class="cq-personal-card cq-notification-list" aria-label="Danh sách thông báo">
         {% for item in notifications %}
+          {% set stamp = item.time_label.split(' · ', 1) %}
+          {% if stamp|length == 2 and loop.changed(stamp[0]) %}<h2 class="notice-day">{{ stamp[0] }}</h2>{% endif %}
           <article id="notice-{{ item.id }}" data-notification-id="{{ item.id }}" data-read="{{ 'true' if item.read else 'false' }}">
             <header>
               {% if not item.read %}
@@ -32,7 +34,7 @@
               {% else %}
                 <small>Đã đọc</small>
               {% endif %}
-              <time>{{ item.time_label }}</time>
+              <time>{{ stamp[-1] }}</time>
             </header>
             <h2>{{ item.title_vi }}</h2>
             <p>{{ item.message_vi }}</p>

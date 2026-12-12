@@ -3,7 +3,7 @@
 {% from "components/badge.html" import status_badge, confidence_badge %}
 {% from "components/pagination.html" import pagination %}
 {% block title %}Hàng đợi duyệt bài - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/admin.css?v={{ asset_versions['admin.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 
 {% macro reject_button(act, compact=false) %}
   <button type="button" class="cq-admin-reject-btn{% if compact %} cq-btn-compact{% endif %}" aria-haspopup="dialog" aria-controls="reject-{{ act.id }}" data-admin-dialog="reject-{{ act.id }}">Từ chối bài</button>
@@ -484,4 +484,4 @@
 })();
 </script>
 {% endblock %}
-{% block scripts %}<script src="/static/js/admin-dialog.js" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/js/admin-dialog.js?v={{ asset_versions['admin-dialog.js'] if asset_versions is defined else 'dev' }}" defer></script>{% endblock %}

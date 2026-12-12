@@ -77,9 +77,11 @@ def test_page_skeleton_is_vietnamese_responsive_and_loads_only_local_files() -> 
     assert page.html["lang"] == "vi"
     assert 'name="viewport"' in html and "width=device-width" in html
     hrefs = [link["href"] for link in page.find_all("link", rel="stylesheet")]
-    assert hrefs == ["/static/vendor/pico.min.css", "/static/css/app.css"]
+    versions = templates.env.globals["asset_versions"]
+    assert re.fullmatch(r"[0-9a-f]{12}", versions["app.css"])
+    assert hrefs == ["/static/vendor/pico.min.css", f"/static/css/app.css?v={versions['app.css']}"]
     sources = [tag["src"] for tag in page.find_all("script", src=True)]
-    assert sources == ["/static/vendor/htmx.min.js", "/static/js/app.js"]
+    assert sources == ["/static/vendor/htmx.min.js", f"/static/js/app.js?v={versions['app.js']}"]
     assert all(tag.has_attr("defer") for tag in page.find_all("script", src=True))
     assert not any("http" in (tag.get("src") or "") for tag in page.find_all(["script", "img"]))
     assert not any("http" in (tag.get("href") or "") for tag in page.find_all("link"))
@@ -454,7 +456,9 @@ def test_error_page_shows_message_details_request_id_and_a_way_home(
     assert "Mã yêu cầu: abc123def456" in main.get_text()
     assert main.find("a", href="/").get_text() == "Về trang chủ"
     assert page.title.get_text() == "Đã xảy ra lỗi - CampusQuest"
-    assert page.find("link", href="/static/css/app.css")  # it is on the base layout
+    assert page.find(
+        "link", href=re.compile(r"^/static/css/app\.css\?v=[0-9a-f]{12}$")
+    )  # it is on the base layout
 
 
 def test_error_page_does_not_touch_the_regulation_lookup(regulation: dict[str, object]) -> None:

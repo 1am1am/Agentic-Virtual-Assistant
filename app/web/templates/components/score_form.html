@@ -1,3 +1,4 @@
+{% from "components/category_short.html" import short_category %}
 {# Score entry form partial (hx-get /partials/score-form, POST /scores) | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 <div id="score-form-box" class="cq-panel cq-score-editor">
   {% if error_vi %}
@@ -13,7 +14,7 @@
         Tiêu chí
         <select name="category_code" required>
           {% for cat in categories %}
-            <option value="{{ cat.code }}"{% if selected_category_code == cat.code %} selected{% endif %}>{{ cat.name }} (tối đa {{ "%g"|format(cat.max_points) }})</option>
+            <option value="{{ cat.code }}"{% if selected_category_code == cat.code %} selected{% endif %}>{{ cat.code }} · {{ short_category(cat, plain=true) }} · {{ "%g"|format(cat.max_points) }} đ</option>
           {% endfor %}
         </select>
       </label>
@@ -34,14 +35,14 @@
 
     <label>
       Ghi chú
-      <input type="text" name="note" maxlength="300" value="{{ entered_note if entered_note is defined and entered_note is not none else "" }}" placeholder="Ví dụ: Điểm cộng học kỳ trước hoặc minh chứng">
+      <input type="text" name="note" maxlength="300" value="{{ entered_note if entered_note is defined and entered_note is not none else "" }}" placeholder="Ví dụ: Minh chứng tham gia">
     </label>
 
     <button type="submit">Lưu điểm</button>
   </form>
 
   {% if history_rows is defined and history_rows %}
-    <h3 class="cq-score-history-title">Lịch sử nhận điểm ĐRL</h3>
+    <h3 id="score-history" class="cq-score-history-title">Lịch sử nhận điểm ĐRL</h3>
     <div class="table-scroll" tabindex="0" role="region" aria-label="Lịch sử nhận điểm ĐRL">
     <table class="cq-score-history-table">
       <thead>

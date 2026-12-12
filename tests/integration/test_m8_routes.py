@@ -100,7 +100,7 @@ def test_m8_pages_are_wrapped_in_main_container(setup, path: str) -> None:
     page = client.get(path)
     assert page.status_code == 200
     assert page.text.count('<main class="container">') == 1  # bug #18: content not flush left
-    assert '<link rel="stylesheet" href="/static/css/m8.css">' in page.text
+    assert '<link rel="stylesheet" href="/static/css/m8.css?v=' in page.text
 
 
 def test_m8_stylesheet_is_served_and_the_fallback_layout_is_gone(setup) -> None:

@@ -57,8 +57,8 @@
   display: grid;
   gap: var(--cq-s3);
   align-self: start;
-  padding: var(--cq-s5);
-  background: var(--cq-mint);
+  padding: var(--cq-s4) 0;
+  background: transparent;
   border: 0;
   border-radius: var(--cq-radius);
   box-shadow: none;
@@ -69,16 +69,9 @@
   font-weight: 700;
   color: var(--cq-ink);
 }
-.cq-register-link {
-  width: 100%;
-  background: var(--cq-action);
-  border-color: var(--cq-action);
-  color: var(--cq-surface);
-}
-.cq-register-link:hover {
-  background: var(--cq-action-soft);
-  border-color: var(--cq-action-soft);
-  color: var(--cq-surface);
+.cq-detail-actions :is(.cq-register-link, #partial-slot-track-button button.outline) {
+  width: auto; padding-inline: 0; justify-self: start; text-decoration: underline;
+  color: var(--cq-action); text-underline-offset: .3em;
 }
 .activity-facts-section > summary { min-block-size: var(--cq-tap); padding-block: var(--cq-s2); font-weight: 600; }
 .cq-detail-facts :where(a, dd) { overflow-wrap: anywhere; }
@@ -96,12 +89,6 @@
 .cq-detail-side .cq-detail-more > summary { padding-block: var(--cq-s3); }
 .cq-detail-side .cq-detail-actions { padding-bottom: var(--cq-s3); }
 .cq-detail-side .cq-detail-actions #partial-slot-conflict { border: none; padding: 0; }
-.cq-detail-side .cq-detail-actions:not(:has(.cq-register-link)) #partial-slot-track-button form button.outline {
-  background: var(--cq-action); color: var(--cq-action-ink); border: none;
-}
-.cq-detail-side .cq-detail-actions:not(:has(.cq-register-link)) #partial-slot-track-button form button.outline:hover {
-  background: var(--cq-action-deep);
-}
 @media (min-width: 56rem) {
   .cq-detail-layout {
     grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
@@ -184,18 +171,6 @@
   border: 0;
   background: transparent;
 }
-.cq-detail-actions #partial-slot-track-button button.outline {
-  width: 100%;
-  background: var(--cq-surface);
-  border: 1px solid var(--cq-rule);
-  color: var(--cq-ink);
-  font-weight: 600;
-}
-.cq-detail-actions #partial-slot-track-button button.outline:hover {
-  background: var(--cq-action);
-  border-color: var(--cq-action);
-  color: var(--cq-surface);
-}
 .cq-detail-source-card {
   display: flex;
   align-items: center;
@@ -244,9 +219,9 @@ main.container.catalog-page {
 .catalog-filters-details > summary, .catalog-quick-controls select {
   height: var(--cq-tap);
   margin: 0;
-  border: 1px solid var(--cq-rule);
-  border-radius: var(--cq-radius-card);
-  background-color: var(--cq-paper);
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
   color: var(--cq-ink);
   transition: border-color 160ms ease, background-color 160ms ease;
 }
@@ -254,7 +229,7 @@ main.container.catalog-page {
   display: grid;
   place-items: center;
   width: var(--cq-tap);
-  border-radius: 50%;
+  color: var(--cq-action);
 }
 .catalog-filters-details > summary::after { content: none; }
 .catalog-filters-details > summary::-webkit-details-marker { display: none; }
@@ -273,7 +248,8 @@ main.container.catalog-page {
 }
 .catalog-quick-controls select {
   min-inline-size: 0;
-  padding: 0 1.75rem 0 .75rem;
+  padding: 0 1.75rem 0 .25rem;
+  font-weight: 500;
   font-size: var(--cq-text-sm);
   text-overflow: ellipsis;
   background-image: url("/static/icons/discovery/down.svg");
@@ -281,20 +257,10 @@ main.container.catalog-page {
   background-size: 1.25rem;
 }
 .catalog-quick-controls noscript { grid-column: 1 / -1; }
-.catalog-quick-controls select:hover, .catalog-filters-details > summary:hover {
-  border-color: var(--cq-rule-strong);
-  background-color: var(--cq-paper-2);
-}
-.catalog-controls details.catalog-filters-details:is(.has-filters, [open]) > summary {
-  margin: 0;
-  color: var(--cq-surface);
-  background: var(--cq-action);
-  border-color: var(--cq-action);
-}
+.catalog-quick-controls select:hover, .catalog-filters-details > summary:hover { color: var(--cq-action); }
+.catalog-controls details.catalog-filters-details:is(.has-filters, [open]) > summary,
 .catalog-quick-controls select:has(option:checked:not([value=""], [value="all"])) {
-  background-color: var(--cq-mint);
-  color: var(--cq-action-deep); font-weight: 600;
-  border-color: var(--cq-action);
+  margin: 0; color: var(--cq-action); font-weight: 600; box-shadow: inset 0 -2px var(--cq-action);
 }
 .catalog-results-heading {
   display: flex;
@@ -407,7 +373,7 @@ main.container.catalog-page {
 .catalog-results-section .activity-cards-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--cq-s8) clamp(var(--cq-s5), 2vw, 2.25rem);
+  gap: var(--cq-s8) clamp(var(--cq-s5), 2.1vw, 2.25rem);
 }
 @media (min-width: 38rem) {
   .catalog-results-section .activity-cards-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -429,7 +395,7 @@ main.container.catalog-page {
 }
 .activity-card__cover-link, .activity-card__cover { display: block; }
 .activity-card__cover {
-  aspect-ratio: 3 / 2;
+  aspect-ratio: 1.55;
   overflow: hidden;
   border-radius: var(--cq-radius);
   background: var(--cq-paper-2);
@@ -446,13 +412,13 @@ main.container.catalog-page {
   justify-content: space-between;
   align-items: center;
   gap: var(--cq-s2);
-  min-block-size: 1.5rem;
+  min-block-size: 1.25rem;
 }
 .activity-card__when {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: .15rem .4rem;
+  gap: .2rem .4rem;
   color: var(--cq-muted);
   font-size: var(--cq-text-xs);
   font-variant-numeric: tabular-nums;
@@ -462,33 +428,29 @@ main.container.catalog-page {
 .activity-card__time::before { content: "·"; margin-inline-end: .4rem; }
 .catalog-page .activity-title {
   margin: 0;
-  font-size: clamp(1rem, 1.18vw, 1.2rem);
+  font-size: clamp(1.0625rem, 1.23vw, 1.2rem);
   line-height: 1.4;
   letter-spacing: -.015em;
   text-wrap: pretty;
   font-weight: 600;
 }
 .activity-card__title-line { padding-block-start: .06em; }
-.activity-card .activity-title a { display: block; color: var(--cq-ink); }
-.activity-card__cover-link { position: relative; }
-.activity-card__open {
-  display: none; position: absolute; inset: auto var(--cq-s3) var(--cq-s3) auto;
-  padding: var(--cq-s2) var(--cq-s3); color: var(--cq-surface); background: var(--cq-action);
-  border-radius: var(--cq-radius); font-size: var(--cq-text-xs); font-weight: 600;
+.activity-card .activity-title a { display: block; color: var(--cq-ink); text-decoration: none; }
+.activity-card__body { position: relative; }
+.activity-card__body:has(.cq-bookmark-btn) .activity-title { margin-inline-end: 2rem; }
+.activity-card__body .activity-title { margin-bottom: .125rem; }
+@media (min-width: 38rem) {
+  /* Align schedules across each row, even when just one title wraps. */
+  .activity-card__body .activity-title { min-block-size: 2.06lh; }
 }
-@media (hover: hover) {
-  .activity-card__open { display: block; opacity: 0; }
-  .activity-card__cover-link:hover .activity-card__open { opacity: 1; }
-  .activity-card:has(.activity-card__cover-link:hover, .activity-title a:hover) .activity-title a { color: var(--cq-action); }
-}
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .activity-card__open { transform: translateY(5px); transition: transform 180ms var(--cq-ease), opacity 180ms ease; }
-  .activity-card__cover-link:hover .activity-card__open { transform: translateY(0); }
+.activity-card__cover-link { text-decoration: none; }
+.activity-card:has(.activity-title a:focus-visible, .activity-card__cover-link:hover, .activity-title a:hover) .activity-title a {
+  color: var(--cq-action);
 }
 .activity-card .activity-title a:hover { text-decoration: none; }
-.activity-card__place, .activity-card__deadline { margin: 0; color: var(--cq-muted); font-size: var(--cq-text-sm); }
+.activity-card__place, .activity-card__deadline { margin: 0; color: var(--cq-muted); font-size: var(--cq-text-xs); }
 .activity-card__deadline { color: var(--cq-warning-ink); }
-.cq-bookmark-wrap { position: relative; flex: none; margin: -.625rem -.55rem -.625rem 0; }
+.cq-bookmark-wrap { position: absolute; inset: 0 -.6rem auto auto; }
 .cq-bookmark-wrap form { margin: 0; }
 .activity-card .cq-bookmark-wrap :is(button, a).cq-bookmark-btn {
   display: grid;
@@ -506,10 +468,10 @@ main.container.catalog-page {
 .activity-card .cq-bookmark-wrap :is(button, a).cq-bookmark-btn:is(:hover, :focus-visible, .is-tracked) {
   background: transparent;
   border: 0;
-  color: var(--cq-success);
+  color: var(--cq-action);
 }
 .activity-card__top:has(.cq-field-error) { flex-wrap: wrap; }
-.cq-bookmark-wrap:has(.cq-field-error) { margin: 0; flex-basis: 100%; }
+.cq-bookmark-wrap:has(.cq-field-error) { position: static; flex-basis: 100%; }
 .cq-bookmark-wrap .cq-field-error { margin: 0; font-size: var(--cq-text-sm); }
 @media (prefers-reduced-motion: no-preference) {
   .catalog-filters-details[open] .catalog-filter-form { animation: reveal-filters 180ms var(--cq-ease); }

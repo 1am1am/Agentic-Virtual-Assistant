@@ -1,3 +1,5 @@
+
+{% from "components/category_short.html" import short_category %}
 <section class="cq-admin-analytics" aria-label="Thống kê thu thập và phân bố ĐRL">
   <dl class="cq-admin-summary cq-admin-summary--analytics">
     <div>
@@ -56,7 +58,7 @@
           {% for cat in drl_categories %}
             <li class="cq-hbar-item">
               <div class="cq-hbar-meta">
-                <strong>{{ cat.code }} · {{ cat.name }}</strong>
+                <strong>{{ cat.code }} · {{ short_category(cat) }}</strong>
                 <span>{{ cat.activities }} hoạt động · {{ cat.confirmed }} lượt xác nhận</span>
               </div>
               <div class="cq-hbar-track" aria-hidden="true">

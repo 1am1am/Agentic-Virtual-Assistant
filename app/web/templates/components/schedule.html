@@ -1,0 +1,21 @@
+{# Group times by local date. A date-only start can still have a known end time. #}
+{% macro schedule(item, split=false) -%}
+  {%- set start, end = item.start_at, item.end_at -%}
+  {%- if start -%}
+    {%- set same_day = end and (start | vn_date) == (end | vn_date) -%}
+    {%- if item.start_has_time and (not split or (end and not same_day)) -%}
+      {{ start | vn_datetime(end) }}
+    {%- else -%}
+      {{ start | vn_date }}
+      {%- if item.start_has_time %}
+        <strong>{{ start | vn_time }}{% if end %}–{{ end | vn_time }}{% endif %}</strong>
+      {%- elif end %} · Kết thúc {{ end | vn_time if same_day else end | vn_datetime }}
+      {%- else %} · Chưa rõ giờ
+      {%- endif -%}
+    {%- endif -%}
+  {%- elif end -%}
+    Chưa rõ – {{ end | vn_datetime }}
+  {%- else -%}
+    Chưa rõ
+  {%- endif -%}
+{%- endmacro %}

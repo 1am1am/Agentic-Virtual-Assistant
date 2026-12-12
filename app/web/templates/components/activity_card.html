@@ -54,9 +54,11 @@
 <article class="activity-card{% if compact %} activity-card--catalog{% endif %}" data-activity-id="{{ activity.id }}">
   <a href="/activities/{{ activity.id }}" class="activity-card__cover-link" aria-hidden="true" tabindex="-1">
     <span class="activity-card__cover">{{ activity_cover(activity, first_tag_val, cover_index, gallery) }}</span>
-    {% if compact %}<span class="activity-card__open">Xem hoạt động</span>{% endif %}
   </a>
   <div class="activity-card__body">
+    <h3 class="activity-title">
+      <a href="/activities/{{ activity.id }}"><span class="activity-card__title-line clamp-2" title="{{ activity.title }}">{{ activity.title }}</span></a>
+    </h3>
     <div class="activity-card__top">
       <div class="activity-card__when">
         <span class="visually-hidden">Thời gian</span>
@@ -83,9 +85,6 @@
         {% endwith %}
       {% endif %}
     </div>
-    <h3 class="activity-title">
-      <a href="/activities/{{ activity.id }}"><span class="activity-card__title-line clamp-2" title="{{ activity.title }}">{{ activity.title }}</span></a>
-    </h3>
     <p class="activity-card__place">
       <span class="visually-hidden">Địa điểm</span>
       {{ (activity.campus_code | campus_label) if activity.campus_code else 'Chưa rõ địa điểm' }}

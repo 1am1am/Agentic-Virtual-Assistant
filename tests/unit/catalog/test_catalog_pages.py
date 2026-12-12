@@ -80,6 +80,7 @@ from app.modules.catalog.web import (
     build_pagination_url,
     safe_public_url,
 )
+from app.web.filters import vn_time
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[3] / "app" / "web" / "templates"
 VN_TZ = zoneinfo.ZoneInfo("Asia/Ho_Chi_Minh")
@@ -92,7 +93,11 @@ class TemplateFilterDoubles:
     """Filter doubles recording calls and simulating deterministic output with VN timezone."""
 
     @staticmethod
-    def vn_datetime(dt: Any) -> str:
+    def vn_datetime(dt: Any, end: Any = None, *, has_time: bool = True) -> str:
+        if end is not None or not has_time:
+            from app.web.filters import vn_datetime
+
+            return vn_datetime(dt, end, has_time=has_time)
         if isinstance(dt, datetime):
             if dt.tzinfo is not None:
                 dt = dt.astimezone(VN_TZ)
@@ -177,6 +182,7 @@ def jinja_env() -> jinja2.Environment:
         undefined=jinja2.StrictUndefined,
     )
     env.filters["vn_datetime"] = TemplateFilterDoubles.vn_datetime
+    env.filters["vn_time"] = vn_time
     env.filters["vn_date"] = TemplateFilterDoubles.vn_date
     env.filters["campus_label"] = TemplateFilterDoubles.campus_label
     env.filters["tag_label"] = TemplateFilterDoubles.tag_label
@@ -753,7 +759,7 @@ def test_catalog_detail_template_facts_provenance_and_privacy(
 
     # 4. Sessions rendered in order with time, location, campus
     assert "Khai mạc" in rendered
-    assert "25/11/2026 15:30" in rendered
+    assert "25/11/2026 · 15:30–18:00" in rendered
     assert "Hội trường B" in rendered
     assert "Hoạt động ngoại khóa" in rendered
     assert "26/11/2026" in rendered
@@ -911,11 +917,12 @@ def test_catalog_detail_date_only_and_absent_start_with_timed_end(
 
     # Activity level: start is date-only (20/11/2026), end is timed (20/11/2026 17:30)
     assert "20/11/2026" in rendered
-    assert "20/11/2026 17:30" in rendered
+    assert "Kết thúc 17:30" in rendered
 
     # Session level:
     # Session 1: date-only start + timed end does not truncate end time
-    assert "20/11/2026 – 20/11/2026 17:30" in rendered
+    assert "20/11/2026 · Kết thúc 17:30" in rendered
+    assert "20/11/2026 – 20/11/2026" not in rendered
     # Session 2: absent start + timed end renders "Chưa rõ – <end_at>"
     assert "Chưa rõ – 21/11/2026 16:00" in rendered
     # Session 3: both absent renders "Chưa rõ"

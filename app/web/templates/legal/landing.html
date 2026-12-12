@@ -3,7 +3,7 @@
 {% set show_regulation_footer = false %}
 {% from "components/icon.html" import icon %}
 {% block title %}CampusQuest - Trợ lý hoạt động và Điểm Rèn Luyện HCMUS{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/discovery.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/discovery.css?v={{ asset_versions['discovery.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block content %}
 <main class="container cq-landing">
   <div class="cq-landing-intro">

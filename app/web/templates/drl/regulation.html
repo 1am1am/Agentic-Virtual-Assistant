@@ -1,7 +1,9 @@
 {# /regulation with test banner | Owner: M4 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
+{% from "components/category_short.html" import short_category %}
+
 {% from "components/icon.html" import icon, nav_icon %}
-{% block head %}<link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/personal.css?v={{ asset_versions['personal.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block title %}Quy chế Điểm Rèn Luyện — CampusQuest{% endblock %}
 {% block content %}
   <main class="container cq-personal cq-reg-page cq-reg-final">
@@ -32,7 +34,7 @@
             <li>
               <a href="#cat-{{ section.category.code }}" data-reg-overview="{{ section.category.code }}">
                 <span class="cq-reg-overview-code">{{ section.category.code }}</span>
-                <span>{{ section.category.name }}</span>
+                {{ short_category(section.category) }}
                 <strong>{{ "%g"|format(section.category.max_points) }} đ</strong>
               </a>
             </li>
@@ -49,7 +51,7 @@
               <button type="button" class="cq-reg-chip" data-reg-cat="{{ section.category.code }}" role="tab" aria-selected="false">{{ section.category.code }}</button>
             {% endfor %}
           </div>
-          <input id="reg-search-input" type="search" placeholder="Tìm nhanh theo mã, nội dung hoặc căn cứ (ví dụ: hiến máu, nghiên cứu, Điều 17...)" aria-label="Tìm nhanh quy tắc ĐRL">
+          <input id="reg-search-input" type="search" placeholder="Tìm mã hoặc nội dung quy định" aria-label="Tìm nhanh quy tắc ĐRL">
         </div>
         <p id="reg-filter-status" class="cq-muted cq-reg-filter-status" role="status"></p>
 

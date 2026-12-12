@@ -1,7 +1,7 @@
 {# /calendar month view | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented (Plan 5) #}
 {% extends "base.html" %}
 {% block title %}Lịch hoạt động - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/calendar.css"><link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/calendar.css?v={{ asset_versions['calendar.css'] if asset_versions is defined else 'dev' }}"><link rel="stylesheet" href="/static/css/personal.css?v={{ asset_versions['personal.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block content %}
 <main class="container calendar-page cq-personal cq-calendar-final">
   <header class="cq-page-head cq-cal-page-head">
@@ -77,4 +77,4 @@
   </div>
 </main>
 {% endblock %}
-{% block scripts %}<script src="/static/js/calendar.js" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/js/calendar.js?v={{ asset_versions['calendar.js'] if asset_versions is defined else 'dev' }}" defer></script>{% endblock %}

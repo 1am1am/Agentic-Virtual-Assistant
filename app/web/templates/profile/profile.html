@@ -2,7 +2,7 @@
    Context: profile, faculties, campuses, formats, tags, terms, term, errors, saved, slots, weekdays,
    intervals, google_connected, privacy_warning, developing. Private page (PRO-01). #}
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="/static/css/m8.css"><link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/m8.css?v={{ asset_versions['m8.css'] if asset_versions is defined else 'dev' }}"><link rel="stylesheet" href="/static/css/personal.css?v={{ asset_versions['personal.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block title %}Hồ sơ{% endblock %}
 {% block content %}
 <main class="container">

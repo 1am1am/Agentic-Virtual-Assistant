@@ -1,11 +1,12 @@
 {# Activity detail page shell with facts, provenance and partial slots | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
+{% from "components/schedule.html" import schedule %}
 {% from "components/field_source_label.html" import field_source %}
 {% from "components/icon.html" import icon, nav_icon %}
 {% from "components/activity_card.html" import activity_cover %}
 {% from "components/badge.html" import basis_badge, postponed_badge, status_badge %}
 
-{% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/catalog.css?v={{ asset_versions['catalog.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block title %}{{ activity.title }} - CampusQuest{% endblock %}
 
 {% block content %}
@@ -54,19 +55,15 @@
             Tạm hoãn · Chưa công bố lịch mới
             {% if activity.start_at is not none %}<small>Lịch cũ: {{ activity.start_at | vn_datetime if activity.start_has_time else activity.start_at | vn_date }}</small>{% endif %}
           {% elif activity.start_at is not none %}
-            {% set date_and_time = (activity.start_at | vn_datetime if activity.start_has_time else activity.start_at | vn_date).split(' · ', 1) %}
-            <span>{{ date_and_time[0] }}{% if activity.year_inferred %} (năm suy đoán){% endif %}</span>
-            {% if date_and_time | length > 1 %}
-              <small>
-                {{ date_and_time[1] }}
-                {%- if activity.end_at is not none -%}
-                  {% set end = (activity.end_at | vn_datetime).split(' · ', 1) %}
-                  {% if end[0] == date_and_time[0] and end | length > 1 %}–{{ end[1] }}{% else %} – {{ end | join(' · ') }}{% endif %}
-                {%- endif %}
-              </small>
-            {% else %}
-              <small>{% if activity.end_at is not none %}Đến {{ activity.end_at | vn_date }} · {% endif %}Chưa rõ giờ</small>
-            {% endif %}
+            <span>{{ activity.start_at | vn_date }}{% if activity.year_inferred %} (năm suy đoán){% endif %}</span>
+            <small>
+              {%- if activity.start_has_time -%}{{ activity.start_at | vn_time }}{% endif -%}
+              {%- if activity.end_at -%}
+                {% if activity.start_has_time %}–{% else %}Kết thúc {% endif %}{{ activity.end_at | vn_time if activity.end_at | vn_date == activity.start_at | vn_date else activity.end_at | vn_datetime }}
+              {%- elif not activity.start_has_time -%}Chưa rõ giờ{% endif -%}
+            </small>
+          {% elif activity.end_at %}
+            Kết thúc {{ activity.end_at | vn_datetime }}
           {% else %}
             Chưa rõ thời gian
           {% endif %}
@@ -304,10 +301,10 @@
             {% if activity.schedule_postponed | default(false) %}
               <span>Chưa công bố thời gian mới</span>
               {% if activity.end_at is not none %}
-                <span class="text-muted"> — Lịch cũ: {{ activity.end_at | vn_datetime if activity.start_has_time else activity.end_at | vn_date }}</span>
+                <span class="text-muted"> — Lịch cũ: {{ activity.end_at | vn_time if activity.start_at and activity.start_at | vn_date == activity.end_at | vn_date else activity.end_at | vn_datetime }}</span>
               {% endif %}
             {% elif activity.end_at is not none %}
-              <span>{{ activity.end_at | vn_datetime if activity.start_has_time else activity.end_at | vn_date }}</span>
+              <span>{{ activity.end_at | vn_time if activity.start_at and activity.start_at | vn_date == activity.end_at | vn_date else activity.end_at | vn_datetime }}</span>
             {% else %}
               <span>Chưa rõ</span>
             {% endif %}
@@ -514,14 +511,7 @@
             <div class="session-schedule">
               <span class="schedule-label">Thời gian:</span>
               <span>
-                {%- if session.start_at is not none -%}
-                  {%- if session.start_has_time %}{{ session.start_at | vn_datetime }}{% else %}{{ session.start_at | vn_date }}{% endif -%}
-                  {%- if session.end_at is not none %} – {{ session.end_at | vn_datetime }}{% endif -%}
-                {%- elif session.end_at is not none -%}
-                  Chưa rõ – {{ session.end_at | vn_datetime }}
-                {%- else -%}
-                  Chưa rõ
-                {%- endif -%}
+                {{ schedule(session) }}
               </span>
             </div>
             {% if session.location_text %}

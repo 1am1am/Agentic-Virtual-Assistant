@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "components/flash.html" import flash %}
 {% block title %}Tài khoản - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/settings.css"><link rel="stylesheet" href="/static/css/personal.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/settings.css?v={{ asset_versions['settings.css'] if asset_versions is defined else 'dev' }}"><link rel="stylesheet" href="/static/css/personal.css?v={{ asset_versions['personal.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block content %}
 <main class="container cq-settings cq-personal cq-account-final" aria-labelledby="account-title">
   <header class="cq-settings-heading">
