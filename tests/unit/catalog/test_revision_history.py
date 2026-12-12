@@ -457,7 +457,7 @@ def test_template_empty_state() -> None:
     html = tmpl.render(revisions=[])
 
     assert "Lịch sử chỉnh sửa" in html
-    assert "Chưa có lịch sử chỉnh sửa nào cho hoạt động này." in html
+    assert "Chưa có chỉnh sửa." in html
     assert '<ol class="revisions-list">' not in html
 
 
@@ -499,13 +499,31 @@ def test_template_with_summary_and_source_labels() -> None:
     assert "Người dùng xác nhận" in html
     assert "field-source-user" in html
     assert "Thay đổi quan trọng" in html
-    assert "Ảnh hưởng ĐRL" in html
+    assert "Ảnh hưởng điểm rèn luyện" in html
     assert "Người dùng cập nhật thông tin tiêu đề." in html
 
     # AI source label
     assert "AI trích xuất" in html
     assert "field-source-ai" in html
     assert "AI đồng bộ lại từ bài đăng gốc." in html
+
+
+def test_template_admin_approval_is_not_a_user_confirmation() -> None:
+    env, _ = make_jinja_env()
+    revision = RevisionDTO(
+        id=uuid4(),
+        changes=[],
+        value_source=ValueSource.USER,
+        is_significant=False,
+        drl_relevant=False,
+        change_summary="Quản trị viên đã duyệt hoạt động.",
+        reason=RevisionReason.ADMIN_MODERATION,
+        created_at=datetime(2026, 11, 20, 14, 30, tzinfo=UTC),
+    )
+    html = env.get_template("catalog/revisions.html").render(revisions=[revision])
+    assert html.count("Quản trị viên đã duyệt hoạt động.") == 1
+    assert "Người dùng xác nhận" not in html
+    assert "20/11/2026 14:30" in html
 
 
 def test_template_fallback_changes_with_and_without_field_labels() -> None:

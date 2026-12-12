@@ -736,13 +736,13 @@ def test_catalog_detail_template_facts_provenance_and_privacy(
 
     # 1. Main facts rendered
     assert act.title in rendered
-    assert "Đã công bố" in rendered
+    assert "Đã công bố" not in rendered  # Published is the default.
     assert "Từ thông báo" in rendered
     assert "Phòng Khoa học Công nghệ" in rendered
-    assert "Kết hợp (Trực tiếp &amp; Trực tuyến)" in rendered
-    assert "Địa điểm: Hội trường I và trực tuyến qua MS Teams" in rendered
-    assert "Cơ sở: Cơ sở Nguyễn Văn Cừ" in rendered
-    assert "Nền tảng trực tuyến: Microsoft Teams" in rendered
+    assert "Kết hợp trực tiếp và trực tuyến" in rendered
+    assert rendered.count("Hội trường I và trực tuyến qua MS Teams") == 1
+    assert "Cơ sở Nguyễn Văn Cừ" in rendered
+    assert "Microsoft Teams" in rendered
     assert "(năm suy đoán)" in rendered
 
     # 2. Privacy: sentinel created_by, confirmed_by, and session IDs ABSENT from HTML
@@ -751,11 +751,11 @@ def test_catalog_detail_template_facts_provenance_and_privacy(
     assert str(session_id_1) not in rendered
     assert str(session_id_2) not in rendered
 
-    # 3. Canonical field provenance labels for all 17 fields
-    assert "Nguồn thông tin tiêu đề:" in rendered
-    assert "Nguồn mô tả:" in rendered
-    assert "Người dùng xác nhận" in rendered
-    assert "AI trích xuất" in rendered
+    # One source label per group, with all populated fields attributable.
+    assert rendered.count("Người dùng xác nhận") == 1
+    assert rendered.count("AI trích xuất") == 1
+    assert "Tên hoạt động · Đơn vị tổ chức · Bắt đầu · Lịch từng buổi" in rendered
+    assert "Mô tả · Hình thức · Địa điểm · Kết thúc" in rendered
 
     # 4. Sessions rendered in order with time, location, campus
     assert "Khai mạc" in rendered
@@ -769,9 +769,9 @@ def test_catalog_detail_template_facts_provenance_and_privacy(
     assert 'href="https://hcmus.edu.vn/dangky"' in rendered
     assert 'target="_blank" rel="noopener noreferrer nofollow"' in rendered
 
-    # 6. Source URLs: duplicate preserved, unsafe rendered as text, NOT active href
+    # 6. Source URLs: one link per source, unsafe rendered as text, NOT active href
     assert 'href="https://hcmus.edu.vn/news/1"' in rendered
-    assert rendered.count("https://hcmus.edu.vn/news/1") >= 2
+    assert rendered.count('href="https://hcmus.edu.vn/news/1"') == 1
     assert "javascript:bad_exploit()" in rendered
     assert 'href="javascript:' not in rendered
     assert '<span class="unsafe-url-text">javascript:bad_exploit()</span>' in rendered
@@ -826,7 +826,9 @@ def test_catalog_detail_template_unknown_values_no_fake_all_eligible(
 
     # Unknown eligibility: must not fake all-eligible
     assert "Mở cho toàn bộ sinh viên" not in rendered
-    assert "Chưa rõ điều kiện đối tượng toàn trường" in rendered
+    assert "Toàn bộ sinh viên" not in rendered
+    assert "Khoa CNTT, KTSX" in rendered
+    assert "AI trích xuất" not in rendered
 
     # Missing provenance: must render 'Chưa rõ', never guess AI
     assert '<span class="field-source field-source-unknown">Chưa rõ</span>' in rendered
@@ -954,29 +956,28 @@ def test_catalog_detail_format_vs_location_provenance_and_platform(
     ctx = build_catalog_detail_context(act)
     rendered = template.render(**ctx)
 
-    # Platform is rendered inside Location section, NOT Format section
-    assert "Nền tảng trực tuyến: Microsoft Teams Enterprise" in rendered
+    # The overview shows venue, campus and platform only once, with distinct sources.
+    assert rendered.count("Microsoft Teams Enterprise") == 1
+    assert rendered.count("Phòng họp F.101") == 1
+    assert "Cơ sở Nguyễn Văn Cừ" in rendered
+    provenance = rendered.split('class="cq-extra-facts cq-provenance"')[1]
+    user = provenance.split("field-source-user")[1].split("</dd>")[0]
+    ai = provenance.split("field-source-ai")[1].split("</dd>")[0]
+    assert "Địa điểm" in user and "Hình thức" not in user
+    assert "Hình thức" in ai and "Địa điểm" not in ai
 
-    # Find the Format section and Location section blocks to verify distinct provenance
-    fmt_idx = rendered.find('<dt class="fact-term">Hình thức</dt>')
-    loc_idx = rendered.find('<dt class="fact-term">Địa điểm &amp; Cơ sở</dt>')
-    start_idx = rendered.find('<dt class="fact-term">Thời gian bắt đầu</dt>')
 
-    assert fmt_idx != -1 and loc_idx != -1 and start_idx != -1
-    fmt_block = rendered[fmt_idx:loc_idx]
-    loc_block = rendered[loc_idx:start_idx]
-
-    # Format block must NOT contain the platform text
-    assert "Nền tảng trực tuyến:" not in fmt_block
-    # Format provenance is AI
-    assert "field-source-ai" in fmt_block
-
-    # Location block MUST contain the platform text and location/campus
-    assert "Nền tảng trực tuyến: Microsoft Teams Enterprise" in loc_block
-    assert "Địa điểm: Phòng họp F.101" in loc_block
-    assert "Cơ sở: Cơ sở Nguyễn Văn Cừ" in loc_block
-    # Location provenance is USER (Người dùng xác nhận)
-    assert "field-source-user" in loc_block
+def test_detail_single_source_is_compact(jinja_env: jinja2.Environment) -> None:
+    for source, label in [
+        (ValueSource.USER, "Người dùng xác nhận"),
+        (ValueSource.AI, "AI trích xuất"),
+    ]:
+        activity = make_sample_detail(field_sources={key: source for key in ActivityField})
+        html = jinja_env.get_template("catalog/detail.html").render(
+            **build_catalog_detail_context(activity)
+        )
+        assert html.count(label) == 1
+        assert 'class="cq-extra-facts cq-provenance"' not in html
 
 
 def test_catalog_detail_explicit_drl_roles_and_missing_category(
@@ -1071,8 +1072,8 @@ def test_catalog_detail_empty_sessions_state(
     ctx = build_catalog_detail_context(act)
     rendered = template.render(**ctx)
 
-    # Empty sessions must say unknown/no supplied session info, NOT assert activity has no sessions
-    assert "Chưa có thông tin các buổi hoạt động." in rendered
+    # Omit empty session details without asserting there are no sessions.
+    assert "Lịch từng buổi" not in rendered
     assert "Hoạt động không chia buổi riêng lẻ" not in rendered
 
 

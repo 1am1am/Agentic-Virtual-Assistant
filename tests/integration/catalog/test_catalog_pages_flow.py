@@ -761,8 +761,8 @@ def test_activity_detail_published_flow_badges_provenance_and_slots(
     assert '<a href="/activities">Danh mục hoạt động</a>' in html
     assert act.title in html
 
-    # Status badge
-    assert '<span class="badge badge-status-published">Đã công bố</span>' in html
+    # The published state is implicit, keep the overview free of redundant badges.
+    assert "badge-status-published" not in html
 
     # Overall basis badge
     assert expected_badge_class in html
