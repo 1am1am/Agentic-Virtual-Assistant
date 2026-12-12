@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from uuid import uuid4
 
 import pytest
+from bs4 import BeautifulSoup
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import JSON, MetaData, Table, create_engine
@@ -119,6 +120,39 @@ def test_notifications_page_bell_and_mark_read_flow(db: Session, freeze_now) -> 
     unread_resp = client_a.get("/notifications?unread_only=true")
     assert unread_resp.status_code == 200
     assert "Không có thông báo chưa đọc" in unread_resp.text
+
+
+def test_unread_filter_survives_mark_read_on_older_page(db, freeze_now):
+    freeze_now()
+    user = CurrentUser(id=uuid4(), email="a@hcmus.edu.vn", display_name="SV A")
+    for index in range(33):
+        service.notify(
+            db,
+            user.id,
+            NotificationType.ACTIVITY_CHANGED,
+            uuid4(),
+            str(index),
+            "Cập nhật",
+            payload=NotificationPayload(revision_id=uuid4()),
+        )
+    client = _make_client(db, user)
+    first = BeautifulSoup(client.get("/notifications?unread_only=true").text, "html.parser")
+    older = first.find("a", string="Thông báo cũ hơn")["href"]
+    second = BeautifulSoup(client.get(older).text, "html.parser")
+
+    def ids(page):
+        return {a["data-notification-id"] for a in page.select("article[data-notification-id]")}
+
+    assert len(ids(first)) == 30 and len(ids(second)) == 3
+    assert not ids(first) & ids(second)
+    form = second.select_one("article form")
+    target = form["action"]
+    response = client.post(target, headers={"HX-Request": "true"})
+    fragment = BeautifulSoup(response.text, "html.parser")
+    assert fragment.select_one('a[aria-current="page"]').get_text(strip=True) == "Chưa đọc"
+    assert len(ids(fragment)) == 2
+    regular = client.post(target, follow_redirects=False)
+    assert regular.headers["location"] == older
 
 
 def test_mark_all_read_route_and_xss_protection(db: Session, freeze_now) -> None:

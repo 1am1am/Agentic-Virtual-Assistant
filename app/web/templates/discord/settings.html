@@ -41,6 +41,9 @@
          hx-select="#discord-dm-controls" hx-swap="outerHTML"
          {% endif %}>
       <p>{{ test_status }}</p>
+      {% if test_failed_with_active_link %}
+        <p>Một lần thử lại bị lỗi. Các lựa chọn nhận tin của bạn vẫn có hiệu lực.</p>
+      {% endif %}
       {% if can_dm %}
       <form action="/settings/discord/test" method="post">
         {{ csrf() }}

@@ -6,8 +6,8 @@ Contract: docs/03 §4.1, §5; docs/handoff/Module_IO_Rules.md §7, §10.1 (IO-46
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 
 How it works
-- ``publish(db, event)`` stamps ``occurred_at`` and appends the event to ``db.info["events"]``.
-  Nothing runs yet and nothing is committed.
+- ``publish(db, event)`` stamps ``occurred_at``, runs database-only outbox writers in the same
+  transaction, and appends the event to ``db.info["events"]``. Nothing commits or calls providers here.
 - When the OUTERMOST transaction of that session commits, every queued event is dispatched, in
   publish order, to the handlers registered with ``subscribe`` (matched on the exact event class).
 - Dropped, never dispatched: events of a rolled-back transaction, events of a rolled-back SAVEPOINT
@@ -40,6 +40,7 @@ _QUEUE_KEY = "events"
 
 # event class -> handlers in subscription order. Filled at start-up by each module's register().
 _subscribers: dict[type[DomainEvent], list[Callable[[Any], None]]] = {}
+_transactional_subscribers: dict[type[DomainEvent], list[Callable[[Session, Any], None]]] = {}
 
 
 @dataclass(frozen=True)
@@ -65,16 +66,28 @@ def subscribe[E: DomainEvent](event_type: type[E], handler: Callable[[E], None])
 def clear_subscribers() -> None:
     """Test hook: forget every registered handler."""
     _subscribers.clear()
+    _transactional_subscribers.clear()
+
+
+def subscribe_in_transaction[E: DomainEvent](
+    event_type: type[E], handler: Callable[[Session, E], None]
+) -> None:
+    """Register a database-only outbox writer that shares the producer's transaction."""
+    handlers = _transactional_subscribers.setdefault(event_type, [])
+    if handler not in handlers:
+        handlers.append(handler)
 
 
 def publish(db: Session, event: DomainEvent) -> None:
     """[service] Queue ``event`` on ``db``; it is dispatched after the outermost commit (IO-46).
 
     Sets ``occurred_at`` to ``timeutil.now()`` with ``model_copy`` (any value the publisher set is
-    replaced), so handlers always see an aware UTC value. Does not commit and does not run any
-    handler. The queued event is dropped if the transaction or the active SAVEPOINT rolls back.
+    replaced), so handlers always see an aware UTC value. Writes the outbox without committing.
+    Ordinary subscribers run only after commit. Rollbacks discard both the row and the queued event.
     """
     stamped = event.model_copy(update={"occurred_at": now()})
+    for handler in _transactional_subscribers.get(type(event), ()):
+        handler(db, stamped)
     queue: list[_Pending] = db.info.setdefault(_QUEUE_KEY, [])
     queue.append(_Pending(stamped, db.get_nested_transaction()))
 

@@ -21,7 +21,7 @@ from app.modules.discord.security import snowflake
 STATE_TTL = timedelta(minutes=10)
 TEST_COOLDOWN = timedelta(minutes=2)
 GROUPS = {
-    "changes": ("changes_since", "Đổi lịch và hủy"),
+    "changes": ("changes_since", "Thay đổi hoạt động và hủy"),
     "reminders": ("reminders_since", "Nhắc hạn và giờ bắt đầu"),
 }
 
@@ -236,7 +236,8 @@ def queue_test(db: Session, link: DiscordLink, source: str) -> str:
     if link.test_requested_at and link.test_requested_at + TEST_COOLDOWN > now:
         return "cooldown"
     link.test_requested_at = now
-    link.test_result = "queued"
+    if link.test_result != "ok":
+        link.test_result = "queued"
     db.add(
         DiscordDMJob(
             link_id=link.id,
@@ -249,6 +250,23 @@ def queue_test(db: Session, link: DiscordLink, source: str) -> str:
         )
     )
     return "queued"
+
+
+def test_attempt_status(db: Session, link: DiscordLink) -> str | None:
+    """Read the latest test independently of the last verified delivery capability."""
+    job = db.scalar(
+        select(DiscordDMJob)
+        .where(DiscordDMJob.link_id == link.id, DiscordDMJob.kind == "test")
+        .order_by(DiscordDMJob.expires_at.desc(), DiscordDMJob.id.desc())
+        .limit(1)
+    )
+    if job is None or link.test_result == "blocked":
+        return link.test_result
+    if job.state == "queued":
+        return "queued" if job.expires_at > timeutil.now() else "expired"
+    if job.state == "sent":
+        return "ok"
+    return "expired" if job.expires_at <= timeutil.now() else "failed"
 
 
 def set_consent(db: Session, link: DiscordLink, group: str, enabled: bool) -> bool:

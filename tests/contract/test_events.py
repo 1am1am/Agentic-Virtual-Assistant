@@ -13,7 +13,7 @@ in tests/unit/core/test_events.py and is not repeated here.
 import ast
 import importlib
 import inspect
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
@@ -59,17 +59,10 @@ def is_skeleton(path: Path) -> bool:
 
 
 @pytest.fixture
-def isolated_subscribers() -> Iterator[None]:
+def isolated_subscribers(monkeypatch: pytest.MonkeyPatch) -> None:
     """Run with an empty subscriber table; restore the real one afterwards."""
-    saved = {event: list(handlers) for event, handlers in events._subscribers.items()}
-    events.clear_subscribers()
-    try:
-        yield
-    finally:
-        events.clear_subscribers()
-        for event, handlers in saved.items():
-            for handler in handlers:
-                events.subscribe(event, handler)
+    monkeypatch.setattr(events, "_subscribers", {})
+    monkeypatch.setattr(events, "_transactional_subscribers", {})
 
 
 def subscriptions_of(register: Callable[[], None], module_name: str) -> set[type[DomainEvent]]:
@@ -77,7 +70,8 @@ def subscriptions_of(register: Callable[[], None], module_name: str) -> set[type
     register()
     return {
         event
-        for event, handlers in events._subscribers.items()
+        for registry in (events._subscribers, events._transactional_subscribers)
+        for event, handlers in registry.items()
         if any(getattr(h, "__module__", None) == module_name for h in handlers)
     }
 
@@ -114,6 +108,9 @@ def test_handlers_subscribe_exactly_their_events(
         monkeypatch.setattr(module, "feed_ready", lambda _: True)
         register = partial(register, settings)
     assert subscriptions_of(register, module.__name__) == expected_events(package)
+    if package == "discord":
+        assert not events._subscribers
+        assert set(events._transactional_subscribers) == expected_events(package)
 
 
 @pytest.mark.parametrize("package", PACKAGES)

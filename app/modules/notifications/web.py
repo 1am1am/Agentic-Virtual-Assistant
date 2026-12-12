@@ -7,7 +7,8 @@ Module doc: docs/modules/M04_Regulation_and_Notifications.md
 
 from __future__ import annotations
 
-from urllib.parse import urlsplit
+from datetime import datetime
+from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -18,10 +19,11 @@ from app.contracts.common import CurrentUser
 from app.contracts.enums import NotificationType
 from app.contracts.notifications import NotificationDTO
 from app.core.deps import get_db, require_user
+from app.core.errors import ValidationError
 from app.core.templating import templates
 from app.core.timeutil import to_local
 from app.modules.notifications.service import (
-    list_notifications,
+    _notification_page,
     mark_all_read,
     mark_read,
     unread_count,
@@ -90,26 +92,55 @@ def _notifications_page_context(
     user: CurrentUser,
     *,
     unread_only: bool = False,
+    before: str = "",
 ) -> dict[str, object]:
-    items = list_notifications(db, user.id, unread_only=unread_only)
+    cursor = None
+    if before:
+        try:
+            stamp, notification_id = before.split("~", maxsplit=1)
+            when = datetime.fromisoformat(stamp)
+            if when.utcoffset() is None:
+                raise ValueError
+            cursor = (when, UUID(notification_id))
+        except ValueError as exc:
+            raise ValidationError("Trang thông báo không hợp lệ.") from exc
+    rows, has_older = _notification_page(db, user.id, unread_only=unread_only, before=cursor)
+    filter_params = {"unread_only": "true"} if unread_only else {}
+    first_query = urlencode(filter_params)
+    current_query = urlencode({**filter_params, "before": before}) if before else first_query
+    older_url = None
+    if has_older:
+        last = rows[-1]
+        stamp = last.delivered_at.isoformat()
+        if last.delivered_at.utcoffset() is None:
+            stamp += "+00:00"
+        older_url = "/notifications?" + urlencode(
+            {**filter_params, "before": f"{stamp}~{last.notification.id}"}
+        )
     count = unread_count(db, user.id)
-    view_items = [
-        {
-            "id": item.id,
-            "type_label": _TYPE_LABELS_VI.get(item.type, "Thông báo"),
-            "title_vi": item.title_vi,
-            "message_vi": item.message_vi,
-            "link": _resolve_link(item),
-            "time_label": _format_local_time(item),
-            "read": item.read,
-        }
-        for item in items
-    ]
+    view_items = []
+    for entry in rows:
+        item = entry.notification
+        view_items.append(
+            {
+                "id": item.id,
+                "type_label": _TYPE_LABELS_VI.get(item.type, "Thông báo"),
+                "title_vi": item.title_vi,
+                "message_vi": item.message_vi,
+                "link": _resolve_link(item),
+                "time_label": _format_local_time(item),
+                "read": item.read,
+            }
+        )
     return {
         "user": user,
         "notifications": view_items,
         "unread_count": count,
         "unread_only": unread_only,
+        "first_url": "/notifications" + (f"?{first_query}" if first_query else ""),
+        "page_query": f"?{current_query}" if current_query else "",
+        "on_older_page": bool(before),
+        "older_url": older_url,
     }
 
 
@@ -117,11 +148,12 @@ def _notifications_page_context(
 def notifications_page(
     request: Request,
     unread_only: bool = Query(default=False),
+    before: str = Query(default="", max_length=96),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Render the user's in-app notifications list page."""
-    ctx = _notifications_page_context(db, user, unread_only=unread_only)
+    ctx = _notifications_page_context(db, user, unread_only=unread_only, before=before)
     return templates.TemplateResponse(request, "notifications/list.html", ctx)
 
 
@@ -146,18 +178,12 @@ def mark_notification_read_route(
     notification_id: UUID,
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
+    unread_only: bool = Query(default=False),
+    before: str = Query(default="", max_length=96),
 ) -> Response:
     """Mark one notification as read (ownership enforced; 404 for other users)."""
     mark_read(db, user.id, notification_id)
-    if request.headers.get("HX-Request") == "true":
-        ctx = {**_notifications_page_context(db, user), "fragment": True}
-        return templates.TemplateResponse(
-            request,
-            "notifications/list.html",
-            ctx,
-            headers={"HX-Trigger": "notificationsChanged"},
-        )
-    return RedirectResponse(url="/notifications", status_code=303)
+    return _after_mark_read(request, db, user, unread_only, before)
 
 
 @router.post("/notifications/read-all", response_model=None)
@@ -165,15 +191,23 @@ def mark_all_notifications_read_route(
     request: Request,
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
+    unread_only: bool = Query(default=False),
+    before: str = Query(default="", max_length=96),
 ) -> Response:
     """Mark all delivered notifications for the current user as read."""
     mark_all_read(db, user.id)
+    return _after_mark_read(request, db, user, unread_only, before)
+
+
+def _after_mark_read(
+    request: Request, db: Session, user: CurrentUser, unread_only: bool, before: str
+) -> Response:
+    ctx = _notifications_page_context(db, user, unread_only=unread_only, before=before)
     if request.headers.get("HX-Request") == "true":
-        ctx = {**_notifications_page_context(db, user), "fragment": True}
         return templates.TemplateResponse(
             request,
             "notifications/list.html",
-            ctx,
+            {**ctx, "fragment": True},
             headers={"HX-Trigger": "notificationsChanged"},
         )
-    return RedirectResponse(url="/notifications", status_code=303)
+    return RedirectResponse(url=f"/notifications{ctx['page_query']}", status_code=303)

@@ -14,7 +14,7 @@
           <li><a href="/notifications?unread_only=true"{% if unread_only %} aria-current="page"{% endif %}>Chưa đọc</a></li>
         </ul>
         {% if unread_count > 0 %}
-          <form method="post" action="/notifications/read-all" hx-post="/notifications/read-all" hx-target="#notifications-page" hx-swap="outerHTML" hx-disabled-elt="find button">
+          <form method="post" action="/notifications/read-all{{ page_query }}" hx-post="/notifications/read-all{{ page_query }}" hx-target="#notifications-page" hx-swap="outerHTML" hx-disabled-elt="find button">
             <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
             <button type="submit" class="secondary outline">Đánh dấu tất cả đã đọc</button>
           </form>
@@ -41,7 +41,7 @@
                 <a href="{{ item.link }}">Xem chi tiết <img src="/static/figma/personal/right.svg" alt=""></a>
               {% endif %}
               {% if not item.read %}
-                <form method="post" action="/notifications/{{ item.id }}/read" hx-post="/notifications/{{ item.id }}/read" hx-target="#notifications-page" hx-swap="outerHTML" hx-disabled-elt="find button">
+                <form method="post" action="/notifications/{{ item.id }}/read{{ page_query }}" hx-post="/notifications/{{ item.id }}/read{{ page_query }}" hx-target="#notifications-page" hx-swap="outerHTML" hx-disabled-elt="find button">
                   <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
                   <button type="submit" class="cq-notification-read">Đánh dấu đã đọc</button>
                 </form>
@@ -60,6 +60,14 @@
           <p>Lời nhắc và cập nhật sẽ xuất hiện tại đây.</p>
         {% endif %}
       </article>
+    {% endif %}
+    {% if on_older_page or older_url %}
+      <nav aria-label="Phân trang thông báo">
+        <ul>
+          {% if on_older_page %}<li><a href="{{ first_url }}">Trang đầu</a></li>{% endif %}
+          {% if older_url %}<li><a href="{{ older_url }}">Thông báo cũ hơn</a></li>{% endif %}
+        </ul>
+      </nav>
     {% endif %}
   </main>
 {% endmacro %}

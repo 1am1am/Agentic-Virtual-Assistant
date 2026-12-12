@@ -235,7 +235,7 @@ def _reply_link(
                         label for field, label in links.GROUPS.values() if getattr(link, field)
                     ]
                     groups = ", ".join(settings) if settings else "Chưa bật nhóm nào"
-                    status = settings_web.STATUS_VI.get(link.test_result, "")
+                    status = settings_web.STATUS_VI.get(links.test_attempt_status(db, link), "")
                     info = f"Đã liên kết CampusQuest. {groups}. {status}"
                     if not links.dm_ready(cfg):
                         info += " Tính năng gửi DM đang tạm tắt."
