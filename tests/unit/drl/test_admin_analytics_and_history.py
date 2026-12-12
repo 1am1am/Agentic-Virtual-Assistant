@@ -312,9 +312,7 @@ def test_drl_score_history_links_to_activities_and_marks_superseded(
     monkeypatch.setattr(drl_web, "get_score_summary", lambda db, uid, tid: summary)
 
     monkeypatch.setattr(drl_web.profile_service, "get_term_by_id", lambda db, tid: None)
-    monkeypatch.setattr(
-        drl_web.profile_service, "list_academic_years", lambda db, year: ["2026-2027"]
-    )
+    monkeypatch.setattr(drl_web, "_dashboard_years", lambda request, db, uid: ["2026-2027"])
     dash_resp = client.get(f"/dashboard?term_id={term_id}")
     assert dash_resp.status_code == 200
     dash_soup = BeautifulSoup(dash_resp.text, "html.parser")

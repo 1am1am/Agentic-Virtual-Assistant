@@ -137,7 +137,7 @@ def _default_term_for(day: date) -> tuple[str, str, date, date]:
         )
     if day <= date(y, 6, 30):
         return f"{y - 1}-{y}-HK2", f"Học kỳ 2, năm học {y - 1}–{y}", date(y, 1, 16), date(y, 6, 30)
-    return f"{y - 1}-{y}-HK3", f"Học kỳ hè, năm học {y - 1}–{y}", date(y, 7, 1), date(y, 8, 31)
+    return f"{y - 1}-{y}-HK3", f"HK3, năm học {y - 1}–{y}", date(y, 7, 1), date(y, 8, 31)
 
 
 def _term_covering(db: Session, day: date) -> Term | None:
@@ -268,11 +268,20 @@ def get_or_create_term_by_period(db: Session, semester: str, academic_year: str)
     return _term_dto(db.scalars(select(Term).where(Term.code == code)).one())
 
 
-def list_academic_years(db: Session, base_year: int) -> list[str]:
-    """Return sorted academic year strings around ``base_year`` plus any seeded term years."""
-    years = {f"{y}-{y + 1}" for y in range(base_year - 5, base_year + 2)}
-    for term in db.scalars(select(Term)).all():
-        years.add(parse_term_code(term.code, term.start_date)[1])
+def list_academic_years(
+    db: Session, joined: date, today: date, saved_term_ids: list[UUID]
+) -> list[str]:
+    """Show the registration year through next school year, retaining imported history."""
+
+    def school_year(day: date) -> int:
+        return int(_default_term_for(day)[0].split("-", 1)[0])
+
+    current = school_year(today)
+    start = min(school_year(joined), current)
+    years = {f"{y}-{y + 1}" for y in range(start, current + 2)}
+    if saved_term_ids:
+        for term in db.scalars(select(Term).where(Term.id.in_(saved_term_ids))):
+            years.add(parse_term_code(term.code, term.start_date)[1])
     return sorted(years)
 
 

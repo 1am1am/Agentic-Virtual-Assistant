@@ -44,21 +44,24 @@ main.container.cq-landing {
   color: var(--cq-ink);
   stroke-width: 2;
 }
-.cq-landing-cta {
+.cq-landing-copy .cq-landing-cta, .cq-discovery-home-head .cq-discovery-home-browse {
   display: inline-flex;
+  width: fit-content;
   align-items: center;
-  justify-content: center;
-  min-block-size: var(--cq-tap);
-  padding-inline: var(--cq-s6);
-  border-radius: var(--cq-radius-pill);
-  background: var(--cq-ink);
-  color: var(--cq-surface);
-  font-size: clamp(.8125rem, 1.05vw, .9375rem);
+  gap: .65em;
+  min-height: var(--cq-tap);
+  color: var(--cq-action);
   font-weight: 600;
   text-decoration: none;
-  transition: background-color 180ms ease;
+  transition: color 220ms ease;
 }
-.cq-landing-cta:is(:hover, :focus-visible) { background: var(--cq-action-soft); color: var(--cq-surface); text-decoration: none; }
+.cq-landing-copy .cq-landing-cta { margin-top: .4rem; font-size: 1.32rem; font-weight: 700; }
+.cq-landing-cta::after, .cq-discovery-home-browse::after {
+  content: "→";
+  font: 1.45em/1 sans-serif;
+  transition: transform 280ms var(--cq-ease);
+}
+:is(.cq-landing-cta, .cq-discovery-home-browse):is(:hover, :focus-visible)::after { transform: translateX(.23em); }
 .cq-campus-photo { min-inline-size: 0; margin: 0; overflow: hidden; }
 .cq-campus-photo img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
 @media (min-width: 48rem) {
@@ -70,22 +73,6 @@ main.container.cq-landing {
   .site-stage:has(.cq-landing) { --cq-intro-width: min(calc(100% - 2 * var(--cq-s5)), 32rem); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .cq-landing-cta::after {
-    content: "";
-    inline-size: .46rem;
-    block-size: .46rem;
-    border-block-start: 1.5px solid;
-    border-inline-end: 1.5px solid;
-    margin-inline: -.46rem 0;
-    opacity: 0;
-    transform: translateX(-.25rem) rotate(45deg);
-    transition: margin 220ms var(--cq-ease), transform 220ms var(--cq-ease), opacity 150ms;
-  }
-  .cq-landing-cta:is(:hover, :focus-visible)::after {
-    opacity: 1;
-    margin-inline-start: .5rem;
-    transform: rotate(45deg);
-  }
   .cq-campus-photo img { transition: transform 650ms var(--cq-ease); }
   .cq-campus-photo:hover img { transform: scale(1.025); }
 }
@@ -99,7 +86,7 @@ main.cq-discovery-home .cq-discovery-home-head {
   margin-block-end: clamp(var(--cq-s6), 4vw, var(--cq-s12));
 }
 .cq-discovery-home-head h1 { margin: 0; }
-.cq-discovery-home-browse { min-block-size: var(--cq-tap); font-size: var(--cq-text-sm); font-weight: 500; }
+.cq-discovery-home-browse { font-size: 1.0625rem; }
 .cq-discovery-home-grid, .cq-discovery-home-links {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
@@ -143,7 +130,6 @@ main.cq-discovery-home .cq-discovery-home-head {
 }
 .cq-discovery-home-links { grid-column: 1 / -1; padding-block-start: var(--cq-s5); }
 .cq-discovery-home-link { gap: var(--cq-s4); text-decoration: none; min-block-size: 4rem; }
-.cq-discovery-home-link:hover strong { text-decoration: underline; text-underline-offset: .2em; }
 .cq-discovery-home-link-copy { display: grid; gap: var(--cq-s1); flex: 1; }
 .cq-discovery-home-link-copy strong { color: var(--cq-ink); font-size: var(--cq-text-md); }
 .cq-discovery-home-link-copy small { color: var(--cq-muted); font-size: var(--cq-text-xs); }
@@ -181,8 +167,6 @@ main.cq-discovery-home .cq-discovery-home-head {
 .cq-discovery-card-actions button[type="submit"] { margin: 0; padding: 0 var(--cq-s3); font-size: var(--cq-text-xs); }
 .cq-discovery-notices p { color: var(--cq-muted); font-size: var(--cq-text-sm); margin: 0; }
 
-.cq-landing-copy .cq-landing-cta { background: transparent; color: var(--cq-action); padding-inline: 0; }
-.cq-landing-copy .cq-landing-cta:hover { color: var(--cq-action-deep); text-decoration: underline; }
 .cq-landing-points li .cq-icon { background: var(--cq-accent-bg); color: var(--cq-action-deep); }
 .cq-discovery-home-head h1 { font-size: clamp(2rem,4vw,3.25rem); letter-spacing: -.04em; }
 .cq-discovery-home .cq-discovery-home-head { margin-bottom: var(--cq-s6); }

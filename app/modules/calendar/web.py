@@ -333,7 +333,8 @@ def calendar_month(
         "bounds": bounds,
         "active_layers": active_layers,
         "layer_options": [
-            (code, month_view.LAYER_LABELS_VI[code]) for code in month_view.LAYER_ORDER
+            (code, month_view.LAYER_LABELS_VI[code])
+            for code in ("tracked", "recommended", "all", "busy")
         ],
         "weekday_headers": list(
             zip(month_view.WEEKDAY_SHORT_VI, month_view.WEEKDAY_FULL_VI, strict=True)

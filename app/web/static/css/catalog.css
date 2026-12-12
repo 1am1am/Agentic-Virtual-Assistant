@@ -70,7 +70,7 @@
   color: var(--cq-ink);
 }
 .cq-detail-actions :is(.cq-register-link, #partial-slot-track-button button.outline) {
-  width: auto; padding-inline: 0; justify-self: start; text-decoration: underline;
+  width: auto; padding-inline: 0; justify-self: start; text-decoration: none;
   color: var(--cq-action); text-underline-offset: .3em;
 }
 .activity-facts-section > summary { min-block-size: var(--cq-tap); padding-block: var(--cq-s2); font-weight: 600; }
@@ -195,7 +195,7 @@
   min-block-size: var(--cq-tap);
   width: fit-content;
   color: var(--cq-ink);
-  text-decoration: underline;
+  text-decoration: none;
   transition: border-color var(--cq-dur) var(--cq-ease), background-color var(--cq-dur) var(--cq-ease);
 }
 .cq-detail-source-card:hover {
@@ -238,7 +238,7 @@ main.container.catalog-page, main.container:has(> .tracker-page) {
   border-radius: 0;
   background-color: transparent;
   color: var(--cq-ink);
-  transition: border-color 160ms ease, background-color 160ms ease;
+  transition: box-shadow 240ms ease, color 200ms ease;
 }
 .catalog-filters-details > summary {
   display: grid;
@@ -248,7 +248,8 @@ main.container.catalog-page, main.container:has(> .tracker-page) {
 }
 .catalog-filters-details > summary::after { content: none; }
 .catalog-filters-details > summary::-webkit-details-marker { display: none; }
-.catalog-filters-details .cq-nav-icon-filter { inline-size: 1.3rem; block-size: 1.3rem; }
+.catalog-filters-details .cq-nav-icon-filter { inline-size: 1.3rem; block-size: 1.3rem; transition: transform 220ms ease; }
+.catalog-filters-details[open] .cq-nav-icon-filter { transform: scale(1.08); }
 .catalog-quick-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
@@ -327,7 +328,7 @@ main.container.catalog-page, main.container:has(> .tracker-page) {
   inline-size: min(100%, 38rem);
   max-block-size: min(calc(100dvh - var(--cq-header-h) - 6rem), 40rem);
   margin: 0;
-  border-radius: var(--cq-radius-card);
+  border-radius: .875rem;
   background: var(--cq-surface);
   box-shadow: var(--cq-shadow-menu);
 }
@@ -374,7 +375,6 @@ main.container.catalog-page, main.container:has(> .tracker-page) {
 }
 .catalog-filter-form .filter-actions > :is(button, a) { margin: 0; width: auto; font-size: var(--cq-text-sm); }
 .catalog-filter-form .filter-actions > a.secondary.outline { display: inline-flex; align-items: center; border: 0; background: transparent; padding: 0 var(--cq-s2); }
-.catalog-filter-form .filter-actions > a:hover { text-decoration: underline; }
 @media (max-width: 29rem) {
   .catalog-filter-form .grid { grid-template-columns: minmax(0, 1fr); }
   .catalog-filter-form .checkbox-group label { min-block-size: var(--cq-tap); }
@@ -462,7 +462,6 @@ main.container.catalog-page, main.container:has(> .tracker-page) {
 .activity-card:has(.activity-title a:focus-visible, .activity-card__cover-link:hover, .activity-title a:hover) .activity-title a {
   color: var(--cq-action);
 }
-.activity-card .activity-title a:hover { text-decoration: none; }
 .activity-card__place, .activity-card__deadline { margin: 0; color: var(--cq-muted); font-size: var(--cq-text-xs); }
 .activity-card__deadline { color: var(--cq-warning-ink); }
 .cq-bookmark-wrap { position: absolute; inset: 0 -.6rem auto auto; }
@@ -489,17 +488,12 @@ main.container.catalog-page, main.container:has(> .tracker-page) {
 .cq-bookmark-wrap:has(.cq-field-error) { position: static; flex-basis: 100%; }
 .cq-bookmark-wrap .cq-field-error { margin: 0; font-size: var(--cq-text-sm); }
 @media (prefers-reduced-motion: no-preference) {
-  .catalog-filters-details[open] .catalog-filter-form { animation: reveal-filters 180ms var(--cq-ease); }
   .htmx-added .is-tracked .cq-icon { animation: save-bookmark 280ms var(--cq-ease); }
   .cq-bookmark-btn:hover .cq-icon { transform: translateY(-2px); }
   .activity-card:has(.activity-title a:focus-visible) .activity-card__cover img { transform: scale(1.035); }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .activity-card:has(.activity-title a:hover, .activity-card__cover-link:hover) .activity-card__cover img { transform: scale(1.035); }
-}
-@keyframes reveal-filters {
-  from { opacity: 0; transform: translateY(-5px); }
-  to { opacity: 1; transform: translateY(0); }
 }
 @keyframes save-bookmark {
   from { transform: scale(.75); }

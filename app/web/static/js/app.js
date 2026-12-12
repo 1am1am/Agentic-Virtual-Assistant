@@ -206,14 +206,18 @@
         const form = document.querySelector(action.hash);
         const expanded = form.id === id;
         form.classList.toggle("is-open", expanded);
+        form.inert = !expanded;
         action.setAttribute("aria-expanded", String(expanded));
         action.setAttribute("aria-controls", form.id);
       }
       if (id) tools.dataset.editor = id;
       else delete tools.dataset.editor;
     }
-    showEditor();
-    for (const link of [...actions, tools.querySelector(".cq-score-close")]) {
+    function syncEditor() {
+      showEditor(document.querySelector(":target")?.closest(".cq-score-tool")?.id);
+    }
+    syncEditor();
+    for (const link of [...actions, ...tools.querySelectorAll(".cq-score-close")]) {
       link.addEventListener("click", event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
@@ -229,7 +233,7 @@
         }
       });
     }
-    window.addEventListener("hashchange", () => showEditor());
+    window.addEventListener("hashchange", syncEditor);
   }
 
   const tracker = document.querySelector(".tracker-page");

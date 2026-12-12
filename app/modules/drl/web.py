@@ -32,6 +32,7 @@ from app.modules.drl.scores import (
     get_admin_drl_confirmation_stats,
     get_score_summary,
     list_score_entries,
+    score_term_ids,
     set_target,
     update_score_entry,
 )
@@ -39,7 +40,7 @@ from app.modules.drl.scores import (
 _SEMESTER_OPTIONS: list[tuple[str, str]] = [
     ("HK1", "Học kỳ 1"),
     ("HK2", "Học kỳ 2"),
-    ("HK3", "Học kỳ hè"),
+    ("HK3", "HK3"),
 ]
 
 router = APIRouter(tags=["drl"])
@@ -253,16 +254,23 @@ def drl_panel_partial(
     )
 
 
+def _dashboard_years(request: Request, db: Session, user_id: UUID) -> list[str]:
+    today = timeutil.to_local(timeutil.now()).date()
+    created_at = getattr(request.state, "account_created_at", None)
+    joined = timeutil.to_local(created_at).date() if created_at else today
+    return profile_service.list_academic_years(db, joined, today, score_term_ids(db, user_id))
+
+
 @router.post("/dashboard/term")
 def select_dashboard_term(
+    request: Request,
     semester: str = Form(...),
     academic_year: str = Form(...),
     _user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> RedirectResponse:
     """Open a score ledger without changing the active semester for other pages."""
-    today = timeutil.to_local(timeutil.now()).date()
-    if academic_year not in profile_service.list_academic_years(db, today.year):
+    if academic_year not in _dashboard_years(request, db, _user.id):
         raise ValidationError("Hãy chọn một năm học trong danh sách.")
     term = profile_service.get_or_create_term_by_period(db, semester, academic_year)
     return RedirectResponse(f"/dashboard?term_id={term.id}", status_code=303)
@@ -293,7 +301,9 @@ def drl_dashboard(
         getattr(term_dto, "code", "") or "",
         fallback_day=term_dto.start_date if term_dto else today,
     )
-    academic_year_options = profile_service.list_academic_years(db, today.year)
+    academic_year_options = _dashboard_years(request, db, user.id)
+    if term_dto and selected_academic_year not in academic_year_options:
+        raise ValidationError("Hãy chọn một năm học trong danh sách.")
 
     reg = _get_active_regulation(db)
     summary: ScoreSummary | None = None

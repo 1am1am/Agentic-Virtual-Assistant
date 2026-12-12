@@ -46,7 +46,18 @@ def test_ledger_switch_preserves_current_term_and_reuses_history(db, clock) -> N
     assert summer.start_date == date(2026, 7, 1)
     assert service.parse_term_code(past.code) == ("HK2", "2025-2026")
     assert service.parse_term_code("custom", summer.start_date) == ("HK3", "2025-2026")
-    assert "2025-2026" in service.list_academic_years(db, 2035)
+    joined = date(2026, 9, 1)
+    assert service.list_academic_years(db, joined, joined, []) == ["2026-2027", "2027-2028"]
+    assert service.list_academic_years(db, joined, date(2027, 8, 31), [past.id]) == [
+        "2025-2026",
+        "2026-2027",
+        "2027-2028",
+    ]
+    assert service.list_academic_years(db, joined, date(2027, 9, 1), []) == [
+        "2026-2027",
+        "2027-2028",
+        "2028-2029",
+    ]
     with pytest.raises(ValidationError):
         service.get_or_create_term_by_period(db, "HK1", "2025-2027")
     with pytest.raises(ValidationError):

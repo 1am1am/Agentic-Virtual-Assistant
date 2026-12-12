@@ -86,7 +86,7 @@
         <div class="source-tray__title-wrap">
           <div>
             <h2 id="source-{{ snap.code }}">{{ snap.name }}</h2>
-            <p class="source-tray__checked" title="Kiểm tra lúc {{ snap.checked_at|vn_datetime }}">Cập nhật <time datetime="{{ snap.checked_at.isoformat() }}">{{ snap.checked_at|vn_datetime }}</time></p>
+            <p class="source-tray__checked" title="Kiểm tra lúc {{ snap.checked_at|vn_datetime }}">Cập nhật <time datetime="{{ snap.checked_at.isoformat() }}">{{ (snap.checked_at|vn_datetime).split(', ', 1)[-1] }}</time></p>
           </div>
         </div>
         <div class="source-tray__status">

@@ -1,5 +1,6 @@
 {# Catalog list page with search filters | Owner: M6 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
+{% from "components/category_short.html" import short_category %}
 {% from "components/activity_card.html" import activity_card %}
 {% from "components/icon.html" import nav_icon %}
 
@@ -91,7 +92,7 @@
                 {% for cat_code, cat_label in category_options %}
                   <label for="cat-{{ cat_code }}">
                     <input type="checkbox" id="cat-{{ cat_code }}" name="category_codes" value="{{ cat_code }}" {% if cat_code in selected_categories %}checked{% endif %}>
-                    {{ cat_label }}
+                    {{ short_category({'code': cat_code, 'name': cat_label}) }}
                   </label>
                 {% endfor %}
               </div>

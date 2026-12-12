@@ -1,6 +1,6 @@
 /* The same navigation stays available on every admin page, including small screens. */
 .admin-shell {
-  width: min(calc(100% - 2 * var(--cq-gallery-gutter)), 79rem);
+  width: min(calc(100% - 2 * var(--cq-gallery-gutter)), max(79rem, 88vw));
   margin-inline: auto;
   padding-block: var(--cq-s3) var(--cq-s8);
 }
@@ -19,8 +19,8 @@
   border-radius: var(--cq-radius); color: var(--cq-ink);
   transition: background-color var(--cq-dur) ease;
 }
-.cq-admin-rail nav a:hover { color: var(--cq-action-deep); text-decoration: underline; }
-.cq-admin-rail nav a[aria-current] { color: var(--cq-action); font-weight: 600; text-decoration: underline; text-underline-offset: .55em; text-decoration-thickness: 2px; }
+.cq-admin-rail nav a:hover { color: var(--cq-action-deep); text-decoration: none; }
+.cq-admin-rail nav a[aria-current] { color: var(--cq-action); font-weight: 600; text-decoration: none; text-underline-offset: .55em; text-decoration-thickness: 2px; }
 .admin-shell main.container > header.cq-page-head { margin-bottom: var(--cq-s2); }
 .admin-shell main.container > header.cq-page-head p { font-size: var(--cq-text-sm); color: var(--cq-muted); }
 .cq-admin-home > *, .cq-admin-workspace > *, .cq-admin-chart-panel, .cq-admin-filters > * { min-width: 0; }
@@ -403,7 +403,7 @@
 }
 .cq-admin-view-btn.is-active,
 .cq-admin-view-btn.is-active:hover {
-  color: var(--cq-action); font-weight: 600; text-decoration: underline; text-underline-offset: .5em;
+  color: var(--cq-action); font-weight: 600; text-decoration: none; text-underline-offset: .5em;
 }
 
 .cq-admin-bulk-bar {
@@ -432,7 +432,7 @@
   color: var(--cq-action);
   font-size: var(--cq-text-sm);
   font-weight: 500;
-  text-decoration: underline;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -557,7 +557,6 @@
   border: 1px solid var(--cq-rule);
 }
 .cq-compact-title { font-weight: 600; color: var(--cq-ink); text-decoration: none; }
-.cq-compact-title:hover { text-decoration: underline; }
 .cq-compact-sub { font-size: .78rem; color: var(--cq-muted); margin-block-start: .15rem; }
 .cq-compact-badges { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; }
 .cq-compact-badges > *,
@@ -592,7 +591,6 @@
   text-decoration: none;
 }
 .cq-btn-compact-link { color: var(--cq-action); }
-.cq-btn-compact-link:hover { text-decoration: underline; }
 @media (min-width: 52rem) {
   .cq-admin-summary--analytics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .cq-admin-charts { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
@@ -633,7 +631,7 @@
 }
 .cq-admin-card > :is(header,footer) { padding: 0; margin: 0; border: 0; background: transparent; }
 .cq-admin-card h2 a { color: var(--cq-ink); text-decoration: none; }
-.cq-admin-card h2 a:hover { color: var(--cq-action); text-decoration: underline; }
+.cq-admin-card h2 a:hover { color: var(--cq-action); text-decoration: none; }
 .cq-admin-card p, .cq-admin-edit p, .cq-admin-detail-grid p { font-size: var(--cq-text-sm); }
 .cq-admin-detail-grid > .cq-panel, .cq-admin-edit { padding: var(--cq-s4) 0; }
 .cq-admin-facts dt { color: var(--cq-muted); }

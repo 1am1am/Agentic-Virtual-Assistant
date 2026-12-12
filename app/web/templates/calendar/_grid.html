@@ -52,15 +52,15 @@
                       data-calendar-day="{{ cell.day_iso }}">
                 <span class="cq-cal-day-num"><span class="cq-cal-day-weekday">{{ cell.weekday_full_vi }}, </span>{{ cell.day_num }}<span class="cq-cal-day-month-mobile"> tháng {{ cell.date.month }}</span></span>
                 {% if cell.pills.total_count %}
-                  <span class="cq-cal-date-dot{% if cell.pills.visible[0].kind == 'busy' %} is-busy{% endif %}" aria-hidden="true"></span>
+                  <span class="cq-cal-date-dot {{ cell.pills.visible[0].color_class }}" aria-hidden="true"></span>
                   <span class="visually-hidden">{{ cell.pills.total_count }} mục</span>
                 {% endif %}
               </button>
               <template data-calendar-day-details="{{ cell.day_iso }}">
                 <h2>{{ cell.weekday_full_vi }}, {{ cell.day_num }} tháng {{ cell.date.month }}</h2>
                 {% for item in cell.pills.visible %}
-                  <div class="cq-cal-selection-item">
-                    <p>{{ item.time_range_label }}</p>
+                  <div class="cq-cal-selection-item {{ item.color_class }}">
+                    <p>{{ item.time_range_label }} · {{ item.layer_label }}</p>
                     <strong>{{ item.title }}</strong>
                     {% if item.kind == "activity" %}
                       <a href="/activities/{{ item.activity_id }}"

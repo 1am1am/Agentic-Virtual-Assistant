@@ -32,9 +32,9 @@
       </div>
       {% if summary %}
       <div class="cq-drl-head-actions">
-        <a href="#edit-score">Nhập điểm</a>
-        <a href="#edit-target">Sửa mục tiêu</a>
-        <a href="/regulation">Quy định ĐRL</a>
+        <a href="#edit-score"><span class="cq-line">Nhập điểm</span></a>
+        <a href="#edit-target"><span class="cq-line">Sửa mục tiêu</span></a>
+        <a href="/regulation"><span class="cq-line">Quy định ĐRL</span></a>
       </div>
       {% endif %}
     </div>
@@ -44,23 +44,27 @@
     {% elif summary %}
       <section class="cq-score-tools" aria-label="Cập nhật điểm và mục tiêu">
         <div id="edit-target" class="cq-score-tool" tabindex="-1">
-          {% with target_total=summary.target_total, saved=false, error_vi=none %}
-            {% include "components/target_form.html" %}
-          {% endwith %}
+          <div>
+            {% with target_total=summary.target_total, saved=false, error_vi=none %}
+              {% include "components/target_form.html" %}
+            {% endwith %}
+            <a href="#score-overview" class="cq-score-close">Đóng</a>
+          </div>
         </div>
         <div id="edit-score" class="cq-score-tool" tabindex="-1">
-          {% include "components/score_form.html" %}
+          <div>
+            {% include "components/score_form.html" %}
+            <a href="#score-overview" class="cq-score-close">Đóng</a>
+          </div>
         </div>
-        <a href="#score-overview" class="cq-score-close">Đóng</a>
       </section>
 
       <section class="cq-score-layout" aria-label="Tổng quan điểm ĐRL">
         <div class="cq-score-summary">
           <select id="score-tier" aria-label="Mức điểm hiển thị">
-            <option value="current" selected data-score="{{ '%g'|format(summary.total_current) }}" data-max="{{ summary.total_current }}" data-note="Bao gồm điểm bạn tự nhập.">Điểm hiện có</option>
+            <option value="current" selected data-score="{{ '%g'|format(summary.total_current) }}" data-max="{{ summary.total_current }}" data-note="Bao gồm điểm bạn tự nhập.">Hiện có</option>
             <option value="confirmed" data-score="{{ summary.total_confirmed | points }}" data-max="{{ summary.total_confirmed }}" data-note="Chỉ tính điểm đã xác nhận.">Đã xác nhận</option>
-            <option value="expected" aria-description="Gồm hoạt động đã tham gia" data-score="{{ score_range(summary.total_expected_min, summary.total_expected_max) }}" data-max="{{ summary.total_expected_max }}" data-note="Gồm hoạt động đã tham gia. Biểu đồ dùng mức cao nhất.">Dự kiến</option>
-            <option value="potential" data-score="{{ score_range(summary.total_potential_min, summary.total_potential_max) }}" data-max="{{ summary.total_potential_max }}" data-note="Gồm hoạt động đã lên lịch. Biểu đồ dùng mức cao nhất.">Tiềm năng</option>
+            <option value="expected" aria-description="Gồm hoạt động đã tham gia" data-score="{{ score_range(summary.total_expected_min, summary.total_expected_max) }}" data-max="{{ summary.total_expected_max }}" data-note="Tính thêm hoạt động đã tham gia, theo mức điểm cao nhất.">Dự kiến</option>
           </select>
           <div aria-live="polite">
             <p class="cq-score-number" data-score-value>{{ "%g"|format(summary.total_current) }} / 100</p>
@@ -86,8 +90,7 @@
                   data-max="{{ cat.max_points }}"
                   data-confirmed="{{ cat.confirmed }}"
                   data-current="{{ cat.current }}"
-                  data-expected="{{ cat.expected_max }}"
-                  data-potential="{{ cat.potential_max }}">
+                  data-expected="{{ cat.expected_max }}">
                 <div class="cq-drl-hbar-row">
                   <strong>{{ short_category(cat) }}</strong>
                   <span data-drl-hbar-pts>{{ cat.current | points }} / {{ cat.max_points | points }} đ</span>
@@ -103,8 +106,8 @@
       </section>
 
       <details class="cq-panel cq-drl-table-details">
-        <summary id="drl-category-title">Hoạt động đóng góp và bảng điểm</summary>
-        <p class="cq-ledger-note">Điểm hiện có gồm cả điểm tự nhập. Cột “Đã xác nhận” chỉ tính điểm bạn đã xác nhận.</p>
+        <summary id="drl-category-title"><span class="cq-line">Hoạt động đóng góp và bảng điểm</span></summary>
+        <p class="cq-ledger-note">“Hiện có” gồm cả điểm tự nhập. “Dự kiến” tính thêm hoạt động đã tham gia.</p>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Bảng chi tiết theo tiêu chí ĐRL">
         <table class="cq-drl-category-table" data-active-tier="current">
           <thead>
@@ -113,7 +116,6 @@
               <th data-tier-col="current" class="is-tier-col-active">Hiện có</th>
               <th data-tier-col="confirmed">Đã xác nhận</th>
               <th data-tier-col="expected">Dự kiến</th>
-              <th data-tier-col="potential">Tiềm năng</th>
               <th>Còn trống</th>
               <th>Tối đa</th>
             </tr>
@@ -140,8 +142,7 @@
                 <td data-tier-col="current" class="is-tier-col-active">{{ cat.current | points }}</td>
                 <td data-tier-col="confirmed">{{ cat.confirmed | points }}</td>
                 <td data-tier-col="expected">{{ cat.expected_min | points }}{% if cat.expected_max != cat.expected_min %}–{{ cat.expected_max | points }}{% endif %}</td>
-                <td data-tier-col="potential">{{ cat.potential_min | points }}{% if cat.potential_max != cat.potential_min %}–{{ cat.potential_max | points }}{% endif %}</td>
-                <td>{{ [cat.max_points - cat.potential_max, 0] | max | points }}</td>
+                <td>{{ [cat.max_points - cat.expected_max, 0] | max | points }}</td>
                 <td>{{ cat.max_points | points }}</td>
               </tr>
               {% for row in contributors %}
@@ -156,19 +157,17 @@
                     data-in-confirmed="{{ 'true' if in_confirmed else 'false' }}"
                     data-in-current="{{ 'true' if in_current else 'false' }}"
                     data-in-expected="{{ 'true' if in_expected else 'false' }}"
-                    data-in-potential="true"
                     hidden>
-                  <th scope="row" class="cq-cat-contrib-title-cell">
+                  <th scope="row" class="cq-cat-contrib-title-cell"><div>
                     {% if row.activity_id %}
                       <a href="/activities/{{ row.activity_id }}">{{ row.activity_title }}</a>
                     {% else %}
                       <span>{{ entry.note or "Nhập thủ công" }}</span>
                     {% endif %}
-                  </th>
-                  <td data-tier-col="current" class="cq-score-pts is-tier-col-active">{{ row.points_label if in_current else "—" }}</td>
-                  <td data-tier-col="confirmed" class="cq-score-pts">{{ row.points_label if in_confirmed else "—" }}</td>
-                  <td data-tier-col="expected" class="cq-score-pts">{{ row.points_label if in_expected else "—" }}</td>
-                  <td data-tier-col="potential" class="cq-score-pts">{{ row.points_label }}</td>
+                  </div></th>
+                  <td data-tier-col="current" class="cq-score-pts is-tier-col-active"><div>{{ row.points_label if in_current else "—" }}</div></td>
+                  <td data-tier-col="confirmed" class="cq-score-pts"><div>{{ row.points_label if in_confirmed else "—" }}</div></td>
+                  <td data-tier-col="expected" class="cq-score-pts"><div>{{ row.points_label if in_expected else "—" }}</div></td>
                   <td></td>
                   <td></td>
                 </tr>
@@ -201,8 +200,7 @@
     var TIER_LABELS = {
       confirmed: 'Đã xác nhận',
       current: 'Hiện có',
-      expected: 'Dự kiến',
-      potential: 'Tiềm năng'
+      expected: 'Dự kiến'
     };
     var tierSelect = document.getElementById('score-tier');
     var summaryBox = document.querySelector('.cq-score-summary');
@@ -230,7 +228,7 @@
       if (summary) {
         summary.textContent = matchCount + ' hoạt động / nguồn đóng góp (' + tierLabel + ')';
       }
-      btn.disabled = matchCount === 0;
+      btn.hidden = matchCount === 0;
     }
 
     function selectTier(tier, autoOpen) {
@@ -243,7 +241,7 @@
         var amount = Number(option.dataset.max);
         var gap = Math.max(0, meter.max - amount);
         meter.value = Math.min(meter.max, amount);
-        var estimate = tier === 'expected' || tier === 'potential';
+        var estimate = tier === 'expected';
         summaryBox.querySelector('[data-score-gap]').textContent = gap > 0
           ? (estimate ? 'Thiếu ít nhất ' : 'Thiếu ') + fmtPts(gap) + ' đ'
           : (estimate ? 'Có thể đạt mục tiêu' : 'Đạt mục tiêu');
@@ -269,7 +267,7 @@
       });
       toggles.forEach(function (btn) {
         var code = btn.getAttribute('data-cat-toggle');
-        if (autoOpen && tier !== 'potential') {
+        if (autoOpen) {
           var attr = 'data-in-' + tier;
           var hasMatch = contribRows.some(function (r) {
             return r.getAttribute('data-cat-group') === code && r.getAttribute(attr) === 'true';

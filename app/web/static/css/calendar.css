@@ -1,4 +1,4 @@
-/* Month view and event dialogs use the same category accents as the ĐRL dashboard. */
+/* The event, day detail and filter share one color per calendar layer. */
 
 :root {
   --cq-cal-c1-bg: color-mix(in srgb, var(--cq-cat-c1) 16%, var(--cq-surface));
@@ -16,12 +16,12 @@
   --cq-cal-c5-bg: color-mix(in srgb, var(--cq-cat-c5) 10%, var(--cq-surface));
   --cq-cal-c5-edge: var(--cq-cat-c5);
   --cq-cal-c5-ink: var(--cq-ink);
-  --cq-cal-busy-bg: var(--cq-offwhite);
-  --cq-cal-busy-edge: var(--cq-sand);
-  --cq-cal-busy-ink: var(--cq-ink-2);
-  --cq-cal-tracked-edge: var(--cq-sage);
-  --cq-cal-rec-edge: var(--cq-gray);
-  --cq-cal-all-edge: var(--cq-rule-strong);
+  --cq-cal-tracked-edge: #288260;
+  --cq-cal-rec-edge: #6187b6;
+  --cq-cal-rec-ink: #31577f;
+  --cq-cal-all-edge: #84898e;
+  --cq-cal-busy-edge: #bb9870;
+  --cq-cal-busy-ink: #705233;
   --cq-cal-modal-backdrop: rgb(26 26 26 / .4);
 }
 
@@ -240,10 +240,37 @@ main.cq-calendar-final > .cq-cal-page-head:first-child { margin: 0; }
 .cq-cal-pill--c3 { --cq-pill-bg: var(--cq-cal-c3-bg); --cq-pill-edge: var(--cq-cal-c3-edge); --cq-pill-ink: var(--cq-cal-c3-ink); }
 .cq-cal-pill--c4 { --cq-pill-bg: var(--cq-cal-c4-bg); --cq-pill-edge: var(--cq-cal-c4-edge); --cq-pill-ink: var(--cq-cal-c4-ink); }
 .cq-cal-pill--c5 { --cq-pill-bg: var(--cq-cal-c5-bg); --cq-pill-edge: var(--cq-cal-c5-edge); --cq-pill-ink: var(--cq-cal-c5-ink); }
-.cq-cal-pill--busy { --cq-pill-bg: var(--cq-cal-busy-bg); --cq-pill-edge: var(--cq-cal-busy-edge); --cq-pill-ink: var(--cq-cal-busy-ink); }
-.cq-cal-pill--tracked { --cq-pill-bg: var(--cq-success-bg); --cq-pill-edge: var(--cq-cal-tracked-edge); --cq-pill-ink: var(--cq-success-ink); }
-.cq-cal-pill--recommended { --cq-pill-bg: var(--cq-info-bg); --cq-pill-edge: var(--cq-cal-rec-edge); --cq-pill-ink: var(--cq-info-ink); }
-.cq-cal-pill--all { --cq-pill-bg: var(--cq-paper-2); --cq-pill-edge: var(--cq-cal-all-edge); --cq-pill-ink: var(--cq-ink-2); }
+/* Keep these colors independent of the event's training score category. */
+.cq-cal-pill--tracked, .cq-cal-filter-chip--tracked {
+  --cq-pill-bg: var(--cq-mint);
+  --cq-pill-edge: var(--cq-cal-tracked-edge);
+  --cq-pill-ink: var(--cq-success-ink);
+}
+.cq-cal-pill--recommended, .cq-cal-filter-chip--recommended {
+  --cq-pill-bg: color-mix(in srgb, var(--cq-cal-rec-edge) 16%, var(--cq-surface));
+  --cq-pill-edge: var(--cq-cal-rec-edge);
+  --cq-pill-ink: var(--cq-cal-rec-ink);
+}
+.cq-cal-pill--all, .cq-cal-filter-chip--all {
+  --cq-pill-bg: color-mix(in srgb, var(--cq-cal-all-edge) 15%, var(--cq-surface));
+  --cq-pill-edge: var(--cq-cal-all-edge);
+  --cq-pill-ink: var(--cq-ink-2);
+}
+.cq-cal-pill--busy, .cq-cal-filter-chip--busy {
+  --cq-pill-bg: color-mix(in srgb, var(--cq-sand) 45%, var(--cq-surface));
+  --cq-pill-edge: var(--cq-cal-busy-edge);
+  --cq-pill-ink: var(--cq-cal-busy-ink);
+}
+.cq-cal-filter-chip input[type="checkbox"] {
+  border-color: var(--cq-pill-edge);
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+.cq-cal-filter-chip input[type="checkbox"]:checked {
+  background-color: color-mix(in srgb, var(--cq-pill-edge) 76%, var(--cq-pill-ink));
+  border-color: transparent;
+}
+.cq-cal-filter-chip span { transition: color 180ms ease; }
+.cq-cal-filter-chip:hover span { color: var(--cq-pill-ink); }
 
 .cq-cal-cat-badge {
   background: var(--cq-pill-bg, var(--cq-surface));

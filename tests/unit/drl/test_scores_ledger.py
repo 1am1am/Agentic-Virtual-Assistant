@@ -221,7 +221,7 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
     client = TestClient(test_app)
 
     monkeypatch.setattr(web.profile_service, "get_term_by_id", lambda db, term_id: None)
-    monkeypatch.setattr(web.profile_service, "list_academic_years", lambda db, year: ["2026-2027"])
+    monkeypatch.setattr(web, "_dashboard_years", lambda request, db, uid: ["2026-2027"])
     dash = client.get(f"/dashboard?term_id={tid}")
     assert dash.status_code == 200
     assert 'action="/dashboard/term"' in dash.text
@@ -229,7 +229,11 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
     assert 'data-tier-col="current" class="is-tier-col-active"' in dash.text
     assert "Đã xác nhận" in dash.text
     assert "Tự nhập" in dash.text
-    assert "Tiềm năng" in dash.text
+    assert "Tiềm năng" not in dash.text
+    assert "Điểm hiện có" not in dash.text
+    assert 'data-tier-col="potential"' not in dash.text
+    assert ">Hiện có</option>" in dash.text
+    assert ">Dự kiến</option>" in dash.text
     assert "Hoạt động CT-XH" in dash.text
     assert "<td>C3</td>" not in dash.text
 
@@ -286,4 +290,4 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
 
     dash_default = client.get("/dashboard")
     assert dash_default.status_code == 200
-    assert "Tiềm năng" in dash_default.text
+    assert "Dự kiến" in dash_default.text

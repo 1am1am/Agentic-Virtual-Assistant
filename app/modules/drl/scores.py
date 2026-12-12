@@ -35,6 +35,13 @@ from app.models.drl_eval import DrlAwardOption, DrlEvaluation, ScoreEntry, TermT
 from app.modules.drl.evaluation import _row_to_evaluation_dto
 
 
+def score_term_ids(db: Session, user_id: UUID) -> list[UUID]:
+    """Only this student's saved terms may extend the dashboard history."""
+    entries = select(ScoreEntry.term_id).where(ScoreEntry.user_id == user_id)
+    targets = select(TermTarget.term_id).where(TermTarget.user_id == user_id)
+    return list(db.scalars(entries.union(targets)))
+
+
 def _to_float(value: object) -> float:
     return round(float(value), 2)  # type: ignore[arg-type]
 
