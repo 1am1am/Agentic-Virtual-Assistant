@@ -445,7 +445,7 @@ def test_extras_useful_gain_range_and_precision_zero(
     extras1 = ActivityCardExtras(useful_gain=ug1)
     html1 = _render_activity_card(env, act, extras=extras1)
     assert "+2.0–5.0" in html1
-    assert "ĐRL" in html1
+    assert "+2.0–5.0 điểm" in html1
     assert "(Ước tính)" in html1
     assert "Cần kiểm tra" in html1
 
@@ -462,7 +462,7 @@ def test_extras_useful_gain_range_and_precision_zero(
     extras3 = ActivityCardExtras(useful_gain=ug3)
     html3 = _render_activity_card(env, act, extras=extras3)
     assert "+0.0" in html3
-    assert "ĐRL" in html3
+    assert "+0.0 điểm" in html3
 
 
 def test_extras_conflict_renders_message_without_uuid_leak(

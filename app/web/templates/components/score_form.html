@@ -14,7 +14,7 @@
         Tiêu chí
         <select name="category_code" required>
           {% for cat in categories %}
-            <option value="{{ cat.code }}"{% if selected_category_code == cat.code %} selected{% endif %}>{{ cat.code }} · {{ short_category(cat, plain=true) }} · {{ "%g"|format(cat.max_points) }} đ</option>
+            <option value="{{ cat.code }}"{% if selected_category_code == cat.code %} selected{% endif %}>{{ cat.code }} · {{ short_category(cat, plain=true) }} · {{ "%g"|format(cat.max_points) }} điểm</option>
           {% endfor %}
         </select>
       </label>
@@ -42,8 +42,8 @@
   </form>
 
   {% if history_rows is defined and history_rows %}
-    <h3 id="score-history" class="cq-score-history-title">Lịch sử nhận điểm ĐRL</h3>
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Lịch sử nhận điểm ĐRL">
+    <h3 id="score-history" class="cq-score-history-title">Lịch sử nhận điểm rèn luyện</h3>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Lịch sử nhận điểm rèn luyện">
     <table class="cq-score-history-table">
       <thead>
         <tr>
@@ -139,6 +139,6 @@
 </div>
 {% if include_target %}
   <hr>
-  <h3>Mục tiêu ĐRL học kỳ</h3>
+  <h3>Mục tiêu điểm rèn luyện học kỳ</h3>
   {% include "components/target_form.html" %}
 {% endif %}

@@ -1,0 +1,10 @@
+{# The activity page already shows schedule, eligibility and scoring in separate sections. #}
+{% macro notices(item, detail=false) %}
+  {% for warning in item.warnings_vi %}
+    {% set score_note = warning.startswith(('Điểm ĐRL là ước tính', 'Chưa có đánh giá ĐRL', 'Mức điểm ĐRL có biên độ')) %}
+    {% set repeated = warning.startswith(('Trùng lịch', 'Trùng một phần', 'Chưa xác định chắc chắn điều kiện', 'Chưa rõ thời gian', 'Chưa rõ giờ')) or warning == item.conflict.message_vi %}
+    {% if not score_note and not (detail and repeated) %}
+    <p class="cq-discovery-warning-copy">{{ warning | replace('điểm ĐRL','điểm rèn luyện') | replace('ĐRL', 'điểm rèn luyện') }}</p>
+    {% endif %}
+  {% endfor %}
+{% endmacro %}

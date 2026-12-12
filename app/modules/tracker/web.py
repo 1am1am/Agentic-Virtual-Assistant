@@ -98,6 +98,8 @@ def _item(
         activity = None
     context: dict[str, object] = {
         "p": p,
+        "details_open": True,
+        "sync_enabled": calendar_service.is_event_sync_active(db, user.id),
         "activity": activity,
         "error": error,
         "evidence_items": evidence.list_evidence(db, user.id, p.id),
@@ -121,6 +123,7 @@ def tracker_page(
     ]
     context: dict[str, object] = {
         "groups": groups,
+        "sync_enabled": calendar_service.is_event_sync_active(db, user.id),
         "activities": activities,
         "evidence": {p.id: evidence.list_evidence(db, user.id, p.id) for p in items},
     }
@@ -134,6 +137,7 @@ def track(
     activity_id: UUID,
     variant: str | None = Query(default=None),
     remove: bool = Form(default=False),
+    expected_status: ParticipationStatus = Form(default=ParticipationStatus.INTERESTED),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db, scope="function"),
 ) -> Response:
@@ -145,7 +149,7 @@ def track(
     )
     try:
         if remove:
-            service.remove_bookmark(db, user.id, activity_id)
+            service.remove_bookmark(db, user.id, activity_id, expected_status=expected_status)
             participation = None
         else:
             participation = service.track(db, user.id, activity_id)

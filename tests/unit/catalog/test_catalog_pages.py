@@ -610,8 +610,8 @@ def test_catalog_list_template_m5_availability_toggle(jinja_env: jinja2.Environm
         m5_available=False,
     )
     rendered_no_m5 = template.render(**ctx_no_m5)
-    assert "Tiêu chí ĐRL</legend>" not in rendered_no_m5
-    assert "Căn cứ ĐRL</legend>" not in rendered_no_m5
+    assert "Tiêu chí điểm rèn luyện</legend>" not in rendered_no_m5
+    assert "Căn cứ điểm rèn luyện</legend>" not in rendered_no_m5
 
     # When m5_available is True: category and basis controls ARE present
     ctx_m5 = build_catalog_list_context(
@@ -622,8 +622,8 @@ def test_catalog_list_template_m5_availability_toggle(jinja_env: jinja2.Environm
         m5_available=True,
     )
     rendered_m5 = template.render(**ctx_m5)
-    assert "Tiêu chí ĐRL</legend>" in rendered_m5
-    assert "Căn cứ ĐRL</legend>" in rendered_m5
+    assert "Tiêu chí điểm rèn luyện</legend>" in rendered_m5
+    assert "Căn cứ điểm rèn luyện</legend>" in rendered_m5
     assert 'name="category_codes" value="tc1"' in rendered_m5
     assert 'name="bases" value="explicit"' in rendered_m5
 

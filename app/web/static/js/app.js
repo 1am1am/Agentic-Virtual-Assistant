@@ -407,7 +407,7 @@
     const card = bookmark?.closest(".cq-participation");
     if (card && bookmark.querySelector("button")) {
       const removed = !bookmark.querySelector(".is-tracked");
-      card.querySelector(".cq-tracker-body").hidden = removed;
+      card.querySelector(".cq-plan-details").hidden = removed;
       card.classList.toggle("is-removed", removed);
     }
     if (document.activeElement === body) {
@@ -415,8 +415,11 @@
     }
   });
 
-  catalogFilters?.addEventListener("focusout", event => {
-    if (event.relatedTarget && !catalogFilters.contains(event.relatedTarget)) catalogFilters.open = false;
+  // Clicking a label briefly focuses the enclosing #content before its input.
+  // Close on focus moving to another control, not on this intermediate step.
+  document.addEventListener("focusin", event => {
+    if (catalogFilters?.open && !catalogFilters.contains(event.target) &&
+        !event.target.contains(catalogFilters)) catalogFilters.open = false;
   });
 
   body.addEventListener("keydown", event => {

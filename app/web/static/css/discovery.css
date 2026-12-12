@@ -6,9 +6,7 @@ main.container.cq-landing {
   padding-block: var(--cq-s10);
 }
 .site-stage:has(.cq-landing) .site-footer {
-  width: var(--cq-intro-width);
-  max-inline-size: none;
-  padding-block: var(--cq-s3) var(--cq-s1);
+  padding-block: var(--cq-s4) var(--cq-s6);
 }
 .cq-landing-intro {
   display: grid;

@@ -105,6 +105,14 @@ def cards(page: BeautifulSoup) -> list[Tag]:
     return page.select("ul.source-cards > li.source-card")
 
 
+def test_status_tabs_show_only_pending_and_processed_totals() -> None:
+    page = soup(mixed_page())
+    tabs = page.select("[data-source-tab]")
+    assert [tab.get_text(strip=False) for tab in tabs] == ["Chưa xử lý (2)", "Đã xử lý (2)"]
+    assert [tab["aria-pressed"] for tab in tabs] == ["true", "false"]
+    assert not page.select(".source-done-details")
+
+
 def test_each_open_link_is_one_card_with_exactly_one_post_form() -> None:
     page = soup(mixed_page())
     found = cards(page)
@@ -197,7 +205,7 @@ def test_a_source_with_only_processed_links_says_so_instead_of_an_empty_grid() -
     )
     page = soup(html)
     assert cards(page) == []
-    assert "Tất cả bài mới của nguồn này đã được xử lý." in html
+    assert page.select_one('[data-source-tab="todo"] [data-count]').text == "0"
     assert len(page.select("ul.source-done > li")) == 1
 
 

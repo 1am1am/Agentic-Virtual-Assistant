@@ -171,16 +171,14 @@ def _after_change(
 
 
 def is_removed_bookmark(p: ParticipationDTO) -> bool:
-    """Only a withdrawn quick save can be restored without changing a participation plan."""
-    return p.status == PS.WITHDRAWN and _was_interested(p.status_history)
+    """A withdrawn activity stays in the history but is no longer a bookmark."""
+    return p.status == PS.WITHDRAWN
 
 
-def _was_interested(history: list[StatusHistoryEntry]) -> bool:
-    return len(history) >= 2 and history[-2].status == PS.INTERESTED
-
-
-def remove_bookmark(db: Session, user_id: UUID, activity_id: UUID) -> None:
-    """Withdraw only a quick save, even if another tab changed the plan."""
+def remove_bookmark(
+    db: Session, user_id: UUID, activity_id: UUID, *, expected_status: PS = PS.INTERESTED
+) -> None:
+    """Only withdraw the active state displayed when the bookmark was clicked."""
     row = db.scalars(
         select(Participation)
         .where(Participation.user_id == user_id, Participation.activity_id == activity_id)
@@ -188,9 +186,9 @@ def remove_bookmark(db: Session, user_id: UUID, activity_id: UUID) -> None:
     ).first()
     if row is None or row.status == PS.WITHDRAWN:
         return
-    if row.status != PS.INTERESTED:
+    if row.status != expected_status or expected_status not in state_machine.ACTIVE_STATUSES:
         raise InvalidTransitionError(
-            "Bạn đã cập nhật tham gia. Hãy quản lý hoạt động trong mục Theo dõi."
+            "Trạng thái tham gia đã thay đổi. Hãy tải lại trang để kiểm tra."
         )
     transition(db, user_id, row.id, TransitionRequest(to_status=PS.WITHDRAWN))
 
@@ -214,7 +212,7 @@ def track(db: Session, user_id: UUID, activity_id: UUID) -> ParticipationDTO:
         .with_for_update()
     ).first()
     if existing is not None:
-        if existing.status == PS.WITHDRAWN and _was_interested(_history(existing)):
+        if existing.status == PS.WITHDRAWN:
             if activity.status != ActivityStatus.PUBLISHED:
                 raise InvalidTransitionError(
                     "Chỉ theo dõi được hoạt động đã công bố và chưa bị hủy."

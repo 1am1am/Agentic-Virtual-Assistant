@@ -7,7 +7,7 @@
   <header class="cq-page-head cq-cal-page-head">
     <div>
       <h1>Lịch hoạt động</h1>
-      <p>Hoạt động đã lưu và lịch bận.</p>
+      <p>Chọn một ngày để xem lịch của bạn.</p>
     </div>
   </header>
 
@@ -16,7 +16,6 @@
     {% include "calendar/_grid.html" %}
     </section>
     <aside class="cq-cal-final-aside" aria-label="Lịch trong ngày">
-      <section id="calendar-day-selection" class="cq-personal-card" aria-live="polite"></section>
       <a href="/calendar/settings" class="cq-personal-link" aria-label="Google Calendar{% if not calendar_configured %}, tạm thời chưa thể kết nối{% elif connection is none %}, chưa kết nối{% elif connection.status == 'expired' %}, đã hết hạn{% else %}, đã kết nối{% endif %}">
         <span class="cq-personal-icon"><img src="/static/figma/personal/calendar.svg" alt=""></span>
         <span><strong>Google Calendar</strong><small>Kiểm tra trùng lịch</small></span>
@@ -24,35 +23,33 @@
       </a>
       <div id="calendar-mobile-today"></div>
 
-
       <details class="cq-cal-enhanced-filters" open>
         <summary>Hiển thị trên lịch</summary>
         <section class="cq-panel cq-cal-controls" aria-label="Lọc nội dung lịch">
-    <form id="calendar-filter-form"
-          class="cq-cal-filter-form"
-          method="get"
-          action="/calendar"
-          hx-get="/calendar"
-          hx-target="#calendar-grid-region"
-          hx-swap="innerHTML"
-          hx-sync="this:replace"
-          hx-trigger="change">
-      <input type="hidden" id="calendar-month-input" name="month" value="{{ grid.bounds.current_month }}">
-      <input type="hidden" name="layers_submitted" value="1">
-      <div class="cq-cal-filter-list" role="group" aria-label="Chọn lớp hiển thị trên lịch">
-        {% for code, label in layer_options %}
-          <label class="cq-cal-filter-chip cq-cal-filter-chip--{{ code }}">
-            <input type="checkbox" name="layers" value="{{ code }}"{% if code in active_layers %} checked{% endif %}>
-            <span>{{ label }}</span>
-          </label>
-        {% endfor %}
-        <noscript><button type="submit">Cập nhật lịch</button></noscript>
-      </div>
-    </form>
-
+          <form id="calendar-filter-form"
+                class="cq-cal-filter-form"
+                method="get"
+                action="/calendar"
+                hx-get="/calendar"
+                hx-target="#calendar-grid-region"
+                hx-swap="innerHTML"
+                hx-sync="this:replace"
+                hx-trigger="change">
+            <input type="hidden" id="calendar-month-input" name="month" value="{{ grid.bounds.current_month }}">
+            <input type="hidden" name="layers_submitted" value="1">
+            <div class="cq-cal-filter-list" role="group" aria-label="Chọn lớp hiển thị trên lịch">
+              {% for code, label in layer_options %}
+                <label class="cq-cal-filter-chip cq-cal-filter-chip--{{ code }}">
+                  <input type="checkbox" name="layers" value="{{ code }}"{% if code in active_layers %} checked{% endif %}>
+                  <span>{{ label }}</span>
+                </label>
+              {% endfor %}
+              <noscript><button type="submit">Cập nhật lịch</button></noscript>
+            </div>
+          </form>
         </section>
       </details>
-
+      <section id="calendar-day-selection" class="cq-personal-card" aria-live="polite"></section>
     </aside>
   </div>
 

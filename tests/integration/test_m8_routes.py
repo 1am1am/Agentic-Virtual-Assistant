@@ -23,8 +23,15 @@ class Users:
 
 
 @pytest.fixture
-def setup(clock, env: M8Env) -> Iterator[tuple[TestClient, Users, M8Env]]:  # noqa: F811
+def setup(
+    clock,  # noqa: F811
+    env: M8Env,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[tuple[TestClient, Users, M8Env]]:
     users = Users(env)
+    monkeypatch.setattr(
+        "app.modules.tracker.web.calendar_service.is_event_sync_active", lambda *_: False
+    )
     # A key is needed: ``with TestClient`` runs the lifespan, which refuses to start without SECRET_KEY.
     app = create_app(Settings(_env_file=None, secret_key="m" * 32))
 
@@ -198,6 +205,8 @@ def test_tracker_flow_conflict_partial_and_xss(setup) -> None:
     page = client.get("/tracker")
     assert page.status_code == 200
     assert "<script>alert(1)</script>" not in page.text and "&lt;script&gt;" in page.text
+    assert 'value="planned"><span class="cq-line">Tham gia</span>' in page.text
+    assert 'value="withdrawn"><span class="cq-line">Không tham gia</span>' in page.text
     pid = page.text.split('id="p-')[1].split('"')[0]
     planned = client.post(f"/tracker/{pid}/transition", headers=HX, data={"to_status": "planned"})
     assert planned.status_code == 200 and "Dự định tham gia" in planned.text
@@ -261,6 +270,22 @@ def test_gallery_bookmark_is_reversible_or_shows_an_inline_conflict(setup) -> No
     client.post(f"/tracker/{pid}/transition", headers=HX, data={"to_status": "planned"})
     assert client.post(path, headers=HX, data={"remove": "true"}).status_code == 409
     assert "Dự định tham gia" in client.get("/tracker").text
+    current = client.post(path, headers=HX)
+    assert 'name="expected_status" value="planned"' in current.text
+    assert 'href="/tracker' not in current.text
+    assert 'class="cq-plan-details">' in client.get("/tracker").text
+    for status in ("planned", "registered"):
+        if status == "registered":
+            for target in ("planned", "registered"):
+                updated = client.post(
+                    f"/tracker/{pid}/transition", headers=HX, data={"to_status": target}
+                )
+                assert updated.status_code == 200
+        removed = client.post(path, headers=HX, data={"remove": "true", "expected_status": status})
+        assert removed.status_code == 200 and "Đã bỏ theo dõi" in removed.text
+        assert "Bạn chưa theo dõi hoạt động nào" in client.get("/tracker").text
+        assert "Bỏ theo dõi" in client.post(path, headers=HX).text
+        assert f'id="p-{pid}"' in client.get("/tracker").text
 
     cancelled = register(make_activity(status="cancelled"))
     failed = client.post(f"/tracker/track/{cancelled.id}?variant=bookmark", headers=HX)

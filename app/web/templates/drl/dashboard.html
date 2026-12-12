@@ -1,6 +1,6 @@
 {# ĐRL Dashboard (/dashboard) | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
-{% block title %}Bảng điểm ĐRL — CampusQuest{% endblock %}
+{% block title %}Bảng điểm rèn luyện — CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/personal.css?v={{ asset_versions['personal.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% from "components/category_short.html" import short_category %}
 {% macro score_range(low, high) -%}
@@ -34,7 +34,7 @@
       <div class="cq-drl-head-actions">
         <a href="#edit-score"><span class="cq-line">Nhập điểm</span></a>
         <a href="#edit-target"><span class="cq-line">Sửa mục tiêu</span></a>
-        <a href="/regulation"><span class="cq-line">Quy định ĐRL</span></a>
+        <a href="/regulation"><span class="cq-line">Quy định điểm rèn luyện</span></a>
       </div>
       {% endif %}
     </div>
@@ -59,21 +59,19 @@
         </div>
       </section>
 
-      <section class="cq-score-layout" aria-label="Tổng quan điểm ĐRL">
+      <section class="cq-score-layout" aria-label="Tổng quan điểm rèn luyện">
         <div class="cq-score-summary">
           <select id="score-tier" aria-label="Mức điểm hiển thị">
-            <option value="current" selected data-score="{{ '%g'|format(summary.total_current) }}" data-max="{{ summary.total_current }}" data-note="Bao gồm điểm bạn tự nhập.">Hiện có</option>
-            <option value="confirmed" data-score="{{ summary.total_confirmed | points }}" data-max="{{ summary.total_confirmed }}" data-note="Chỉ tính điểm đã xác nhận.">Đã xác nhận</option>
-            <option value="expected" aria-description="Gồm hoạt động đã tham gia" data-score="{{ score_range(summary.total_expected_min, summary.total_expected_max) }}" data-max="{{ summary.total_expected_max }}" data-note="Tính thêm hoạt động đã tham gia, theo mức điểm cao nhất.">Dự kiến</option>
+            <option value="current" selected data-score="{{ '%g'|format(summary.total_current) }}" data-max="{{ summary.total_current }}">Hiện có</option>
+            <option value="confirmed" data-score="{{ summary.total_confirmed | points }}" data-max="{{ summary.total_confirmed }}">Đã xác nhận</option>
+            <option value="expected" data-score="{{ score_range(summary.total_expected_min, summary.total_expected_max) }}" data-max="{{ summary.total_expected_max }}">Dự kiến</option>
           </select>
           <div aria-live="polite">
             <p class="cq-score-number" data-score-value>{{ "%g"|format(summary.total_current) }} / 100</p>
-            <p data-score-note>Bao gồm điểm bạn tự nhập.</p>
             {% if summary.target_total > 0 %}
               <progress value="{{ [summary.total_current, summary.target_total] | min }}" max="{{ summary.target_total }}" aria-label="Tiến độ đến mục tiêu"></progress>
               <div class="cq-score-goal">
                 <span>Mục tiêu <strong class="cq-target-value">{{ summary.target_total | points }} / 100</strong></span>
-                <span data-score-gap>{% if summary.gap > 0 %}Thiếu {{ "%g"|format(summary.gap) }} đ{% else %}Đạt mục tiêu{% endif %}</span>
               </div>
             {% endif %}
           </div>
@@ -93,7 +91,7 @@
                   data-expected="{{ cat.expected_max }}">
                 <div class="cq-drl-hbar-row">
                   <strong>{{ short_category(cat) }}</strong>
-                  <span data-drl-hbar-pts>{{ cat.current | points }} / {{ cat.max_points | points }} đ</span>
+                  <span data-drl-hbar-pts>{{ cat.current | points }} / {{ cat.max_points | points }}</span>
                 </div>
                 <div class="cq-drl-hbar-track" aria-hidden="true">
                   <div class="cq-drl-hbar-fill" data-drl-hbar-fill style="inline-size: {{ [pct_current, 100] | min }}%"></div>
@@ -107,8 +105,7 @@
 
       <details class="cq-panel cq-drl-table-details">
         <summary id="drl-category-title"><span class="cq-line">Hoạt động đóng góp và bảng điểm</span></summary>
-        <p class="cq-ledger-note">“Hiện có” gồm cả điểm tự nhập. “Dự kiến” tính thêm hoạt động đã tham gia.</p>
-        <div class="table-scroll" tabindex="0" role="region" aria-label="Bảng chi tiết theo tiêu chí ĐRL">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Bảng chi tiết theo tiêu chí điểm rèn luyện">
         <table class="cq-drl-category-table" data-active-tier="current">
           <thead>
             <tr>
@@ -178,7 +175,7 @@
         </div>
       </details>
     {% else %}
-      <p>Chọn học kỳ để xem và cập nhật sổ điểm ĐRL.</p>
+      <p>Chọn học kỳ để xem và cập nhật sổ điểm rèn luyện.</p>
     {% endif %}
   </main>
 
@@ -235,16 +232,10 @@
       currentTier = tier;
       var option = tierSelect.selectedOptions[0];
       summaryBox.querySelector('[data-score-value]').textContent = option.dataset.score + ' / 100';
-      summaryBox.querySelector('[data-score-note]').textContent = option.dataset.note;
       var meter = summaryBox.querySelector('progress');
       if (meter) {
         var amount = Number(option.dataset.max);
-        var gap = Math.max(0, meter.max - amount);
         meter.value = Math.min(meter.max, amount);
-        var estimate = tier === 'expected';
-        summaryBox.querySelector('[data-score-gap]').textContent = gap > 0
-          ? (estimate ? 'Thiếu ít nhất ' : 'Thiếu ') + fmtPts(gap) + ' đ'
-          : (estimate ? 'Có thể đạt mục tiêu' : 'Đạt mục tiêu');
       }
 
       table.setAttribute('data-active-tier', tier);
@@ -263,7 +254,7 @@
         var fill = row.querySelector('[data-drl-hbar-fill]');
         var pts = row.querySelector('[data-drl-hbar-pts]');
         if (fill) fill.style.inlineSize = pct + '%';
-        if (pts) pts.textContent = fmtPts(val) + ' / ' + fmtPts(maxV) + ' đ';
+        if (pts) pts.textContent = fmtPts(val) + ' / ' + fmtPts(maxV);
       });
       toggles.forEach(function (btn) {
         var code = btn.getAttribute('data-cat-toggle');

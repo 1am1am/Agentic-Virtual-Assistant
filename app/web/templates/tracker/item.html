@@ -8,6 +8,8 @@
   {% call activity_card(activity or p.activity, compact=true, show_cta=false, gallery=gallery|default(none),
                         venue=activity.location_text if activity else none, show_bookmark=p.status == 'interested', participation=p, authed=true,
                         csrf_token=csrf_token|default('')) %}
+  <details class="cq-plan-details"{% if error or details_open|default(false) %} open{% endif %}>
+    <summary><span class="cq-line">Xem thông tin chi tiết</span></summary>
   {% if p.conflict.status in ("conflict", "partial") %}{{ conflict_badge(p.conflict) }}{% endif %}
   <div class="cq-tracker-body">
       {% if p.role != "participant" %}<p>Vai trò · {{ role_labels[p.role] }}</p>{% endif %}
@@ -16,14 +18,34 @@
   {% if error %}<p class="cq-error" role="alert">{{ error }}</p>{% endif %}
   {% if p.note %}<p><small>Ghi chú: {{ p.note }}</small></p>{% endif %}
 
-  {% if p.allowed_transitions or p.status in ("planned", "registered") %}
-  <details{% if error %} open{% endif %}>
-    <summary><span class="cq-participation__status">{{ status_labels[p.status] }}</span> · Cập nhật</summary>
-    {% if p.activity.organizer %}<p>{{ p.activity.organizer }}</p>{% endif %}
-  <form method="post" action="/tracker/{{ p.id }}/transition"
-        hx-post="/tracker/{{ p.id }}/transition" hx-target="#p-{{ p.id }}" hx-swap="outerHTML" hx-disabled-elt="find button">
+  {% set going = p.status in ("planned", "registered") %}
+  {% set can_plan = "planned" in p.allowed_transitions %}
+  {% set can_decline = "withdrawn" in p.allowed_transitions %}
+  {% set roles = activity.roles_offered | reject("equalto", "participant") | list if activity else [] %}
+  {% set sessions = activity.sessions if activity else [] %}
+  {% set required = activity and activity.attendance_requirement == "specific_sessions" and sessions %}
+  {% if p.allowed_transitions or going %}
+  <form class="cq-plan" method="post" action="/tracker/{{ p.id }}/transition"
+        hx-post="/tracker/{{ p.id }}/transition" hx-target="#p-{{ p.id }}" hx-swap="outerHTML" hx-sync="this:drop">
     {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-    {% if activity and activity.sessions and p.status in ("interested", "planned", "registered", "withdrawn", "missed") %}
+    {% if going or can_plan or can_decline %}
+      <div class="cq-plan-choices" role="group" aria-label="Kế hoạch tham gia">
+        {% if can_plan %}
+          <button type="submit" name="to_status" value="planned"><span class="cq-line">Tham gia</span></button>
+        {% elif going %}
+          <span class="cq-plan-choice" aria-label="{{ status_labels[p.status] }}">Tham gia</span>
+        {% endif %}
+        {% if can_decline %}
+          <button type="submit" name="to_status" value="withdrawn"><span class="cq-line">Không tham gia</span></button>
+        {% elif p.status in ("withdrawn", "missed") %}
+          <span class="cq-plan-choice">Không tham gia</span>
+        {% endif %}
+      </div>
+    {% endif %}
+    {% if (can_plan or going) and (sessions or roles) %}
+      <details{% if error or (required and not p.selected_session_ids) %} open{% endif %}>
+        <summary>{{ 'Chọn buổi và vai trò' if sessions and roles else ('Chọn buổi' if sessions else 'Chọn vai trò') }}</summary>
+    {% if sessions %}
       <fieldset>
         <legend>Buổi bạn sẽ tham gia{% if activity.attendance_requirement == "specific_sessions" %} (bắt buộc chọn){% endif %}</legend>
         {% for s in activity.sessions %}
@@ -32,16 +54,23 @@
         {% endfor %}
       </fieldset>
     {% endif %}
-    {% if activity and activity.roles_offered and p.status in ("interested", "planned", "registered") %}
+    {% if roles %}
       <label for="role-{{ p.id }}">Vai trò</label>
       <select id="role-{{ p.id }}" name="role">
         <option value="participant" {% if p.role == "participant" %}selected{% endif %}>{{ role_labels["participant"] }}</option>
-        {% for r in activity.roles_offered if r != "participant" %}
+        {% for r in roles %}
           <option value="{{ r }}" {% if p.role == r %}selected{% endif %}>{{ role_labels[r] }}</option>
         {% endfor %}
       </select>
     {% endif %}
-    {% if "confirmed" in p.allowed_transitions %}
+        {% if going %}<button type="submit" name="to_status" value="{{ p.status }}">Lưu lựa chọn</button>{% endif %}
+      </details>
+    {% endif %}
+    {% set next_steps = p.allowed_transitions | reject("in", ["planned", "withdrawn"]) | list %}
+    {% if next_steps %}
+    <details{% if error %} open{% endif %}>
+      <summary>{{ "Xác nhận kết quả" if "confirmed" in next_steps else "Cập nhật tham gia" }}</summary>
+    {% if "confirmed" in next_steps %}
       <fieldset>
         <legend>Kết quả chính thức (khi xác nhận)</legend>
         {% for i in range(3) %}
@@ -53,24 +82,22 @@
       </fieldset>
     {% endif %}
     <div class="form-actions">
-      {% if p.status in ("planned", "registered") %}
-        <button type="submit" name="to_status" value="{{ p.status }}" class="secondary outline">Lưu buổi và vai trò</button>
-      {% endif %}
-      {% set ns = namespace(primary_done=false) %}
-      {% for t in p.allowed_transitions if not (t == "withdrawn" and p.status == "interested") %}
-        {% set negative = t in ("withdrawn", "missed", "not_awarded") %}
-        <button type="submit" name="to_status" value="{{ t }}"{% if negative %} class="secondary outline"{% elif ns.primary_done %} class="outline"{% endif %}>{{ status_labels[t] }}</button>
-        {% if not negative %}{% set ns.primary_done = true %}{% endif %}
+      {% for t in next_steps %}
+        <button type="submit" name="to_status" value="{{ t }}">{{ status_labels[t] }}</button>
       {% endfor %}
     </div>
+    </details>
+    {% endif %}
   </form>
-  </details>
   {% else %}
     <span class="cq-participation__status">{{ status_labels[p.status] }}</span>
   {% endif %}
 
-  {% if show_add_to_calendar and p.status in ("planned", "registered", "attended") %}
-    <div hx-get="/partials/add-to-calendar/{{ p.id }}" hx-trigger="load, participationChanged from:body" hx-swap="innerHTML"></div>
+  {% if show_add_to_calendar and p.status in ("planned", "registered", "attended") and not sync_enabled|default(false) %}
+    <details>
+      <summary>Thêm lịch thủ công</summary>
+      <div hx-get="/partials/add-to-calendar/{{ p.id }}" hx-trigger="toggle once from:closest details" hx-swap="innerHTML"></div>
+    </details>
   {% endif %}
 
   {% if p.status in ("planned", "registered", "attended", "confirmed", "not_awarded", "missed") %}
@@ -97,5 +124,6 @@
   </details>
   {% endif %}
     </div>
+  </details>
   {% endcall %}
 </div>

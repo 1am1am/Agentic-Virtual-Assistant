@@ -2,21 +2,20 @@
 {% extends "base.html" %}
 {% from "components/category_short.html" import short_category %}
 
-{% from "components/icon.html" import icon, nav_icon %}
 {% block head %}<link rel="stylesheet" href="/static/css/personal.css?v={{ asset_versions['personal.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block title %}Quy chế Điểm Rèn Luyện — CampusQuest{% endblock %}
 {% block content %}
   <main class="container cq-personal cq-reg-page cq-reg-final">
     <header class="cq-page-head cq-reg-title">
-      <a href="/dashboard" class="cq-reg-back"><img src="/static/figma/personal/right.svg" alt=""> ĐRL của tôi</a>
-      <h1>Quy định ĐRL</h1>
+      <a href="/dashboard" class="cq-reg-back"><img src="/static/figma/personal/right.svg" alt=""> Điểm rèn luyện của tôi</a>
+      <h1>Quy định điểm rèn luyện</h1>
       {% if active_regulation %}
-        <p>{{ category_sections | length }} tiêu chí · Tổng tối đa {{ "%g"|format(active_regulation.total_max) }} điểm.</p>
+        <p>{{ category_sections | length }} nhóm tiêu chí · Tối đa {{ "%g"|format(active_regulation.total_max) }} điểm.</p>
       {% endif %}
     </header>
     {% if active_regulation is none %}
       <article class="empty-state" role="status">
-        <h2>Chưa có quy định ĐRL được kích hoạt</h2>
+        <h2>Chưa có quy định điểm rèn luyện được kích hoạt</h2>
         <p>Hệ thống chưa có phiên bản quy chế nào đang hoạt động. Liên hệ phụ trách quy chế để nạp và kích hoạt bản quy chế chính thức.</p>
       </article>
     {% else %}
@@ -35,7 +34,7 @@
               <a href="#cat-{{ section.category.code }}" data-reg-overview="{{ section.category.code }}">
                 <span class="cq-reg-overview-code">{{ section.category.code }}</span>
                 {{ short_category(section.category) }}
-                <strong>{{ "%g"|format(section.category.max_points) }} đ</strong>
+                <strong>{{ "%g"|format(section.category.max_points) }} điểm</strong>
               </a>
             </li>
           {% endfor %}
@@ -44,24 +43,23 @@
       <details id="reg-rule-details" class="cq-reg-rules-section">
         <summary>Quy tắc tính điểm và căn cứ</summary>
         <p>{{ active_regulation.name }} · {{ active_regulation.code }} · {{ term_scope_label }}</p>
-        <div class="cq-panel cq-reg-toolbar" role="region" aria-label="Lọc nhanh quy tắc ĐRL">
+        <div class="cq-panel cq-reg-toolbar" role="region" aria-label="Lọc nhanh quy tắc điểm rèn luyện">
           <div class="cq-reg-chips" role="tablist" aria-label="Lọc theo nhóm tiêu chí">
             <button type="button" class="cq-reg-chip is-active" data-reg-cat="all" role="tab" aria-selected="true">Tất cả</button>
             {% for section in category_sections %}
               <button type="button" class="cq-reg-chip" data-reg-cat="{{ section.category.code }}" role="tab" aria-selected="false">{{ section.category.code }}</button>
             {% endfor %}
           </div>
-          <input id="reg-search-input" type="search" placeholder="Tìm mã hoặc nội dung quy định" aria-label="Tìm nhanh quy tắc ĐRL">
+          <input id="reg-search-input" type="search" placeholder="Tìm mã hoặc nội dung" aria-label="Tìm nhanh quy tắc điểm rèn luyện">
         </div>
         <p id="reg-filter-status" class="cq-muted cq-reg-filter-status" role="status"></p>
 
         <div class="cq-reg-groups">
           {% for section in category_sections %}
-            {% set idx_cls = ((loop.index0 % 5) + 1) %}
             <article class="cq-reg-group" id="cat-{{ section.category.code }}" data-reg-group="{{ section.category.code }}">
               <header class="cq-reg-group__head">
                 <div class="cq-reg-group__title">
-                  <span class="cq-reg-cat-code cq-drl-fill--{{ idx_cls }}">{{ section.category.code }}</span>
+                  <span class="cq-reg-cat-code">{{ section.category.code }}</span>
                   <h3>{{ section.category.name }}</h3>
                 </div>
                 <span class="cq-reg-group__cap">Tối đa {{ "%g"|format(section.category.max_points) }} điểm</span>
@@ -72,7 +70,7 @@
                   {% for rule in section.rules %}
                     <li class="cq-reg-rule" data-reg-rule-text="{{ (rule.code ~ ' ' ~ rule.description ~ ' ' ~ rule.citation ~ ' ' ~ rule.source_text) | lower }}">
                       <div class="cq-reg-rule__top">
-                        <span class="cq-reg-rule-code">{{ rule.code }}</span>
+                        <h4 class="cq-reg-rule__desc">{{ rule.description }}</h4>
                         <div class="cq-reg-rule__badges">
                           {% if rule.is_unknown_points %}
                             <mark class="cq-reg-pts cq-reg-pts--unknown" aria-label="Mức điểm chưa rõ">Chưa rõ</mark>
@@ -85,15 +83,12 @@
                         </div>
                       </div>
 
-                      <p class="cq-reg-rule__desc">{{ rule.description }}</p>
-
                       <details class="cq-reg-excerpt">
                         <summary>
-                          {{ nav_icon("book") }}
-                          <span>Căn cứ: {{ rule.citation }}</span>
-                          <span class="cq-reg-excerpt__hint">Xem nguyên văn</span>
+                          <span>{{ rule.citation }}</span>
+                          <span class="cq-reg-excerpt__hint cq-line">Xem nguyên văn</span>
                         </summary>
-                        <blockquote>{{ rule.source_text }}</blockquote>
+                        <blockquote>{{ rule.source_text }}<footer>Mã quy tắc · {{ rule.code }}</footer></blockquote>
                       </details>
                     </li>
                   {% endfor %}

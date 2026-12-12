@@ -51,12 +51,12 @@
 
             {% if categories %}
             <fieldset class="form-group">
-              <legend>Tiêu chí ĐRL</legend>
+              <legend>Tiêu chí điểm rèn luyện</legend>
               <div class="checkbox-group">
                 {% for cat in categories %}
                   <label for="rec-cat-{{ cat.code }}">
                     <input type="checkbox" id="rec-cat-{{ cat.code }}" name="category_codes" value="{{ cat.code }}"{% if cat.code in selected_categories %} checked{% endif %}>
-                    {{ cat.code }} — {{ short_category(cat) }}
+                    {{ short_category(cat) }}
                   </label>
                 {% endfor %}
               </div>
@@ -146,7 +146,7 @@
           <p>Kết nối Google Calendar để kiểm tra trùng lịch chính xác hơn. <a href="/calendar/settings">Kết nối Google Calendar</a></p>
         {% endif %}
         {% if recommendations.target_reached %}
-          <p>Bạn đã đạt mục tiêu ĐRL. Các hoạt động vẫn được sắp xếp theo sở thích và lịch học của bạn.</p>
+          <p>Bạn đã đạt mục tiêu điểm rèn luyện. Các hoạt động vẫn được sắp xếp theo sở thích và lịch học của bạn.</p>
         {% endif %}
       </aside>
     {% endif %}

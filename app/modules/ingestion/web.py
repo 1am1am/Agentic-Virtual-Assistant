@@ -8,6 +8,7 @@ Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import (
@@ -41,10 +42,12 @@ from app.contracts.enums import (
     RawStatus,
     VerificationTaskType,
 )
+from app.contracts.ingestion import SubmissionDTO
 from app.contracts.verification import VerificationPayload
 from app.core import deps as _deps
 from app.core.deps import get_app_settings, get_db, require_admin, require_user
 from app.core.templating import templates
+from app.core.timeutil import to_local
 from app.models.ingestion import RawAnnouncement
 from app.modules.ingestion import service as ingestion_service
 from app.modules.ingestion.content import (
@@ -160,8 +163,13 @@ def post_submit_text(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> Response:
+    source_url = (source_url or "").strip()
+    if not text.strip() and source_url:
+        return _submit_link(request, background_tasks, source_url, db, user)
     try:
-        submission = ingestion_service.submit_text(db, user.id, text, source_url=source_url)
+        if not text.strip():
+            raise ValidationError("Hãy nhập đường dẫn hoặc dán nội dung thông báo.")
+        submission = ingestion_service.submit_text(db, user.id, text, source_url=source_url or None)
     except (TextTooShortError, TextTooLongError, BlockedUrlError, ValidationError) as exc:
         msg = getattr(exc, "message_vi", str(exc))
         return render_template(
@@ -193,6 +201,13 @@ def post_submit_url(
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> Response:
+    return _submit_link(request, background_tasks, url, db, user)
+
+
+def _submit_link(
+    request: Request, background_tasks: BackgroundTasks, url: str, db: Session, user: CurrentUser
+) -> Response:
+    """Shared by the combined submission form and the one-click action on /sources."""
     try:
         submission = ingestion_service.submit_url(db, user.id, url)
     except (UnsupportedSourceError, BlockedUrlError, ValidationError) as exc:
@@ -281,8 +296,20 @@ _RAW_STATUS_LABELS_VI: dict[str, str] = {
     RawStatus.RECEIVED.value: "Đã tiếp nhận",
     RawStatus.PROCESSING.value: "Đang phân tích",
     RawStatus.DONE.value: "Đã xử lý",
-    RawStatus.FAILED.value: "Thất bại",
+    RawStatus.FAILED.value: "Chưa xử lý được",
 }
+
+
+def _source_name(url: str | None) -> str:
+    if not url:
+        return ""
+    try:
+        host = (urlsplit(url).hostname or "").removeprefix("www.")
+    except ValueError:
+        return ""
+    if host == "facebook.com" or host.endswith(".facebook.com"):
+        return "Facebook"
+    return {"zalo.me": "Zalo", "fb.com": "Facebook"}.get(host, host)
 
 
 @router.get("/submissions", response_class=HTMLResponse)
@@ -301,7 +328,24 @@ def list_my_submissions_page(
         ).all()
     )
     entries: list[dict[str, Any]] = []
+    # Collapse only unsuccessful reads of the same link on the same local day.
+    # Keep every original result addressable, including earlier attempts.
+    failures: dict[tuple[str, str, str], list[RawAnnouncement]] = {}
     for row in rows:
+        attempts: list[RawAnnouncement] = []
+        if (
+            row.status == RawStatus.FAILED
+            and row.input_type == InputType.URL
+            and row.url
+            and not row.raw_text
+            and row.fetch_status
+            in (FetchStatus.UNSUPPORTED, FetchStatus.FAILED, FetchStatus.BLOCKED)
+        ):
+            key = (row.url, row.fetch_status, to_local(row.created_at).date().isoformat())
+            if key in failures:
+                failures[key].append(row)
+                continue
+            failures[key] = attempts
         activities: list[dict[str, Any]] = []
         seen_aids: set[UUID] = set()
         for raw_out in row.outcome or []:
@@ -370,6 +414,10 @@ def list_my_submissions_page(
                 "raw_status_label": _RAW_STATUS_LABELS_VI.get(row.status, row.status),
                 "created_at": row.created_at,
                 "url": row.url,
+                "source_name": _source_name(row.url),
+                "needs_text": row.fetch_status
+                in (FetchStatus.UNSUPPORTED, FetchStatus.BLOCKED, FetchStatus.FAILED),
+                "attempts": attempts,
                 "preview_text": preview,
                 "activities": activities,
             }
@@ -401,6 +449,18 @@ def _refetchable_activity_ids(db: Session, user_id: UUID, submission: Any) -> se
     return refetchable
 
 
+def _failed_source(db: Session, user: CurrentUser, submission: SubmissionDTO) -> str | None:
+    if submission.status != RawStatus.FAILED or submission.fetch_status == FetchStatus.BLOCKED:
+        return None
+    row = db.scalars(
+        select(RawAnnouncement).where(
+            RawAnnouncement.id == submission.raw_announcement_id,
+            RawAnnouncement.submitted_by == user.id,
+        )
+    ).first()
+    return row.url if row and row.submitted_by == user.id else None
+
+
 @router.get("/submissions/{raw_id}", response_class=HTMLResponse)
 def get_submission_page(
     request: Request,
@@ -415,6 +475,7 @@ def get_submission_page(
             "request": request,
             "current_user": user,
             "submission": submission,
+            "source_url": _failed_source(db, user, submission),
             "refetchable_activity_ids": _refetchable_activity_ids(db, user.id, submission),
         },
     )
@@ -434,6 +495,7 @@ def get_submission_status_partial(
             "request": request,
             "current_user": user,
             "submission": submission,
+            "source_url": _failed_source(db, user, submission),
             "refetchable_activity_ids": _refetchable_activity_ids(db, user.id, submission),
         },
     )

@@ -84,11 +84,11 @@
   display: flex; align-items: center; justify-content: space-between; gap: var(--cq-s3);
 }
 .cq-detail-description > details > summary::after, .cq-detail-more > summary::after {
-  content: "+"; background: none; color: var(--cq-ink); line-height: 1;
+  content: "+"; background: none; color: currentColor; line-height: 1; transition: transform 260ms ease;
   font-size: 1.375rem; font-weight: 400; width: auto; height: auto; transform: none;
 }
 .cq-detail-description > details[open] > summary::after, .cq-detail-more[open] > summary::after {
-  content: "−";
+  transform: rotate(45deg);
 }
 .cq-detail-description > details[open] > summary, .cq-detail-description > details > summary:hover {
   color: var(--cq-action-deep);
@@ -96,7 +96,8 @@
 .cq-detail-description > details[open] { padding-bottom: var(--cq-s4); }
 .cq-detail-description > .cq-detail-secondary { border-bottom: 1px solid var(--cq-rule); }
 .cq-detail-description .cq-detail-facts > .activity-section { border: 0; padding-top: var(--cq-s4); }
-.cq-detail-description .cq-detail-facts :is(h2, summary, small) { color: var(--cq-muted); font-size: var(--cq-text-sm); }
+.cq-detail-description .cq-detail-facts :is(h2, small),
+.cq-detail-description .cq-detail-facts details > summary { color: var(--cq-muted); font-size: var(--cq-text-sm); }
 .cq-detail-description .activity-summary-section { padding: 0 0 var(--cq-s5); border: none; }
 .cq-detail-description h2 { font-size: 1.125rem; }
 .cq-detail-side .cq-conflict-note { font-size: var(--cq-text-xs); color: var(--cq-muted); }
@@ -500,3 +501,26 @@ main.container.catalog-page, main.container:has(> .tracker-page) {
   55% { transform: scale(1.15); }
   to { transform: scale(1); }
 }
+
+.cq-detail-more :is(.drl-panel, .for-me-box) {
+  margin: 0;
+  padding: .25rem 0 .85rem;
+  font-size: var(--cq-text-sm);
+  line-height: 1.55;
+}
+.cq-detail-more :is(.drl-panel, .for-me-box) h3 {
+  margin: 0 0 .3rem;
+  font-size: var(--cq-text-sm);
+  font-weight: 500;
+  color: var(--cq-muted);
+}
+.cq-detail-more :is(.drl-panel, .for-me-box) p { margin: .25rem 0 0; }
+.cq-detail-more .drl-option { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .6rem; }
+.cq-detail-more .drl-option + .drl-option { margin-top: 1rem; }
+.cq-detail-more .drl-option strong { font-weight: 600; color: var(--cq-ink); }
+.cq-detail-more .drl-option details { width: 100%; margin: 0; }
+.cq-detail-more .drl-option summary { width: fit-content; padding-block: .45rem; font-size: var(--cq-text-xs); color: var(--cq-action); }
+.cq-detail-more .drl-option summary::after { margin-left: .45rem; }
+.cq-detail-more .drl-option :is(small, p) { color: var(--cq-muted); font-size: var(--cq-text-xs); }
+.cq-detail-more .cq-discovery-warning-copy { color: var(--cq-warning-ink); }
+.cq-detail-actions .cq-track-button :is(form > button, .cq-track-selected) { inline-size: fit-content; justify-content: flex-start; padding-inline: 0; }

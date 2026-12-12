@@ -1,5 +1,5 @@
 {# 'Dành cho bạn' box (hx-get /partials/for-me/{id}) | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented #}
-{% from "components/conflict_badge.html" import conflict_badge %}
+{% from "components/recommendation_notes.html" import notices %}
 <section
   id="for-me-box-{{ activity_id }}"
   class="for-me-box"
@@ -8,45 +8,16 @@
   hx-swap="outerHTML"
   aria-label="Phù hợp với bạn"
 >
-  <article>
-    <header class="cq-split">
-      <strong>Dành cho bạn</strong>
-      <span>
-        {% if item.eligibility.status == "eligible" %}
-          <span class="badge badge-status-published">Đủ điều kiện</span>
-        {% elif item.eligibility.status == "unknown" %}
-          <span class="badge badge-status-pending">Cần kiểm tra điều kiện</span>
-        {% else %}
-          <span class="badge badge-status-rejected">Không thuộc đối tượng</span>
-        {% endif %}
-      </span>
-    </header>
-
-    <div class="for-me-conflict">
-      {{ conflict_badge(item.conflict) }}
-    </div>
-
-    {% if item.useful_gain.max > 0 %}
-      <p class="for-me-gain" title="Điểm rèn luyện ước tính">
-        <strong>+{{ item.useful_gain.min | points }}{% if item.useful_gain.max != item.useful_gain.min %}–{{ item.useful_gain.max | points }}{% endif %} điểm</strong>
-        {% if item.useful_gain.uncertain %}<small>Cần kiểm tra</small>{% endif %}
-      </p>
-    {% endif %}
-
-    {% if item.reasons_vi %}
-      <ul class="extras-reasons">
-        {% for reason in item.reasons_vi %}
-          <li>{{ reason }}</li>
-        {% endfor %}
-      </ul>
-    {% endif %}
-
-    {% if item.warnings_vi %}
-      <ul class="extras-warnings">
-        {% for warning in item.warnings_vi %}
-          <li>{{ warning }}</li>
-        {% endfor %}
-      </ul>
-    {% endif %}
-  </article>
+  <h3>Điều kiện tham gia</h3>
+  {% if item.eligibility.status == "eligible" %}
+    <p>Bạn đủ điều kiện tham gia.</p>
+  {% elif item.eligibility.status == "ineligible" %}
+    <p>Bạn chưa đáp ứng điều kiện tham gia.</p>
+  {% else %}
+    <p>Hãy kiểm tra điều kiện với ban tổ chức.</p>
+  {% endif %}
+  {% for reason in item.eligibility.reasons_vi if reason not in ['Không có giới hạn đối tượng tham gia.', 'Mở cho toàn thể sinh viên.'] %}
+    <p>{{ reason }}</p>
+  {% endfor %}
+  {{ notices(item, detail=true) }}
 </section>

@@ -99,16 +99,7 @@
               </li>
               <li><a href="/profile"{% if path == "/profile" or path.startswith("/profile/") %} aria-current="page"{% endif %}><span>Hồ sơ</span></a></li>
               <li><a href="/dashboard"{% if path == "/dashboard" or path.startswith("/dashboard/") %} aria-current="page"{% endif %}><span>Điểm rèn luyện</span></a></li>
-              <li>
-                <details class="site-posts"{% if path.split('/')[1] in ('submit', 'submissions', 'tasks') %} open{% endif %}>
-                  <summary>Bài viết của tôi</summary>
-                  <ul>
-                    <li><a href="/submit"{% if path == "/submit" or path.startswith("/submit/") %} aria-current="page"{% endif %}><span>Gửi hoạt động</span></a></li>
-                    <li><a href="/submissions"{% if path == "/submissions" or path.startswith("/submissions/") %} aria-current="page"{% endif %}><span>Bài đã gửi</span></a></li>
-                    <li><a href="/tasks"{% if path == "/tasks" or path.startswith("/tasks/") %} aria-current="page"{% endif %}><span>Cần kiểm tra</span></a></li>
-                  </ul>
-                </details>
-              </li>
+              <li><a href="/submissions"{% if path.split('/')[1] in ('submit', 'submissions', 'tasks', 'confirm', 'reports') %} aria-current="page"{% endif %}><span>Bài viết của tôi</span></a></li>
               <li><a href="/account"{% if path == "/account" or path.startswith("/account/") %} aria-current="page"{% endif %}><span>Tài khoản</span></a></li>
               <li><a href="/regulation"{% if path == "/regulation" or path.startswith("/regulation/") %} aria-current="page"{% endif %}><span>Quy định điểm rèn luyện</span></a></li>
               {% if is_admin|default(false) %}
@@ -172,7 +163,7 @@
   <div id="content" tabindex="-1">{% block content %}{% endblock %}</div>
   <footer class="site-footer container">
     <div class="site-footer-top">
-      <a class="site-brand site-footer-brand" href="/about">CampusQuest</a>
+      <a class="site-brand site-footer-brand" href="/">CampusQuest</a>
       <a href="/about">Giới thiệu</a>
       <a href="{{ discord_invite }}" target="_blank" rel="noopener noreferrer">Hỗ trợ</a>
       <a class="site-footer-discord" href="{{ discord_invite }}" target="_blank" rel="noopener noreferrer" aria-label="Tham gia Discord CampusQuest HCMUS">
@@ -184,9 +175,9 @@
       <p class="site-footer-links"><a href="/terms" aria-label="Điều khoản sử dụng">Điều khoản</a><a href="/privacy" aria-label="Chính sách quyền riêng tư">Quyền riêng tư</a></p>
     </div>
     {% if authed and regulation is not none %}
-    <p class="visually-hidden">Quy định ĐRL đang áp dụng: {{ regulation.name }} <small>({{ regulation.code }})</small></p>
+    <p class="visually-hidden">Quy định điểm rèn luyện đang áp dụng: {{ regulation.name }} <small>({{ regulation.code }})</small></p>
     {% elif authed and show_regulation_footer|default(true) %}
-    <p class="visually-hidden">Chưa có quy định ĐRL đang áp dụng.</p>
+    <p class="visually-hidden">Chưa có quy định điểm rèn luyện đang áp dụng.</p>
     {% endif %}
   </footer>
   </div>

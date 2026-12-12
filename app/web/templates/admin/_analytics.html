@@ -1,6 +1,6 @@
 
 {% from "components/category_short.html" import short_category %}
-<section class="cq-admin-analytics" aria-label="Thống kê thu thập và phân bố ĐRL">
+<section class="cq-admin-analytics" aria-label="Thống kê thu thập và phân bố điểm rèn luyện">
   <dl class="cq-admin-summary cq-admin-summary--analytics">
     <div>
       <dt>Tổng bài đã thu thập</dt>
@@ -15,7 +15,7 @@
       <dd>{{ funnel.filtered_out }}</dd>
     </div>
     <div>
-      <dt>Lượt xác nhận ĐRL</dt>
+      <dt>Lượt xác nhận điểm rèn luyện</dt>
       <dd>{{ confirmed_total }}</dd>
     </div>
   </dl>
@@ -49,7 +49,7 @@
     <section class="cq-panel cq-admin-chart-panel" aria-labelledby="admin-drl-dist-title">
       <div class="cq-admin-chart-head">
         <div>
-          <h2 id="admin-drl-dist-title">Phân bố ĐRL theo tiêu chí C1–C5</h2>
+          <h2 id="admin-drl-dist-title">Phân bố điểm rèn luyện theo tiêu chí C1–C5</h2>
           <p class="cq-admin-chart-hint">Số hoạt động đã đăng và số lượt xác nhận điểm.</p>
         </div>
       </div>

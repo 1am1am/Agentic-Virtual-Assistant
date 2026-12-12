@@ -318,11 +318,6 @@ details[open] > .cq-tracker-summary .cq-personal-chevron {
 .cq-reg-overview-list a strong { font-size: var(--cq-text-sm); font-variant-numeric: tabular-nums; }
 .cq-reg-overview-code { color: var(--cq-action); font-weight: 600; }
 .cq-reg-overview-list a > span[title] { font-weight: 500; }
-.cq-reg-final .cq-reg-group { padding-inline: 0; }
-.cq-reg-final .cq-reg-rule { padding: var(--cq-s3) 0; border: none; border-radius: 0; }
-.cq-reg-final :is(.cq-reg-cat-code, .cq-reg-group__cap, .cq-reg-pts, .cq-reg-rule-code, .cq-reg-cap-pill) {
-  padding-inline: 0; color: var(--cq-action); background: transparent; border: none;
-}
 .cq-reg-rules-section > summary {
   min-block-size: var(--cq-tap);
   padding-block: var(--cq-s2);

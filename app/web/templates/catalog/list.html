@@ -87,7 +87,7 @@
           {% if m5_available %}
             {% if category_options %}
             <fieldset class="form-group">
-              <legend>Tiêu chí ĐRL</legend>
+              <legend>Tiêu chí điểm rèn luyện</legend>
               <div class="checkbox-group">
                 {% for cat_code, cat_label in category_options %}
                   <label for="cat-{{ cat_code }}">
@@ -101,7 +101,7 @@
 
             {% if basis_options %}
             <fieldset class="form-group">
-              <legend>Căn cứ ĐRL</legend>
+              <legend>Căn cứ điểm rèn luyện</legend>
               <div class="checkbox-group">
                 {% for b_val, b_label in basis_options %}
                   <label for="basis-{{ b_val }}">

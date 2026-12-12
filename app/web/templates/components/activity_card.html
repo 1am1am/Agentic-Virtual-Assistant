@@ -110,13 +110,13 @@
       {% if activity.organizer %}<p class="activity-organizer">{{ activity.organizer }}</p>{% endif %}
       {% if extras is not none and extras.useful_gain is not none %}
         <span class="badge badge-drl-gain extras-useful-gain">
-          <span class="visually-hidden useful-gain-label">ĐRL có thể nhận:</span>
+          <span class="visually-hidden useful-gain-label">Điểm rèn luyện có thể nhận:</span>
           <span class="useful-gain-value">
             {%- if extras.useful_gain.min == extras.useful_gain.max -%}
               +{{ extras.useful_gain.min }}
             {%- else -%}
               +{{ extras.useful_gain.min }}–{{ extras.useful_gain.max }}
-            {%- endif %} ĐRL</span>
+            {%- endif %} điểm</span>
           <span class="visually-hidden useful-gain-estimate">(Ước tính)</span>
           {% if extras.useful_gain.uncertain %}
             <span class="useful-gain-uncertain">· Cần kiểm tra</span>

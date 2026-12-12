@@ -26,3 +26,60 @@
 @media (min-width: 57rem) {
   .cq-profile-grid { grid-template-columns: minmax(0, 1fr) minmax(22rem, .88fr); }
 }
+
+.tracker-page .cq-page-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
+.tracker-page .cq-page-head h1 { margin: 0; }
+.cq-plan-sync { display: inline-flex; align-items: center; min-height: var(--cq-tap); font-size: var(--cq-text-sm); font-weight: 500; text-decoration: none; }
+.cq-tracker-body .cq-plan { margin: 0; }
+.cq-plan .cq-plan-choices[role="group"] {
+  display: flex;
+  gap: var(--cq-s5);
+  flex-wrap: wrap;
+  align-items: center;
+  box-shadow: none;
+  margin: 0;
+  overflow: visible;
+}
+.cq-plan .cq-plan-choices[role="group"] > :is(button, .cq-plan-choice) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  width: auto;
+  min-height: var(--cq-tap);
+  margin: 0;
+  padding: 0;
+  border: none;
+  font-size: var(--cq-text-sm);
+  line-height: 1.4;
+  font-weight: 600;
+  box-shadow: none;
+}
+.cq-plan .cq-plan-choices .cq-plan-choice { color: var(--cq-action); }
+.cq-plan-choice::before {
+  content: "";
+  width: .4rem; height: .7rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-.08rem) rotate(45deg);
+  margin-inline: .1rem .6rem;
+}
+.cq-plan-choices button[value="withdrawn"] { color: var(--cq-muted); }
+.cq-plan-choices button[value="withdrawn"]:hover { color: var(--cq-ink); }
+.cq-tracker-body .cq-plan details summary { font-size: var(--cq-text-sm); font-weight: 500; }
+.cq-tracker-body .cq-plan details :is(label, legend, button) { font-size: var(--cq-text-sm); }
+.cq-tracker-body .cq-plan details button { width: auto; padding-inline: 0; }
+
+.tracker-page .cq-plan-details[hidden] { display: none; }
+.cq-participation .cq-plan-details > summary {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  margin: 0;
+  min-height: var(--cq-tap);
+  width: fit-content;
+  color: var(--cq-ink);
+  font-size: var(--cq-text-sm);
+  font-weight: 500;
+}
+.cq-plan-details[open] > summary { color: var(--cq-action); }
+.cq-plan-details .cq-tracker-body { padding-block: var(--cq-s2); }

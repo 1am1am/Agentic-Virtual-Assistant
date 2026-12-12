@@ -192,18 +192,12 @@ def test_user_menu_has_a_post_logout_form_with_the_csrf_field() -> None:
     assert labels == [
         "Hồ sơ",
         "Điểm rèn luyện",
-        "Gửi hoạt động",
-        "Bài đã gửi",
-        "Cần kiểm tra",
+        "Bài viết của tôi",
         "Tài khoản",
         "Quy định điểm rèn luyện",
     ]
-    assert [a["href"] for a in menu.select("details.site-posts a")] == [
-        "/submit",
-        "/submissions",
-        "/tasks",
-    ]
-    assert menu.find("a", href="/submit").get_text(strip=True) == "Gửi hoạt động"
+    assert menu.find("a", href="/submissions").get_text(strip=True) == "Bài viết của tôi"
+    assert menu.find("a", href="/tasks") is None
     assert menu.find("a", href="/account").get_text(strip=True) == "Tài khoản"
     assert menu.find("a", href="/notifications") is None
     form = menu.find("form")
@@ -246,7 +240,7 @@ def test_test_regulation_shows_the_banner_and_the_footer_line(
     assert banner["role"] == "status"
     assert "Dữ liệu quy định thử nghiệm" in banner.get_text()
     footer = page.find("footer").get_text(" ", strip=True)
-    assert "Quy định ĐRL đang áp dụng: Quy chế thử (TEST)" in footer
+    assert "Quy định điểm rèn luyện đang áp dụng: Quy chế thử (TEST)" in footer
 
 
 def test_official_regulation_has_no_banner(regulation: dict[str, object]) -> None:
@@ -259,7 +253,7 @@ def test_official_regulation_has_no_banner(regulation: dict[str, object]) -> Non
 def test_no_active_regulation_is_said_plainly(regulation: dict[str, object]) -> None:
     regulation["value"] = None
     footer = soup(render(**AUTHED)).find("footer").get_text(" ", strip=True)
-    assert "Chưa có quy định ĐRL đang áp dụng." in footer
+    assert "Chưa có quy định điểm rèn luyện đang áp dụng." in footer
 
 
 def test_anonymous_pages_do_not_show_the_regulation_line(regulation: dict[str, object]) -> None:
@@ -309,7 +303,7 @@ def test_the_layout_works_when_the_global_is_not_registered(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delitem(templates.env.globals, "regulation_footer", raising=False)
-    assert "Chưa có quy định ĐRL đang áp dụng." in render(**AUTHED)
+    assert "Chưa có quy định điểm rèn luyện đang áp dụng." in render(**AUTHED)
 
 
 # --------------------------------------------------------------------------- flash and the page blocks
@@ -469,7 +463,7 @@ def test_error_page_shows_message_details_request_id_and_a_way_home(
 def test_error_page_does_not_touch_the_regulation_lookup(regulation: dict[str, object]) -> None:
     html = render("error.html", **error_context(**AUTHED))
     assert regulation["calls"] == 0
-    assert "Chưa có quy định ĐRL đang áp dụng." not in html
+    assert "Chưa có quy định điểm rèn luyện đang áp dụng." not in html
 
 
 def test_error_page_keeps_notifications_link_without_polling() -> None:

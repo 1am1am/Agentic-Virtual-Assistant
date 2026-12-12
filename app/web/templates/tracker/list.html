@@ -9,6 +9,7 @@
 <div class="tracker-page cq-personal catalog-page">
 <header class="cq-page-head">
   <h1>Theo dõi</h1>
+  <a href="/calendar/settings#event-sync" class="cq-plan-sync"><span class="cq-line">{{ "Đang đồng bộ với Google Calendar" if sync_enabled else "Cài đặt Google Calendar" }}</span></a>
 
 </header>
 {% set any_items = groups | map(attribute=2) | map("length") | sum %}

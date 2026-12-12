@@ -201,7 +201,7 @@ def test_every_m9_post_form_carries_csrf_field_and_no_fake_user_fallback() -> No
             total_post_forms += 1
             body = match.group(1)
             assert "csrf_token" in body, f"POST form in {path.name} is missing csrf_token input"
-    assert total_post_forms == 14  # + separate reject-draft forms in confirm.html & conflict.html
+    assert total_post_forms == 14  # shared form plus pasting text after a failed read
 
 
 def test_m9_submit_smoke_with_shared_templates_and_csrf_protection() -> None:
@@ -241,7 +241,7 @@ def test_m9_submit_smoke_with_shared_templates_and_csrf_protection() -> None:
     assert get_resp.status_code == 200
     token_match = re.search(r'name="csrf_token"\s+value="([^"]+)"', get_resp.text)
     assert token_match is not None and len(token_match.group(1)) >= 32
-    assert 'href="/submit" aria-current="page"' in get_resp.text
+    assert 'href="/submissions" aria-current="page"' in get_resp.text
     assert "Gửi thông báo hoạt động" in get_resp.text
 
     # POST without CSRF token -> rejected with 422 by csrf_protect
@@ -277,6 +277,22 @@ def test_submit_and_status_polling_routes_and_unsupported_domain_fallback() -> N
     assert "Dán nội dung" in resp.text
     assert "Đường dẫn" in resp.text
 
+    assert 'name="source_url"' in resp.text and 'name="text"' in resp.text
+    assert 'class="submit-tabs"' not in resp.text
+    empty = client.post("/submit/text", data={"source_url": "", "text": "  "})
+    assert empty.status_code == 422
+    assert "Hãy nhập đường dẫn" in empty.text
+    link = "https://www.facebook.com/VNUHCM.US/posts/999"
+    fallback = client.post("/submit/text", data={"source_url": link, "text": " "})
+    assert fallback.status_code == 422 and link in fallback.text
+    assert "không hỗ trợ đọc tự động" in fallback.text
+    both = client.post(
+        "/submit/text",
+        data={"source_url": link, "text": "Hội thảo Khoa CNTT ngày 28/11/2026 tại Hội trường I."},
+        follow_redirects=False,
+    )
+    assert both.status_code == 303 and both.headers["location"].startswith("/submissions/")
+
     # POST /submit/text too short -> 422
     resp_short = client.post("/submit/text", data={"text": "Ngắn"})
     assert resp_short.status_code == 422
@@ -290,6 +306,19 @@ def test_submit_and_status_polling_routes_and_unsupported_domain_fallback() -> N
     assert resp_fb.status_code == 422
     assert "không hỗ trợ đọc tự động" in resp_fb.text
     assert "https://www.facebook.com/VNUHCM.US/posts/999" in resp_fb.text
+
+    failed_links = [r for r in session.raws if r.fetch_status == FetchStatus.UNSUPPORTED]
+    assert len(failed_links) == 2
+    history = client.get("/submissions")
+    assert "Cần bổ sung nội dung" in history.text
+    assert "1 lần gửi trước" in history.text
+    for failed in failed_links:
+        assert f'href="/submissions/{failed.id}"' in history.text
+    recovery = client.get(f"/submissions/{failed_links[0].id}")
+    assert "Bổ sung nội dung" in recovery.text
+    assert 'name="source_url"' in recovery.text and link in recovery.text
+    assert 'name="text"' in recovery.text and 'action="/submit/text"' in recovery.text
+    assert f"/submissions/{failed_links[0].id}/retry" not in recovery.text
 
     # Status partial while processing has hx-trigger="every 2s"; once done, drops trigger
     raw_id = uuid4()

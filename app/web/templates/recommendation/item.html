@@ -1,5 +1,6 @@
 {# Ranked activity card with explanations, warnings and recommendation actions | Owner: M7 #}
 {% from "components/activity_card.html" import activity_card %}
+{% from "components/recommendation_notes.html" import notices %}
 {% set activity = rec.activity %}
 {% set interest_matches = activity.tags | select("in", user_interest_tags) | list %}
 {% call activity_card(activity, show_cta=false, compact=true, cover_index=cover_index, gallery=gallery,
@@ -23,9 +24,12 @@
   <details class="cq-discovery-reasons"{% if reasons_open %} open{% endif %}>
     <summary><span>Lý do và tùy chọn</span><img src="/static/icons/discovery/down.svg" width="15" height="15" alt=""></summary>
     <div class="cq-discovery-reasons-copy">
-      {% if rec.useful_gain.max > 0 %}<p>Điểm cộng là ước tính.</p>{% endif %}
-      {% for warning in rec.warnings_vi %}<p class="cq-discovery-warning-copy">{{ warning }}</p>{% endfor %}
-      {% for reason in rec.reasons_vi %}<p>{{ reason }}</p>{% endfor %}
+      {% if rec.conflict.status == "no_conflict" %}<p>Không trùng lịch của bạn.</p>{% endif %}
+      {% if interest_matches %}<p>Đúng sở thích của bạn · {{ interest_matches[0] | tag_label }}</p>{% endif %}
+      {% for reason in rec.reasons_vi if reason.startswith(('Bạn có thể tham gia ', 'Diễn ra tại ', 'Phù hợp hình thức', 'Còn ', 'Hạn đăng ký')) %}
+        <p>{{ reason }}</p>
+      {% endfor %}
+      {{ notices(rec) }}
     </div>
     <div class="cq-discovery-card-actions">
       <form method="post" action="/recommendations/hide">

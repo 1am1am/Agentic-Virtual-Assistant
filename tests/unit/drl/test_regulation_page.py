@@ -108,7 +108,7 @@ def test_regulation_page_renders_empty_state_when_no_active_regulation(monkeypat
     client = _build_client(monkeypatch, None)
     resp = client.get("/regulation")
     assert resp.status_code == 200
-    assert "Chưa có quy định ĐRL được kích hoạt" in resp.text
+    assert "Chưa có quy định điểm rèn luyện được kích hoạt" in resp.text
 
 
 def test_regulation_page_escapes_html_against_xss(monkeypatch) -> None:

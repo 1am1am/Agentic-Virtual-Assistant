@@ -158,7 +158,7 @@
            hx-trigger="load"
            hx-swap="innerHTML"
            hx-target="#partial-slot-drl-panel">
-        <p>Đang tải ĐRL…</p>
+        <p>Đang tải điểm rèn luyện…</p>
         <button type="button"
                 class="secondary outline retry-button"
                 hx-get="/partials/drl-panel/{{ activity.id }}"
@@ -464,7 +464,7 @@
 
       <!-- Explicit DRL claims -->
       <div class="fact-item">
-        <dt class="fact-term">ĐRL từ thông báo</dt>
+        <dt class="fact-term">Điểm rèn luyện từ thông báo</dt>
         <dd class="fact-desc">
           <div class="fact-content">
             {% if activity.explicit_drl %}
@@ -476,9 +476,9 @@
                       {{ claim.points_text }}
                     {% elif claim.points_min is not none and claim.points_max is not none %}
                       {% if claim.points_min == claim.points_max %}
-                        +{{ claim.points_min }} ĐRL
+                        +{{ claim.points_min }} điểm
                       {% else %}
-                        +{{ claim.points_min }}–{{ claim.points_max }} ĐRL
+                        +{{ claim.points_min }}–{{ claim.points_max }} điểm
                       {% endif %}
                     {% else %}
                       <span>Chưa rõ điểm</span>

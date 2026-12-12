@@ -139,7 +139,7 @@ def test_admin_analytics_route_requires_admin_and_renders_funnel_and_drl(
     assert "Tổng bài đã thu thập" in text and "12" in text
     assert "Hoạt động hợp lệ" in text and "8 (67%)" in text
     assert "Bài bị lọc bỏ" in text and "4" in text
-    assert "Lượt xác nhận ĐRL" in text and "9" in text
+    assert "Lượt xác nhận điểm rèn luyện" in text and "9" in text
     assert "C3 · Phong trào" in text
     assert "5 hoạt động · 7 lượt xác nhận" in text
     assert len(soup.select(".cq-bar-group")) == 14

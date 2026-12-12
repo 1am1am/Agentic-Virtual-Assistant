@@ -1,6 +1,3 @@
-{# ĐRL panel (hx-get /partials/drl-panel/{id}) | Owner: M5 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
-{% from "components/badge.html" import basis_badge %}
-{% set confidence_labels = {"high": "Cao", "medium": "Trung bình", "low": "Thấp"} %}
 {% set role_labels = {
   "participant": "Người tham gia",
   "volunteer": "Tình nguyện viên",
@@ -8,77 +5,44 @@
   "competitor": "Thí sinh",
   "other": "Khác",
 } %}
-<article class="drl-panel" aria-label="Đánh giá Điểm Rèn Luyện">
-  <header class="cq-split">
-    <strong>Điểm Rèn Luyện</strong>
-    <span>
-      {% if evaluation %}
-        {{ basis_badge(evaluation.overall_basis) }}{% if evaluation.overall_basis == "mixed" %}<small> · Từ thông báo &amp; Ước tính</small>{% endif %}
-        {% if evaluation.is_test_regulation %}
-          <small>· Quy định thử nghiệm</small>
-        {% endif %}
-      {% endif %}
-    </span>
-  </header>
-
+{% from "components/category_short.html" import short_category %}
+<section class="drl-panel" aria-label="Điểm rèn luyện">
+  <h3>Điểm rèn luyện</h3>
   {% if not has_regulation %}
-    <p>Chưa có quy định ĐRL được kích hoạt.</p>
-  {% elif not evaluation %}
-    <p>Hoạt động này chưa được đánh giá ĐRL.</p>
+    <p>Chưa có quy định điểm rèn luyện cho học kỳ này.</p>
+  {% elif not evaluation or not evaluation.options %}
+    <p>Chưa có thông tin về điểm rèn luyện.</p>
   {% else %}
+    {% if evaluation.is_test_regulation %}<small>Quy định thử nghiệm</small>{% endif %}
     {% for opt in evaluation.options %}
       <div class="drl-option">
-        <div class="cq-split">
-          <strong>
-            {% if opt.category_name %}
-              {{ opt.category_name }}
-            {% elif opt.category_code %}
-              {{ opt.category_code }}
-            {% else %}
-              Chưa rõ tiêu chí
-            {% endif %}
-          </strong>
-          <span>
-            {% if opt.points_min is not none and opt.points_max is not none %}
-              {% if opt.points_min == opt.points_max %}
-                <strong>{{ opt.points_min | points }} điểm</strong>
-              {% else %}
-                <strong>{{ opt.points_min | points }}–{{ opt.points_max | points }} điểm</strong>
-              {% endif %}
-            {% elif opt.points_max is not none %}
-              <strong>Tối đa {{ opt.points_max | points }} điểm</strong>
-            {% else %}
-              <span>Chưa rõ điểm</span>
-            {% endif %}
-            {% if opt.basis == "explicit" %}
-              <small>· Từ thông báo ✓</small>
-            {% elif opt.basis == "estimated" %}
-              <small>· Ước tính</small>
-            {% endif %}
-          </span>
-        </div>
-
-        {% if opt.basis == "explicit" and opt.evidence_excerpt %}
-          <p><small>“{{ opt.evidence_excerpt }}”</small></p>
-        {% else %}
-          <p><small>{{ opt.explanation }}</small></p>
+        {% if opt.category_name %}
+          <span>{{ short_category({"code": opt.category_code, "name": opt.category_name}) }}</span>
         {% endif %}
-
-        <p class="cq-muted">
-          <small>
-            {% if opt.role_condition %}
-              Vai trò: {{ role_labels.get(opt.role_condition, opt.role_condition) }} ·
-            {% endif %}
-            Độ tin cậy: {{ confidence_labels.get(opt.confidence, opt.confidence) }}
-          </small>
-        </p>
+        <strong>
+          {% if opt.points_min is not none and opt.points_max is not none %}
+            {{ opt.points_min | points }}{% if opt.points_max != opt.points_min %}–{{ opt.points_max | points }}{% endif %} điểm
+          {% elif opt.points_max is not none %}
+            Tối đa {{ opt.points_max | points }} điểm
+          {% elif opt.points_min is not none %}
+            Từ {{ opt.points_min | points }} điểm
+          {% elif opt.basis == "explicit" %}
+            Có cộng điểm, chưa rõ mức cộng
+          {% else %}
+            Chưa rõ mức điểm
+          {% endif %}
+        </strong>
+        {% if opt.role_condition and opt.role_condition != 'participant' %}
+          <small>{{ role_labels.get(opt.role_condition, opt.role_condition) }}</small>
+        {% endif %}
+        {% if opt.basis == "estimated" %}<small>Ước tính</small>{% endif %}
+        {% if opt.evidence_excerpt or opt.explanation %}
+          <details>
+            <summary>{{ 'Thông báo gốc' if opt.basis == 'explicit' else 'Cách tính' }}</summary>
+            <p>{{ (opt.evidence_excerpt or opt.explanation) | replace('điểm ĐRL', 'điểm rèn luyện') | replace('ĐRL', 'điểm rèn luyện') }}</p>
+          </details>
+        {% endif %}
       </div>
     {% endfor %}
-
-    {% if user_confirmed_explicit %}
-      <footer>
-        <small>✓ Thông tin hoạt động đã được người dùng xác nhận</small>
-      </footer>
-    {% endif %}
   {% endif %}
-</article>
+</section>
