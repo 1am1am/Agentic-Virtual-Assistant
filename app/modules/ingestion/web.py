@@ -707,13 +707,15 @@ def _crawler_page(
     status_code: int = 200,
 ) -> HTMLResponse:
     path = _fanpages.pages_file(get_app_settings(request).crawler_pages_file)
+    listed = _fanpages.read_fanpages(path)
     return render_template(
         "admin/crawler.html",
         {
             "request": request,
             "current_user": user,
             "items": ingestion_service.list_crawled_activities(db, limit=100),
-            "fanpages": _fanpages.read_fanpages(path),
+            "fanpages": listed.pages,
+            "fanpage_problem_vi": listed.problem_vi,
             "fanpage_error_vi": error_vi,
             "fanpage_saved_vi": _FANPAGE_SAVED_VI.get(request.query_params.get("saved", "")),
             "fanpage_url": page_url,

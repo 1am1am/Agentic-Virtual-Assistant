@@ -69,7 +69,7 @@
     {% if fanpage_error_vi %}<p role="alert" class="cq-admin-fanpages__error">{{ fanpage_error_vi }}</p>{% endif %}
 
     {% if fanpages is none %}
-      <p role="status">Chưa có tệp danh sách fanpage trên máy chủ, nên chưa thêm được. Người quản trị máy chủ cần tạo tệp theo hướng dẫn trong README của crawler.</p>
+      <p role="status">{{ fanpage_problem_vi or "Chưa có tệp danh sách fanpage trên máy chủ." }} Xem hướng dẫn trong README của crawler (mục VPS).</p>
     {% else %}
       <form method="post" action="/admin/crawler/pages" class="cq-admin-fanpages__form">
         <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
