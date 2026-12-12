@@ -309,8 +309,8 @@ def default_fallbacks(
     rules: Sequence[ReminderRule] = DEFAULT_RULES,
 ) -> list[ReminderFallback]:
     """Events of this activity that use the default reminders because every custom one dropped."""
-    if tuple(rules) == DEFAULT_RULES:
-        return []
+    if tuple(rules) == DEFAULT_RULES or activity.schedule_postponed:
+        return []  # postponed events carry no reminders at all
     schedules: list[tuple[str, ActivityDTO | SessionDTO]]
     if activity.sessions:
         chosen = set(session_ids or [])
