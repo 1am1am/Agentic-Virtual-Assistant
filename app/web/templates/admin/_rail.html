@@ -1,16 +1,12 @@
 {% if is_admin|default(false) %}
 {% set cur = current_path|default("") %}
 <aside class="cq-admin-rail" aria-label="Điều hướng quản trị">
-  <div class="cq-admin-rail__head">
-    <strong>CampusQuest</strong>
-    <span>Quản trị</span>
-  </div>
   <nav aria-label="Khu vực quản trị">
     <ul>
       <li><a href="/admin"{% if cur == "/admin" %} aria-current="page"{% endif %}>Tổng quan</a></li>
-      <li><a href="/admin/moderation"{% if cur.startswith("/admin/moderation") %} aria-current="page"{% endif %}>Hàng đợi duyệt</a></li>
-      <li><a href="/admin/activities"{% if cur.startswith("/admin/activities") %} aria-current="page"{% endif %}>Quản lý hoạt động</a></li>
-      <li><a href="/admin/crawler"{% if cur.startswith("/admin/crawler") %} aria-current="page"{% endif %}>Crawler Facebook</a></li>
+      <li><a href="/admin/moderation"{% if cur.startswith("/admin/moderation") %} aria-current="page"{% endif %}>Duyệt bài</a></li>
+      <li><a href="/admin/activities"{% if cur.startswith("/admin/activities") %} aria-current="page"{% endif %}>Hoạt động</a></li>
+      <li><a href="/admin/crawler"{% if cur.startswith("/admin/crawler") %} aria-current="page"{% endif %}>Facebook</a></li>
       {% if dev_tools_enabled|default(false) %}
       <li><a href="/dev/llm-logs"{% if cur.startswith("/dev/llm-logs") %} aria-current="page"{% endif %}>Nhật ký LLM</a></li>
       {% endif %}

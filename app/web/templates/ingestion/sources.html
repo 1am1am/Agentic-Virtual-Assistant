@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "components/icon.html" import icon %}
 
-{% block title %}Nguồn mới - CampusQuest{% endblock %}
+{% block title %}Nguồn thông báo - CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/sources.css">{% endblock %}
 
 {% block content %}
@@ -32,7 +32,7 @@
   <form method="post" action="/submit/url" class="source-card__form">
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
     <input type="hidden" name="url" value="{{ link.url }}">
-    <button type="submit" class="secondary outline" aria-describedby="{{ dom_id }}">Gửi thông báo này</button>
+    <button type="submit" aria-describedby="{{ dom_id }}">Gửi bài</button>
   </form>
   {% endif %}
 </li>
@@ -40,8 +40,8 @@
 <main class="container sources-page">
   <header>
     <h1>Nguồn thông báo</h1>
-    <p>Xem thông báo từ Trường và Khoa, gửi những bài còn thiếu.</p>
-    <span class="visually-hidden">Thông báo mới từ trang của Trường và Khoa. Cập nhật nguồn lúc {{ run_hours_vi }} hằng ngày.{% if auto_publish %} Bài mới được hệ thống tự trích xuất và tự đăng khi AI đủ tự tin.{% endif %}</span>
+    {% if snapshots %}<p>Chọn “Gửi bài” để đề xuất hoạt động còn thiếu trên CampusQuest.</p>{% endif %}
+    <span class="visually-hidden">Thông báo mới từ trang của Trường và Khoa. Cập nhật nguồn lúc {{ run_hours_vi }} hằng ngày.{% if auto_publish %} CampusQuest tự đăng các bài có đủ thông tin về hoạt động.{% endif %}</span>
   </header>
 
   {% if not snapshots %}
@@ -86,14 +86,14 @@
         <div class="source-tray__title-wrap">
           <div>
             <h2 id="source-{{ snap.code }}">{{ snap.name }}</h2>
-            <p class="source-tray__checked" title="Kiểm tra lúc {{ snap.checked_at|vn_datetime }}">Kiểm tra lúc <time datetime="{{ snap.checked_at.isoformat() }}">{{ snap.checked_at|vn_datetime }}</time></p>
+            <p class="source-tray__checked" title="Kiểm tra lúc {{ snap.checked_at|vn_datetime }}">Cập nhật <time datetime="{{ snap.checked_at.isoformat() }}">{{ snap.checked_at|vn_datetime }}</time></p>
           </div>
         </div>
         <div class="source-tray__status">
           {% if snap.error_vi %}
             <span class="source-state source-state--error">Lỗi đọc nguồn</span>
           {% elif ns.todo %}
-            <span class="source-state source-state--new">Có bài mới</span>
+            <span class="source-state source-state--new">{{ ns.todo }} bài mới</span>
           {% elif ns.done %}
             <span class="source-state source-state--done">Đã xử lý hết</span>
           {% endif %}

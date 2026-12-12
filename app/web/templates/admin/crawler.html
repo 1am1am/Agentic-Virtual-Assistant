@@ -2,23 +2,23 @@
 {% extends "base.html" %}
 {% from "components/badge.html" import status_badge, confidence_badge %}
 
-{% block title %}Hoạt động từ crawler — Quản trị — CampusQuest{% endblock %}
+{% block title %}Hoạt động từ Facebook — Quản trị — CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
 
 {% block content %}
+<div class="admin-shell">
+{% include "admin/_rail.html" %}
 <main class="container cq-admin-crawler" aria-labelledby="crawler-title">
   <header class="cq-page-head">
-    <p><a href="/admin">Khu vực quản trị</a></p>
-    <h1 id="crawler-title">Hoạt động từ crawler Facebook</h1>
+    <h1 id="crawler-title">Hoạt động từ Facebook</h1>
     <p>
-      Chỉ gồm những bài đăng đã trở thành hoạt động. Bài không phải hoạt động, bài AI chưa đủ tự tin
-      và thông báo hủy/hoãn bị bỏ qua, không hiện ở đây và không vào hàng đợi duyệt.
+      Danh sách chỉ gồm các bài đã tạo thành hoạt động. Bài thiếu thông tin và thông báo hủy hoặc hoãn không có trong hàng đợi.
     </p>
   </header>
 
   {% if items %}
-  <figure>
-    <table>
+  <figure class="cq-table-wrap" tabindex="0" aria-label="Hoạt động từ Facebook">
+    <table class="cq-admin-compact-table">
       <thead>
         <tr>
           <th scope="col">Hoạt động</th>
@@ -41,7 +41,7 @@
           </td>
           <td>{{ status_badge(item.activity.status) }}</td>
           <td>{{ confidence_badge(item.activity.confidence_level) }}</td>
-          <td>{{ item.activity.start_at | vn_datetime if item.activity.start_at else "Chưa rõ" }}</td>
+          <td><span class="cq-admin-cell-label">Bắt đầu </span>{{ item.activity.start_at | vn_datetime if item.activity.start_at else "Chưa rõ" }}</td>
           <td>
             {% if item.post_url %}
             <a href="{{ item.post_url }}" rel="noopener noreferrer" target="_blank">{{ item.page_id or "Bài gốc" }}</a>
@@ -49,14 +49,15 @@
             {{ item.page_id or "—" }}
             {% endif %}
           </td>
-          <td>{{ item.received_at | vn_datetime }}</td>
+          <td><span class="cq-admin-cell-label">Nhận lúc </span>{{ item.received_at | vn_datetime }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </figure>
   {% else %}
-  <p role="status">Chưa có hoạt động nào từ crawler.</p>
+  <p role="status">Chưa có hoạt động nào từ Facebook.</p>
   {% endif %}
 </main>
+</div>
 {% endblock %}

@@ -123,7 +123,7 @@ def test_a_card_posts_the_csrf_token_and_the_url_and_labels_its_button() -> None
     assert form.select_one('input[name="csrf_token"]')["value"] == TOKEN
     assert form.select_one('input[name="url"]')["value"] == OPEN_URL
     button = form.find("button")
-    assert button.get_text(strip=True) == "Gửi thông báo này"
+    assert button.get_text(strip=True) == "Gửi bài"
     assert button["type"] == "submit"
     # The button names its article for screen readers: aria-describedby points at the title link.
     target = card.find(id=button["aria-describedby"])
@@ -206,8 +206,8 @@ def test_the_intro_names_the_check_hours_and_follows_the_auto_publish_setting() 
     off = soup(render([], auto_publish=False)).select_one("main > header").get_text(" ", strip=True)
     hours = "Cập nhật nguồn lúc 7:00, 13:00 và 19:00 hằng ngày."
     assert hours in on and hours in off
-    assert "Bài mới được hệ thống tự trích xuất và tự đăng khi AI đủ tự tin" in on
-    assert "tự đăng khi AI đủ tự tin" not in off
+    assert "CampusQuest tự đăng các bài có đủ thông tin về hoạt động" in on
+    assert "tự đăng các bài có đủ thông tin" not in off
     assert "Thông báo mới từ trang của Trường và Khoa" in on
 
 

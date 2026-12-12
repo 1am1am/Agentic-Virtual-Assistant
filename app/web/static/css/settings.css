@@ -119,11 +119,8 @@
 .cq-settings-links > h2 { margin-block-end: var(--cq-s1); }
 
 .cq-settings-row {
-  padding: var(--cq-s3) var(--cq-s4);
-  background: var(--cq-surface);
-  border: 1px solid var(--cq-rule);
-  border-radius: var(--cq-radius);
-  box-shadow: var(--cq-shadow-label);
+  padding-block: var(--cq-s3);
+  border-block-end: 1px solid var(--cq-rule);
 }
 
 .cq-settings-row > div { flex: 1 1 18rem; }
@@ -147,3 +144,5 @@
     inline-size: 100%;
   }
 }
+
+.cq-discord .cq-settings-links { background: transparent; padding: 0; border: 0; box-shadow: none; }

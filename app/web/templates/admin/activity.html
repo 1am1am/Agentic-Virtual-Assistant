@@ -8,6 +8,8 @@
 {% block title %}{{ activity.title }} - Quản trị - CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
 {% block content %}
+<div class="admin-shell">
+{% include "admin/_rail.html" %}
 <main class="container cq-admin-workspace" aria-labelledby="manage-activity-title">
   <header class="cq-page-head">
     <a class="cq-admin-back" href="/admin/activities">Hoạt động và báo sai</a>
@@ -133,7 +135,7 @@
           </div>
           <fieldset data-for-action="reschedule" hidden disabled>
             <legend>Lịch công bố theo giờ Việt Nam</legend>
-            <p id="notice-time-hint">Nhập YYYY-MM-DD HH:MM. Nếu chưa rõ giờ, chỉ nhập ngày YYYY-MM-DD.</p>
+            <p id="notice-time-hint">Ví dụ 2026-12-12 08:00. Nếu chưa rõ giờ, chỉ nhập 2026-12-12.</p>
             {{ schedule_field("notice-start", "start_at", "Bắt đầu", state_form.start_at if state_form else (activity.start_at | vn_input_datetime(activity.start_has_time) | replace("T", " ")), state_errors.start) }}
             {{ schedule_field("notice-end", "end_at", "Kết thúc (nếu có)", state_form.end_at if state_form else (activity.end_at | vn_input_datetime | replace("T", " ")), state_errors.end) }}
             {% for session in activity.sessions %}
@@ -193,5 +195,6 @@
     {% endif %}
   </section>
 </main>
+</div>
 {% endblock %}
 {% block scripts %}<script src="/static/js/admin-dialog.js" defer></script>{% endblock %}

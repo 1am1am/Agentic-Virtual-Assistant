@@ -31,7 +31,10 @@
       {% if summary is not none %}
         {% set max_points = summary.categories | sum(attribute="max_points") %}
         <p class="cq-discovery-score-total">{{ summary.total_current | points }}{% if max_points %} / {{ max_points | points }}{% endif %}</p>
-        <p class="cq-discovery-score-note">Hiện có{% if term.name %} · {{ term.name }}{% endif %}</p>
+        {% if max_points %}
+        <progress class="cq-home-progress" value="{{ summary.total_current }}" max="{{ max_points }}" aria-label="Tiến độ điểm rèn luyện"></progress>
+        {% endif %}
+        <p class="cq-discovery-score-note">{{ term.name or "Học kỳ hiện tại" }}</p>
       {% else %}
         <p class="cq-discovery-score-note">Chưa có quy định ĐRL đang áp dụng.</p>
       {% endif %}
@@ -51,7 +54,7 @@
         <span class="cq-discovery-icon"><img src="/static/icons/discovery/calendar.svg" width="20" height="20" alt=""></span>
         <span class="cq-discovery-home-link-copy">
           <strong>Lịch &amp; Google Calendar</strong>
-          <small>Đồng bộ lịch bận và kiểm tra trùng</small>
+          <small>Kiểm tra hoạt động trùng giờ</small>
         </span>
         <img src="/static/icons/discovery/right.svg" width="16" height="16" alt="">
       </a>

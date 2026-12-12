@@ -8,29 +8,30 @@
 <main class="container cq-admin-home" aria-labelledby="admin-title">
   <header class="cq-page-head">
     <h1 id="admin-title">Khu vực quản trị</h1>
-    <p>Duyệt thông báo mới và xử lý các hoạt động cần cập nhật.</p>
   </header>
 
-  <div id="admin-work-summary" hx-get="/admin/summary" hx-trigger="load" aria-live="polite"></div>
+  <div class="cq-admin-totals">
+    <div id="admin-work-summary" hx-get="/admin/summary" hx-trigger="load" aria-live="polite"></div>
 
-  {% if user_stats is defined %}
-    <dl class="cq-admin-summary cq-admin-summary--users" aria-label="Thống kê người dùng">
-      <div>
-        <dt>Người dùng hoạt động</dt>
-        <dd>{{ user_stats.total_users }} <span class="cq-admin-metric-sub">(+{{ user_stats.new_7d }} trong 7 ngày)</span></dd>
-      </div>
-      <div>
-        <dt>Phiên đang hoạt động</dt>
-        <dd>{{ user_stats.active_sessions }}</dd>
-      </div>
-    </dl>
-  {% endif %}
+    {% if user_stats is defined %}
+      <dl class="cq-admin-summary cq-admin-summary--users" aria-label="Thống kê người dùng">
+        <div>
+          <dt>Tài khoản hoạt động</dt>
+          <dd>{{ user_stats.total_users }} <span class="cq-admin-metric-sub">(+{{ user_stats.new_7d }} trong 7 ngày)</span></dd>
+        </div>
+        <div>
+          <dt>Phiên đăng nhập</dt>
+          <dd>{{ user_stats.active_sessions }}</dd>
+        </div>
+      </dl>
+    {% endif %}
+  </div>
 
   <div class="cq-admin-grid">
     <section class="cq-panel cq-admin-review" aria-labelledby="admin-review-title">
       <div>
         <h2 id="admin-review-title">Hàng đợi duyệt bài</h2>
-        <p>Đối chiếu thông tin trích xuất với thông báo gốc, rồi chọn duyệt hoặc từ chối từng bài.</p>
+        <p>Kiểm tra lịch, địa điểm và nguồn trước khi đăng.</p>
       </div>
       <a href="/admin/moderation" role="button" aria-label="Mở hàng đợi duyệt bài">Mở hàng đợi</a>
     </section>
@@ -52,8 +53,8 @@
         </li>
         <li>
           <a href="/admin/crawler" aria-labelledby="admin-crawler-label" aria-describedby="admin-crawler-hint">
-            <strong id="admin-crawler-label">Hoạt động từ crawler</strong>
-            <span id="admin-crawler-hint">Xem các hoạt động lấy từ fanpage Facebook (Plan 4B).</span>
+            <strong id="admin-crawler-label">Hoạt động từ Facebook</strong>
+            <span id="admin-crawler-hint">Đối chiếu hoạt động với bài đăng gốc.</span>
           </a>
         </li>
       </ul>
@@ -64,8 +65,7 @@
     <section class="cq-panel cq-admin-chart-panel" aria-labelledby="admin-trend-users-title">
       <div class="cq-admin-chart-head">
         <div>
-          <h2 id="admin-trend-users-title">Xu hướng người dùng mới (14 ngày)</h2>
-          <p class="cq-admin-chart-hint">Số tài khoản mới đăng ký mỗi ngày trong 14 ngày gần nhất.</p>
+          <h2 id="admin-trend-users-title">Tài khoản mới trong 14 ngày qua</h2>
         </div>
         <div class="cq-admin-legend" aria-hidden="true">
           <span><i class="cq-admin-swatch cq-admin-swatch--valid"></i>Người dùng mới</span>

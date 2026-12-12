@@ -9,8 +9,8 @@
 .submit-announcement-page > header, .operation-heading { margin: 0; }
 .submit-announcement-page > header h1 {
   margin: 0 0 6px;
-  font-size: 34px;
-  line-height: 44px;
+  font-size: clamp(1.75rem, 3vw, 2.125rem);
+  line-height: 1.25;
   text-wrap: initial;
 }
 .submit-announcement-page > header p, .operation-heading p { margin: 0; color: var(--cq-muted); line-height: 1.55; }
@@ -33,13 +33,14 @@
 .operation-back img { transform: rotate(180deg); }
 .operation-card, .operation-rows {
   margin: 0;
-  padding: 20px;
-  border: 1px solid var(--cq-operation-rule);
+  padding: var(--cq-s4) 0;
+  border: 0;
   border-radius: var(--cq-operation-radius);
   background: var(--cq-surface);
   box-shadow: none;
 }
-.submit-announcement-card { inline-size: min(100%, 760px); padding: 16px; }
+.submit-announcement-page.container { max-inline-size: 47rem; gap: var(--cq-s3); }
+.submit-announcement-card { min-inline-size: 0; padding: 0; }
 .submit-announcement-card .submit-tabs { margin: 0 0 12px; }
 .submit-announcement-card .submit-tabs ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
 .submit-announcement-card .submit-tabs li { display: block; margin: 0; padding: 0; }
@@ -57,9 +58,9 @@
   font-weight: 600;
 }
 .submit-announcement-card .submit-tabs a[aria-current="page"] {
-  color: var(--cq-action-deep);
-  border-color: var(--cq-tray-mint-edge);
-  background: var(--cq-mint);
+  color: var(--cq-action-ink);
+  border-color: var(--cq-action);
+  background: var(--cq-action);
 }
 .submit-form-panel, .submit-form-panel form { margin: 0; }
 .submit-form-panel form { display: grid; gap: 12px; }

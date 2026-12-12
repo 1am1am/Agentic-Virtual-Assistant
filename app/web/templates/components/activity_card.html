@@ -1,32 +1,45 @@
 {# Activity summary card shared across /activities and /recommendations. #}
 {% from "components/badge.html" import basis_badge, postponed_badge, status_badge %}
 {# These local covers illustrate a subject. A gallery prefers a different cover from its neighbors. #}
-{% set academic = ('lecture.webp', 'library.webp', 'auditorium.webp', 'pathways.svg', 'team.webp') %}
-{% set career = ('flight.svg', 'team.webp', 'notes.webp', 'atrium.webp', 'pathways.svg') %}
+{% set cover_paths = {
+  'atrium': '/static/img/catalog/atrium.webp',
+  'auditorium': '/static/img/catalog/auditorium.webp',
+  'community': '/static/img/catalog/community.webp',
+  'flight': '/static/img/catalog/flight.svg',
+  'lecture': '/static/img/catalog/lecture.webp',
+  'library': '/static/img/catalog/library.webp',
+  'notes': '/static/img/catalog/notes.webp',
+  'pathways': '/static/img/catalog/pathways.svg',
+  'signal': '/static/img/catalog/signal.svg',
+  'sports': '/static/img/catalog/sports.webp',
+  'team': '/static/img/catalog/team.webp'
+} %}
+{% set academic = ('lecture', 'library', 'auditorium', 'pathways', 'team') %}
+{% set career = ('flight', 'team', 'notes', 'atrium', 'pathways') %}
 {% set cover_groups = {
   'career': career,
-  'workshop_skills': ('notes.webp', 'team.webp', 'flight.svg', 'lecture.webp'),
+  'workshop_skills': ('notes', 'team', 'flight', 'lecture'),
   'academic_seminar': academic,
-  'competition_academic': ('team.webp', 'signal.svg', 'library.webp', 'lecture.webp'),
-  'volunteer': ('community.webp', 'team.webp'),
-  'community_service': ('community.webp', 'team.webp'),
-  'environment': ('community.webp', 'pathways.svg'),
-  'sports': ('sports.webp',),
-  'competition_sports': ('sports.webp',)
+  'competition_academic': ('team', 'signal', 'library', 'lecture'),
+  'volunteer': ('community', 'team'),
+  'community_service': ('community', 'team'),
+  'environment': ('community', 'pathways'),
+  'sports': ('sports',),
+  'competition_sports': ('sports',)
 } %}
 {% macro activity_cover(activity, tag, index, gallery) %}
-  {% set covers = cover_groups.get(tag, ('pathways.svg', 'notes.webp', 'team.webp', 'atrium.webp', 'library.webp')) %}
+  {% set covers = cover_groups.get(tag, ('pathways', 'notes', 'team', 'atrium', 'library')) %}
   {% if activity.campus_code == 'online' %}
-    {% set covers = ('signal.svg', 'notes.webp') + covers %}
+    {% set covers = ('signal', 'notes') + covers %}
   {% elif activity.campus_code == 'other' and tag == 'career' %}
-    {% set covers = ('atrium.webp', 'pathways.svg') + covers %}
+    {% set covers = ('atrium', 'pathways') + covers %}
   {% elif activity.campus_code == 'other' and tag == 'academic_seminar' %}
-    {% set covers = ('library.webp', 'pathways.svg') + covers %}
+    {% set covers = ('library', 'pathways') + covers %}
   {% endif %}
   {% set available = covers | reject('in', gallery.recent) | list %}
   {% set cover = available[0] if available else (gallery.recent | select('in', covers) | first) %}
   {% set gallery.recent = (gallery.recent + [cover])[-8:] %}
-  <img src="/static/img/catalog/{{ cover }}" alt="" width="720" height="480"{% if index > 3 %} loading="lazy"{% endif %}>
+  <img src="{{ cover_paths[cover] }}" alt="" width="720" height="480"{% if index > 3 %} loading="lazy"{% endif %}>
 {% endmacro %}
 
 {% macro activity_card(activity, extras=None, show_cta=None, compact=false, cover_index=0, gallery=none, authed=false, csrf_token='', csrf_field_name='csrf_token', is_tracked=false) %}
@@ -41,6 +54,7 @@
 <article class="activity-card{% if compact %} activity-card--catalog{% endif %}" data-activity-id="{{ activity.id }}">
   <a href="/activities/{{ activity.id }}" class="activity-card__cover-link" aria-hidden="true" tabindex="-1">
     <span class="activity-card__cover">{{ activity_cover(activity, first_tag_val, cover_index, gallery) }}</span>
+    {% if compact %}<span class="activity-card__open">Xem hoạt động</span>{% endif %}
   </a>
   <div class="activity-card__body">
     <div class="activity-card__top">

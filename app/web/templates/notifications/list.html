@@ -7,7 +7,7 @@
   <main id="notifications-page" class="container cq-personal cq-notifications-final">
     <header>
       <h1>Thông báo</h1>
-      <p>Bạn có {{ unread_count }} thông báo chưa đọc.</p>
+      {% if unread_count %}<p>Bạn có {{ unread_count }} thông báo chưa đọc.</p>{% endif %}
       <nav aria-label="Bộ lọc thông báo">
         <ul>
           <li><a href="/notifications"{% if not unread_only %} aria-current="page"{% endif %}>Tất cả</a></li>
@@ -25,7 +25,7 @@
     {% if notifications %}
       <section class="cq-personal-card cq-notification-list" aria-label="Danh sách thông báo">
         {% for item in notifications %}
-          <article data-notification-id="{{ item.id }}" data-read="{{ 'true' if item.read else 'false' }}">
+          <article id="notice-{{ item.id }}" data-notification-id="{{ item.id }}" data-read="{{ 'true' if item.read else 'false' }}">
             <header>
               {% if not item.read %}
                 <mark>Chưa đọc</mark>

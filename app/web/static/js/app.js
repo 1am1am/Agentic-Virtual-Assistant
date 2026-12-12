@@ -90,6 +90,10 @@
   }
 
   function showSlotError(detail) {
+    if (detail.target?.dataset?.previewError) {
+      detail.target.textContent = detail.target.dataset.previewError;
+      return true;
+    }
     const loading = loadingSlot(detail);
     if (!loading || !region) return false;
     loading.classList.add("cq-slot-error");
@@ -255,6 +259,67 @@
     if (restoreFocus) account.querySelector("summary").focus();
   }
 
+  const notices = document.querySelector(".site-notices");
+  const preview = document.getElementById("notice-preview");
+  const bell = () => document.getElementById("notification-bell");
+
+  function setPreview(open, restoreFocus = false) {
+    if (!preview || preview.hidden === !open) return;
+    if (open) {
+      closeAccount();
+      setDrawer(false);
+      preview.querySelector("[hx-get]").dispatchEvent(new Event("preview"));
+    }
+    preview.hidden = !open;
+    bell()?.setAttribute("aria-expanded", String(open));
+    if (restoreFocus) bell()?.focus();
+  }
+
+  // The unread counter is replaced by HTMX. Keep its popup and event handlers stable.
+  notices?.addEventListener("htmx:afterSwap", () => {
+    bell()?.setAttribute("aria-expanded", String(!preview.hidden));
+  });
+  notices?.addEventListener("click", event => {
+    if (!event.target.closest("#notification-bell") || !preview.hidden ||
+        event.ctrlKey || event.metaKey || event.shiftKey || !window.htmx) return;
+    event.preventDefault();
+    setPreview(true);
+  });
+
+  // A click on an already hovered avatar keeps the menu open until the next toggle.
+  let accountOpenedByHover = false;
+  account?.querySelector("summary").addEventListener("click", event => {
+    if (accountOpenedByHover && account.open && event.detail > 0) event.preventDefault();
+    accountOpenedByHover = false;
+  });
+
+  function hoverMenu(element, show, hide) {
+    if (!element) return;
+    let timer;
+    element.addEventListener("pointerenter", event => {
+      clearTimeout(timer);
+      if (event.pointerType === "mouse") timer = setTimeout(show, 110);
+    });
+    element.addEventListener("pointerleave", event => {
+      clearTimeout(timer);
+      if (event.pointerType === "mouse") {
+        timer = setTimeout(() => {
+          if (!element.matches(":focus-within")) hide();
+        }, 180);
+      }
+    });
+    element.addEventListener("click", () => clearTimeout(timer));
+    element.addEventListener("focusout", event => {
+      if (event.relatedTarget && !element.contains(event.relatedTarget)) hide();
+    });
+    document.addEventListener("keydown", () => clearTimeout(timer));
+  }
+  hoverMenu(account, () => {
+    if (!account.open) accountOpenedByHover = true;
+    account.open = true;
+  }, () => closeAccount());
+  hoverMenu(notices, () => setPreview(true), () => setPreview(false));
+
   if (menuToggle && siteDrawer) {
     menuToggle.addEventListener("click", () => {
       const open = menuToggle.getAttribute("aria-expanded") === "true";
@@ -265,7 +330,11 @@
   }
 
   account?.addEventListener("toggle", () => {
-    if (account.open) setDrawer(false);
+    if (account.open) {
+      setPreview(false);
+      setDrawer(false);
+    }
+    if (!account.open) accountOpenedByHover = false;
     if (scrim) scrim.hidden = !account.open;
   });
   account?.querySelector(".site-user-close")?.addEventListener("click", () => closeAccount(true));
@@ -274,6 +343,7 @@
   document.addEventListener("click", event => {
     if (catalogFilters?.open && !catalogFilters.contains(event.target)) catalogFilters.open = false;
     if (!account?.contains(event.target)) closeAccount();
+    if (!notices?.contains(event.target)) setPreview(false);
     if (!siteDrawer?.contains(event.target) && !menuToggle?.contains(event.target)) setDrawer(false);
   });
 
@@ -295,6 +365,7 @@
       catalogFilters.querySelector("summary").focus();
     }
     if (account?.open) closeAccount(true);
+    setPreview(false, true);
     if (siteDrawer?.classList.contains("is-open")) {
       setDrawer(false);
       menuToggle.focus();

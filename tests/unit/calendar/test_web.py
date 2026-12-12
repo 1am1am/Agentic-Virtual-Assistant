@@ -249,8 +249,9 @@ def test_missing_token_key_disables_connect_and_avoids_callback_503(
 
     page = client.get("/calendar/settings")
     assert page.status_code == 200
-    assert "Chưa cấu hình Google Calendar" in page.text
-    assert "CALENDAR_TOKEN_KEY" in page.text
+    assert "Tạm thời chưa thể kết nối Google Calendar" in page.text
+    assert 'href="/profile#busy-slots"' in page.text
+    assert "CALENDAR_TOKEN_KEY" not in page.text
     assert 'action="/calendar/connect"' not in page.text
 
     assert client.post("/calendar/connect", data={"next": "/calendar/settings"}).status_code == 503
@@ -260,7 +261,7 @@ def test_missing_token_key_disables_connect_and_avoids_callback_503(
     assert cb.headers["location"] == "/calendar/settings?notice=not_configured"
     notice_page = client.get("/calendar/settings?notice=not_configured")
     assert notice_page.status_code == 200
-    assert "CALENDAR_TOKEN_KEY" in notice_page.text
+    assert "CALENDAR_TOKEN_KEY" not in notice_page.text
 
 
 def test_oauth_callback_reports_sync_failure_and_missing_scope(web_setup) -> None:

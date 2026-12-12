@@ -8,7 +8,7 @@
 <main class="container submit-announcement-page">
   <header>
     <h1>Gửi thông báo hoạt động</h1>
-    <p>Dán nội dung hoặc liên kết công khai để CampusQuest trích xuất và bạn kiểm tra lại.</p>
+    <p>Dán thông báo hoặc liên kết gốc để CampusQuest tìm tên hoạt động, thời gian và địa điểm.</p>
   </header>
 
   <a class="operation-text-link" href="/sources">Xem thông báo từ Trường và Khoa <img src="/static/img/operations/right.svg" alt=""></a>
@@ -36,7 +36,7 @@
       <form method="post" action="/submit/url">
         <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
         <label for="input-url">
-          <strong>Đường dẫn bài thông báo (URL công khai) *</strong>
+          <strong>Liên kết công khai của bài viết *</strong>
         </label>
         <input
           type="url"
@@ -47,7 +47,7 @@
           value="{{ prefill_url if prefill_url is defined and prefill_url else '' }}"
         >
         <p class="cq-hint">Dùng liên kết công khai của Trường hoặc Khoa. Với Facebook và Zalo, <a href="/submit?tab=text">dán nội dung thông báo</a>.</p>
-        <button type="submit">Tải và trích xuất</button>
+        <button type="submit">Đọc bài viết</button>
       </form>
     </section>
   {% elif active == 'poster' and feature_poster is defined and feature_poster %}

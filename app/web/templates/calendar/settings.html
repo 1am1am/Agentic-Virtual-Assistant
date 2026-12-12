@@ -3,48 +3,47 @@
 {% block title %}Cài đặt Google Calendar - CampusQuest{% endblock %}
 {% block content %}
 <main class="container">
-<div class="cq-page-narrow">
+<div class="cq-reader cq-calendar-settings">
   <nav class="cq-breadcrumb" aria-label="Điều hướng lịch">
     <a href="/calendar">← Quay lại Lịch tháng</a>
   </nav>
   <header>
     <h1>Kết nối Google Calendar</h1>
-    <p>Đồng bộ các khoảng thời gian bận trong 60 ngày tới để hệ thống cảnh báo trùng lịch chính xác hơn. Chỉ đọc trạng thái rảnh/bận, không đọc tiêu đề hay chi tiết sự kiện.</p>
+    <p>Xem trước hoạt động nào trùng với lịch học hoặc lịch cá nhân trong 60 ngày tới.</p>
   </header>
 
   {% if is_expired %}
     <div class="flash flash-warning" role="alert">
       <span class="flash-icon" aria-hidden="true">!</span>
-      <span class="flash-text">Kết nối Google Calendar đã hết hạn — Kết nối lại. Các khoảng bận đã lưu trước đó có thể đã cũ.</span>
+      <span class="flash-text">Hãy kết nối lại để cập nhật lịch bận mới nhất.</span>
     </div>
   {% endif %}
 
-  <section class="cq-panel">
-    <h2>Trạng thái kết nối</h2>
+  <section class="cq-calendar-status">
     {% if not configured %}
-      <p class="flash flash-info" role="status">
-        <span class="flash-icon" aria-hidden="true">i</span>
-        <span class="flash-text">Chưa cấu hình Google Calendar. Bạn vẫn có thể nhập lịch học và lịch bận thủ công trong <a href="/profile">Hồ sơ</a>.</span>
-      </p>
-      <p class="cq-muted"><small>Để bật kết nối trên máy local, hãy kiểm tra <code>CALENDAR_TOKEN_KEY</code> (và <code>GOOGLE_OAUTH_CLIENT_ID</code>, <code>GOOGLE_OAUTH_CLIENT_SECRET</code>, <code>GOOGLE_OAUTH_REDIRECT_URI</code> khi <code>GOOGLE_CALENDAR_MODE=real</code>) trong tệp <code>.env</code>.</small></p>
+      <h2>Tạm thời chưa thể kết nối Google Calendar</h2>
+      <p>Bạn vẫn có thể kiểm tra trùng giờ bằng cách nhập lịch học và giờ bận trong Hồ sơ.</p>
+      <a role="button" href="/profile#busy-slots">Nhập lịch học</a>
     {% elif connection is none %}
-      <p>Trạng thái: <strong>Chưa kết nối</strong></p>
+      <h2>Chưa kết nối</h2>
+      <p>Khi bạn cho phép, CampusQuest chỉ kiểm tra giờ bận trên các lịch bạn chọn. Tên và nội dung sự kiện cá nhân vẫn riêng tư.</p>
+      {% if calendar_mode == "fake" %}<p><small>Bản dùng thử sử dụng lịch mẫu, không kết nối với tài khoản Google thật.</small></p>{% endif %}
       <form method="post" action="/calendar/connect">
         <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
         <input type="hidden" name="next" value="/calendar/settings">
         <button type="submit">Kết nối Google Calendar</button>
       </form>
-      <p><small>Hoặc nhập lịch bận thủ công tại <a href="/profile">Hồ sơ</a>.</small></p>
+      <a href="/profile#busy-slots">Tự nhập lịch học</a>
     {% else %}
+      <h2>Trạng thái kết nối</h2>
       <p>
-        Trạng thái:
         {% if is_expired %}
           <span class="badge badge-status-pending">Đã hết hạn</span>
         {% else %}
           <span class="badge badge-status-published">Đang hoạt động</span>
         {% endif %}
         · {{ connection.busy_interval_count }} khoảng bận đã lưu
-        {% if calendar_mode == "fake" %} · <small>(chế độ giả lập ngoại tuyến)</small>{% endif %}
+        {% if calendar_mode == "fake" %} · <small>Lịch mẫu</small>{% endif %}
       </p>
 
       <div class="form-actions">
@@ -66,7 +65,7 @@
           <summary role="button" class="secondary outline">Ngắt kết nối</summary>
           <form method="post" action="/calendar/disconnect">
             <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
-            <p>Bạn muốn xóa lịch CampusQuest (và mọi sự kiện app đã tạo) khỏi Google Calendar không?</p>
+            <p>Bạn muốn giữ hay xóa lịch CampusQuest cùng các hoạt động trong lịch này trên Google?</p>
             <div class="form-actions">
               <button type="submit" name="delete_calendar" value="1" class="contrast">Xóa lịch CampusQuest</button>
               <button type="submit" name="delete_calendar" value="0" class="secondary">Giữ lại</button>
@@ -82,7 +81,7 @@
       </div>
     {% endif %}
     {% if configured and (connection is none or is_expired) %}
-      <p class="cq-muted"><small>Lưu ý cho tài khoản trường (<code>@student.hcmus.edu.vn</code>): nếu Google Workspace của trường chặn ứng dụng bên thứ ba, bạn có thể dùng Gmail cá nhân để kết nối hoặc nhập lịch bận thủ công tại <a href="/profile">Hồ sơ</a>.</small></p>
+      <p><small>Nếu tài khoản trường không cho phép kết nối, hãy dùng Gmail cá nhân hoặc <a href="/profile#busy-slots">nhập lịch trong Hồ sơ</a>.</small></p>
     {% endif %}
   </section>
 
@@ -92,11 +91,11 @@
 
   {% if connection is not none and not is_expired %}
   <section>
-    <h2>Chọn lịch kiểm tra bận/rảnh</h2>
+    <h2>Chọn lịch để kiểm tra trùng giờ</h2>
     {% if calendar_list_error %}
       <p class="flash flash-warning" role="alert"><span class="flash-text">{{ calendar_list_error }}</span></p>
     {% elif not connection.can_select_calendars %}
-      <p class="cq-muted">Đang kiểm tra bận/rảnh trên <strong>Lịch chính</strong> (chỉ cấp quyền đọc bận/rảnh cơ bản).</p>
+      <p class="cq-muted">CampusQuest đang kiểm tra giờ bận trên <strong>Lịch chính</strong>.</p>
     {% else %}
       <form method="post" action="/calendar/calendars">
         <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
@@ -116,7 +115,12 @@
   </section>
   {% endif %}
 
-  {% include "calendar/preview.html" %}
+  {% if connection is not none %}{% include "calendar/preview.html" %}{% endif %}
+  <section>
+    <h2>Dữ liệu nào được lưu?</h2>
+    <p>CampusQuest lưu giờ bắt đầu và kết thúc của các khoảng bận. Bạn có thể ngắt kết nối để xóa các khoảng bận đã nhập từ Google bất cứ lúc nào.</p>
+    <a href="/privacy">Tìm hiểu về quyền riêng tư</a>
+  </section>
 </div>
 </main>
 {% endblock %}

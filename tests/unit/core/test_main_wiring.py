@@ -406,6 +406,7 @@ def test_create_app_includes_every_notifications_route(build: Callable[[], FastA
     assert wanted == {
         ("GET", "/notifications"),
         ("GET", "/partials/bell"),
+        ("GET", "/partials/notifications/recent"),
         ("POST", "/notifications/{notification_id}/read"),
         ("POST", "/notifications/read-all"),
     }
@@ -413,7 +414,9 @@ def test_create_app_includes_every_notifications_route(build: Callable[[], FastA
         assert method.lower() in paths.get(path, {}), f"{method} {path} is not wired"
 
 
-@pytest.mark.parametrize("path", ["/notifications", "/partials/bell"])
+@pytest.mark.parametrize(
+    "path", ["/notifications", "/partials/bell", "/partials/notifications/recent"]
+)
 def test_notification_pages_need_a_login(build: Callable[[], FastAPI], path: str) -> None:
     response = TestClient(build(), follow_redirects=False).get(path)
     assert response.status_code == 303

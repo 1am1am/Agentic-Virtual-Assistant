@@ -2,6 +2,7 @@
 {% extends "base.html" %}
 {% from "components/field_source_label.html" import field_source %}
 {% from "components/icon.html" import icon, nav_icon %}
+{% from "components/activity_card.html" import activity_cover %}
 {% from "components/badge.html" import basis_badge, postponed_badge, status_badge %}
 
 {% block head %}<link rel="stylesheet" href="/static/css/catalog.css">{% endblock %}
@@ -20,7 +21,6 @@
   {% endif %}
 
   <header class="activity-header">
-    <h1 class="activity-title">{{ activity.title }}</h1>
     {% if activity.tags or activity.overall_basis is not none or (activity.schedule_postponed | default(false)) or (activity.status and st != 'published') %}
     <div class="cq-detail-pills">
       {% if activity.tags %}
@@ -41,13 +41,14 @@
       {% endif %}
     </div>
     {% endif %}
+    <h1 class="activity-title">{{ activity.title }}</h1>
   </header>
 
   <div class="cq-detail-layout">
   <div class="cq-detail-overview">
     <dl class="cq-detail-meta-list" aria-label="Tóm tắt lịch và địa điểm">
       <div>
-        <dt>Ngày và giờ</dt>
+        <dt>{{ icon("calendar") }} Ngày và giờ</dt>
         <dd>
           {% if activity.schedule_postponed | default(false) %}
             Tạm hoãn · Chưa công bố lịch mới
@@ -72,7 +73,7 @@
         </dd>
       </div>
       <div>
-        <dt>Địa điểm</dt>
+        <dt>{{ icon("pin") }} Địa điểm</dt>
         <dd>
           {% set campus = (activity.campus_code | campus_label) if activity.campus_code else none %}
           {% set venue = activity.location_text or activity.online_platform %}
@@ -88,7 +89,7 @@
       </div>
       {% if activity.registration_deadline %}
       <div>
-        <dt>Hạn đăng ký</dt>
+        <dt>{{ icon("clock") }} Hạn đăng ký</dt>
         <dd>
           {% set deadline = (activity.registration_deadline | vn_datetime).split(' · ', 1) %}
           <span>{{ deadline[0] }}</span>
@@ -106,22 +107,13 @@
       {{ nav_icon("external") }}
     </a>
     {% endif %}
-
-    <!-- Summary section -->
-    <section class="activity-section activity-summary-section" aria-label="Mô tả hoạt động">
-      <h2>Mô tả hoạt động</h2>
-      {% if activity.summary %}
-        <p class="activity-summary-text">{{ activity.summary }}</p>
-      {% else %}
-        <p class="activity-summary-text text-muted">Chưa rõ</p>
-      {% endif %}
-    </section>
-
   </div>
 
+  <aside class="cq-detail-side" aria-label="Tham gia hoạt động">
+    <div class="cq-detail-cover">{{ activity_cover(activity, tag|default(none), 0, namespace(recent=[])) }}</div>
   {% if guest|default(false) %}
   <section class="cq-panel cq-guest-prompt cq-detail-actions" aria-labelledby="guest-prompt-title">
-    <h2 id="guest-prompt-title">Tham gia hoạt động</h2>
+    <h2 id="guest-prompt-title">Lịch của bạn</h2>
     <p>Đăng nhập để theo dõi và kiểm tra trùng lịch.</p>
     <p>
       <a href="/login?next={{ ('/activities/' ~ activity.id)|urlencode }}" role="button">Đăng nhập</a>
@@ -130,7 +122,7 @@
   </section>
   {% else %}
   <section class="activity-partial-slots cq-detail-actions cq-panel" aria-labelledby="activity-actions-title">
-    <h2 id="activity-actions-title">Tham gia hoạt động</h2>
+    <h2 id="activity-actions-title">Lịch của bạn</h2>
     <section id="partial-slot-conflict" class="partial-slot" aria-label="Kiểm tra trùng lịch" aria-live="polite">
       <div class="slot-loading"
            hx-get="/partials/conflict/{{ activity.id }}"
@@ -149,7 +141,7 @@
     </section>
     {% if st == "published" and safe_registration_url %}
       <a class="cq-register-link" href="{{ safe_registration_url }}" role="button"
-         target="_blank" rel="noopener noreferrer nofollow">Mở nguồn đăng ký</a>
+         target="_blank" rel="noopener noreferrer nofollow">Đăng ký với ban tổ chức</a>
     {% endif %}
     {% if st == "published" %}
     <section id="partial-slot-track-button" class="partial-slot" aria-label="Theo dõi hoạt động" aria-live="polite">
@@ -198,8 +190,20 @@
     </details>
   </section>
   {% endif %}
+  </aside>
+  <div class="cq-detail-description">
+    <!-- Summary section -->
+    <section class="activity-section activity-summary-section" aria-label="Mô tả hoạt động">
+      <h2>Về hoạt động</h2>
+      {% if activity.summary %}
+        <p class="activity-summary-text">{{ activity.summary }}</p>
+      {% else %}
+        <p class="activity-summary-text text-muted">Ban tổ chức chưa cung cấp mô tả.</p>
+      {% endif %}
+    </section>
+
   <details class="cq-detail-facts">
-  <summary>Thông tin chi tiết và nguồn</summary>
+  <summary>Chi tiết và nguồn thông tin</summary>
   <div class="cq-detail-provenance">
     <div class="activity-status-bar">
       {% if activity.status %}{{ status_badge(activity.status) }}{% endif %}
@@ -619,6 +623,7 @@
     </section>
   </details>
   {% endif %}
+  </div>
   </div>
 </main>
 {% endblock %}

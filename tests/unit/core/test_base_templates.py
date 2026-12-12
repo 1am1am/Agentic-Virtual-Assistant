@@ -138,7 +138,7 @@ def test_guests_get_the_public_header_and_account_links() -> None:
     page = soup(render(current_path="/activities/123"))
     brand = page.select_one("header .site-brand")
     assert brand.get_text(strip=True) == "CampusQuest"
-    assert brand["href"] == "/about"
+    assert brand["href"] == "/"
     login = page.select_one('.site-tools a[href^="/login"]')
     assert login["href"] == "/login?next=/activities/123"
     assert page.select_one('.site-tools a[href="/register"]') is not None
@@ -188,15 +188,15 @@ def test_user_menu_has_a_post_logout_form_with_the_csrf_field() -> None:
     assert summary.find(class_="cq-avatar").get_text(strip=True) == "MA"
     labels = [a.get_text(strip=True) for a in menu.find_all("a")]
     assert labels == [
-        "Gửi thông báo hoạt động",
-        "Bài tôi đã gửi",
+        "Gửi hoạt động",
+        "Bài đã gửi",
         "Tài khoản",
         "Hồ sơ",
-        "Hoạt động cần kiểm tra",
-        "ĐRL của tôi",
-        "Quy định ĐRL",
+        "Cần kiểm tra",
+        "Điểm rèn luyện",
+        "Quy định điểm rèn luyện",
     ]
-    assert menu.find("a", href="/submit").get_text(strip=True) == "Gửi thông báo hoạt động"
+    assert menu.find("a", href="/submit").get_text(strip=True) == "Gửi hoạt động"
     assert menu.find("a", href="/account").get_text(strip=True) == "Tài khoản"
     assert menu.find("a", href="/notifications") is None
     form = menu.find("form")
@@ -214,6 +214,8 @@ def test_bell_and_open_tasks_slots_include_the_owners_components_when_logged_in(
         }
     )
     logged_in = soup(render(env=env, **AUTHED))
+    assert logged_in.select_one("header .site-brand")["href"] == "/"
+    assert logged_in.select_one("#notice-preview .notice-all")["href"] == "/notifications"
     tools = logged_in.find(class_="site-tools")
     assert tools.find(id="tasks-slot") and tools.find(id="bell-slot")
     anonymous = soup(render(env=env))
@@ -309,8 +311,8 @@ def test_the_layout_works_when_the_global_is_not_registered(
 def test_flash_region_is_a_polite_live_region_with_the_network_messages() -> None:
     region = soup(render()).find(id="flash-region")
     assert region["aria-live"] == "polite"
-    assert region["data-network-error"] == "Không kết nối được máy chủ. Hãy thử lại."
-    assert region["data-timeout"] == "Máy chủ phản hồi quá chậm. Hãy thử lại."
+    assert region["data-network-error"] == "Mất kết nối. Kiểm tra mạng rồi thử lại."
+    assert region["data-timeout"] == "Tải lâu hơn dự kiến. Bạn thử lại nhé."
     assert region.get_text(strip=True) == ""
 
 

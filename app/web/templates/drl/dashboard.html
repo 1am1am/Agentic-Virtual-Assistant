@@ -7,7 +7,7 @@
     <div class="cq-drl-head">
       <div>
         <h1>Bảng điểm Rèn luyện</h1>
-        <p class="cq-dashboard-hint">Chạm 1 mức điểm bên dưới để xem biểu đồ tương ứng.</p>
+        <p class="cq-dashboard-hint">Chọn một mức điểm để xem từng nhóm tiêu chí.</p>
       </div>
       {% if summary %}
       <div class="cq-drl-head-actions">
@@ -26,7 +26,7 @@
           <button type="button" class="cq-stat-card" data-drl-tier="confirmed" aria-pressed="false">
             <span class="cq-stat-label">Đã xác nhận</span>
             <strong>{{ summary.total_confirmed | points }} / 100</strong>
-            <span class="cq-stat-sub">Chính thức</span>
+            <span class="cq-stat-sub">Bạn đã xác nhận</span>
           </button>
           <button type="button" class="cq-stat-card" data-drl-tier="current" aria-pressed="false" aria-description="Gồm điểm tự nhập">
             <span class="cq-stat-label">Hiện có</span>
@@ -36,12 +36,12 @@
           <button type="button" class="cq-stat-card" data-drl-tier="expected" aria-pressed="false" aria-description="Gồm hoạt động đã tham gia">
             <span class="cq-stat-label">Dự kiến</span>
             <strong>{{ summary.total_expected_min | points }}–{{ summary.total_expected_max | points }}</strong>
-            <span class="cq-stat-sub">Gồm đã tham gia</span>
+            <span class="cq-stat-sub">Gồm hoạt động đã tham gia</span>
           </button>
           <button type="button" class="cq-stat-card is-active" data-drl-tier="potential" aria-pressed="true">
             <span class="cq-stat-label">Tiềm năng</span>
             <strong>{{ summary.total_potential_min | points }}–{{ summary.total_potential_max | points }}</strong>
-            <span class="cq-stat-sub">Đang chọn · + lên lịch</span>
+            <span class="cq-stat-sub">Gồm hoạt động đã lên lịch</span>
           </button>
         </div>
       </section>
@@ -107,7 +107,7 @@
 
         <div class="cq-panel cq-drl-chart-panel">
           <div class="cq-drl-chart-head">
-            <h2>Tổng quan % hoàn thành theo 5 nhóm</h2>
+            <h2>Tiến độ từng nhóm</h2>
             <span class="cq-drl-tier-pill" data-drl-chart-badge>Mức: Tiềm năng</span>
           </div>
           <div class="cq-drl-vbars">

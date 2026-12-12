@@ -69,7 +69,7 @@ _FLASH_BY_NOTICE: dict[str, dict[str, str]] = {
     },
     "not_configured": {
         "level": "warning",
-        "text": "Chưa cấu hình Google Calendar (thiếu CALENDAR_TOKEN_KEY hoặc thông tin OAuth).",
+        "text": "Tạm thời chưa thể kết nối Google Calendar. Bạn có thể nhập lịch học trong Hồ sơ.",
     },
     "synced": {
         "level": "success",

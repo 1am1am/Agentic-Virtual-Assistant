@@ -121,7 +121,7 @@
         {% if step == 'review' %}
           {% if is_dup_task and view.candidate %}
             <div class="confirm-step-nav">
-              <span>Bạn đã chọn: <strong>Khác hoạt động</strong> — kiểm tra thông tin trích xuất để tạo bài riêng.</span>
+              <span>Bạn đã chọn <strong>Khác hoạt động</strong>. Hãy kiểm tra lại thông tin để tạo bài riêng.</span>
               <a href="/confirm/{{ view.activity.id }}">Quay lại chọn Cùng / Khác</a>
             </div>
             <input type="hidden" name="duplicate_choice" value="different">
@@ -133,7 +133,7 @@
             <div><strong>Có {{ uncertain_map|length }} mục cần bạn kiểm tra</strong><p>Đối chiếu với nội dung gốc trước khi xác nhận.</p></div>
           </div>
           {% endif %}
-          <section class="extracted-fields-panel" aria-label="Các mục thông tin đã trích xuất">
+          <section class="extracted-fields-panel" aria-label="Thông tin cần kiểm tra">
 
             {% set field_title %}
             {% set title_uf = uncertain_map.get('title') if uncertain_map is defined else none %}

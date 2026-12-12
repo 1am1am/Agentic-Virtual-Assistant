@@ -180,3 +180,25 @@ main.cq-discovery-home .cq-discovery-home-head {
 .cq-discovery-card-actions form { margin: 0; }
 .cq-discovery-card-actions button[type="submit"] { margin: 0; padding: 0 var(--cq-s3); font-size: var(--cq-text-xs); }
 .cq-discovery-notices p { color: var(--cq-muted); font-size: var(--cq-text-sm); margin: 0; }
+
+.cq-landing-copy .cq-landing-cta { background: var(--cq-action); }
+.cq-landing-copy .cq-landing-cta:hover { background: var(--cq-action-deep); }
+.cq-landing-points li .cq-icon { background: var(--cq-accent-bg); color: var(--cq-action-deep); }
+.cq-discovery-home-head h1 { font-size: clamp(2rem,4vw,3.25rem); letter-spacing: -.04em; }
+.cq-discovery-home .cq-discovery-home-head { margin-bottom: var(--cq-s6); }
+.cq-discovery-home-card { padding: clamp(var(--cq-s5),3vw,var(--cq-s10)); }
+.cq-discovery-upcoming { background: var(--cq-mint); border-radius: var(--cq-radius); }
+.cq-discovery-score { padding-inline: 0; }
+.cq-discovery-home-card h2 { color: var(--cq-action-deep); font-size: var(--cq-text-md); font-weight: 600; }
+.cq-discovery-score-total { color: var(--cq-action); }
+.cq-discovery-score progress.cq-home-progress {
+  margin: var(--cq-s3) 0 0; width: min(100%, 17rem); height: .5rem;
+  --pico-progress-background-color: var(--cq-mint); --pico-progress-color: var(--cq-action);
+}
+.cq-discovery-home-card .cq-discovery-home-action { border-radius: var(--cq-radius); }
+.cq-discovery-home-links { padding-top: 0; }
+.cq-discovery-home-link:hover strong { color: var(--cq-action); }
+@media (max-width: 43rem) {
+  .cq-discovery-home-grid { gap: var(--cq-s4); }
+  .cq-discovery-score { padding-block: var(--cq-s2); }
+}

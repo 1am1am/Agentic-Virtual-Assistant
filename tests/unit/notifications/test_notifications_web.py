@@ -93,6 +93,13 @@ def test_notifications_page_bell_and_mark_read_flow(db: Session, freeze_now) -> 
     assert "every 60s" in bell_resp.text
     assert 'data-unread-count="1"' in bell_resp.text
 
+    preview = client_a.get("/partials/notifications/recent")
+    assert preview.status_code == 200
+    assert "Cần xác nhận hoạt động" in preview.text
+    assert "Thông báo riêng của B" not in preview.text
+    assert 'href="/notifications#notice-' in preview.text
+    assert service.unread_count(db, user_a.id) == 1
+
     # List page shows A's notification, link, and never leaks B's
     list_resp = client_a.get("/notifications")
     assert list_resp.status_code == 200
@@ -142,6 +149,10 @@ def test_mark_all_read_route_and_xss_protection(db: Session, freeze_now) -> None
     assert xss not in resp.text
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in resp.text
     assert "javascript:alert(1)" not in resp.text
+
+    preview = client.get("/partials/notifications/recent")
+    assert xss not in preview.text
+    assert "&lt;script&gt;" in preview.text
 
     # Regular POST redirects 303 and marks all read
     post_resp = client.post("/notifications/read-all", follow_redirects=False)

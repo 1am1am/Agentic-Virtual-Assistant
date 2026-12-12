@@ -606,3 +606,30 @@ main.cq-calendar-final .cq-page-head p { color: var(--cq-muted); font-size: var(
   .cq-drl-head-actions { width: 100%; }
   .cq-drl-head-actions a[role="button"] { flex: 1 1 auto; }
 }
+
+/* Keep student forms open, with consistent secondary links and disclosure cues. */
+.cq-personal :is(.cq-personal-card, .cq-personal-disclosure, .cq-personal-link) {
+  border: none;
+  box-shadow: none;
+}
+.cq-personal .cq-personal-card { padding-inline: 0; }
+.cq-personal .cq-personal-links { gap: var(--cq-s1); }
+.cq-personal .cq-personal-link:is(:hover, :focus-visible),
+.cq-personal .cq-personal-disclosure[open] > summary { background: var(--cq-mint); }
+.cq-personal .cq-personal-link::after { content: none; }
+.cq-personal .cq-personal-disclosure { overflow: visible; }
+.cq-personal .cq-profile-choice summary { justify-content: space-between; }
+.cq-personal :is(.cq-profile-fields, .cq-settings-form) :is(input:not([type="checkbox"]), select) {
+  min-height: var(--cq-tap); height: auto; font-size: var(--cq-text-sm); border-color: var(--cq-outline);
+}
+.cq-personal :is(.cq-profile-grid, .cq-settings-grid) { column-gap: clamp(2rem, 6vw, 6rem); }
+.cq-personal.cq-dashboard :is(.cq-drl-chart-panel, .cq-drl-table-details),
+.cq-reg-page .cq-reg-toolbar { border: none; box-shadow: none; padding-inline: 0; }
+.cq-personal .cq-notification-list { padding: 0; gap: 0; }
+.cq-notification-list article[data-notification-id] {
+  border: none; border-top: 1px solid var(--cq-rule); border-radius: 0; box-shadow: none;
+}
+.cq-notification-list article[data-read="false"] > h2 { color: var(--cq-action-deep); }
+.cq-notification-list article :is(header,footer) { background: transparent; }
+.cq-notification-list footer :is(form,button) { margin: 0; }
+.cq-notification-list footer .cq-notification-read { width: auto; font-size: var(--cq-text-sm); }

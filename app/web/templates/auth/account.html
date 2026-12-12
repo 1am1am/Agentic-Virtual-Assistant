@@ -21,6 +21,13 @@
           {{ "Đã xác minh" if verified_at else "Chưa xác minh" }}
         </span>
       </div>
+      <dl class="cq-settings-facts">
+        <dt>Vai trò</dt>
+        <dd>{{ "Quản trị viên" if role == "admin" else "Sinh viên" }}</dd>
+        <dt>Ngày tạo tài khoản</dt>
+        <dd>{{ created_at|vn_date }}</dd>
+      </dl>
+
       {% if error_vi and error_area == "email" %}
         {{ flash([{"level": "error", "text": error_vi}]) }}
       {% endif %}
@@ -56,13 +63,6 @@
         </summary>
         <div class="cq-account-password">
           <p>Bạn sẽ cần đăng nhập lại trên các thiết bị sau khi đổi mật khẩu.</p>
-      <dl class="cq-settings-facts">
-        <dt>Vai trò</dt>
-        <dd>{{ "Quản trị viên" if role == "admin" else "Sinh viên" }}</dd>
-        <dt>Ngày tạo tài khoản</dt>
-        <dd>{{ created_at|vn_date }}</dd>
-      </dl>
-
       {% if password_changed_at %}
         <p class="cq-settings-meta">Lần đổi gần nhất <time datetime="{{ password_changed_at.isoformat() }}">{{ password_changed_at|vn_date }}</time></p>
       {% endif %}

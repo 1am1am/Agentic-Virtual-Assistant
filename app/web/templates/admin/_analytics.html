@@ -22,17 +22,17 @@
     <section class="cq-panel cq-admin-chart-panel" aria-labelledby="admin-trend-ingest-title">
       <div class="cq-admin-chart-head">
         <div>
-          <h2 id="admin-trend-ingest-title">Xu hướng thu thập và lọc bài (14 ngày)</h2>
+          <h2 id="admin-trend-ingest-title">Bài đăng trong 14 ngày qua</h2>
           <p class="cq-admin-chart-hint">So sánh tổng bài thu thập được với số bài trở thành hoạt động hợp lệ mỗi ngày.</p>
         </div>
         <div class="cq-admin-legend" aria-hidden="true">
-          <span><i class="cq-admin-swatch cq-admin-swatch--posts"></i>Tổng post</span>
+          <span><i class="cq-admin-swatch cq-admin-swatch--posts"></i>Tổng bài</span>
           <span><i class="cq-admin-swatch cq-admin-swatch--valid"></i>Hoạt động hợp lệ</span>
         </div>
       </div>
       <div class="cq-bar-chart" role="img" aria-label="Biểu đồ cột 14 ngày thu thập và lọc hoạt động">
         {% for item in ingestion_trend %}
-          <div class="cq-bar-group" title="{{ item.label }}: {{ item.posts }} post, {{ item.activities }} hoạt động hợp lệ">
+          <div class="cq-bar-group" title="{{ item.label }}: {{ item.posts }} bài, {{ item.activities }} hoạt động hợp lệ">
             <div class="cq-bar-pair">
               <span class="cq-bar cq-bar--posts" style="height: {{ item.posts_pct }}%"></span>
               <span class="cq-bar cq-bar--valid" style="height: {{ item.activities_pct }}%"></span>
@@ -48,7 +48,7 @@
       <div class="cq-admin-chart-head">
         <div>
           <h2 id="admin-drl-dist-title">Phân bố ĐRL theo tiêu chí C1–C5</h2>
-          <p class="cq-admin-chart-hint">Số hoạt động đang công bố và lượt sinh viên đã xác nhận nhận điểm.</p>
+          <p class="cq-admin-chart-hint">Số hoạt động đã đăng và số lượt xác nhận điểm.</p>
         </div>
       </div>
       {% if drl_categories %}
@@ -66,7 +66,7 @@
           {% endfor %}
         </ul>
       {% else %}
-        <p class="cq-admin-chart-hint">Chưa có quy chế ĐRL đang kích hoạt.</p>
+        <p class="cq-admin-chart-hint">Chưa có quy định điểm rèn luyện cho học kỳ này.</p>
       {% endif %}
     </section>
   </div>

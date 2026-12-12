@@ -590,3 +590,6 @@ a.cq-cal-span-bar:focus-visible { outline: 2px solid var(--cq-ink); outline-offs
   .cq-cal-day-pill__meta { justify-content: flex-start; }
   .cq-cal-modal__actions > * { inline-size: 100%; }
 }
+.cq-calendar-final .cq-cal-cell button.cq-cal-day-choice[aria-pressed="true"]:not(.secondary) {
+  background: var(--cq-action); color: var(--cq-surface);
+}

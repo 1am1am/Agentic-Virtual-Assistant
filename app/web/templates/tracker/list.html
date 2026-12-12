@@ -9,7 +9,7 @@
 <div class="tracker-page cq-personal">
 <header class="cq-page-head">
   <h1>Theo dõi</h1>
-  <p>Quản lý đăng ký, tham gia và minh chứng.</p>
+  <p>Cập nhật trạng thái tham gia và lưu minh chứng của bạn.</p>
 </header>
 {% set any_items = groups | map(attribute=2) | map("length") | sum %}
 {% if any_items %}
@@ -22,7 +22,7 @@
 {% else %}
   <div class="empty-state">
     <strong class="empty-state-title">Bạn chưa theo dõi hoạt động nào</strong>
-    <p class="empty-state-hint">Mở một hoạt động và chọn “Theo dõi hoạt động”.</p>
+    <p class="empty-state-hint">Chọn “Theo dõi” trên trang hoạt động để lưu vào đây.</p>
     <div class="cq-cluster cq-empty-actions">
       <a href="/activities" role="button" class="outline">Xem danh mục hoạt động</a>
       <a href="/recommendations">Gợi ý cho bạn</a>

@@ -8,7 +8,6 @@
 {% include "admin/_rail.html" %}
 <main class="container cq-admin-workspace" aria-labelledby="activity-list-title">
   <header class="cq-page-head">
-    <a class="cq-admin-back" href="/admin">Khu vực quản trị</a>
     <h1 id="activity-list-title">Hoạt động và báo sai</h1>
     <p>Tra cứu bài đăng, xem báo sai và mở hoạt động cần chỉnh sửa.</p>
   </header>
@@ -23,7 +22,7 @@
     <div>
       <label for="activity-status">Trạng thái</label>
       <select id="activity-status" name="status">
-        <option value="all">Tất cả trạng thái</option>
+        <option value="all">Tất cả</option>
         {% for code, label in status_labels.items() %}
         <option value="{{ code }}"{% if status == code %} selected{% endif %}>{{ label }}</option>
         {% endfor %}
@@ -38,14 +37,14 @@
       </select>
     </div>
     <div class="cq-admin-filter-actions">
-      <button type="submit">Áp dụng bộ lọc</button>
+      <button type="submit">Lọc bài</button>
       {% if has_active_filters %}
       <a class="cq-admin-reset-link" href="/admin/activities{% if view_mode == 'compact' %}?view=compact{% endif %}">Xóa bộ lọc</a>
       {% endif %}
     </div>
     <label class="cq-admin-checkbox">
       <input type="checkbox" name="reported" value="true"{% if reported %} checked{% endif %}>
-      Chỉ xem hoạt động có báo sai đang mở
+      Chỉ hiện hoạt động có báo sai cần xử lý
     </label>
   </form>
 
@@ -64,7 +63,7 @@
   </div>
 
   {% if view_mode == "compact" %}
-  <div class="cq-panel cq-table-wrap">
+  <div class="cq-panel cq-table-wrap" tabindex="0" role="region" aria-label="Danh sách hoạt động">
     <table class="cq-admin-compact-table">
       <thead>
         <tr>
@@ -97,7 +96,7 @@
             {% if open_reports %}
             <a class="cq-admin-report-label" href="/admin/activities/{{ activity.id }}#activity-reports">{{ open_reports }} báo sai</a>
             {% else %}
-            <span class="cq-compact-ok">Không có</span>
+            <span class="cq-compact-ok">Không có báo sai</span>
             {% endif %}
           </td>
           <td>
@@ -143,11 +142,11 @@
       </section>
 
       <section class="cq-admin-source">
-        <h3>Tình trạng báo sai &amp; xử lý</h3>
+        <h3>Báo sai</h3>
         {% if open_reports %}
         <p><strong>{{ open_reports }}</strong> báo sai từ sinh viên đang chờ kiểm tra.</p>
         {% else %}
-        <p>Chưa có báo sai nào đang mở cho hoạt động này.</p>
+        <p>Không có báo sai cần xử lý.</p>
         {% endif %}
         <div class="cq-compact-actions">
           <a class="cq-btn-compact-link" href="/admin/activities/{{ activity.id }}{% if open_reports %}#activity-reports{% endif %}">

@@ -17,7 +17,7 @@
     </section>
     <aside class="cq-cal-final-aside" aria-label="Lịch trong ngày">
       <section id="calendar-day-selection" class="cq-personal-card" aria-live="polite"></section>
-      <a href="/calendar/settings" class="cq-personal-link" aria-label="Google Calendar{% if not calendar_configured %}, chưa cấu hình{% elif connection is none %}, chưa kết nối{% elif connection.status == 'expired' %}, đã hết hạn{% else %}, đã kết nối{% endif %}">
+      <a href="/calendar/settings" class="cq-personal-link" aria-label="Google Calendar{% if not calendar_configured %}, tạm thời chưa thể kết nối{% elif connection is none %}, chưa kết nối{% elif connection.status == 'expired' %}, đã hết hạn{% else %}, đã kết nối{% endif %}">
         <span class="cq-personal-icon"><img src="/static/figma/personal/calendar.svg" alt=""></span>
         <span><strong>Google Calendar</strong><small>Kiểm tra trùng lịch</small></span>
         <img class="cq-personal-chevron" src="/static/figma/personal/right.svg" alt="">
@@ -26,8 +26,8 @@
 
 
       <details class="cq-cal-enhanced-filters">
-        <summary>Lớp hiển thị trên lịch</summary>
-        <section class="cq-panel cq-cal-controls" aria-label="Bộ lọc lớp hiển thị">
+        <summary>Chọn nội dung hiển thị</summary>
+        <section class="cq-panel cq-cal-controls" aria-label="Lọc nội dung lịch">
     <form id="calendar-filter-form"
           class="cq-cal-filter-form"
           method="get"

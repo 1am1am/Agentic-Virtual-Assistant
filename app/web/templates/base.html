@@ -65,11 +65,20 @@
         <button type="button" class="outline site-menu-toggle" aria-controls="site-drawer" aria-expanded="false" aria-label="Mở menu điều hướng">
           {{ nav_icon("menu") }}
         </button>
-        <a class="site-brand" href="/about"{% if path == '/about' or (path == '/' and not authed) %} aria-current="page"{% endif %}>CampusQuest</a>
+        <a class="site-brand" href="/"{% if path == '/' %} aria-current="page"{% endif %}>CampusQuest</a>
         {% if authed %}
         <div class="site-tools">
           {% with tasks=none %}{% include "components/open_tasks.html" %}{% endwith %}
-          {% include "components/bell.html" %}
+          <div class="site-notices">
+            {% include "components/bell.html" %}
+            <div id="notice-preview" hidden>
+              <strong>Thông báo mới nhất</strong>
+              <div hx-get="/partials/notifications/recent" hx-trigger="preview" aria-live="polite" data-preview-error="Chưa tải được thông báo. Bạn có thể mở danh sách bên dưới.">
+                <p>Đang tải thông báo…</p>
+              </div>
+              <a href="/notifications" class="notice-all">Xem tất cả thông báo</a>
+            </div>
+          </div>
           <details class="site-user">
             <summary class="site-avatar-btn" aria-label="Tài khoản">
               <span class="cq-avatar" aria-hidden="true">
@@ -84,57 +93,50 @@
                 </span>
                 <span class="site-user-identity">
                   <strong>{{ nav_user_name if nav_user_name else "Tài khoản" }}</strong>
-                  <small>Sinh viên HCMUS</small>
+                  <small>{{ "Quản trị viên" if is_admin|default(false) else "Sinh viên HCMUS" }}</small>
                 </span>
                 <button type="button" class="outline site-user-close" aria-label="Đóng menu tài khoản">{{ icon("x") }}</button>
               </li>
               <li class="site-user-featured">
                 <a href="/submit"{% if path == "/submit" or path.startswith("/submit/") %} aria-current="page"{% endif %}>
                   {{ nav_icon("send") }}
-                  <span>Gửi thông báo hoạt động</span>{{ nav_icon("right") }}
+                  <span>Gửi hoạt động</span>
                 </a>
               </li>
               <li>
                 <a href="/submissions"{% if path == "/submissions" or path.startswith("/submissions/") %} aria-current="page"{% endif %}>
-                  {{ nav_icon("folder") }}
-                  <span>Bài tôi đã gửi</span>{{ nav_icon("right") }}
+                  <span>Bài đã gửi</span>
                 </a>
               </li>
               <li class="site-user-sep" role="separator"></li>
               <li>
                 <a href="/account"{% if path == "/account" or path.startswith("/account/") %} aria-current="page"{% endif %}>
-                  {{ nav_icon("user") }}
-                  <span>Tài khoản</span>{{ nav_icon("right") }}
+                  <span>Tài khoản</span>
                 </a>
               </li>
               <li>
                 <a href="/profile"{% if path == "/profile" or path.startswith("/profile/") %} aria-current="page"{% endif %}>
-                  {{ nav_icon("user") }}
-                  <span>Hồ sơ</span>{{ nav_icon("right") }}
+                  <span>Hồ sơ</span>
                 </a>
               </li>
               <li>
                 <a href="/tasks"{% if path == "/tasks" or path.startswith("/tasks/") %} aria-current="page"{% endif %}>
-                  {{ icon("check") }}
-                  <span>Hoạt động cần kiểm tra</span>{{ nav_icon("right") }}
+                  <span>Cần kiểm tra</span>
                 </a>
               </li>
               <li>
                 <a href="/dashboard"{% if path == "/dashboard" or path.startswith("/dashboard/") %} aria-current="page"{% endif %}>
-                  {{ nav_icon("award") }}
-                  <span>ĐRL của tôi</span>{{ nav_icon("right") }}
+                  <span>Điểm rèn luyện</span>
                 </a>
               </li>
               <li>
                 <a href="/regulation"{% if path == "/regulation" or path.startswith("/regulation/") %} aria-current="page"{% endif %}>
-                  {{ icon("info") }}
-                  <span>Quy định ĐRL</span>{{ nav_icon("right") }}
+                  <span>Quy định điểm rèn luyện</span>
                 </a>
               </li>
               {% if is_admin|default(false) %}
               <li>
                 <a href="/admin"{% if path == "/admin" or path.startswith("/admin/") %} aria-current="location"{% endif %}>
-                  {{ nav_icon("shield") }}
                   <span>Quản trị</span>
                 </a>
               </li>
@@ -182,12 +184,12 @@
   </div>
   {% endif %}
   <div id="flash-region" class="container" aria-live="polite"
-       data-network-error="Không kết nối được máy chủ. Hãy thử lại."
-       data-timeout="Máy chủ phản hồi quá chậm. Hãy thử lại."
+       data-network-error="Mất kết nối. Kiểm tra mạng rồi thử lại."
+       data-timeout="Tải lâu hơn dự kiến. Bạn thử lại nhé."
        data-bell-error="Không tải được số thông báo chưa đọc."
        data-retry-label="Thử lại"
        data-dismiss-label="Đóng"
-       data-write-hint="Thao tác gửi dữ liệu chưa được xác nhận. Kiểm tra trang rồi gửi lại nếu cần."
+       data-write-hint="Chưa rõ thay đổi đã được lưu chưa. Hãy tải lại trang để kiểm tra."
        data-slot-error="Không tải được phần này.">{{ flash(flash_messages|default([])) }}</div>
   <div class="site-stage">
   <div id="content" tabindex="-1">{% block content %}{% endblock %}</div>

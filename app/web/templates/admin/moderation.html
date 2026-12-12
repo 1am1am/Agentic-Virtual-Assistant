@@ -3,7 +3,7 @@
 {% from "components/badge.html" import status_badge, confidence_badge %}
 {% from "components/pagination.html" import pagination %}
 {% block title %}Hàng đợi duyệt bài - CampusQuest{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/css/admin.css?v=moderation-layout">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/admin.css">{% endblock %}
 
 {% macro reject_button(act, compact=false) %}
   <button type="button" class="cq-admin-reject-btn{% if compact %} cq-btn-compact{% endif %}" aria-haspopup="dialog" aria-controls="reject-{{ act.id }}" data-admin-dialog="reject-{{ act.id }}">Từ chối bài</button>
@@ -59,9 +59,8 @@
 {% include "admin/_rail.html" %}
 <main class="container cq-admin-workspace" aria-labelledby="queue-title">
   <header class="cq-page-head">
-    <a class="cq-admin-back" href="/admin">Khu vực quản trị</a>
     <h1 id="queue-title">Hàng đợi duyệt bài</h1>
-    <p>Đối chiếu nguồn và kiểm tra các trường chưa chắc chắn trước khi công bố.</p>
+    <p>So sánh với thông báo gốc và kiểm tra các mục được đánh dấu.</p>
   </header>
 
   {% set has_active_filters = title_filter or source_filter != "all" or confidence_filter != "all" or readiness_filter != "all" %}
@@ -75,7 +74,7 @@
       <label for="queue-source">Nguồn thông báo</label>
       <select id="queue-source" name="source">
         {% for code, label in source_options %}
-        <option value="{{ code }}"{% if source_filter == code %} selected{% endif %}>{{ label }}</option>
+        <option value="{{ code }}"{% if source_filter == code %} selected{% endif %}>{{ "Tất cả" if code == "all" else label }}</option>
         {% endfor %}
       </select>
     </div>
@@ -83,7 +82,7 @@
       <label for="queue-confidence">Độ tin cậy</label>
       <select id="queue-confidence" name="confidence">
         {% for code, label in confidence_options %}
-        <option value="{{ code }}"{% if confidence_filter == code %} selected{% endif %}>{{ label }}</option>
+        <option value="{{ code }}"{% if confidence_filter == code %} selected{% endif %}>{{ "Tất cả" if code == "all" else label }}</option>
         {% endfor %}
       </select>
     </div>
@@ -91,7 +90,7 @@
       <label for="queue-readiness">Tình trạng</label>
       <select id="queue-readiness" name="readiness">
         {% for code, label in readiness_options %}
-        <option value="{{ code }}"{% if readiness_filter == code %} selected{% endif %}>{{ label }}</option>
+        <option value="{{ code }}"{% if readiness_filter == code %} selected{% endif %}>{{ "Tất cả" if code == "all" else label }}</option>
         {% endfor %}
       </select>
     </div>
@@ -104,7 +103,7 @@
       </select>
     </div>
     <div class="cq-admin-filter-actions">
-      <button type="submit">Áp dụng bộ lọc</button>
+      <button type="submit">Lọc bài</button>
       {% if has_active_filters %}
       <a class="cq-admin-reset-link" href="/admin/moderation{% if view_mode == 'compact' %}?view=compact{% endif %}">Xóa bộ lọc</a>
       {% endif %}
@@ -176,8 +175,8 @@
         <input type="hidden" name="page" value="{{ results.page }}">
         <input type="hidden" name="page_size" value="{{ page_size }}">
         <div class="cq-admin-bulk-inputs" data-bulk-ids-container></div>
-        <input type="text" name="note_vi" maxlength="300" placeholder="Ghi chú duyệt chung (tùy chọn)" aria-label="Ghi chú duyệt đồng loạt">
-        <button type="submit" data-bulk-submit disabled>Duyệt đã chọn</button>
+        <input type="text" name="note_vi" maxlength="300" placeholder="Ghi chú chung (nếu có)" aria-label="Ghi chú duyệt đồng loạt">
+        <button type="submit" data-bulk-submit disabled>Duyệt bài đã chọn</button>
       </form>
 
       <details class="cq-admin-bulk-reject-details"{% if form_values.get("bulk_reason_preset") %} open{% endif %}>
@@ -199,18 +198,18 @@
             {% endfor %}
           </select>
           <input type="text" name="reason_vi" maxlength="500" placeholder="Ghi chú thêm (nếu cần)" value="{{ form_values.get('bulk_reason_vi', '') }}" aria-label="Chi tiết từ chối đồng loạt">
-          <button type="submit" class="secondary outline" data-bulk-submit disabled>Xác nhận từ chối đã chọn</button>
+          <button type="submit" class="secondary outline" data-bulk-submit disabled>Xác nhận từ chối</button>
         </form>
       </details>
     </div>
   </section>
 
   {% if view_mode == "compact" %}
-  <div class="cq-panel cq-table-wrap">
+  <div class="cq-panel cq-table-wrap" tabindex="0" role="region" aria-label="Danh sách hoạt động">
     <table class="cq-admin-compact-table{% if media_by_activity %} cq-admin-compact-table--media{% endif %}">
       <thead>
         <tr>
-          <th scope="col" class="cq-col-check"><span class="sr-only">Chọn</span></th>
+          <th scope="col" class="cq-col-check"><span class="visually-hidden">Chọn</span></th>
           <th scope="col">Hoạt động</th>
           <th scope="col">Thời gian &amp; Địa điểm</th>
           <th scope="col">Nguồn &amp; Tin cậy</th>
@@ -298,7 +297,7 @@
 
     <div class="cq-admin-comparison">
       <section class="cq-admin-extracted">
-        <h3>Thông tin đã trích xuất</h3>
+        <h3>Thông tin dự kiến đăng</h3>
         <dl class="cq-admin-facts">
           <dt>Đơn vị tổ chức</dt><dd>{{ act.organizer or "Chưa rõ" }}</dd>
           <dt>Bắt đầu</dt><dd>{{ (act.start_at | vn_datetime(has_time=act.start_has_time)) if act.start_at else "Chưa rõ" }}</dd>
