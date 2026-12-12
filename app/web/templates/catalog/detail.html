@@ -52,7 +52,7 @@
         <dt>{{ icon("calendar") }} Ngày và giờ</dt>
         <dd>
           {% if activity.schedule_postponed | default(false) %}
-            Tạm hoãn · Chưa công bố lịch mới
+            Tạm hoãn · Chưa công bố thời gian mới
             {% if activity.start_at or activity.end_at %}<small>Lịch cũ: {{ schedule(activity) }}</small>{% endif %}
           {% elif activity.start_at is not none %}
             <span>{{ activity.start_at | vn_date }}{% if activity.year_inferred %} (năm suy đoán){% endif %}</span>
