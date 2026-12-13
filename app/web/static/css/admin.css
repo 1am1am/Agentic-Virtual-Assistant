@@ -273,14 +273,22 @@
   gap: var(--cq-s2);
 }
 .cq-activity-admin-actions > * {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   inline-size: auto;
+  min-block-size: var(--cq-tap);
   margin: 0;
   padding: var(--cq-s2) var(--cq-s3);
   font-size: var(--cq-text-sm);
 }
+.cq-activity-admin-actions > *,
+.cq-activity-admin-dialog .cq-admin-dialog-actions > button {
+  border-radius: var(--cq-radius);
+}
 .cq-activity-admin .cq-activity-admin-actions > .outline,
 .cq-activity-admin-dialog .cq-admin-dialog-actions > .outline {
-  border-color: var(--cq-rule-strong);
+  border: 1px solid var(--cq-rule-strong);
 }
 .cq-activity-admin .cq-activity-admin-actions > a,
 .cq-activity-admin-dialog .cq-admin-dialog-actions > button:not(.secondary) {
@@ -295,7 +303,7 @@
   color: var(--cq-surface);
 }
 .cq-activity-admin-dialog .cq-admin-dialog-actions > button.cq-admin-reject-confirm {
-  border-color: var(--cq-danger);
+  border: 1px solid var(--cq-danger);
   background: var(--cq-danger-bg);
   color: var(--cq-danger-ink);
 }
