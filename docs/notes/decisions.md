@@ -209,11 +209,14 @@ Status: **waiting for M7 and M1 approval; must be approved before PR1 merges.**
 | Scope widening | M1 also edited `app/models/notifications.py`, `app/modules/notifications/`, `data/config/notification_email.yaml`, the privacy page, `tests/contract/signatures.txt` and docs | M4 to review |
 | Delivery | SMTP cannot guarantee exactly one copy: a crash or lost connection after acceptance can send twice. Temporary failures get 3 attempts | M1 |
 | Contracts, schema | No contract change. Migration `0011` | M1 |
+| Net result (2026-12-13) | Found after deploy: two changes of one activity within 10 minutes (09:00 → 08:00, then 08:00 → 09:00) were both listed. Now the email shows per field the first old and the last new value; a change that was undone sends nothing and does not count towards the daily cap; a cancellation replaces the list | M1, M4 |
+| Net result: design | New private file `app/modules/notifications/net_change.py`; reads `payload.changes` already written by the tracker, so no contract, schema or tracker change. Rows without usable changes keep their own text. The Google Calendar hint is neutral (rows do not say whether the event syncs itself) | M1, M4 |
 
 Open items:
 
 | Question | Owner | Status |
 |---|---|---|
+| Only date-like values are written as "đổi từ X sang Y"; other fields say that they changed. Add values for location and format once real `payload.changes` samples are known | M1, M4 | Follow-up |
 | The spec, `AGENTS.md` and the architecture overview still describe in-app notifications and reminders only | M1 | Follow-up edit |
 | The privacy page says the app cannot create or change Google Calendar events, but calendar auto-sync (Plan 6) does | M7, M1 | Open; raise before release |
 | Which SMTP code Resend returns at the daily quota (a 5xx would close emails instead of retrying) | M1 | Check Resend docs before switch-on |
