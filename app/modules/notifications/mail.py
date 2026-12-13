@@ -1,10 +1,12 @@
 """Email copies of `activity_changed` notifications: who is due, what is sent, what is recorded.
 
-Owner: M4 | Layer: L1 | Status: implemented
+Owner: M4 | Layer: L1 | Status: implemented (net changes)
 Private file of the package: only `jobs.py` uses it.
 Module doc: docs/modules/M04_Regulation_and_Notifications.md
 
-One email covers every pending change of one activity for one user. State per notification row:
+One email covers every pending change of one activity for one user and tells the NET result
+(`net_change.py`): a change that a later one undid is not listed, and when nothing is left no
+email is sent. State per notification row:
 `email_done_at` empty = still to decide; set with `email_sent_at` = sent; set without it = skipped
 or given up. A row is claimed (attempt counted, next try postponed) and committed BEFORE the SMTP
 call, so a crash leaves a retry, never a tight loop. No database transaction is open while sending.
@@ -26,11 +28,11 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.contracts.enums import NotificationType
-from app.contracts.notifications import NotificationPayload
 from app.core.account_mail import SendOutcome, send_mail
 from app.core.accounts import change_mail_address
 from app.core.urls import activity_url
 from app.models.notifications import Notification
+from app.modules.notifications import net_change
 
 logger = logging.getLogger(__name__)
 
@@ -127,15 +129,30 @@ def _due_groups(db: Session, now: datetime, delay: timedelta) -> list[tuple[UUID
     return [(user_id, activity_id) for user_id, activity_id in rows]
 
 
-def render(rows: list[Notification], activity_id: UUID, settings: Settings) -> tuple[str, str]:
+def _items(rows: list[Notification]) -> list[net_change.Item]:
+    """The rows of one email, oldest first, as the input of `net_change.summarize`."""
+    return [
+        net_change.Item(row.title_vi, row.message_vi, net_change.parse_payload(row.payload))
+        for row in rows
+    ]
+
+
+def render(
+    rows: list[Notification],
+    activity_id: UUID,
+    settings: Settings,
+    *,
+    summary: net_change.Summary | None = None,
+) -> tuple[str, str]:
     """Subject and plain-text body for the changes of one activity, oldest first."""
+    if summary is None:
+        summary = net_change.summarize(_items(rows))
     subject = f"[CampusQuest] {rows[-1].title_vi}"
-    changes = "\n\n".join(f"{row.title_vi}\n{row.message_vi}" for row in rows)
     account = f"{settings.public_base_url.rstrip('/')}/account"
     body = (
         "Chào bạn,\n\n"
         "Một hoạt động trong kế hoạch của bạn vừa có thay đổi:\n\n"
-        f"{changes}\n\n"
+        f"{net_change.describe(summary)}\n\n"
         f"Xem hoạt động: {activity_url(activity_id)}\n\n"
         "Bạn nhận thư này vì đã lên kế hoạch hoặc đăng ký hoạt động trên CampusQuest.\n"
         f"Tắt email thay đổi hoạt động tại: {account}\n"
@@ -173,8 +190,14 @@ def _claim(
     if not rows or any(r.email_next_at and _utc(r.email_next_at) > now for r in rows):
         return None
     ids = [row.id for row in rows]
+    summary = net_change.summarize(_items(rows))
+    if summary.nothing_to_say:  # every change was undone by a later one: nothing to tell
+        _mark(db, ids, email_done_at=now)
+        logger.info("change email skipped: the changes cancelled out")
+        return None
     attempts = max(row.email_attempts for row in rows)
-    end = NotificationPayload.model_validate(rows[-1].payload or {}).activity_end_at
+    latest = net_change.parse_payload(rows[-1].payload)
+    end = latest.activity_end_at if latest is not None else None
     address = None
     if (
         attempts < limits.max_attempts
@@ -185,7 +208,7 @@ def _claim(
     if address is None:
         _mark(db, ids, email_done_at=now)
         return None
-    subject, body = render(rows, activity_id, settings)
+    subject, body = render(rows, activity_id, settings, summary=summary)
     retry_at = now + timedelta(minutes=limits.retry_minutes)
     _mark(db, ids, email_attempts=attempts + 1, email_next_at=retry_at)
     return _Claim(ids, attempts + 1, address, subject, body)

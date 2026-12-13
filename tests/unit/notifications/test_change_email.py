@@ -22,6 +22,22 @@ NOW = datetime(2026, 12, 14, 5, 0, tzinfo=UTC)
 ADDRESS = "student@example.test"
 
 
+def _moment(hour_utc: int, key: str = "start_at") -> dict:
+    """A stored `start` / `end` value, as the catalog writes it (UTC)."""
+    value: dict = {key: f"2026-12-15T{hour_utc:02d}:00:00+00:00"}
+    if key == "start_at":
+        value["start_has_time"] = True
+    return value
+
+
+def _change(field: str, old: dict, new: dict) -> dict:
+    return {"field": field, "old": old, "new": new}
+
+
+def _start_payload(old_hour: int, new_hour: int) -> dict:
+    return {"changes": [_change("start", _moment(old_hour), _moment(new_hour))]}
+
+
 def _settings(**over: object) -> Settings:
     values = {
         "auth_smtp_host": "smtp.example.test",
@@ -229,3 +245,69 @@ def test_logs_hold_no_address_or_text(box: Harness, caplog) -> None:
     with caplog.at_level("INFO"):
         box.run()
     assert ADDRESS not in caplog.text and "Đổi giờ" not in caplog.text
+
+
+def test_a_change_that_was_undone_is_closed_without_mail(box: Harness) -> None:
+    first = box.add(age_minutes=15, payload=_start_payload(1, 2))
+    second = box.add(age_minutes=5, payload=_start_payload(2, 1))
+    assert box.run() == 0 and box.sent == []
+    for row_id in (first, second):
+        row = box.row(row_id)
+        assert row.email_done_at is not None and row.email_sent_at is None
+        assert row.email_attempts == 0
+
+
+def test_two_changes_of_one_field_make_one_line_from_first_old_to_last_new(box: Harness) -> None:
+    box.add(age_minutes=15, payload=_start_payload(1, 2))
+    box.add(age_minutes=5, payload=_start_payload(2, 3))
+    assert box.run() == 1
+    body = box.sent[0][2]
+    assert body.count("đổi từ") == 1
+    assert "đổi từ 08:00 15/12/2026 sang 10:00 15/12/2026" in body
+    assert "09:00" not in body and ".." not in body
+
+
+def test_a_reverted_field_is_dropped_but_the_other_change_is_mailed(box: Harness) -> None:
+    box.add(
+        age_minutes=15,
+        payload={
+            "changes": [
+                _change("start", _moment(1), _moment(2)),
+                _change("end", _moment(5, "end_at"), _moment(6, "end_at")),
+            ]
+        },
+    )
+    box.add(age_minutes=5, payload=_start_payload(2, 1))
+    assert box.run() == 1
+    body = box.sent[0][2]
+    assert "Thời gian kết thúc: đổi từ 12:00 15/12/2026 sang 13:00 15/12/2026" in body
+    assert "Thời gian bắt đầu" not in body
+
+
+def test_a_cancellation_replaces_the_change_lines(box: Harness) -> None:
+    box.add(age_minutes=15, payload=_start_payload(1, 2))
+    box.add(
+        age_minutes=5,
+        title_vi="Hoạt động đã bị hủy: X",
+        message_vi="Ban tổ chức đã hủy hoạt động này.",
+        payload={"field": "status"},
+    )
+    assert box.run() == 1
+    body = box.sent[0][2]
+    assert "Ban tổ chức đã hủy hoạt động này." in body and "đổi từ" not in body
+
+
+def test_a_row_with_an_unreadable_payload_is_still_mailed_with_its_own_text(box: Harness) -> None:
+    box.add(message_vi="Nội dung cũ", payload={"unknown_key": 1})
+    assert box.run() == 1
+    assert "Nội dung cũ" in box.sent[0][2]
+
+
+def test_a_group_that_cancelled_out_does_not_use_the_daily_cap(box: Harness) -> None:
+    box.limits = box.limits.model_copy(update={"daily_cap": 1})
+    box.add(age_minutes=30, payload=_start_payload(1, 2))
+    box.add(age_minutes=29, payload=_start_payload(2, 1))
+    box.activity = uuid4()
+    box.add(age_minutes=20, payload=_start_payload(1, 2))
+    assert box.run() == 1
+    assert len(box.sent) == 1
