@@ -1,7 +1,7 @@
 """Test the admin workspace through the real auth, catalog and feedback routes."""
 
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
@@ -17,7 +17,10 @@ from app.contracts.events import ActivityCancelled, ActivityChanged
 from app.core import events
 from app.models.catalog import Activity, ActivityRevision, ActivitySession, ActivitySourceLink
 from app.models.ingestion import RawAnnouncement
+from app.models.profile import Term
+from app.models.tracker import Participation
 from app.models.verification import ActivityFeedback, VerificationTask
+from app.modules.tracker import handlers as tracker_handlers
 from app.modules.verification import service as verification
 
 
@@ -575,3 +578,129 @@ def test_admin_sets_drl_category_points_and_format(
     again = _html(client.get(f"{endpoint}/edit"))
     assert again.select_one("select[name=drl_category] option[selected]")["value"] == "C5"
     assert again.select_one("input[name=drl_points_min]")["value"] == "3"
+
+
+def test_admin_manages_activity_from_public_detail(
+    session_factory,
+    make_user,
+    login_as,
+    csrf_for,
+    make_client,
+    monkeypatch,
+) -> None:
+    admin_id = make_user("direct-admin@hcmus.edu.vn", role="admin")
+    student_id = make_user("direct-student@hcmus.edu.vn")
+    with session_factory.begin() as db:
+        activity = _create_activity(student_id, "Workshop chỉnh từ bài đăng", pending=True)
+        db.add(activity)
+        db.flush()
+
+    public = f"/activities/{activity.id}"
+    admin_url = f"/admin/activities/{activity.id}"
+    admin = login_as("direct-admin@hcmus.edu.vn")
+    student = login_as("direct-student@hcmus.edu.vn")
+    guest = make_client()
+    assert guest.get(public).status_code == 404
+    assert not _html(student.get(public)).select_one(".cq-activity-admin")
+    page = _html(admin.get(public))
+    approve = page.select_one('#activity-status option[value="approve"]')
+    assert approve is not None
+    assert not page.select_one('#activity-status option[value="hold"]')
+    assert page.select_one('a[role="button"][href$="/edit?from_public=true"]')
+
+    values = {
+        "csrf_token": csrf_for(admin),
+        "version": activity.updated_at.isoformat(),
+        "from_public": "true",
+    }
+    approved = admin.post(f"{admin_url}/status", data=values | {"action": "approve"})
+    assert approved.status_code == 303
+    assert approved.headers["location"] == f"{public}?admin_done=approved"
+    assert not _html(guest.get(public)).select_one(".cq-activity-admin")
+    assert not _html(student.get(public)).select_one("#activity-delete")
+
+    edit_html = _html(admin.get(f"{admin_url}/edit?from_public=true"))
+    values["version"] = edit_html.select_one('input[name="version"]')["value"]
+    assert edit_html.select_one('input[name="from_public"]')["value"] == "true"
+    edited = admin.post(
+        f"{admin_url}/edit",
+        data=values
+        | {"intent": "save", "title": "Workshop đã sửa", "location_text": "Hội trường I"},
+    )
+    assert edited.status_code == 303 and edited.headers["location"] == f"{public}?admin_done=saved"
+    page = _html(admin.get(edited.headers["location"]))
+    assert page.h1.get_text() == "Workshop đã sửa"
+    assert "Đã lưu chỉnh sửa" in page.get_text()
+    form = page.select_one("#activity-delete form")
+    assert form["action"] == f"{admin_url}/delete"
+
+    deletion = values | {"reason": "Bài đăng thử nghiệm"}
+    assert admin.post(form["action"], data=deletion).status_code == 409
+    deletion["version"] = form.select_one('input[name="version"]')["value"]
+    assert (
+        student.post(form["action"], data=deletion | {"csrf_token": csrf_for(student)}).status_code
+        == 403
+    )
+    missing_csrf = {key: value for key, value in deletion.items() if key != "csrf_token"}
+    assert admin.post(form["action"], data=missing_csrf).status_code == 422
+    invalid = admin.post(form["action"], data=deletion | {"reason": " "})
+    assert invalid.status_code == 422
+    assert BeautifulSoup(invalid.text, "html.parser").select_one(
+        '#activity-delete[data-reopen] [aria-invalid="true"]'
+    )
+    assert guest.get(public).status_code == 200
+
+    with session_factory.begin() as db:
+        term = Term(
+            code="2026-2027-HK1",
+            name="Học kỳ 1",
+            start_date=date(2026, 9, 1),
+            end_date=date(2027, 1, 31),
+            is_current=True,
+        )
+        db.add(term)
+        db.flush()
+        participation = Participation(
+            user_id=student_id,
+            activity_id=activity.id,
+            term_id=term.id,
+            status="planned",
+            role="participant",
+        )
+        db.add(participation)
+
+    removed: list[tuple[UUID, UUID]] = []
+    reminders: list[tuple[UUID, UUID]] = []
+    monkeypatch.setattr(
+        tracker_handlers.integrations,
+        "remove_calendar_events",
+        lambda db, user_id, activity_id: removed.append((user_id, activity_id)),
+    )
+    monkeypatch.setattr(
+        tracker_handlers.integrations,
+        "reconcile_reminders",
+        lambda db, user_id, activity_id, specs: reminders.append((user_id, activity_id)),
+    )
+
+    def on_remove(event: ActivityChanged) -> None:
+        with session_factory.begin() as db:
+            tracker_handlers.handle_activity_changed(db, event)
+
+    events.subscribe(ActivityChanged, on_remove)
+    deleted = admin.post(form["action"], data=deletion)
+    assert deleted.status_code == 303
+    assert "Đã xóa bài khỏi danh mục" in admin.get(deleted.headers["location"]).text
+    assert guest.get(public).status_code == 404
+    assert student.get(public).status_code == 404
+    assert not _html(guest.get("/activities?status=all&include_past=true")).select_one(
+        f'[data-activity-id="{activity.id}"]'
+    )
+    assert removed == reminders == [(student_id, activity.id)]
+    assert admin.post(form["action"], data=deletion).status_code == 409
+    history = _html(admin.get(admin_url))
+    assert "Quản trị viên xóa bài: Bài đăng thử nghiệm" in history.get_text()
+    assert str(admin_id)[:8] in history.get_text()
+    assert not history.select_one("#activity-delete")
+    with session_factory() as db:
+        assert db.get(Activity, activity.id).status == ActivityStatus.REJECTED.value
+        assert db.get(Participation, participation.id).status == "planned"

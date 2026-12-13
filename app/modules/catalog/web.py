@@ -528,6 +528,7 @@ def catalog_detail(
     db: Annotated[Session, Depends(get_db)],
     user: Annotated[CurrentUser | None, Depends(optional_user)],
     back: str | None = None,
+    admin_done: str | None = None,
 ) -> HTMLResponse:
     """Render activity detail with the moderation visibility exception for admins.
 
@@ -552,6 +553,19 @@ def catalog_detail(
         back_url=back,
     )
     context["guest"] = user is None
+    if user is not None and getattr(request.state, "user_role", None) == "admin":
+        if admin_done in {"saved", "unchanged"}:
+            message = (
+                "Đã lưu chỉnh sửa cho hoạt động."
+                if admin_done == "saved"
+                else "Thông tin bài đăng đã khớp với biểu mẫu."
+            )
+        elif admin_done in {"approved", "cancel", "postpone", "resume", "reschedule"}:
+            message = "Đã cập nhật trạng thái hoạt động."
+        else:
+            message = None
+        if message:
+            context["flash_messages"] = [{"level": "success", "text": message}]
     return templates.TemplateResponse(request, "catalog/detail.html", context)
 
 

@@ -20,7 +20,8 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.contracts.enums import ActivityField, NotificationType, ParticipationStatus
+from app.contracts.activity import ActivityDTO
+from app.contracts.enums import ActivityField, ActivityStatus, NotificationType, ParticipationStatus
 from app.contracts.events import (
     ActivityCancelled,
     ActivityChanged,
@@ -66,6 +67,14 @@ def handle_activity_changed(db: Session, event: ActivityChanged) -> int:
     Lỗi: không ném lỗi khi hoạt động không còn xem được (bỏ qua).
     Tác dụng: notify và đối soát nhắc nhở (M4) trong transaction của db.
     """
+    if any(
+        change.field == ActivityField.STATUS
+        and change.old in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED)
+        and change.new == ActivityStatus.REJECTED
+        for change in event.changes
+    ):
+        _clear_activity_reminders(db, event.activity_id)
+        return 0
     if not event.significant:
         if CALENDAR_FIELDS & set(event.changed_fields):
             try:
@@ -153,19 +162,26 @@ def handle_activity_cancelled(db: Session, event: ActivityCancelled) -> int:
                 message,
                 payload=payload,
             )
+    _clear_activity_reminders(db, event.activity_id, cancelled=activity)
+    return len(recipients)
+
+
+def _clear_activity_reminders(
+    db: Session, activity_id: UUID, *, cancelled: ActivityDTO | None = None
+) -> None:
+    """Cancel reminders and remove calendar copies unless showing an official cancellation."""
     trackers = db.execute(
         select(Participation.user_id, Participation.status)
-        .where(Participation.activity_id == event.activity_id)
+        .where(Participation.activity_id == activity_id)
         .order_by(Participation.id)
         .with_for_update()
     ).all()
     for user_id, status in trackers:
-        integrations.reconcile_reminders(db, user_id, event.activity_id, [])
-        if activity is None or PS(status) not in service.CALENDAR_ACTIVE:
-            integrations.remove_calendar_events(db, user_id, event.activity_id)
-    if activity is not None:  # planned/registered keep the event, marked "[Đã hủy]" (M7)
-        service.resync_calendar_for_activity(db, activity)
-    return len(recipients)
+        integrations.reconcile_reminders(db, user_id, activity_id, [])
+        if cancelled is None or PS(status) not in service.CALENDAR_ACTIVE:
+            integrations.remove_calendar_events(db, user_id, activity_id)
+    if cancelled is not None:
+        service.resync_calendar_for_activity(db, cancelled)
 
 
 def handle_activity_merged(db: Session, event: ActivityMerged) -> int:

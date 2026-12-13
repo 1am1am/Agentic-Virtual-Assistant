@@ -22,6 +22,7 @@ from app.core.templating import templates
 from app.core.urls import canonicalize_url
 from app.modules.catalog import service as catalog
 from app.modules.ingestion import service as ingestion
+from app.modules.moderation import service as moderation
 from app.modules.verification import feedback
 from app.modules.verification.forms import parse_activity_edit_from_form
 from app.web.filters import vn_input_datetime
@@ -69,6 +70,8 @@ _NOTICES = {
     "cancel": "Đã ghi nhận hoạt động bị hủy. Người theo dõi sẽ nhận thông báo.",
     "resume": "Đã gỡ hoãn và dùng lại lịch đang lưu.",
     "reschedule": "Đã công bố lịch mới và gỡ hoãn.",
+    "approved": "Đã duyệt và công bố hoạt động.",
+    "deleted": "Đã xóa bài khỏi danh mục.",
     "kept": "Đã xử lý báo sai và giữ thông tin hiện tại.",
 }
 
@@ -87,6 +90,7 @@ Admin = Annotated[CurrentUser, Depends(require_admin)]
 class _EditForm(BaseModel):
     version: datetime
     intent: Literal["preview", "save"]
+    from_public: bool = False
     title: str = ""
     organizer: str = ""
     summary: str = ""
@@ -105,7 +109,8 @@ class _EditForm(BaseModel):
 
 class _StatusForm(BaseModel):
     version: datetime
-    action: Literal["hold", "cancel", "postpone", "resume", "reschedule"]
+    action: Literal["approve", "hold", "cancel", "postpone", "resume", "reschedule"]
+    from_public: bool = False
     reason: str = ""
     official_notice: bool = False
     start_at: str = ""
@@ -114,12 +119,20 @@ class _StatusForm(BaseModel):
     session_end: list[str] = []
 
 
+class _DeleteForm(BaseModel):
+    version: datetime
+    reason: str = ""
+    from_public: bool = False
+
+
 def _flash(done: str | None) -> list[dict[str, str]]:
     message = _NOTICES.get(done or "")
     return [{"level": "success", "text": message}] if message else []
 
 
-def _activity_url(activity_id: UUID, *, done: str) -> RedirectResponse:
+def _activity_url(activity_id: UUID, *, done: str, from_public: bool = False) -> RedirectResponse:
+    if from_public and done != "hold":
+        return RedirectResponse(f"/activities/{activity_id}?{urlencode({'admin_done': done})}", 303)
     return RedirectResponse(f"/admin/activities/{activity_id}?{urlencode({'done': done})}", 303)
 
 
@@ -147,6 +160,7 @@ def activities_page(
     view: Literal["detail", "compact"] = "detail",
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query()] = _PAGE_SIZE,
+    done: Literal["deleted"] | None = None,
 ) -> HTMLResponse:
     query = q.strip()
     normalized_size = page_size if page_size in _PAGE_SIZE_OPTIONS else _PAGE_SIZE
@@ -173,6 +187,7 @@ def activities_page(
             "page_size": normalized_size,
             "page_size_options": _PAGE_SIZE_OPTIONS,
             "report_counts": counts,
+            "flash_messages": _flash(done),
         },
     )
 
@@ -194,6 +209,8 @@ def _activity_page(
     *,
     done: str | None = None,
     form: _StatusForm | None = None,
+    deletion: _DeleteForm | None = None,
+    from_public: bool = False,
     error: InvalidStateError | ValidationError | None = None,
 ) -> HTMLResponse:
     return templates.TemplateResponse(
@@ -201,16 +218,13 @@ def _activity_page(
         "admin/activity.html",
         {
             "activity": activity,
-            "editable": activity.status in _EDITABLE,
             "feedback": feedback.get_admin_feedback_summary(db, activity),
             "history": catalog.admin_catalog.revisions(db, activity.id),
-            "has_stored_schedule": any(
-                item.start_at is not None for item in (activity, *activity.sessions)
-            ),
+            "from_public": from_public,
+            "delete_form": deletion if isinstance(error, ValidationError) else None,
             "state_form": form if isinstance(error, ValidationError) else None,
             "state_error": error.message_vi if error else None,
             "state_errors": (error.details or {}) if error else {},
-            "status_labels": _STATUSES,
             "flash_messages": _flash(done),
         },
         status_code=error.status if error else 200,
@@ -342,6 +356,7 @@ def _edit_page(
     *,
     values: dict[str, str],
     version: datetime,
+    from_public: bool = False,
     regulation: RegulationDTO | None = None,
     error: str | None = None,
     preview: list[tuple[str, str, str]] | None = None,
@@ -360,6 +375,7 @@ def _edit_page(
             "error": error,
             "preview": preview,
             "version": version.isoformat(),
+            "from_public": from_public,
         },
         status_code=status,
     )
@@ -377,7 +393,9 @@ def _check_editable(activity: ActivityDTO) -> None:
 
 
 @router.get("/admin/activities/{activity_id}/edit", response_class=HTMLResponse)
-def edit_page(request: Request, activity_id: UUID, db: Db) -> HTMLResponse:
+def edit_page(
+    request: Request, activity_id: UUID, db: Db, from_public: bool = False
+) -> HTMLResponse:
     activity = catalog.get_activity_for_admin(db, activity_id)
     _check_editable(activity)
     regulation = active_regulation(db)
@@ -386,6 +404,7 @@ def edit_page(request: Request, activity_id: UUID, db: Db) -> HTMLResponse:
         activity,
         values=_stored_values(activity, regulation),
         version=activity.updated_at,
+        from_public=from_public,
         regulation=regulation,
     )
 
@@ -466,6 +485,7 @@ def edit_activity(
                 activity,
                 values=values,
                 version=form.version,
+                from_public=form.from_public,
                 regulation=regulation,
                 preview=changed,
             )
@@ -490,11 +510,14 @@ def edit_activity(
             activity,
             values=values,
             version=form.version,
+            from_public=form.from_public,
             regulation=regulation,
             error=exc.message_vi,
             status=exc.status,
         )
-    return _activity_url(activity_id, done="saved" if revision else "unchanged")
+    return _activity_url(
+        activity_id, done="saved" if revision else "unchanged", from_public=form.from_public
+    )
 
 
 def _parse_schedule(
@@ -579,6 +602,9 @@ def update_status(
         with db.begin_nested():
             catalog.admin_catalog.lock_version(db, activity_id, form.version)
             activity = catalog.get_activity_for_admin(db, activity_id)
+            if action == "approve":
+                moderation.approve_activity(db, admin.id, activity_id)
+                return _activity_url(activity_id, done="approved", from_public=form.from_public)
             if activity.status != ActivityStatus.PUBLISHED:
                 raise InvalidStateError("Thao tác này chỉ áp dụng cho hoạt động đang công bố.")
             if action == "hold":
@@ -615,8 +641,39 @@ def update_status(
                     )
     except (InvalidStateError, ValidationError) as exc:
         current = catalog.get_activity_for_admin(db, activity_id)
-        return _activity_page(request, db, current, form=form, error=exc)
-    return _activity_url(activity_id, done=action)
+        return _activity_page(
+            request, db, current, form=form, from_public=form.from_public, error=exc
+        )
+    return _activity_url(activity_id, done=action, from_public=form.from_public)
+
+
+@router.post("/admin/activities/{activity_id}/delete", response_model=None)
+def delete_activity(
+    request: Request,
+    activity_id: UUID,
+    form: Annotated[_DeleteForm, Form()],
+    db: Db,
+    admin: Admin,
+) -> Response:
+    reason = form.reason.strip()
+    try:
+        with db.begin_nested():
+            if not reason or len(reason) > 300:
+                message = "Nhập lý do xóa bài, tối đa 300 ký tự."
+                raise ValidationError(message, details={"delete_reason": message})
+            catalog.admin_catalog.remove_from_catalog(
+                db, admin.id, activity_id, expected_updated_at=form.version, reason=reason
+            )
+    except (InvalidStateError, ValidationError) as exc:
+        return _activity_page(
+            request,
+            db,
+            catalog.get_activity_for_admin(db, activity_id),
+            deletion=form,
+            from_public=form.from_public,
+            error=exc,
+        )
+    return RedirectResponse("/admin/activities?done=deleted", 303)
 
 
 @router.post("/admin/activities/{activity_id}/reports/keep", response_model=None)
