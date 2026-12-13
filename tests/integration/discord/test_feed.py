@@ -89,6 +89,35 @@ def test_publish_edit_cancel_one_card(staging, session_factory, make_user, freez
     assert calls[-1][0] == "PATCH" and calls[-1][2]["embeds"] == []
 
 
+def test_admin_removal_replaces_existing_card(staging, session_factory, make_user):
+    _, cfg, now, _ = staging
+    user = make_user("admin@example.org", role="admin")
+    calls = []
+
+    def provider(req):
+        calls.append((req.method, req.url.path, json.loads(req.content)))
+        return httpx.Response(200, json={"id": "105"})
+
+    client = DiscordClient(cfg, httpx.MockTransport(provider))
+    with session_factory.begin() as db:
+        pending = _activity(db, now, user=user)
+        events.publish(db, ActivityPublished(activity_id=pending, actor_user_id=user))
+    assert feed.dispatch(session_factory, cfg, client) == 1
+    with session_factory.begin() as db:
+        catalog.admin_catalog.remove_from_catalog(
+            db,
+            user,
+            pending,
+            expected_updated_at=db.get(Activity, pending).updated_at,
+            reason="Private audit note",
+        )
+    assert feed.dispatch(session_factory, cfg, client) == 1
+    assert calls[-1][:2] == ("PATCH", "/api/v10/channels/103/messages/105")
+    assert calls[-1][2]["embeds"] == []
+    assert "Private audit note" not in calls[-1][2]["content"]
+    assert feed.dispatch(session_factory, cfg, client) == 0
+
+
 def test_ambiguous_create_recovers_nonce_then_requires_manual_review(
     staging, session_factory, freeze_now
 ):

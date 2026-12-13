@@ -115,7 +115,11 @@
     <article>
       <h2 id="activity-delete-title">Xóa bài đăng?</h2>
       <p><strong>{{ activity.title }}</strong></p>
-      <p id="activity-delete-description">Bài sẽ biến mất khỏi danh mục và đường dẫn công khai. Lịch sử quản trị và dữ liệu tham gia vẫn được lưu.</p>
+      <div id="activity-delete-description">
+        <p>Bài sẽ biến mất khỏi danh mục và đường dẫn công khai. Lịch sử quản trị và dữ liệu tham gia vẫn được lưu.</p>
+        <p>CampusQuest sẽ thông báo cho người đã lên kế hoạch hoặc đăng ký, dừng nhắc lịch và yêu cầu gỡ các sự kiện do ứng dụng đồng bộ lên Google Calendar.</p>
+        <p>Chỉ quản trị viên xem được lý do xóa.{% if controlled %} Nếu ban tổ chức hủy hoạt động, hãy chọn “Đổi trạng thái”.{% endif %}</p>
+      </div>
       <form method="post" action="/admin/activities/{{ activity.id }}/delete">
         <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
         <input type="hidden" name="version" value="{{ (delete_form.version if delete_form else activity.updated_at).isoformat() }}">

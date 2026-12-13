@@ -11,17 +11,23 @@ from sqlalchemy import select
 from app.contracts.activity import ActivityEdit
 from app.contracts.enums import NotificationType, RevisionReason
 from app.contracts.notifications import NotificationPayload
-from app.jobs import _resolve_reminder_expiry
+from app.core.account_mail import SendOutcome
+from app.jobs import _resolve_reminder_expiry, _still_planned
+from app.models.calendar import CalendarEventLink
 from app.models.catalog import Activity, ActivitySession
 from app.models.discord import DiscordDMJob, DiscordLink
 from app.models.notifications import Notification
 from app.models.profile import Term
 from app.models.tracker import Participation
+from app.modules.calendar import event_sync, google_client
+from app.modules.calendar import service as calendar
 from app.modules.catalog import service as catalog
 from app.modules.discord import links, personal
 from app.modules.discord.client import DiscordClient
+from app.modules.notifications import mail
 from app.modules.notifications import service as m4
 from app.modules.notifications.delivery import deliver_due_notifications_in_session
+from app.modules.tracker import handlers
 
 
 def _link(db, cfg, user, discord_id, now, **groups):
@@ -58,6 +64,169 @@ def _provider(cfg, calls, *, blocked=(), blocked_code=50007, rate_limit=False):
         return httpx.Response(200, json={"id": "999"})
 
     return DiscordClient(cfg, httpx.MockTransport(send))
+
+
+@pytest.mark.parametrize("status", ["published", "cancelled", "pending_review"])
+def test_admin_removal_reaches_only_current_plans(
+    staging, session_factory, make_user, monkeypatch, status
+):
+    _, cfg, now, _ = staging
+    cfg = cfg.model_copy(update={"change_email_since": now - timedelta(hours=1)})
+    handlers.register()
+    monkeypatch.setattr(handlers, "session_factory", session_factory)
+    google = google_client.FakeGoogleClient()
+    monkeypatch.setattr(google_client, "get_client", lambda: google)
+    monkeypatch.setattr(event_sync, "get_session_factory", lambda: session_factory)
+    admin = make_user("admin@example.org", role="admin")
+    student = make_user("student@example.org", email_verified_at=now)
+    reader = make_user("reader@example.org", email_verified_at=now)
+    users = {student: "registered", reader: "planned", admin: "registered"}
+    for state in ("interested", "withdrawn", "attended", "confirmed", "missed", "not_awarded"):
+        users[make_user(f"{state}@example.org")] = state
+    with session_factory.begin() as db:
+        _link(db, cfg, student, "501", now, changes_since=now - timedelta(hours=1))
+        _link(db, cfg, reader, "502", now, reminders_since=now - timedelta(hours=1))
+        term = Term(
+            code="removal",
+            name="Term",
+            start_date=now.date(),
+            end_date=(now + timedelta(days=10)).date(),
+            is_current=True,
+        )
+        activity = Activity(
+            title="Workshop",
+            status="published",
+            confidence_level="high",
+            start_at=now + timedelta(days=2),
+            start_has_time=True,
+        )
+        db.add_all([term, activity])
+        db.flush()
+        aid = activity.id
+        for user, state in users.items():
+            db.add(Participation(user_id=user, activity_id=aid, term_id=term.id, status=state))
+        for pos in range(2):
+            db.add(
+                ActivitySession(
+                    activity_id=aid,
+                    position=pos,
+                    start_at=now + timedelta(days=pos + 2),
+                    start_has_time=True,
+                )
+            )
+        db.flush()
+        _, state, verifier = calendar.start_oauth(student)
+        calendar.finish_oauth(db, student, "fake-code", state, state, verifier)
+        _, state, verifier = calendar.start_event_sync_oauth(student)
+        calendar.finish_oauth(
+            db, student, "fake-code-events", state, state, verifier, purpose="event_sync"
+        )
+        calendar.reconcile_activity_events(
+            db, student, catalog.get_activity(db, aid, viewer_user_id=student), None
+        )
+        m4.notify(
+            db,
+            student,
+            NotificationType.REMINDER_START,
+            aid,
+            "Reminder",
+            "Old schedule",
+            payload=NotificationPayload(),
+            due_at=now + timedelta(hours=1),
+        )
+        for user in (student, reader):
+            m4.notify(
+                db,
+                user,
+                NotificationType.ACTIVITY_CHANGED,
+                aid,
+                "Old change",
+                "Old schedule",
+                payload=NotificationPayload(revision_id=uuid4()),
+            )
+        activity.status = status
+    assert event_sync.push_pending(now) == 2
+
+    def remove(db):
+        catalog.admin_catalog.remove_from_catalog(
+            db,
+            admin,
+            aid,
+            expected_updated_at=db.get(Activity, aid).updated_at,
+            reason="Private reason",
+        )
+
+    def fail_queue(*args, **kwargs):
+        raise RuntimeError("outbox unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(handlers.integrations, "notify", fail_queue)
+        with pytest.raises(RuntimeError, match="outbox unavailable"), session_factory.begin() as db:
+            remove(db)
+    with session_factory() as db:
+        assert db.get(Activity, aid).status == status
+        assert len(m4.list_notifications(db, student)) == 1
+        assert not db.scalar(
+            select(Notification).where(Notification.type == "reminder_start")
+        ).cancelled
+        assert all(row.state == "synced" for row in db.scalars(select(CalendarEventLink)))
+    with session_factory.begin() as db:
+        remove(db)
+    with session_factory.begin() as db:
+        assert db.get(Activity, aid).status == "rejected"
+        assert {p.user_id: p.status for p in db.scalars(select(Participation))} == users
+        assert db.scalar(
+            select(Notification).where(Notification.type == "reminder_start")
+        ).cancelled
+        for user in users:
+            notices = [n for n in m4.list_notifications(db, user) if n.title_vi != "Old change"]
+            if user not in (student, reader):
+                assert not notices
+                continue
+            [notice] = notices
+            assert ("Workshop" in notice.title_vi) == (status != "pending_review")
+            assert m4.plan_review_link(notice) is None
+            if user == reader:
+                m4.mark_read(db, reader, notice.id)
+        assert all(row.state == "pending_delete" for row in db.scalars(select(CalendarEventLink)))
+    assert event_sync.push_pending(now) == 2
+    assert event_sync.push_pending(now) == 0
+    assert all(event["status"] == "cancelled" for event in google.events.values())
+    calls = []
+    client = _provider(cfg, calls)
+    assert personal.dispatch(session_factory, cfg, client) == 1
+    assert personal.dispatch(session_factory, cfg, client) == 0
+    [(channel, dm)] = calls
+    assert channel == "7501" and dm["allowed_mentions"] == {"parse": []}
+    sent = []
+
+    def relay(settings, address, subject, body):
+        sent.append((address, subject, body))
+        return SendOutcome.SENT
+
+    monkeypatch.setattr(mail, "send_mail", relay)
+    limits = mail.load_limits()
+
+    def send(minutes):
+        return mail.send_due(
+            session_factory,
+            now + timedelta(minutes=minutes),
+            settings=cfg,
+            limits=limits,
+            still_planned=_still_planned,
+        )
+
+    assert send(0) == 0
+    assert send(limits.delay_minutes) == 1
+    assert send(limits.delay_minutes + 1) == 0
+    [(address, subject, body)] = sent
+    assert address == "student@example.org"
+    assert "Private reason" not in subject
+    for text in (body, dm["content"]):
+        assert "/notifications#notice-" in text
+        assert not any(
+            value in text for value in ("Private reason", "Old schedule", "/activities/")
+        )
 
 
 @pytest.mark.parametrize("blocked_code", [50007, 50278])

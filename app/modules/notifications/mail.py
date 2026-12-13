@@ -33,6 +33,7 @@ from app.core.accounts import change_mail_address
 from app.core.urls import activity_url
 from app.models.notifications import Notification
 from app.modules.notifications import net_change
+from app.modules.notifications.read_model import is_catalog_removal
 
 logger = logging.getLogger(__name__)
 
@@ -145,15 +146,22 @@ def render(
     summary: net_change.Summary | None = None,
 ) -> tuple[str, str]:
     """Subject and plain-text body for the changes of one activity, oldest first."""
-    if summary is None:
-        summary = net_change.summarize(_items(rows))
-    subject = f"[CampusQuest] {rows[-1].title_vi}"
-    account = f"{settings.public_base_url.rstrip('/')}/account"
+    latest = rows[-1]
+    payload = net_change.parse_payload(latest.payload)
+    base = settings.public_base_url.rstrip("/")
+    if payload and is_catalog_removal(payload.changes):
+        description = f"{latest.title_vi}\n{latest.message_vi}"
+        destination = f"Xem thông báo: {base}/notifications#notice-{latest.id}"
+    else:
+        description = net_change.describe(summary or net_change.summarize(_items(rows)))
+        destination = f"Xem hoạt động: {activity_url(activity_id)}"
+    subject = f"[CampusQuest] {latest.title_vi}"
+    account = f"{base}/account"
     body = (
         "Chào bạn,\n\n"
         "Một hoạt động trong kế hoạch của bạn vừa có thay đổi:\n\n"
-        f"{net_change.describe(summary)}\n\n"
-        f"Xem hoạt động: {activity_url(activity_id)}\n\n"
+        f"{description}\n\n"
+        f"{destination}\n\n"
         "Bạn nhận thư này vì đã lên kế hoạch hoặc đăng ký hoạt động trên CampusQuest.\n"
         f"Tắt email thay đổi hoạt động tại: {account}\n"
     )

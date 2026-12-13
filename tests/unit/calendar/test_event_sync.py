@@ -273,6 +273,42 @@ def test_remove_of_a_never_pushed_row_deletes_it_without_google(cal_env, db, fak
     assert _links(db, uid) == []
 
 
+def test_remove_after_lost_insert_response_retries_delete(
+    cal_env, db, fake, cal_clock, monkeypatch
+):
+    uid = _enabled_user(cal_env, db)
+    activity = _timed()
+    event_sync.reconcile(db, uid, activity, None)
+    db.commit()
+    insert = fake.insert_event
+
+    def lost_response(*args):
+        insert(*args)
+        raise CalendarUnavailableError()
+
+    def unavailable(*args):
+        raise CalendarUnavailableError()
+
+    monkeypatch.setattr(fake, "insert_event", lost_response)
+    assert _push(cal_clock) == 1
+    [link] = _links(db, uid)
+    assert link.pushed_hash is None and link.attempts == 1
+    # A settings refresh can rebuild the queue before the admin removes the post.
+    event_sync.reconcile(db, uid, activity, None)
+    event_sync.remove(db, uid, activity.id)
+    db.commit()
+    with monkeypatch.context() as patch:
+        patch.setattr(fake, "delete_event", unavailable)
+        assert _push(cal_clock) == 1
+    event_sync.remove(db, uid, activity.id)
+    db.commit()
+    assert _push(cal_clock) == 0
+    cal_clock.set(cal_clock.at + timedelta(minutes=3))
+    assert _push(cal_clock) == 1
+    assert _links(db, uid) == []
+    assert next(iter(fake.events.values()))["status"] == "cancelled"
+
+
 def test_expired_token_marks_the_connection_and_keeps_the_queue(
     cal_env, db, fake, cal_clock
 ) -> None:

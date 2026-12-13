@@ -27,6 +27,7 @@ from app.modules.notifications import service, web
 
 @pytest.fixture
 def db(monkeypatch) -> Iterator[Session]:
+    monkeypatch.setattr(web.catalog, "get_activities", lambda db, ids: [])
     monkeypatch.setattr(
         Notification.__table__.c.payload,
         "type",

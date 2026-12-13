@@ -10,7 +10,8 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.contracts.enums import ActivityField, NotificationType
+from app.contracts.activity import FieldChange
+from app.contracts.enums import ActivityField, ActivityStatus, NotificationType
 from app.contracts.notifications import NotificationDTO, NotificationPayload
 from app.core.errors import ValidationError
 from app.models.notifications import Notification
@@ -55,9 +56,22 @@ def _delivered_for(user_id: UUID):
     )
 
 
+def is_catalog_removal(changes: Sequence[FieldChange]) -> bool:
+    """Recognize a withdrawn listing without treating an official cancellation as deletion."""
+    return any(
+        change.field == ActivityField.STATUS
+        and change.old
+        in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED, ActivityStatus.PENDING_REVIEW)
+        and change.new == ActivityStatus.REJECTED
+        for change in changes
+    )
+
+
 def plan_review_link(item: NotificationDTO) -> str | None:
     """Offer plan review for changes to the schedule, attendance, or status."""
     if item.type != NotificationType.ACTIVITY_CHANGED or item.activity_id is None:
+        return None
+    if is_catalog_removal(item.payload.changes):
         return None
     relevant = {
         ActivityField.START,

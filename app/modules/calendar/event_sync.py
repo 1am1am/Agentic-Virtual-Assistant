@@ -347,7 +347,9 @@ def _set_pending_upsert(link: CalendarEventLink, *, restore: bool = False) -> No
     link.state = STATE_PENDING_UPSERT
     link.attempts = 0
     link.next_attempt_at = None
-    link.last_error = None
+    # Preserve evidence of an ambiguous insert until Google confirms the event.
+    if link.pushed_hash is not None:
+        link.last_error = None
     if restore:
         link.restore = True
 
@@ -414,15 +416,23 @@ def reconcile(
     for key, link in existing.items():
         if key in desired:
             continue
-        if link.state == STATE_USER_DELETED:
-            db.delete(link)
-        else:
-            link.state = STATE_PENDING_DELETE
-            link.body = None
-            link.attempts = 0
-            link.next_attempt_at = None
-            link.last_error = None
+        _queue_delete(db, link)
     db.flush()
+
+
+def _queue_delete(db: Session, link: CalendarEventLink) -> None:
+    """Keep existing backoff and delete even when an insert response was lost."""
+    if link.state == STATE_PENDING_DELETE:
+        return
+    if link.state == STATE_USER_DELETED or (
+        link.pushed_hash is None and not link.attempts and link.last_error is None
+    ):
+        db.delete(link)
+        return
+    link.state = STATE_PENDING_DELETE
+    link.body = None
+    link.attempts = 0
+    link.next_attempt_at = None
 
 
 def remove(db: Session, user_id: UUID, activity_id: UUID) -> None:
@@ -434,16 +444,10 @@ def remove(db: Session, user_id: UUID, activity_id: UUID) -> None:
             CalendarEventLink.activity_id == activity_id,
         )
         .with_for_update()
+        .execution_options(populate_existing=True)
     ).all()
     for link in rows:
-        if link.state == STATE_USER_DELETED or link.pushed_hash is None:
-            db.delete(link)
-        else:
-            link.state = STATE_PENDING_DELETE
-            link.body = None
-            link.attempts = 0
-            link.next_attempt_at = None
-            link.last_error = None
+        _queue_delete(db, link)
     db.flush()
 
 

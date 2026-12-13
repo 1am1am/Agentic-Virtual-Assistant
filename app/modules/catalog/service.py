@@ -3799,8 +3799,15 @@ def _moderate_activity_status(
 
     if target == ActivityStatus.PUBLISHED and emit_published_event:
         io.publish(db, ActivityPublished(activity_id=requested_id, actor_user_id=actor_id))
-    if remove_from_catalog and old_status in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED):
-        io.publish(db, _build_activity_changed(requested_id, result, actor_id))
+    if remove_from_catalog:
+        # The audit summary contains the moderator's private reason. Only a formerly
+        # public title can go to subscribers. A held post may have unpublished edits.
+        heading = "Một bài đăng trong kế hoạch của bạn đã được gỡ"
+        if old_status in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED):
+            title = " ".join(parent.title.split())[:180]
+            heading = f"Đã gỡ bài đăng: {title}"
+        public_revision = result.model_copy(update={"change_summary": heading})
+        io.publish(db, _build_activity_changed(requested_id, public_revision, actor_id))
     return result
 
 
