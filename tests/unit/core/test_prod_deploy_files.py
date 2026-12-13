@@ -129,6 +129,14 @@ def test_caddy_starts_after_a_healthy_app_and_keeps_its_certificates() -> None:
     assert caddy["restart"] == "unless-stopped"
 
 
+def test_uploaded_evidence_survives_a_rebuild() -> None:
+    """Evidence files live in a named volume the app user can write (2026-12-13)."""
+    assert "evidence:/app/var/evidence" in COMPOSE["app"]["volumes"]
+    dockerfile = _read("Dockerfile")
+    assert "mkdir -p /app/var/evidence" in dockerfile and "chown -R app:app /app/var" in dockerfile
+    assert dockerfile.index("chown -R app:app /app/var") < dockerfile.index("USER app")
+
+
 def test_every_named_volume_is_declared() -> None:
     declared = set(yaml.safe_load(COMPOSE_PATH.read_text(encoding="utf-8"))["volumes"])
     used = {

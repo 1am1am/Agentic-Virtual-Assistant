@@ -203,3 +203,11 @@
   padding-inline: var(--cq-s3);
   margin: 0;
 }
+
+/* Tracker evidence: choose "Nhập thủ công" or "Tải tệp lên"; only the chosen form shows (2026-12-13). */
+.ev-mode { display: flex; flex-wrap: wrap; gap: var(--cq-s2) var(--cq-s4); margin: var(--cq-s2) 0 var(--cq-s3); padding: 0; border: 0; }
+.ev-mode legend { inline-size: 100%; margin-block-end: var(--cq-s1); padding: 0; font-weight: 600; }
+.ev-mode label { display: inline-flex; align-items: center; gap: var(--cq-s2); min-block-size: var(--cq-tap); margin: 0; }
+.ev-mode input { margin: 0; }
+details:has(.ev-mode input[value="manual"]:checked) .ev-file,
+details:has(.ev-mode input[value="file"]:checked) .ev-manual { display: none; }
