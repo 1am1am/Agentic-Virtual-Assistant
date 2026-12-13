@@ -1,7 +1,8 @@
 {# Profile form fields shared by /profile and onboarding step 1 | Owner: M8 | Status: implemented
    Context: profile (ProfileDTO), faculties, campuses (code -> name), formats, tags ([(value, label)]),
    terms (list[TermDTO] | None), errors (dict[str, str]),
-   submitted (dict | None: the raw form after a 422, shown instead of the saved profile). #}
+   submitted (dict | None: the raw form after a 422, shown instead of the saved profile),
+   cohort_options (["K19", ...] up to the newest intake), saved_cohort (the saved intake as an option). #}
 {% set errors = errors or {} %}
 {% set f = submitted if submitted else {
   "faculty_code": profile.faculty_code,
@@ -25,8 +26,13 @@
   </div>
   <div>
 <label for="cohort">Khóa tuyển sinh</label>
-<input id="cohort" name="cohort" placeholder="Ví dụ 2024 hoặc K24" value="{{ f.cohort or '' }}" maxlength="20"
-       {% if errors.cohort %}aria-invalid="true" aria-describedby="err-cohort"{% endif %}>
+{% set chosen_cohort = f.cohort if submitted else saved_cohort %}
+<select id="cohort" name="cohort" {% if errors.cohort %}aria-invalid="true" aria-describedby="err-cohort"{% endif %}>
+  <option value="">— Chưa chọn —</option>
+  {% for option in cohort_options|default([]) %}
+    <option value="{{ option }}" {% if chosen_cohort == option %}selected{% endif %}>{{ option }}</option>
+  {% endfor %}
+</select>
 {% if errors.cohort %}<small class="cq-error" id="err-cohort">{{ errors.cohort }}</small>{% endif %}
 
   </div>

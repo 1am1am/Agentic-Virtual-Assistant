@@ -8,9 +8,11 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.contracts.common import CurrentUser
+from app.contracts.profile import ProfileUpdate
 from app.core.deps import csrf_protect, get_db, require_user
 from app.main import create_app
 from app.models.profile import StudentProfile
+from app.modules.profile import service
 from app.modules.profile.service import MAX_COHORT_LENGTH
 from app.modules.profile.web import CAMPUSES, FACULTIES, FORMAT_LABELS, TAG_LABELS
 from tests.m8_support import M8Env, clock, env  # noqa: F401
@@ -97,7 +99,6 @@ def test_422_keeps_submitted_values_and_marks_the_field(setup, path, headers) ->
     assert "HX-Trigger" not in r.headers
     html = r.text
 
-    assert f'value="{LONG_COHORT}"' in html
     assert _checked(html, "preferred_campus_codes") == set(data["preferred_campus_codes"])
     assert _checked(html, "preferred_formats") == set(data["preferred_formats"])
     assert _checked(html, "interest_tags") == set(data["interest_tags"])
@@ -105,8 +106,9 @@ def test_422_keeps_submitted_values_and_marks_the_field(setup, path, headers) ->
     assert re.search(rf'<option value="{faculty}"\s+selected', html)
 
     cohort = _tag(html, 'id="cohort"')
+    assert cohort.startswith("<select")
     assert 'aria-invalid="true"' in cohort
-    assert "tối đa" in _described_by(html, cohort)
+    assert "Chọn khóa trong danh sách (K19–K26)." in _described_by(html, cohort)
     assert html.count('role="alert"') == 1
 
 
@@ -151,7 +153,7 @@ def test_422_does_not_change_the_saved_profile(setup, path) -> None:
     )
     assert client.post(path, data=_form(cohort=LONG_COHORT)).status_code == 422
     with m8.session() as check:
-        assert check.get(StudentProfile, users.alice.id).cohort == "K2020"
+        assert check.get(StudentProfile, users.alice.id).cohort == "K20"  # saved as its list entry
 
 
 def test_resubmitting_a_valid_form_saves_it(setup) -> None:
@@ -173,3 +175,34 @@ def test_onboarding_skip_still_works(setup) -> None:
     client, _, _ = setup
     r = client.post("/onboarding/1", data={"action": "skip"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/onboarding?step=2"
+
+
+@pytest.mark.parametrize("path", ["/onboarding?step=1", "/profile"])
+def test_the_intake_is_a_list_from_k19_to_the_newest_intake(setup, path) -> None:
+    """Students pick their intake (2026-12-13); the clock is 18/11/2026, so the newest is K26."""
+    client, _, _ = setup
+    html = client.get(path).text
+    select = re.search(r'<select id="cohort".*?</select>', html, re.DOTALL)
+    assert select, "the intake is not a list"
+    values = re.findall(r'<option value="([^"]*)"', select.group(0))
+    assert values == ["", *(f"K{n}" for n in range(19, 27))]
+
+
+def test_an_older_spelling_preselects_its_list_entry(setup) -> None:
+    client, users, m8 = setup
+    with m8.session() as db:  # the service keeps any text; the form now offers a list
+        service.update_profile(db, users.alice.id, ProfileUpdate(cohort="2024"))
+        db.commit()
+    html = client.get("/profile").text
+    assert re.search(r'<option value="K24"\s+selected', html)
+
+
+@pytest.mark.parametrize("cohort", ["K18", "K27", "Khoa học", "2030"])
+def test_an_intake_outside_the_list_is_refused(setup, cohort) -> None:
+    client, users, m8 = setup
+    r = client.post("/profile", data=_form(cohort=cohort))
+    assert r.status_code == 422
+    assert "Chọn khóa trong danh sách (K19–K26)." in r.text
+    with m8.session() as check:
+        row = check.get(StudentProfile, users.alice.id)
+        assert row is None or row.cohort is None

@@ -10,7 +10,7 @@ fragment (+ HX-Trigger), plain success → 303 redirect. Every route requires `r
 """
 
 import logging
-from datetime import datetime, time
+from datetime import date, datetime, time
 from pathlib import Path
 from uuid import UUID
 
@@ -22,12 +22,21 @@ from sqlalchemy.orm import Session
 from app.contracts.common import CurrentUser
 from app.contracts.enums import ActivityFormat, ActivityTag, BusySlotKind
 from app.contracts.profile import BusySlotCreate, ProfileDTO, ProfileUpdate
+from app.core import timeutil
 from app.core.deps import get_db, require_user
 from app.core.errors import ValidationError
 from app.core.templating import templates
 from app.core.timeutil import LOCAL_TZ
 from app.core.urls import safe_next
-from app.modules.profile import integrations, onboarding, pages, schedule, service, timetable
+from app.modules.profile import (
+    cohorts,
+    integrations,
+    onboarding,
+    pages,
+    schedule,
+    service,
+    timetable,
+)
 from app.web.filters import register_filters, tag_label, weekday_label
 
 logger = logging.getLogger(__name__)
@@ -93,11 +102,24 @@ def _profile_update(
     tags: list[str],
     term_id: str | None,
 ) -> ProfileUpdate:
-    """Form → ProfileUpdate (every field explicitly set: the form shows all of them)."""
+    """Form → ProfileUpdate (every field explicitly set: the form shows all of them).
+
+    The intake comes from a list (K19 to the newest intake); anything else is refused, and an
+    older spelling such as "2024" or "K2024" is saved as its list entry "K24".
+    """
+    chosen_cohort = None
+    if cohort.strip():
+        chosen_cohort = cohorts.as_option(cohort, _today())
+        if chosen_cohort is None:
+            options = cohorts.cohort_options(_today())
+            raise ValidationError(
+                "Dữ liệu chưa hợp lệ.",
+                details={"cohort": f"Chọn khóa trong danh sách ({options[0]}–{options[-1]})."},
+            )
     try:
         return ProfileUpdate(
             faculty_code=faculty_code or None,
-            cohort=cohort or None,
+            cohort=chosen_cohort,
             preferred_campus_codes=campuses,
             preferred_formats=[ActivityFormat(f) for f in formats if f in ActivityFormat],
             interest_tags=[ActivityTag(t) for t in tags if t in ActivityTag],
@@ -113,9 +135,18 @@ def _profile_update(
         ) from exc
 
 
+def _today() -> date:
+    """Today in Vietnam time (the intake list grows on 1 September)."""
+    return timeutil.to_local(timeutil.now()).date()
+
+
 def _profile_context(db: Session, profile: ProfileDTO) -> dict[str, object]:
+    today = _today()
     return {
         "profile": profile,
+        "cohort_options": cohorts.cohort_options(today),
+        # A saved "2024" or "K2024" preselects K24; an older or unreadable value selects nothing.
+        "saved_cohort": cohorts.as_option(profile.cohort, today),
         "faculties": FACULTIES,
         "campuses": CAMPUSES,
         "formats": FORMAT_LABELS,
