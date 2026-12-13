@@ -60,6 +60,7 @@ def test_flag_off_shows_developing_and_rejects(setup, monkeypatch) -> None:  # n
     pid = _participation(client)
     assert "đang phát triển" in client.get("/tracker").text
     assert 'type="file"' not in client.get("/tracker").text
+    assert "Nhập thủ công" not in client.get("/tracker").text  # no choice without uploads
     resp = client.post(
         f"/tracker/{pid}/evidence/file", headers=HX, files={"file": ("x.png", PNG, "image/png")}
     )
@@ -70,7 +71,10 @@ def test_flag_on_shows_form_and_kind_file_hint(setup, enabled) -> None:  # noqa:
     client, _, _ = setup
     pid = _participation(client)
     page = client.get("/tracker").text
-    assert 'type="file"' in page and 'value="file"' not in page
+    assert 'type="file"' in page and '<option value="file"' not in page
+    # One choice, two ways: type it in, or upload a file (2026-12-13).
+    assert "Nhập thủ công" in page and "Tải tệp lên (ảnh/PDF)" in page
+    assert 'class="ev-manual"' in page and 'class="ev-file"' in page
     resp = client.post(f"/tracker/{pid}/evidence", headers=HX, data={"kind": "file"})
     assert resp.status_code == 422 and "ô tải tệp" in resp.text
     assert evidence.upload_enabled()

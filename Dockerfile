@@ -21,7 +21,9 @@ RUN uv sync --frozen --no-dev
 
 COPY . .
 
-RUN useradd --create-home --uid 1000 app
+RUN useradd --create-home --uid 1000 app \
+    && mkdir -p /app/var/evidence \
+    && chown -R app:app /app/var
 USER app
 
 EXPOSE 8000

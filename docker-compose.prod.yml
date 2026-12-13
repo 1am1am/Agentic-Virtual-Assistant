@@ -66,6 +66,9 @@ services:
     volumes:
       # Create workers/facebook_crawler/docker-data/pages.txt once (README of the crawler, "VPS").
       - ./workers/facebook_crawler/docker-data:/crawler-data
+      # Evidence files students upload (FEATURE_EVIDENCE_UPLOAD). Not in the database dump: back up
+      # this volume too. The Dockerfile creates the folder for user `app`, so a new volume is writable.
+      - evidence:/app/var/evidence
     expose:
       - "8000"
     healthcheck:
@@ -95,5 +98,6 @@ services:
 
 volumes:
   pgdata:
+  evidence:
   caddy_data:
   caddy_config:

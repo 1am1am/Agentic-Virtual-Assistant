@@ -111,7 +111,16 @@
         <li>{% if ev.kind == "link" %}<a href="{{ ev.value }}" target="_blank" rel="noopener noreferrer nofollow">{{ ev.value }}</a>{% elif ev.kind == "file" %}<a href="/tracker/evidence/{{ ev.id }}/file" download>Tệp minh chứng ({{ ((ev.size_bytes or 0) / 1024) | round(0) | int }} KB)</a>{% else %}{{ ev.value }}{% endif %}</li>
       {% endfor %}</ul>
     {% endif %}
-    <form method="post" action="/tracker/{{ p.id }}/evidence"
+    {% if upload_enabled %}
+    {# Two ways to add proof; the radios are outside both forms, so they are never submitted.
+       Without :has() support both forms simply stay visible. #}
+    <fieldset class="ev-mode">
+      <legend>Thêm minh chứng bằng</legend>
+      <label><input type="radio" name="ev-mode-{{ p.id }}" value="manual" checked> Nhập thủ công</label>
+      <label><input type="radio" name="ev-mode-{{ p.id }}" value="file"> Tải tệp lên (ảnh/PDF)</label>
+    </fieldset>
+    {% endif %}
+    <form class="ev-manual" method="post" action="/tracker/{{ p.id }}/evidence"
           hx-post="/tracker/{{ p.id }}/evidence" hx-target="#p-{{ p.id }}" hx-swap="outerHTML" hx-disabled-elt="find button">
       {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
       <label for="ev-kind-{{ p.id }}">Loại</label>
@@ -124,12 +133,12 @@
       <button type="submit">Lưu minh chứng</button>
     </form>
     {% if upload_enabled %}
-    <form method="post" action="/tracker/{{ p.id }}/evidence/file" enctype="multipart/form-data"
+    <form class="ev-file" method="post" action="/tracker/{{ p.id }}/evidence/file" enctype="multipart/form-data"
           hx-post="/tracker/{{ p.id }}/evidence/file" hx-encoding="multipart/form-data" hx-target="#p-{{ p.id }}" hx-swap="outerHTML" hx-disabled-elt="find button">
       {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
       <label for="ev-file-{{ p.id }}">Tải tệp (ảnh JPEG/PNG/WebP hoặc PDF, tối đa 5 MB)</label>
       <input id="ev-file-{{ p.id }}" type="file" name="file" accept="image/jpeg,image/png,image/webp,application/pdf" required>
-      <button type="submit" class="secondary outline">Tải tệp lên</button>
+      <button type="submit">Tải tệp lên</button>
     </form>
     {% else %}
     <p><small class="muted">Tải tệp minh chứng (ảnh/PDF) đang phát triển.</small></p>
