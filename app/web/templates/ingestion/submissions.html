@@ -1,33 +1,45 @@
 {% extends "base.html" %}
 {% from "components/badge.html" import status_badge %}
-
-{% block title %}Bài tôi đã gửi — CampusQuest{% endblock %}
+{% set checking = tasks is defined %}
+{% block title %}{{ 'Cần kiểm tra' if checking else 'Bài đã gửi' }} · Bài viết của tôi — CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/operations.css') }}">{% endblock %}
-
 {% block content %}
-<main class="container operation-workspace submissions-page">
-  <a class="operation-back" href="/account"><img src="/static/img/operations/right.svg" alt="">Tài khoản</a>
-  <header class="operation-heading">
-    <h1>Bài tôi đã gửi</h1>
-    <p>Theo dõi thông báo đã gửi và mở những bài cần bạn kiểm tra.</p>
+<main class="container posts-page">
+  <header class="posts-heading">
+    <h1>Bài viết của tôi</h1>
+    <a class="post-action" href="/submit"><span class="cq-line">Gửi hoạt động</span><span aria-hidden="true">→</span></a>
   </header>
-  <a class="submissions-new" href="/submit" role="button">Gửi thông báo mới</a>
-
-  {% if not submissions %}
-    <section class="operation-card">
-      <p>Bạn chưa gửi thông báo nào.</p>
-    </section>
-  {% else %}
-    <div class="operation-rows" aria-label="Thông báo đã gửi">
+  <div class="post-filters">
+    <nav aria-label="Bài viết của tôi">
+      <a href="/submissions"{% if not checking %} aria-current="page"{% endif %}>Đã gửi</a>
+      <a href="/tasks"{% if checking %} aria-current="page"{% endif %}>Cần kiểm tra</a>
+    </nav>
+    <select id="post-status" aria-label="Lọc theo trạng thái" hidden>
+      <option value="">Tất cả trạng thái</option>
+    </select>
+  </div>
+  <div class="post-list">
+  {% block post_rows %}
     {% for entry in submissions %}
       {% set first = entry.activities|first if entry.activities else none %}
-      <article class="operation-row">
-        <div class="operation-row-title">
-          <h2>{% if first %}{% if first.can_view %}<a href="/activities/{{ first.id }}">{{ first.title }}</a>{% else %}{{ first.title }}{% endif %}{% else %}{{ entry.preview_text or entry.url or 'Thông báo đã gửi' }}{% endif %}</h2>
-          {% if first and entry.preview_text %}
-          <small class="operation-row-preview">{{ entry.preview_text }}</small>
+      {% set day = entry.created_at | vn_datetime(has_time=false) %}
+      {% set failed = entry.raw_status == 'failed' %}
+      {% if loop.changed(day) %}<h2 class="post-day">{{ day }}</h2>{% endif %}
+      <article class="post-row">
+        <time datetime="{{ entry.created_at.isoformat() }}">{{ entry.created_at | vn_time }}</time>
+        <div class="post-title">
+          <h3>
+            {% if first %}
+              {% if first.can_view %}<a href="/activities/{{ first.id }}">{{ first.title }}</a>{% else %}{{ first.title }}{% endif %}
+            {% else %}
+              <a href="/submissions/{{ entry.raw_id }}">{% if entry.preview_text %}{{ entry.preview_text }}{% elif entry.source_name %}Bài viết từ {{ entry.source_name }}{% else %}Thông báo đã gửi{% endif %}</a>
+            {% endif %}
+          </h3>
+          {% if first and entry.preview_text and entry.preview_text != first.title %}
+            <p>{{ entry.preview_text }}</p>
+          {% elif entry.url %}
+            <p class="post-url" title="{{ entry.url }}">{{ entry.url }}</p>
           {% endif %}
-          <p>{{ entry.input_type_label }} · {{ entry.created_at | vn_datetime }}</p>
           {% if entry.activities|length > 1 %}
             <ul>
               {% for act in entry.activities[1:] %}
@@ -35,21 +47,47 @@
               {% endfor %}
             </ul>
           {% endif %}
-        </div>
-        <div class="operation-row-status">
-          {% if first %}
-            {{ status_badge(first.status) }}
-          {% else %}
-            <span class="badge {% if entry.raw_status == 'failed' %}badge-danger{% endif %}">{{ entry.raw_status_label }}</span>
+          {% if entry.attempts %}
+            <details class="submission-attempts">
+              <summary><span class="cq-line">{{ entry.attempts|length }} lần gửi trước</span></summary>
+              {% for attempt in entry.attempts %}
+                <a href="/submissions/{{ attempt.id }}"><span class="cq-line">Lần {{ loop.revindex }} · {{ attempt.created_at | vn_time }}</span></a>
+              {% endfor %}
+            </details>
           {% endif %}
         </div>
-        <a class="outline operation-row-action" href="/submissions/{{ entry.raw_id }}" role="button">
-          <span class="operation-desktop">{% if entry.raw_status == 'failed' %}Xem lỗi{% else %}Xem kết quả{% endif %}</span>
-          <span class="operation-mobile">Xem chi tiết xử lý</span>
+        <div class="post-state{% if failed %} post-state-attention{% endif %}">
+          {% if first %}{{ status_badge(first.status) }}{% elif entry.needs_text %}Cần bổ sung nội dung{% else %}{{ entry.raw_status_label }}{% endif %}
+        </div>
+        <a class="post-action" href="/submissions/{{ entry.raw_id }}">
+          <span class="cq-line">{{ 'Bổ sung' if entry.needs_text else ('Xem chi tiết' if failed else 'Xem kết quả') }}</span><span aria-hidden="true">→</span>
         </a>
       </article>
+    {% else %}
+      <p class="cq-muted">Bạn chưa gửi thông báo nào.</p>
     {% endfor %}
-    </div>
-  {% endif %}
+  {% endblock %}
+  </div>
 </main>
+<script>
+(function () {
+  const filter = document.getElementById('post-status');
+  const rows = Array.from(document.querySelectorAll('.post-row'));
+  if (!rows.length) return;
+  const states = rows.map(row => Array.from(row.querySelectorAll('.post-state, li .badge'), el => el.textContent.trim()));
+  for (const label of new Set(states.flat())) filter.add(new Option(label, label));
+  filter.hidden = false;
+  function apply() {
+    rows.forEach((row, i) => { row.hidden = !!filter.value && !states[i].includes(filter.value); });
+    for (const day of document.querySelectorAll('.post-day')) {
+      let next = day.nextElementSibling;
+      while (next && next.hidden && next.matches('.post-row')) next = next.nextElementSibling;
+      day.hidden = !next || !next.matches('.post-row');
+    }
+  }
+  filter.addEventListener('change', apply);
+  window.addEventListener('pageshow', apply);
+  apply();
+})();
+</script>
 {% endblock %}

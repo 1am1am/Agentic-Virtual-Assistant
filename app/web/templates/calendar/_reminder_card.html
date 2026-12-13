@@ -15,7 +15,7 @@
   {% endif %}
   <details class="cq-confirm"{% if reminder_open %} open{% endif %}>
     <summary role="button" class="secondary outline">Chỉnh mốc nhắc</summary>
-    <form method="post" action="/calendar/reminders">
+    <form method="post" action="/calendar/reminders{{ calendar_query }}">
       {{ csrf|safe }}
       <p class="cq-muted"><small>Tối đa 5 mốc, xa nhất 4 tuần trước hoạt động. Để trống dòng nào thì dòng đó không dùng.</small></p>
       {% for row in reminder_rows %}
@@ -48,7 +48,7 @@
     </form>
   </details>
   {% if not reminder_is_default %}
-  <form method="post" action="/calendar/reminders/reset">
+  <form method="post" action="/calendar/reminders/reset{{ calendar_query }}">
     {{ csrf|safe }}
     <button type="submit" class="secondary outline">Khôi phục mặc định</button>
   </form>

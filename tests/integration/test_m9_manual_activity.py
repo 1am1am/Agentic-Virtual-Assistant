@@ -107,7 +107,8 @@ def test_manual_activity_accepts_visible_source_or_no_source(
         assert activity.start_at == datetime(2026, 12, 21, 2, tzinfo=UTC)
         links = db.scalars(select(ActivitySourceLink.raw_announcement_id)).all()
         assert links == ([raw_id] if raw_id else [])
-    assert "21/12/2026 · 09:00" in client.get(created.headers["location"]).text
+    detail_html = client.get(created.headers["location"]).text
+    assert "21/12/2026" in detail_html and "09:00" in detail_html
     edit_path = f"/activities/{activity_id}/edit"
     edit = BeautifulSoup(client.get(edit_path).text, "html.parser")
     assert edit.select_one("form.activity-edit-form")["action"] == edit_path
@@ -157,9 +158,11 @@ def test_untouched_confirmation_keeps_ai_schedule_source(
     )
     assert confirmed.status_code == 303
     detail = client.get(confirmed.headers["location"])
-    assert ("12/12/2026 · 08:00" if has_time else "12/12/2026") in detail.text
-    if not has_time:
-        assert "12/12/2026 · 00:00" not in detail.text
+    assert "12/12/2026" in detail.text
+    if has_time:
+        assert "08:00" in detail.text
+    else:
+        assert "00:00" not in detail.text
     with session_factory() as db:
         saved = db.get(Activity, activity_id)
         assert saved.start_at == start_at

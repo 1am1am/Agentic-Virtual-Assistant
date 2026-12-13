@@ -220,11 +220,23 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
 
     client = TestClient(test_app)
 
+    monkeypatch.setattr(web.profile_service, "get_term_by_id", lambda db, term_id: None)
+    monkeypatch.setattr(web, "_dashboard_years", lambda request, db, uid: ["2026-2027"])
     dash = client.get(f"/dashboard?term_id={tid}")
     assert dash.status_code == 200
+    assert 'action="/dashboard/term"' in dash.text
+    for number in (1, 2, 3):
+        assert f'value="HK{number}"' in dash.text
+        assert f">Học kỳ {number}</option>" in dash.text
+    assert 'class="cq-progress-legend"' not in dash.text
+    assert 'data-tier-col="current" class="is-tier-col-active"' in dash.text
     assert "Đã xác nhận" in dash.text
     assert "Tự nhập" in dash.text
-    assert "Tiềm năng" in dash.text
+    assert "Tiềm năng" not in dash.text
+    assert "Điểm hiện có" not in dash.text
+    assert 'data-tier-col="potential"' not in dash.text
+    assert ">Hiện có</option>" in dash.text
+    assert ">Dự kiến</option>" in dash.text
     assert "Hoạt động CT-XH" in dash.text
     assert "<td>C3</td>" not in dash.text
 
@@ -281,4 +293,138 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
 
     dash_default = client.get("/dashboard")
     assert dash_default.status_code == 200
-    assert "Tiềm năng" in dash_default.text
+    assert "Dự kiến" in dash_default.text
+
+
+def test_get_or_create_term_by_period_create_reuse_and_validation() -> None:
+    from datetime import date
+
+    from app.models.profile import Term
+    from app.modules.profile import service as profile_service
+
+    class _TermResult:
+        def __init__(self, row: Term | None) -> None:
+            self._row = row
+
+        def first(self) -> Term | None:
+            return self._row
+
+        def one(self) -> Term:
+            assert self._row is not None
+            return self._row
+
+    class _TermFakeSession:
+        def __init__(self) -> None:
+            self.terms: dict[str, Term] = {}
+
+        def scalars(self, stmt: object) -> _TermResult:
+            if not hasattr(stmt.whereclause, "right"):
+                return _TermResult(None)  # no seeded term covering the requested date
+            # Match by compiled literal params in simple unit test
+            code = getattr(stmt.whereclause.right, "value", None)  # type: ignore[attr-defined]
+            return _TermResult(self.terms.get(str(code)))
+
+        def execute(self, stmt) -> None:
+            values = stmt.compile().params
+            self.add(Term(**values))
+
+        def add(self, obj: object) -> None:
+            if isinstance(obj, Term):
+                if obj.id is None:
+                    obj.id = uuid4()
+                self.terms[obj.code] = obj
+
+        def flush(self) -> None:
+            pass
+
+    db = _TermFakeSession()
+
+    created = profile_service.get_or_create_term_by_period(db, "HK2", "2025-2026")  # type: ignore[arg-type]
+    assert created.code == "2025-2026-HK2"
+    assert created.start_date == date(2026, 1, 16)
+    assert created.end_date == date(2026, 6, 30)
+
+    reused = profile_service.get_or_create_term_by_period(db, "hk2", "2025-2026")  # type: ignore[arg-type]
+    assert reused.id == created.id
+    assert len(db.terms) == 1
+
+    with pytest.raises(ValidationError):
+        profile_service.get_or_create_term_by_period(db, "HK4", "2025-2026")  # type: ignore[arg-type]
+
+    with pytest.raises(ValidationError):
+        profile_service.get_or_create_term_by_period(db, "HK1", "2025-2027")  # type: ignore[arg-type]
+
+
+def test_reset_term_scores_deletes_user_entries_and_preserves_estimated(monkeypatch) -> None:
+    uid, tid = uuid4(), uuid4()
+    published: list[UserContextChanged] = []
+    monkeypatch.setattr(
+        scores.events,
+        "publish",
+        lambda _db, ev: published.append(ev),  # type: ignore[arg-type]
+    )
+
+    e_self = ScoreEntry(
+        id=uuid4(),
+        user_id=uid,
+        term_id=tid,
+        category_code="C1",
+        source_type=ScoreSource.SELF_REPORTED.value,
+        points=5.0,
+    )
+    e_off = ScoreEntry(
+        id=uuid4(),
+        user_id=uid,
+        term_id=tid,
+        category_code="C2",
+        source_type=ScoreSource.OFFICIAL.value,
+        points=8.0,
+    )
+    e_est = ScoreEntry(
+        id=uuid4(),
+        user_id=uid,
+        term_id=tid,
+        category_code="C3",
+        source_type=ScoreSource.SYSTEM_ESTIMATED.value,
+        points=6.0,
+    )
+
+    class _ScoreResult:
+        def __init__(self, rows: list[ScoreEntry]) -> None:
+            self._rows = rows
+
+        def all(self) -> list[ScoreEntry]:
+            return self._rows
+
+    db = _FakeSession()
+    db.add(e_self)
+    db.add(e_off)
+    db.add(e_est)
+    monkeypatch.setattr(
+        db,
+        "scalars",
+        lambda _stmt: _ScoreResult(
+            [r for r in db.entries.values() if r.source_type != ScoreSource.SYSTEM_ESTIMATED.value]
+        ),
+        raising=False,
+    )
+
+    deleted = scores.reset_term_scores(db, uid, tid)  # type: ignore[arg-type]
+    assert deleted == 2
+    assert set(db.entries.keys()) == {e_est.id}
+    assert len(published) == 1 and published[0].reason == "scores"
+
+    test_app = FastAPI()
+    test_app.include_router(web.router)
+    test_app.dependency_overrides[require_user] = lambda: CurrentUser(
+        id=uid, email="sv@hcmus.edu.vn", display_name="SV"
+    )
+    test_app.dependency_overrides[get_db] = lambda: db
+    monkeypatch.setattr(web, "reset_term_scores", lambda _db, _u, _t: 2)
+    client = TestClient(test_app, follow_redirects=False)
+    resp = client.post(
+        "/scores/reset",
+        data={"term_id": str(tid), "semester": "HK2", "academic_year": "2025-2026"},
+    )
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/dashboard?semester=HK2&academic_year=2025-2026"

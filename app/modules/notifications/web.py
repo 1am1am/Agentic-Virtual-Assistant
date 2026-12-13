@@ -24,6 +24,7 @@ from app.core.templating import templates
 from app.core.timeutil import to_local
 from app.modules.notifications.service import (
     _notification_page,
+    list_notifications,
     mark_all_read,
     mark_read,
     plan_review_link,
@@ -157,6 +158,21 @@ def notifications_page(
     """Render the user's in-app notifications list page."""
     ctx = _notifications_page_context(db, user, unread_only=unread_only, before=before)
     return templates.TemplateResponse(request, "notifications/list.html", ctx)
+
+
+@router.get("/partials/notifications/recent", response_class=HTMLResponse)
+def notification_preview(
+    request: Request,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Preview only delivered items for the signed-in student, without marking them read."""
+    return templates.TemplateResponse(
+        request,
+        "notifications/recent.html",
+        {"items": list_notifications(db, user.id, limit=4), "time_label": _format_local_time},
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.get("/partials/bell", response_class=HTMLResponse)

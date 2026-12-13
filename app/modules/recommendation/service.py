@@ -198,7 +198,11 @@ def _get_recommendations(
     calendar_connected = _is_calendar_connected(db, user_id)
     busy_intervals = profile_service.get_busy_intervals(db, user_id, now, now + _CALENDAR_HORIZON)
 
-    tracked_ids = {p.activity.id for p in tracker_service.list_participations(db, user_id)}
+    tracked_ids = {
+        p.activity.id
+        for p in tracker_service.list_participations(db, user_id)
+        if not tracker_service.is_removed_bookmark(p)
+    }
     hidden_ids = set(
         db.scalars(
             select(HiddenActivity.activity_id).where(HiddenActivity.user_id == user_id)

@@ -11,8 +11,8 @@ M7's add-to-calendar and "Dành cho bạn" partials reload themselves.
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.contracts.common import CurrentUser
@@ -99,9 +99,12 @@ def _item(
         activity = None
     context: dict[str, object] = {
         "p": p,
+        "details_open": True,
+        "sync_enabled": calendar_service.is_event_sync_active(db, user.id),
         "activity": activity,
         "error": error,
         "evidence_items": evidence.list_evidence(db, user.id, p.id),
+        "upload_enabled": evidence.upload_enabled(),
     }
     return _render(request, "tracker/item.html", context, status=status, trigger=trigger)
 
@@ -113,15 +116,19 @@ def tracker_page(
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """GET /tracker — hoạt động đang theo dõi, nhóm theo trạng thái, chỉ hiện thao tác hợp lệ."""
-    items = service.list_participations(db, user.id)
+    items = [
+        p for p in service.list_participations(db, user.id) if not service.is_removed_bookmark(p)
+    ]
     activities = {a.id: a for a in integrations.get_activities(db, [p.activity.id for p in items])}
     groups = [
         (s.value, STATUS_LABELS[s.value], [p for p in items if p.status == s]) for s in GROUPS
     ]
     context: dict[str, object] = {
         "groups": groups,
+        "sync_enabled": calendar_service.is_event_sync_active(db, user.id),
         "activities": activities,
         "evidence": {p.id: evidence.list_evidence(db, user.id, p.id) for p in items},
+        "upload_enabled": evidence.upload_enabled(),
     }
     return _render(request, "tracker/list.html", context)
 
@@ -198,18 +205,34 @@ def track(
     request: Request,
     background_tasks: BackgroundTasks,
     activity_id: UUID,
+    variant: str | None = Query(default=None),
+    remove: bool = Form(default=False),
+    expected_status: ParticipationStatus = Form(default=ParticipationStatus.INTERESTED),
     user: CurrentUser = Depends(require_user),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db, scope="function"),
 ) -> Response:
     """POST /tracker/track/{activity_id} — theo dõi (idempotent); HTMX trả lại nút theo dõi."""
+    template = (
+        "components/bookmark_button.html"
+        if _is_htmx(request) and variant == "bookmark"
+        else "components/track_button.html"
+    )
     try:
-        participation = service.track(db, user.id, activity_id)
+        if remove:
+            service.remove_bookmark(db, user.id, activity_id, expected_status=expected_status)
+            participation = None
+        else:
+            participation = service.track(db, user.id, activity_id)
     except (InvalidTransitionError, NotFoundError, ValidationError) as exc:
         db.rollback()
         if not _is_htmx(request) and not isinstance(exc, ValidationError):
             raise
-        context = {"activity_id": activity_id, "participation": None, "error": exc.message_vi}
-        return _render(request, "components/track_button.html", context, status=exc.status)
+        context = {
+            "activity_id": activity_id,
+            "participation": None,
+            "error": exc.message_vi,
+        }
+        return _render(request, template, context, status=exc.status)
     _push_calendar_soon(background_tasks, user.id)
     if not _is_htmx(request):
         return RedirectResponse("/tracker", status_code=303)
@@ -217,9 +240,10 @@ def track(
         "activity_id": activity_id,
         "participation": participation,
         "error": None,
-        "just_tracked": True,
+        "just_tracked": participation is not None,
+        "just_removed": participation is None,
     }
-    return _render(request, "components/track_button.html", context, trigger=TRIGGER)
+    return _render(request, template, context, trigger=TRIGGER)
 
 
 def _push_calendar_soon(background_tasks: BackgroundTasks, user_id: UUID) -> None:
@@ -303,7 +327,11 @@ def add_evidence(
     status = 200
     try:
         if kind == EvidenceKind.FILE:
-            raise ValidationError(evidence.UPLOAD_DEVELOPING_VI)
+            raise ValidationError(
+                "Hãy dùng ô tải tệp bên dưới."
+                if evidence.upload_enabled()
+                else evidence.UPLOAD_DEVELOPING_VI
+            )
         if kind not in (EvidenceKind.NOTE, EvidenceKind.LINK):
             raise ValidationError("Loại minh chứng không hợp lệ.")
         service.add_evidence_note(db, user.id, participation_id, EvidenceKind(kind), text)
@@ -318,6 +346,51 @@ def add_evidence(
     )
 
 
+@router.post("/tracker/{participation_id}/evidence/file", response_model=None)
+async def add_evidence_file(
+    request: Request,
+    participation_id: UUID,
+    file: UploadFile = File(...),
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """POST /tracker/{pid}/evidence/file — tải tệp minh chứng (P1, sau cờ); đọc tối đa 5 MB + 1."""
+    error = None
+    status = 200
+    data = await file.read(evidence.EVIDENCE_MAX_BYTES + 1)
+    try:
+        service.add_evidence_file(db, user.id, participation_id, data)
+    except ValidationError as exc:
+        db.rollback()
+        error, status = exc.message_vi, 422
+    current = service.get_participation(db, user.id, participation_id)
+    if not _is_htmx(request):
+        return RedirectResponse(f"/tracker#p-{participation_id}", status_code=303)
+    return _item(
+        request, db, user, current, error=error, status=status, trigger=None if error else TRIGGER
+    )
+
+
+@router.get("/tracker/evidence/{evidence_id}/file", response_model=None)
+def download_evidence_file(
+    evidence_id: UUID,
+    user: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """GET /tracker/evidence/{id}/file — tải tệp minh chứng; chỉ chủ sở hữu, còn lại 404."""
+    path, mime = evidence.open_file(db, user.id, evidence_id)
+    suffix = path.suffix
+    return FileResponse(
+        path,
+        media_type=mime,
+        headers={
+            "Content-Disposition": f'attachment; filename="minh-chung{suffix}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
 @router.get("/partials/track-button/{activity_id}", response_class=HTMLResponse)
 def track_button_partial(
     request: Request,
@@ -328,7 +401,9 @@ def track_button_partial(
     """GET /partials/track-button/{activity_id} — nút "Theo dõi" hoặc trạng thái hiện tại."""
     context: dict[str, object] = {"activity_id": activity_id, "participation": None, "error": None}
     try:
-        context["participation"] = service.get_participation_for_activity(db, user.id, activity_id)
+        item = service.get_participation_for_activity(db, user.id, activity_id)
+        if item and not service.is_removed_bookmark(item):
+            context["participation"] = item
     except Exception:  # IO-63: a failing partial renders its own error state
         logger.exception("track button partial failed")
         context["error"] = "Không tải được phần này."

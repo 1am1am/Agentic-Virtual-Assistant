@@ -21,6 +21,7 @@ For HTMX, ``base.html`` (T1.7) puts the header on ``<body>``:
 
 import hashlib
 from functools import lru_cache
+from hashlib import sha256
 from pathlib import Path
 
 from starlette.requests import Request
@@ -57,6 +58,15 @@ def asset_url(path: str) -> str:
     version = _static_file_hash(rel, target.stat().st_mtime_ns)
     sep = "&" if "?" in path else "?"
     return f"{path}{sep}v={version}"
+
+
+def _asset_versions(directory: Path) -> dict[str, str]:
+    """Fingerprint first-party styles and scripts once per process, including in production."""
+    return {
+        file.name: sha256(file.read_bytes()).hexdigest()[:12]
+        for pattern in ("css/*.css", "js/*.js")
+        for file in directory.glob(pattern)
+    }
 
 
 def _session_of(request: Request) -> SessionData | None:
@@ -133,4 +143,5 @@ templates = Jinja2Templates(
     directory=TEMPLATES_DIR, context_processors=[csrf_context, layout_context]
 )
 templates.env.globals.setdefault("regulation_footer", _no_regulation)
+templates.env.globals["asset_versions"] = _asset_versions(TEMPLATES_DIR.parent / "static")
 templates.env.globals["asset_url"] = asset_url

@@ -161,6 +161,8 @@ def home_page(
     summary = _safe_summary(db, user.id, term.id)
     now = timeutil.now()
     plans = tracker_service.list_participations(db, user.id, statuses=assistant.PLAN_STATUSES)
+    next_plan = assistant.next_plan(db, plans, now)
+    today_ctx = _today_context(db, user.id, now, plans)
 
     return templates.TemplateResponse(
         request,
@@ -169,9 +171,10 @@ def home_page(
             "user": user,
             "term": term,
             "summary": summary,
-            "next_plan": assistant.next_plan(db, plans, now),
+            "next_plan": next_plan,
+            "next_activity": next_plan.activity if next_plan is not None else None,
             "assistant_questions": ASSISTANT_QUESTIONS,
-            **_today_context(db, user.id, now, plans),
+            **today_ctx,
         },
         headers={"Cache-Control": "private, no-store"},
     )
@@ -421,6 +424,11 @@ def recommendations_page(
             "date_to": date_to or "",
             "filter_error_vi": filter_error_vi,
             "user_interest_tags": [t.value for t in profile.interest_tags],
+            "bookmarks": {
+                p.activity.id: p
+                for p in tracker_service.list_participations(db, user.id)
+                if not tracker_service.is_removed_bookmark(p)
+            },
         },
     )
 

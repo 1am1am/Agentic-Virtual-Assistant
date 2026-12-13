@@ -171,3 +171,21 @@ def test_schedule_resume_requires_evidence(postponed, session_factory, path, res
             )
         else:
             assert all(ActivityField.START not in event.changed_fields for event in sent[1:])
+
+
+def test_resume_rollback_keeps_hold_and_revision_count(postponed, session_factory):
+    owner, activity_id, ordinary, _, sent = postponed
+    with session_factory() as db:
+        service.apply_user_changes(
+            db,
+            owner,
+            activity_id,
+            ActivityEdit(end_at=ordinary.end_at + timedelta(minutes=30)),
+            RevisionReason.SUBMITTER_EDIT,
+        )
+        assert not db.get(Activity, activity_id).schedule_postponed
+        db.rollback()
+    with session_factory() as db:
+        assert db.get(Activity, activity_id).schedule_postponed
+        assert db.scalar(select(func.count()).select_from(ActivityRevision)) == 1
+        assert len(sent) == 1

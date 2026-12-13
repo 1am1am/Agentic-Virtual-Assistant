@@ -1,42 +1,36 @@
-{# P1 timetable paste: form + preview of recognised weekly slots | Owner: M8 | Status: fallback (rule-based, no AI yet)
-   Partial. Context: slots (list[BusySlotCreate] | None), message, privacy_warning, developing.
+{# P1 timetable paste: form + preview of recognised weekly slots | Owner: M8 | Status: implemented (LLM when FEATURE_TIMETABLE_PARSE on, rule-based fallback)
+   Partial. Context: slots (list[BusySlotCreate] | None), message, privacy_warning, developing, ai_enabled.
    The pasted text is never stored and never echoed back. #}
 <section id="timetable">
-  <h3>Dán thời khóa biểu <small class="cq-muted">(thử nghiệm)</small></h3>
-  <p class="cq-muted"><small>{{ privacy_warning }}</small></p>
   {% if message %}<p class="cq-error" role="alert">{{ message }}</p>{% endif %}
   {% if slots %}
     <form method="post" action="/profile/timetable/confirm"
           hx-post="/profile/timetable/confirm" hx-target="#timetable" hx-swap="outerHTML">
       {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-      <p>Đã nhận diện {{ slots | length }} buổi học. Bỏ chọn dòng sai rồi bấm “Lưu vào lịch bận”.</p>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Thời khóa biểu">
-      <table>
-        <thead><tr><th>Lưu</th><th>Thứ</th><th>Giờ</th><th>Môn</th></tr></thead>
-        <tbody>
-        {% for s in slots %}
-          <tr>
-            <td><input type="checkbox" name="include" value="{{ loop.index0 }}" checked aria-label="Lưu dòng {{ loop.index }}"></td>
-            <td>{{ s.weekday | weekday_label }}<input type="hidden" name="weekday" value="{{ s.weekday }}"></td>
-            <td>{{ s.start_time.strftime('%H:%M') }}–{{ s.end_time.strftime('%H:%M') }}
-              <input type="hidden" name="start_time" value="{{ s.start_time.strftime('%H:%M') }}">
-              <input type="hidden" name="end_time" value="{{ s.end_time.strftime('%H:%M') }}"></td>
-            <td>{{ s.label or "" }}<input type="hidden" name="label" value="{{ s.label or '' }}"></td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-      </div>
-      <button type="submit">Lưu vào lịch bận</button>
+      <p>Đã nhận diện {{ slots|length }} buổi học. Chọn buổi muốn lưu.</p>
+      {% for s in slots %}
+        <label class="cq-busy-import">
+          <input type="checkbox" name="include" value="{{ loop.index0 }}" checked>
+          <span>{{ s.weekday|weekday_label }} · {{ s.start_time.strftime('%H:%M') }}–{{ s.end_time.strftime('%H:%M') }}{% if s.label %} · {{ s.label }}{% endif %}</span>
+        </label>
+        <input type="hidden" name="weekday" value="{{ s.weekday }}">
+        <input type="hidden" name="start_time" value="{{ s.start_time.strftime('%H:%M') }}">
+        <input type="hidden" name="end_time" value="{{ s.end_time.strftime('%H:%M') }}">
+        <input type="hidden" name="label" value="{{ s.label or '' }}">
+      {% endfor %}
+      <button type="submit"><span class="cq-line">Lưu vào lịch bận</span></button>
     </form>
-  {% else %}
-    <form method="post" action="/profile/timetable/parse"
-          hx-post="/profile/timetable/parse" hx-target="#timetable" hx-swap="outerHTML">
-      {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-      <label for="timetable_text">Mỗi dòng một buổi, ví dụ: “Thứ 2 07:30-09:30 Cấu trúc dữ liệu”</label>
-      <textarea id="timetable_text" name="text" rows="6" maxlength="5000"></textarea>
-      <button type="submit">Đọc thời khóa biểu</button>
-    </form>
-    {% if developing %}<p class="cq-muted"><small>{{ developing }}</small></p>{% endif %}
   {% endif %}
+  {% if slots %}<details><summary>Dán lại</summary>{% endif %}
+  <form method="post" action="/profile/timetable/parse"
+        hx-post="/profile/timetable/parse" hx-target="#timetable" hx-swap="outerHTML">
+    {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+    <label for="timetable_text">{% if ai_enabled %}Dán thời khóa biểu (copy từ cổng đào tạo hoặc tự gõ){% else %}Mỗi dòng một buổi học{% endif %}</label>
+    <textarea id="timetable_text" name="text" rows="3" maxlength="5000" required
+              placeholder="Thứ 2 07:30-09:30 Cấu trúc dữ liệu&#10;Thứ 4 13:00-15:00 Tiếng Anh"></textarea>
+    {% if ai_enabled %}<p role="note"><strong>{{ privacy_warning }}</strong></p>{% else %}<small role="note">{{ privacy_warning }}</small>{% endif %}
+    <button type="submit"><span class="cq-line">Xem trước</span></button>
+  </form>
+  {% if developing %}<p class="cq-muted"><small>{{ developing }}</small></p>{% endif %}
+  {% if slots %}</details>{% endif %}
 </section>

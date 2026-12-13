@@ -1,15 +1,19 @@
 {# Student home (/) | Owner: M7 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
+{% from "components/icon.html" import nav_icon %}
 {% block title %}Trang chủ - CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/discovery.css') }}">{% endblock %}
 {% block scripts %}<script src="{{ asset_url('/static/js/assistant.js') }}" defer></script>{% endblock %}
 {% block content %}
 <main class="container cq-discovery-home">
-  <h1>Dành cho bạn</h1>
+  <header class="cq-discovery-home-head">
+    <h1>Dành cho bạn</h1>
+    <a href="/activities" class="cq-discovery-home-browse"><span class="cq-browse-label">Khám phá hoạt động</span></a>
+  </header>
 
   <div class="cq-discovery-home-grid">
-    {% include "recommendation/assistant_questions.html" %}
-    <section class="cq-discovery-home-card" aria-labelledby="home-upcoming-title">
+    {% if assistant_questions is defined %}{% include "recommendation/assistant_questions.html" %}{% endif %}
+    <section class="cq-discovery-home-card cq-discovery-upcoming" aria-labelledby="home-upcoming-title">
       <h2 id="home-upcoming-title">Đã lên kế hoạch</h2>
       {% if next_plan %}
         <p class="cq-discovery-next-title">{{ next_plan.activity.title }}</p>
@@ -24,10 +28,10 @@
           {% endif %}
         </p>
         {% if next_plan.status == "registered" %}<p>Đã đăng ký</p>{% endif %}
-        <a href="/tracker/review/{{ next_plan.activity.id }}" class="cq-discovery-home-action">Mở kế hoạch</a>
+        <a href="/tracker/review/{{ next_plan.activity.id }}" role="button" class="cq-discovery-home-action">Mở kế hoạch</a>
       {% else %}
         <p class="cq-discovery-next-time">Bạn chưa có kế hoạch sắp tới.</p>
-        <a href="/tracker" class="cq-discovery-home-action">Mở theo dõi</a>
+        <a href="/tracker" role="button" class="cq-discovery-home-action">Mở theo dõi</a>
       {% endif %}
     </section>
 
@@ -36,13 +40,15 @@
       {% if summary is not none %}
         {% set max_points = summary.categories | sum(attribute="max_points") %}
         <p class="cq-discovery-score-total">{{ summary.total_current | points }}{% if max_points %} / {{ max_points | points }}{% endif %}</p>
-        <p class="cq-discovery-score-note">Hiện có{% if term.name %} · {{ term.name }}{% endif %}</p>
+        {% if max_points %}
+        <progress class="cq-home-progress" value="{{ summary.total_current }}" max="{{ max_points }}" aria-label="Tiến độ điểm rèn luyện"></progress>
+        {% endif %}
+        <p class="cq-discovery-score-note">{{ term.name or "Học kỳ hiện tại" }}</p>
       {% else %}
-        <p class="cq-discovery-score-note">Chưa có quy định ĐRL đang áp dụng.</p>
+        <p class="cq-discovery-score-note">Chưa có quy định điểm rèn luyện đang áp dụng.</p>
       {% endif %}
       <a href="/dashboard" role="button" class="outline cq-discovery-home-action">Mở bảng điểm</a>
     </section>
-
     <div class="cq-discovery-home-links">
       <a href="/recommendations" class="cq-discovery-home-link">
         <span class="cq-discovery-icon"><img src="/static/icons/discovery/pin.svg" width="20" height="20" alt=""></span>

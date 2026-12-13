@@ -63,6 +63,7 @@ from app.modules.catalog.web import (
     build_catalog_detail_context,
     build_catalog_list_context,
 )
+from app.web.filters import vn_time
 from tests.unit.catalog import test_read_projection as fixtures
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[3] / "app" / "web" / "templates"
@@ -79,7 +80,11 @@ class PlatformFilterDoubles:
     """Standard Jinja filter implementations conforming to docs/modules/Frontend_and_User_Interface.md §5."""
 
     @staticmethod
-    def vn_datetime(dt: Any) -> str:
+    def vn_datetime(dt: Any, end: Any = None, *, has_time: bool = True) -> str:
+        if end is not None or not has_time:
+            from app.web.filters import vn_datetime
+
+            return vn_datetime(dt, end, has_time=has_time)
         if isinstance(dt, datetime):
             if dt.tzinfo is not None:
                 dt = dt.astimezone(VN_TZ)
@@ -183,6 +188,7 @@ def create_platform_jinja_env() -> jinja2.Environment:
         undefined=jinja2.StrictUndefined,
     )
     env.filters["vn_datetime"] = PlatformFilterDoubles.vn_datetime
+    env.filters["vn_time"] = vn_time
     env.filters["vn_date"] = PlatformFilterDoubles.vn_date
     env.filters["campus_label"] = PlatformFilterDoubles.campus_label
     env.filters["tag_label"] = PlatformFilterDoubles.tag_label
@@ -582,8 +588,8 @@ def test_m5_view_unavailable_toggle_and_gate_enforcement(orm_bundle: Any):
     # 1. Plain search without DRL filters succeeds and hides M5 fieldsets
     resp = client.get("/activities")
     assert resp.status_code == 200
-    assert "Tiêu chí ĐRL</legend>" not in resp.text
-    assert "Căn cứ ĐRL</legend>" not in resp.text
+    assert "Tiêu chí điểm rèn luyện</legend>" not in resp.text
+    assert "Căn cứ điểm rèn luyện</legend>" not in resp.text
 
     # 2. Search attempting to use DRL category_codes fails closed with RuntimeError
     db_err = FlowScriptedSession([])
@@ -606,8 +612,8 @@ def test_m5_view_available_renders_filter_options(orm_bundle: Any):
     assert resp.status_code == 200
     html = resp.text
 
-    assert "Tiêu chí ĐRL</legend>" in html
-    assert "Căn cứ ĐRL</legend>" in html
+    assert "Tiêu chí điểm rèn luyện</legend>" in html
+    assert "Căn cứ điểm rèn luyện</legend>" in html
     assert 'id="cat-CTSV" name="category_codes" value="CTSV" checked' in html
     assert 'id="basis-explicit" name="bases" value="explicit" checked' in html
 
@@ -755,8 +761,8 @@ def test_activity_detail_published_flow_badges_provenance_and_slots(
     assert '<a href="/activities">Danh mục hoạt động</a>' in html
     assert act.title in html
 
-    # Status badge
-    assert '<span class="badge badge-status-published">Đã công bố</span>' in html
+    # The published state is implicit, keep the overview free of redundant badges.
+    assert "badge-status-published" not in html
 
     # Overall basis badge
     assert expected_badge_class in html

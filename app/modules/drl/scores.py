@@ -35,6 +35,13 @@ from app.models.drl_eval import DrlAwardOption, DrlEvaluation, ScoreEntry, TermT
 from app.modules.drl.evaluation import _row_to_evaluation_dto
 
 
+def score_term_ids(db: Session, user_id: UUID) -> list[UUID]:
+    """Only this student's saved terms may extend the dashboard history."""
+    entries = select(ScoreEntry.term_id).where(ScoreEntry.user_id == user_id)
+    targets = select(TermTarget.term_id).where(TermTarget.user_id == user_id)
+    return list(db.scalars(entries.union(targets)))
+
+
 def _to_float(value: object) -> float:
     return round(float(value), 2)  # type: ignore[arg-type]
 
@@ -301,6 +308,25 @@ def delete_score_entry(db: Session, user_id: UUID, entry_id: UUID) -> None:
     db.delete(row)
     db.flush()
     events.publish(db, UserContextChanged(user_id=user_id, reason="scores"))
+
+
+def reset_term_scores(db: Session, user_id: UUID, term_id: UUID) -> int:
+    """Delete all user-entered (self_reported & official) score entries for ``term_id``."""
+    rows = list(
+        db.scalars(
+            select(ScoreEntry).where(
+                ScoreEntry.user_id == user_id,
+                ScoreEntry.term_id == term_id,
+                ScoreEntry.source_type != ScoreSource.SYSTEM_ESTIMATED.value,
+            )
+        ).all()
+    )
+    for row in rows:
+        db.delete(row)
+    if rows:
+        db.flush()
+        events.publish(db, UserContextChanged(user_id=user_id, reason="scores"))
+    return len(rows)
 
 
 def set_target(

@@ -1,0 +1,12 @@
+{# Short navigation labels. Keep the full regulation wording available at the destination. #}
+{% macro short_category(category, plain=false) -%}
+  {%- set names = {
+    'C1': 'Nội quy và pháp luật',
+    'C2': 'Học tập',
+    'C3': 'Hoạt động ngoại khóa',
+    'C4': 'Trách nhiệm cộng đồng',
+    'C5': 'Công tác và thành tích'
+  } -%}
+  {%- set label = names.get(category.code, category.name) -%}
+  {% if not plain %}<span title="{{ category.name }}">{% endif %}{{ label if label|length < category.name|length else category.name }}{% if not plain %}</span>{% endif %}
+{%- endmacro %}

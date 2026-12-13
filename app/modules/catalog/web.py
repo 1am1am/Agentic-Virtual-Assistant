@@ -48,6 +48,7 @@ from app.modules.catalog import service
 from app.modules.catalog.search import _can_read_public_history
 from app.modules.catalog.summary import CHANGE_SUMMARY_PROMPT_VERSION, generate_change_summary
 from app.modules.drl.regulation import get_active_regulation
+from app.modules.tracker import service as tracker_service
 
 router = APIRouter()
 # Guests may browse: /activities and /activities/{id} (published only). Mounted WITHOUT require_user
@@ -284,7 +285,6 @@ def build_catalog_list_context(
     quick_preserve = urllib.parse.parse_qsl(
         urllib.parse.urlsplit(build_pagination_url(query, 1, status_filter=status_filter)).query
     )
-
     quick_tag_groups = [
         ("Tất cả", []),
         (
@@ -315,7 +315,8 @@ def build_catalog_list_context(
         or campus == "multiple"
         or selected_categories
         or selected_bases
-        or (selected_tags and not any(active for _, _, active in quick_tag_filters))
+        or selected_tags
+        or query.text
         or query.registration_open_only
         or query.include_past
         or query.include_cancelled
@@ -505,6 +506,15 @@ def catalog_list(
         status_filter=status,
         invalid_date_range=invalid_date_range,
         today=today,
+    )
+    context["bookmarks"] = (
+        {
+            p.activity.id: p
+            for p in tracker_service.list_participations(db, _user.id)
+            if not tracker_service.is_removed_bookmark(p)
+        }
+        if _user is not None
+        else {}
     )
     return templates.TemplateResponse(
         request, "catalog/list.html", context, status_code=422 if invalid_date_range else 200

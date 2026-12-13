@@ -131,7 +131,9 @@ def test_detail_card_shows_the_decision_facts(monkeypatch) -> None:
     assert (
         card.select_one(".cq-admin-meta [class*=badge-status]") is None
     )  # always "Chờ duyệt": dropped
-    assert not card.select_one("details").has_attr("open")  # raw text folded by default
+    assert not card.select_one(".cq-admin-source details").has_attr(
+        "open"
+    )  # raw text folded by default
 
     compact = BeautifulSoup(
         client.get("/admin/moderation", params={"view": "compact"}).text, "html.parser"

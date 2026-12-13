@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480">
+  <defs>
+    <clipPath id="arch"><path d="M227 383V191a133 133 0 0 1 266 0v192Z"/></clipPath>
+    <g id="bird" fill="none" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round">
+      <path d="M0 0q13 2 18 12Q17 2 34-5"/>
+    </g>
+  </defs>
+  <path fill="#778873" d="M0 0h720v480H0z"/>
+  <path fill="#1a1a1a" d="M493 383 720 173v307H389Z"/>
+  <g clip-path="url(#arch)">
+    <path fill="#faf7ef" d="M200 0h320v390H200z"/>
+    <circle fill="#dccfc0" cx="348" cy="212" r="64"/>
+    <path fill="#a1bc98" d="M200 270q54-32 132-13t186-57v216H200z"/>
+    <path fill="#778873" d="M197 209q55-1 147 65t160 9v112H202Z"/>
+    <path fill="#1a1a1a" d="M206 315c93 55 189-50 313-55v171H206Z"/>
+    <use href="#bird" x="363" y="144"/>
+    <use href="#bird" transform="translate(391 113) scale(.55)"/>
+    <use href="#bird" transform="translate(408 134) scale(.72)"/>
+    <path fill="#dccfc0" d="M227 191a133 133 0 0 1 151-132c-76-1-127 65-127 132v193h-24Z"/>
+  </g>
+  <path fill="#1a1a1a" d="M0 434 227 323h266v157H0Z"/>
+  <path fill="#fdf6ed" d="M227 323h266l-14 11H205Zm-29 17h276l-15 13H171Zm-37 20h288l-21 16H126Zm-46 25h302l-25 20H73Zm-54 31h318l-34 26H7Zm-69 38h339l-33 26H-8Z"/>
+</svg>

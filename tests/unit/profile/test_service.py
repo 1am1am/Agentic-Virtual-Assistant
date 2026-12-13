@@ -18,7 +18,8 @@ from app.core import events
 from app.core.errors import NotFoundError, ValidationError
 from app.models.profile import StudentProfile, Term
 from app.models.tracker import Participation
-from app.modules.profile import integrations, service
+from app.modules.profile import service
+from tests import m8_fakes as fakes
 from tests.m8_support import make_activity, make_session, queued_events, register, vn
 
 
@@ -33,6 +34,59 @@ def test_current_term_is_created_once_when_not_seeded(env, db, clock) -> None:
     assert first.code == "2026-2027-HK1" and first.is_current
     assert first.start_date == date(2026, 9, 1)
     assert service.get_current_term(db).id == first.id
+
+
+def test_ledger_switch_preserves_current_term_and_reuses_history(db, clock) -> None:
+    current = service.get_current_term(db)
+    past = service.get_or_create_term_by_period(db, "HK2", "2025-2026")
+    summer = service.get_or_create_term_by_period(db, "HK3", "2025-2026")
+    assert service.get_or_create_term_by_period(db, "HK2", "2025-2026").id == past.id
+    assert service.get_current_term(db) == current
+    assert not past.is_current and not summer.is_current
+    assert past.end_date == date(2026, 6, 30)
+    assert summer.start_date == date(2026, 7, 1)
+    assert summer.name == "Học kỳ 3, năm học 2025–2026"
+    assert service.parse_term_code(past.code) == ("HK2", "2025-2026")
+    assert service.parse_term_code("custom", summer.start_date) == ("HK3", "2025-2026")
+    joined = date(2026, 9, 1)
+    assert service.list_academic_years(db, joined, joined, []) == ["2026-2027", "2027-2028"]
+    assert service.list_academic_years(db, joined, date(2027, 8, 31), [past.id]) == [
+        "2025-2026",
+        "2026-2027",
+        "2027-2028",
+    ]
+    assert service.list_academic_years(db, joined, date(2027, 9, 1), []) == [
+        "2026-2027",
+        "2027-2028",
+        "2028-2029",
+    ]
+    with pytest.raises(ValidationError):
+        service.get_or_create_term_by_period(db, "HK1", "2025-2027")
+    with pytest.raises(ValidationError):
+        service.get_or_create_term_by_period(db, "HK4", "2025-2026")
+
+
+@pytest.mark.parametrize(
+    ("cohort", "first"),
+    [
+        ("K23", 2023),
+        ("2024", 2024),
+        ("Khóa K24", 2024),
+        ("Khoá 2024", 2024),
+        ("K2028", 2026),
+        (None, 2025),
+        ("Khoa học", 2025),
+        ("0001", 2025),
+    ],
+)
+def test_ledger_intake_and_signup_fallback(env, db, clock, cohort, first) -> None:
+    uid = env.user()
+    service.update_profile(db, uid, ProfileUpdate(cohort=cohort))
+    saved = service.get_or_create_term_by_period(db, "HK2", "2021-2022")
+    years = service.list_academic_years(
+        db, date(2026, 7, 1), date(2027, 8, 31), [saved.id], user_id=uid
+    )
+    assert years == ["2021-2022", *(f"{y}-{y + 1}" for y in range(first, 2028))]
 
 
 def test_resolve_term_prefers_profile_choice(env, db, clock) -> None:
@@ -129,7 +183,7 @@ def test_busy_intervals_merge_all_sources(env, db, clock) -> None:
             label="Thi",
         ),
     )
-    integrations.set_fake_google_intervals(
+    fakes.set_google_intervals(
         user,
         [Interval(start=vn(2026, 11, 21, 18), end=vn(2026, 11, 21, 19), kind=IntervalKind.GOOGLE)],
     )
@@ -183,7 +237,7 @@ def test_check_conflict_adds_no_google_note_and_excludes_self(env, db, clock) ->
     assert r.message_vi.endswith("(chưa có lịch Google)")
     # user added S1 itself to Google Calendar: no self-conflict (ADR-12)
     user2 = env.user()
-    integrations.set_fake_google_intervals(
+    fakes.set_google_intervals(
         user2,
         [
             Interval(

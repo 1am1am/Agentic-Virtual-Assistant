@@ -192,7 +192,8 @@ def test_recommendation_routes_render_escape_xss_and_hide_persists(
         partial = client.get(f"/partials/for-me/{aid_ok}", headers=HTMX)
         assert partial.status_code == 200
         assert "<html" not in partial.text
-        assert "Dành cho bạn" in partial.text
+        assert "Điều kiện tham gia" in partial.text
+        assert "for-me-conflict" not in partial.text
 
         # Hide via HTMX returns empty fragment 200
         hide_htmx = client.post(

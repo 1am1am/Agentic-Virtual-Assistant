@@ -1,18 +1,10 @@
-{# /submissions/{raw_id} status page | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% extends "base.html" %}
-
-{% block title %}Trạng thái xử lý thông báo - CampusQuest{% endblock %}
-
+{% block title %}Kết quả gửi bài — CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/operations.css?v={{ asset_versions['operations.css'] if asset_versions is defined else 'dev' }}">{% endblock %}
 {% block content %}
-<main class="container cq-page-narrow submission-status-page">
-  <header>
-    <h1>Trạng thái xử lý thông báo</h1>
-  </header>
-
+<main class="container submission-status-page">
+  <a class="post-action post-back" href="/submissions"><span aria-hidden="true">←</span><span class="cq-line">Bài viết của tôi</span></a>
   {% include "ingestion/status_partial.html" %}
-
-  <footer>
-    <a href="/submit">Gửi thông báo khác</a> · <a href="/submissions">Bài tôi đã gửi</a>
-  </footer>
+  <a class="post-action post-new" href="/submit"><span class="cq-line">Gửi thông báo khác</span><span aria-hidden="true">→</span></a>
 </main>
 {% endblock %}

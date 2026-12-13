@@ -1,6 +1,6 @@
 {# /profile form | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
    Context: profile, faculties, campuses, formats, tags, terms, term, errors, saved, slots, weekdays,
-   intervals, google_connected, privacy_warning, developing. Private page (PRO-01). #}
+   intervals, google_connected, privacy_warning, developing, ai_enabled. Private page (PRO-01). #}
 {% extends "base.html" %}
 {% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/m8.css') }}"><link rel="stylesheet" href="{{ asset_url('/static/css/personal.css') }}">{% endblock %}
 {% block title %}Hồ sơ{% endblock %}
@@ -19,7 +19,7 @@
   <form method="post" action="/profile">
     {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
     {% include "profile/_profile_fields.html" %}
-    <button type="submit">Lưu hồ sơ</button>
+    <button type="submit" class="cq-save-action">Lưu hồ sơ</button>
   </form>
 </section>
 
@@ -27,16 +27,16 @@
   <details id="profile-schedule" class="cq-personal-disclosure">
     <summary class="cq-personal-link">
       <span class="cq-personal-icon"><img src="/static/figma/personal/clock.svg" alt=""></span>
-      <span><strong>Lịch bận</strong><small>Lịch học và các khoảng bận</small></span>
+      <span><strong>Lịch bận</strong><small>{{ term.name|replace("Học kỳ ", "HK")|replace(", năm học ", " · ") }}</small></span>
       <img class="cq-personal-chevron" src="/static/figma/personal/right.svg" alt="">
     </summary>
     <section class="cq-profile-schedule" aria-label="Lịch bận">
-      <p class="cq-muted">{{ term.name }}</p>
       {% set next_path = "/profile" %}
       {% include "profile/busy_slots.html" %}
-      {% include "profile/busy_preview.html" %}
-      {% set slots = None %}{% set message = None %}
-      {% include "profile/timetable.html" %}
+      <details class="cq-busy-week">
+        <summary><span class="cq-line">Lịch bận 7 ngày tới</span></summary>
+        {% include "profile/busy_preview.html" %}
+      </details>
     </section>
   </details>
   <a href="/account" class="cq-personal-link">
@@ -54,6 +54,7 @@
 </div>
 </main>
 <script>
+  if (location.hash === "#busy-slots") document.getElementById("profile-schedule").open = true;
   document.querySelectorAll(".cq-profile-choice details").forEach(group => {
     group.addEventListener("change", () => {
       const selected = Array.from(group.querySelectorAll("input:checked"), input => input.labels[0].textContent.trim());

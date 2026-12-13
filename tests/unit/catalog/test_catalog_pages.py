@@ -51,6 +51,7 @@ from uuid import UUID, uuid4
 
 import jinja2
 import pytest
+from bs4 import BeautifulSoup
 
 from app.contracts.activity import (
     ActivityDTO,
@@ -79,6 +80,7 @@ from app.modules.catalog.web import (
     build_pagination_url,
     safe_public_url,
 )
+from app.web.filters import vn_time
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[3] / "app" / "web" / "templates"
 VN_TZ = zoneinfo.ZoneInfo("Asia/Ho_Chi_Minh")
@@ -91,7 +93,11 @@ class TemplateFilterDoubles:
     """Filter doubles recording calls and simulating deterministic output with VN timezone."""
 
     @staticmethod
-    def vn_datetime(dt: Any) -> str:
+    def vn_datetime(dt: Any, end: Any = None, *, has_time: bool = True) -> str:
+        if end is not None or not has_time:
+            from app.web.filters import vn_datetime
+
+            return vn_datetime(dt, end, has_time=has_time)
         if isinstance(dt, datetime):
             if dt.tzinfo is not None:
                 dt = dt.astimezone(VN_TZ)
@@ -176,6 +182,7 @@ def jinja_env() -> jinja2.Environment:
         undefined=jinja2.StrictUndefined,
     )
     env.filters["vn_datetime"] = TemplateFilterDoubles.vn_datetime
+    env.filters["vn_time"] = vn_time
     env.filters["vn_date"] = TemplateFilterDoubles.vn_date
     env.filters["campus_label"] = TemplateFilterDoubles.campus_label
     env.filters["tag_label"] = TemplateFilterDoubles.tag_label
@@ -512,20 +519,18 @@ def test_build_catalog_list_context_maths() -> None:
     assert "page=3" in str(ctx_p2["next_url"])
 
 
-def test_quick_tag_filters_preserve_search_and_expose_advanced_filters() -> None:
+def test_quick_controls_keep_advanced_filters_and_reset_pagination() -> None:
     query = ActivitySearchQuery(text="Hội thảo & AI", tags=[ActivityTag.CAREER], page_size=30)
     page = Page[ActivitySummaryDTO](items=[], total=0, page=2, page_size=30)
 
     context = build_catalog_list_context(page, query)
 
     assert context["advanced_filters_active"]
-    assert not any(active for _, _, active in context["quick_tag_filters"])
-    tabs = {label: url for label, url, _ in context["quick_tag_filters"]}
-    academic = urllib.parse.parse_qs(urllib.parse.urlsplit(tabs["Học thuật"]).query)
-    assert academic["text"] == ["Hội thảo & AI"]
-    assert academic["page"] == ["1"]
-    assert academic["page_size"] == ["30"]
-    assert "academic_seminar" in academic["tags"] and "career" not in academic["tags"]
+    assert context["query"].text == "Hội thảo & AI"
+    preserved = context["quick_preserve"]
+    assert ("tags", "career") in preserved
+    assert ("page_size", "30") in preserved
+    assert all(name not in {"page", "text"} for name, _ in preserved)
 
 
 def test_build_catalog_detail_context_pairing_and_privacy() -> None:
@@ -605,8 +610,8 @@ def test_catalog_list_template_m5_availability_toggle(jinja_env: jinja2.Environm
         m5_available=False,
     )
     rendered_no_m5 = template.render(**ctx_no_m5)
-    assert "Tiêu chí ĐRL</legend>" not in rendered_no_m5
-    assert "Căn cứ ĐRL</legend>" not in rendered_no_m5
+    assert "Tiêu chí điểm rèn luyện</legend>" not in rendered_no_m5
+    assert "Căn cứ điểm rèn luyện</legend>" not in rendered_no_m5
 
     # When m5_available is True: category and basis controls ARE present
     ctx_m5 = build_catalog_list_context(
@@ -617,8 +622,8 @@ def test_catalog_list_template_m5_availability_toggle(jinja_env: jinja2.Environm
         m5_available=True,
     )
     rendered_m5 = template.render(**ctx_m5)
-    assert "Tiêu chí ĐRL</legend>" in rendered_m5
-    assert "Căn cứ ĐRL</legend>" in rendered_m5
+    assert "Tiêu chí điểm rèn luyện</legend>" in rendered_m5
+    assert "Căn cứ điểm rèn luyện</legend>" in rendered_m5
     assert 'name="category_codes" value="tc1"' in rendered_m5
     assert 'name="bases" value="explicit"' in rendered_m5
 
@@ -651,7 +656,19 @@ def test_catalog_list_template_filter_controls_checked_and_mobile_details(
     # Collapsible semantic details for mobile
     assert "<details" in rendered
     assert "<summary" in rendered
-    assert "Bộ lọc</summary>" in rendered
+    assert 'aria-label="Bộ lọc nâng cao' in rendered
+    assert "cq-nav-icon-filter" in rendered
+
+    controls = BeautifulSoup(rendered, "html.parser").select_one(".catalog-controls")
+    assert [select["name"] for select in controls.select(".catalog-quick-controls select")] == [
+        "campus",
+        "period",
+    ]
+    assert len(controls.select('input[type="search"]')) == 1
+    assert controls.select_one('details input[type="search"]')["value"] == "Ngày hội"
+    assert controls.select_one('.catalog-quick-controls input[name="text"]')["value"] == "Ngày hội"
+    assert controls.select_one("details .filter-actions button") is not None
+    assert controls.select_one(":scope > form:not(.catalog-quick-controls)") is None
 
     # Controlled values
     assert 'value="Ngày hội"' in rendered
@@ -719,13 +736,13 @@ def test_catalog_detail_template_facts_provenance_and_privacy(
 
     # 1. Main facts rendered
     assert act.title in rendered
-    assert "Đã công bố" in rendered
+    assert "Đã công bố" not in rendered  # Published is the default.
     assert "Từ thông báo" in rendered
     assert "Phòng Khoa học Công nghệ" in rendered
-    assert "Kết hợp (Trực tiếp &amp; Trực tuyến)" in rendered
-    assert "Địa điểm: Hội trường I và trực tuyến qua MS Teams" in rendered
-    assert "Cơ sở: Cơ sở Nguyễn Văn Cừ" in rendered
-    assert "Nền tảng trực tuyến: Microsoft Teams" in rendered
+    assert "Kết hợp trực tiếp và trực tuyến" in rendered
+    assert rendered.count("Hội trường I và trực tuyến qua MS Teams") == 1
+    assert "Cơ sở Nguyễn Văn Cừ" in rendered
+    assert "Microsoft Teams" in rendered
     assert "(năm suy đoán)" in rendered
 
     # 2. Privacy: sentinel created_by, confirmed_by, and session IDs ABSENT from HTML
@@ -734,15 +751,15 @@ def test_catalog_detail_template_facts_provenance_and_privacy(
     assert str(session_id_1) not in rendered
     assert str(session_id_2) not in rendered
 
-    # 3. Field provenance: one legend for the page, ✓ only on user-confirmed fields
+    # One source label per group, with all populated fields attributable.
+    assert rendered.count("Người dùng xác nhận") == 1
     assert rendered.count("AI trích xuất") == 1
-    assert "field-source-mark" in rendered
-    assert "Người dùng xác nhận" in rendered
-    assert "Nguồn thông tin tiêu đề:" not in rendered
+    assert "Tên hoạt động · Đơn vị tổ chức · Bắt đầu · Lịch từng buổi" in rendered
+    assert "Mô tả · Hình thức · Địa điểm · Kết thúc" in rendered
 
     # 4. Sessions rendered in order with time, location, campus
     assert "Khai mạc" in rendered
-    assert "25/11/2026 15:30" in rendered
+    assert "25/11/2026 · 15:30–18:00" in rendered
     assert "Hội trường B" in rendered
     assert "Hoạt động ngoại khóa" in rendered
     assert "26/11/2026" in rendered
@@ -752,9 +769,9 @@ def test_catalog_detail_template_facts_provenance_and_privacy(
     assert 'href="https://hcmus.edu.vn/dangky"' in rendered
     assert 'target="_blank" rel="noopener noreferrer nofollow"' in rendered
 
-    # 6. Source URLs: duplicate preserved, unsafe rendered as text, NOT active href
+    # 6. Source URLs: one link per source, unsafe rendered as text, NOT active href
     assert 'href="https://hcmus.edu.vn/news/1"' in rendered
-    assert rendered.count("https://hcmus.edu.vn/news/1") >= 2
+    assert rendered.count('href="https://hcmus.edu.vn/news/1"') == 1
     assert "javascript:bad_exploit()" in rendered
     assert 'href="javascript:' not in rendered
     assert '<span class="unsafe-url-text">javascript:bad_exploit()</span>' in rendered
@@ -809,7 +826,9 @@ def test_catalog_detail_template_unknown_values_no_fake_all_eligible(
 
     # Unknown eligibility: must not fake all-eligible
     assert "Mở cho toàn bộ sinh viên" not in rendered
-    assert "Chưa rõ điều kiện đối tượng toàn trường" in rendered
+    assert "Toàn bộ sinh viên" not in rendered
+    assert "Khoa CNTT, KTSX" in rendered
+    assert "AI trích xuất" not in rendered
 
     # Missing provenance: must render 'Chưa rõ', never guess AI
     assert '<span class="field-source field-source-unknown">Chưa rõ</span>' in rendered
@@ -900,11 +919,12 @@ def test_catalog_detail_date_only_and_absent_start_with_timed_end(
 
     # Activity level: start is date-only (20/11/2026), end is timed (20/11/2026 17:30)
     assert "20/11/2026" in rendered
-    assert "20/11/2026 17:30" in rendered
+    assert "Kết thúc 17:30" in rendered
 
     # Session level:
     # Session 1: date-only start + timed end does not truncate end time
-    assert "20/11/2026 – 20/11/2026 17:30" in rendered
+    assert "20/11/2026 · Kết thúc 17:30" in rendered
+    assert "20/11/2026 – 20/11/2026" not in rendered
     # Session 2: absent start + timed end renders "Chưa rõ – <end_at>"
     assert "Chưa rõ – 21/11/2026 16:00" in rendered
     # Session 3: both absent renders "Chưa rõ"
@@ -936,29 +956,28 @@ def test_catalog_detail_format_vs_location_provenance_and_platform(
     ctx = build_catalog_detail_context(act)
     rendered = template.render(**ctx)
 
-    # Platform is rendered inside Location section, NOT Format section
-    assert "Nền tảng trực tuyến: Microsoft Teams Enterprise" in rendered
+    # The overview shows venue, campus and platform only once, with distinct sources.
+    assert rendered.count("Microsoft Teams Enterprise") == 1
+    assert rendered.count("Phòng họp F.101") == 1
+    assert "Cơ sở Nguyễn Văn Cừ" in rendered
+    provenance = rendered.split('class="cq-extra-facts cq-provenance"')[1]
+    user = provenance.split("field-source-user")[1].split("</dd>")[0]
+    ai = provenance.split("field-source-ai")[1].split("</dd>")[0]
+    assert "Địa điểm" in user and "Hình thức" not in user
+    assert "Hình thức" in ai and "Địa điểm" not in ai
 
-    # Find the Format section and Location section blocks to verify distinct provenance
-    fmt_idx = rendered.find('<dt class="fact-term">Hình thức</dt>')
-    loc_idx = rendered.find('<dt class="fact-term">Địa điểm &amp; Cơ sở</dt>')
-    start_idx = rendered.find('<dt class="fact-term">Thời gian bắt đầu</dt>')
 
-    assert fmt_idx != -1 and loc_idx != -1 and start_idx != -1
-    fmt_block = rendered[fmt_idx:loc_idx]
-    loc_block = rendered[loc_idx:start_idx]
-
-    # Format block must NOT contain the platform text
-    assert "Nền tảng trực tuyến:" not in fmt_block
-    # Format provenance is AI: no per-field label (the page legend covers it)
-    assert "field-source" not in fmt_block
-
-    # Location block MUST contain the platform text and location/campus
-    assert "Nền tảng trực tuyến: Microsoft Teams Enterprise" in loc_block
-    assert "Địa điểm: Phòng họp F.101" in loc_block
-    assert "Cơ sở: Cơ sở Nguyễn Văn Cừ" in loc_block
-    # Location provenance is USER (Người dùng xác nhận)
-    assert "field-source-user" in loc_block
+def test_detail_single_source_is_compact(jinja_env: jinja2.Environment) -> None:
+    for source, label in [
+        (ValueSource.USER, "Người dùng xác nhận"),
+        (ValueSource.AI, "AI trích xuất"),
+    ]:
+        activity = make_sample_detail(field_sources={key: source for key in ActivityField})
+        html = jinja_env.get_template("catalog/detail.html").render(
+            **build_catalog_detail_context(activity)
+        )
+        assert html.count(label) == 1
+        assert 'class="cq-extra-facts cq-provenance"' not in html
 
 
 def test_catalog_detail_explicit_drl_roles_and_missing_category(
@@ -1053,8 +1072,8 @@ def test_catalog_detail_empty_sessions_state(
     ctx = build_catalog_detail_context(act)
     rendered = template.render(**ctx)
 
-    # Empty sessions must say unknown/no supplied session info, NOT assert activity has no sessions
-    assert "Chưa có thông tin các buổi hoạt động." in rendered
+    # Omit empty session details without asserting there are no sessions.
+    assert "Lịch từng buổi" not in rendered
     assert "Hoạt động không chia buổi riêng lẻ" not in rendered
 
 

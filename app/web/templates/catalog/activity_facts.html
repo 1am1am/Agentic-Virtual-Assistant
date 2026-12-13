@@ -1,0 +1,122 @@
+{# Only supplement the overview. Keep source attribution separate from the facts. #}
+{% set fmt = {'offline':'Trực tiếp', 'online':'Trực tuyến', 'hybrid':'Kết hợp trực tiếp và trực tuyến'}.get(activity.format) %}
+{% set attendance = {'all_sessions':'Tham gia tất cả các buổi', 'any_one_session':'Tham gia ít nhất một buổi', 'specific_sessions':'Tham gia các buổi quy định'}.get(activity.attendance_requirement) %}
+{% set roles = activity.roles_offered if activity.roles_offered != ['participant'] else [] %}
+{% set audience = activity.eligibility %}
+{% set has_audience = audience and (audience.open_to_all_students is boolean or audience.faculty_codes or audience.unmapped_faculties or audience.cohorts or audience.other_conditions) %}
+<dl class="activity-facts-list">
+  {% if activity.organizer %}<div><dt>Đơn vị tổ chức</dt><dd>{{ activity.organizer }}</dd></div>{% endif %}
+  {% if fmt %}<div><dt>Hình thức</dt><dd>{{ fmt }}</dd></div>{% endif %}
+  {% if has_audience %}
+    <div><dt>Đối tượng</dt><dd>
+      {% if audience.open_to_all_students is sameas true %}<span>Toàn bộ sinh viên</span>
+      {% elif audience.open_to_all_students is sameas false %}<span>Giới hạn đối tượng tham gia</span>{% endif %}
+      {% if audience.faculty_codes %}<span>Khoa {{ audience.faculty_codes | join(', ') }}</span>{% endif %}
+      {% if audience.unmapped_faculties %}<span>{{ audience.unmapped_faculties | join(', ') }}</span>{% endif %}
+      {% if audience.cohorts %}<span>Khóa {{ audience.cohorts | join(', ') }}</span>{% endif %}
+      {% if audience.other_conditions %}<span>{{ audience.other_conditions }}</span>{% endif %}
+    </dd></div>
+  {% endif %}
+  {% if roles %}
+    <div><dt>Vai trò</dt><dd>{% for role in roles %}{{ role_labels.get(role, role) }}{{ ', ' if not loop.last }}{% endfor %}</dd></div>
+  {% endif %}
+  {% if attendance %}<div><dt>Tham dự</dt><dd>{{ attendance }}</dd></div>{% endif %}
+  {% if activity.required_evidence %}<div><dt>Minh chứng</dt><dd>{{ activity.required_evidence }}</dd></div>{% endif %}
+  {% if activity.tags and activity.tags|length > 1 %}
+    <div><dt>Chủ đề khác</dt><dd>{% for tag in activity.tags[1:] %}{{ tag | tag_label }}{{ ', ' if not loop.last }}{% endfor %}</dd></div>
+  {% endif %}
+  {% if safe_registration_url and (guest|default(false) or st != 'published') %}
+    <div><dt>Đăng ký</dt><dd><a href="{{ safe_registration_url }}" target="_blank" rel="noopener noreferrer nofollow">Mở đường dẫn đăng ký {{ nav_icon("external") }}</a></dd></div>
+  {% elif activity.registration_url and not safe_registration_url %}
+    <div><dt>Đăng ký</dt><dd><span class="unsafe-url-text">{{ activity.registration_url }}</span></dd></div>
+  {% endif %}
+  {% set links = source_link_items | rejectattr('0', 'equalto', safe_canonical_url) | unique(attribute='0', case_sensitive=true) | list %}
+  {% if links or (activity.canonical_url and not safe_canonical_url) %}
+    <div><dt>Nguồn bài viết</dt><dd>
+      {% for raw_url, safe_url in links %}
+        {% if safe_url %}
+          <a href="{{ safe_url }}" target="_blank" rel="noopener noreferrer nofollow" title="{{ raw_url }}">{{ safe_url.split('/')[2] or 'Mở nguồn' }}{% if links|length > 1 %} · {{ loop.index }}{% endif %} {{ nav_icon("external") }}</a>
+        {% else %}
+          <span class="unsafe-url-text">{{ raw_url }}</span>
+        {% endif %}
+      {% endfor %}
+      {% if not links %}<span class="unsafe-url-text">{{ activity.canonical_url }}</span>{% endif %}
+    </dd></div>
+  {% endif %}
+</dl>
+{% if activity.sessions %}
+  <details class="cq-extra-facts">
+    <summary><span class="cq-line">Lịch từng buổi ({{ activity.sessions|length }})</span></summary>
+    <dl class="activity-facts-list">
+      {% for session in activity.sessions %}
+        <div><dt>{{ session.label or ('Buổi ' ~ loop.index) }}</dt><dd>
+          {{ schedule(session) }}
+          {% if session.location_text %}<span>{{ session.location_text }}</span>{% endif %}
+          {% if session.campus_code %}<span>{{ session.campus_code | campus_label }}</span>{% endif %}
+        </dd></div>
+      {% endfor %}
+    </dl>
+  </details>
+{% endif %}
+{% if activity.explicit_drl %}
+  <details class="cq-extra-facts">
+    <summary><span class="cq-line">Điểm rèn luyện từ thông báo</span></summary>
+    <ul class="explicit-drl-list">
+      {% for claim in activity.explicit_drl %}
+        <li>
+          <strong>{{ claim.category_text if claim.category_text else 'Chưa rõ tiêu chí' }}</strong>:
+          {% if claim.points_text %}
+            {{ claim.points_text }}
+          {% elif claim.points_min is not none and claim.points_max is not none %}
+            {% if claim.points_min == claim.points_max %}
+              +{{ claim.points_min }} điểm
+            {% else %}
+              +{{ claim.points_min }}–{{ claim.points_max }} điểm
+            {% endif %}
+          {% else %}
+            <span>Chưa rõ điểm</span>
+          {% endif %}
+          {% if claim.applies_to_role %}
+            {% set r_val = claim.applies_to_role.value if claim.applies_to_role.value is defined else claim.applies_to_role %}
+            <span class="role-hint">(Áp dụng: {{ role_labels.get(r_val, r_val) }})</span>
+          {% endif %}
+          {% if claim.excerpt %}
+            <blockquote class="claim-excerpt">{{ claim.excerpt }}</blockquote>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </details>
+{% endif %}
+
+{# Group only populated fields. Absent attribution never implies AI or confirmation. #}
+{% set sources = field_sources|default({}) %}
+{% set fields = [
+  ('title','Tên hoạt động',activity.title), ('summary','Mô tả',activity.summary),
+  ('organizer','Đơn vị tổ chức',activity.organizer), ('format','Hình thức',fmt),
+  ('location','Địa điểm',activity.location_text or activity.online_platform or activity.campus_code),
+  ('start','Bắt đầu',activity.start_at), ('end','Kết thúc',activity.end_at),
+  ('sessions','Lịch từng buổi',activity.sessions), ('attendance_requirement','Tham dự',attendance),
+  ('registration_deadline','Hạn đăng ký',activity.registration_deadline),
+  ('registration_url','Liên kết đăng ký',activity.registration_url),
+  ('eligibility','Đối tượng',has_audience), ('roles_offered','Vai trò',roles),
+  ('required_evidence','Minh chứng',activity.required_evidence), ('tags','Chủ đề',activity.tags),
+  ('explicit_drl','Điểm rèn luyện',activity.explicit_drl), ('status','Trạng thái',st)
+] %}
+{% set groups = {'user':[], 'ai':[], 'unknown':[]} %}
+{% for key, label, present in fields if present %}
+  {% set _ = groups.get(sources.get(key), groups.unknown).append(label) %}
+{% endfor %}
+{% set mixed = groups.values()|select|list|length > 1 %}
+{% if mixed %}
+  <details class="cq-extra-facts cq-provenance">
+    <summary><span class="cq-line">Nguồn thông tin</span><span class="cq-source-types">{{ 'Người dùng' if groups.user }}{{ ' · ' if groups.user and groups.ai }}{{ 'AI' if groups.ai }}</span></summary>
+    <dl class="activity-facts-list">
+      {% for source, labels in groups.items() if labels %}
+        <div><dt>{{ field_source(source) }}</dt><dd>{{ labels|join(' · ') }}</dd></div>
+      {% endfor %}
+    </dl>
+  </details>
+{% else %}
+  <p class="cq-provenance">{% if groups.unknown %}Nguồn thông tin · {% endif %}{{ field_source('user' if groups.user else 'ai' if groups.ai else none) }}</p>
+{% endif %}

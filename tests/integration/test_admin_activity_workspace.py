@@ -110,6 +110,8 @@ def test_queue_filters_by_source_before_paginating(
     assert "queue-student@hcmus.edu.vn" not in str(filtered)
     counts = _html(client.get("/admin/summary"))
     assert counts.select_one("dd").get_text(strip=True) == "107"
+    assert len(counts.select(".cq-admin-inbox a")) == 4
+    assert counts.select_one('a[href*="reported=true"]')
 
 
 @pytest.mark.parametrize(
@@ -394,6 +396,9 @@ def test_admin_can_publish_postponed_schedule(
         page.select_one('#notice-action option[value="resume"]').text
         == "Gỡ hoãn và dùng lịch đang lưu"
     )
+    when = page.select_one(".cq-admin-when").get_text(" ", strip=True)
+    assert when.count("21/12/2026") == 1
+    assert "08:00–10:00" in when
     assert "21/12/2026" in page.select_one('[data-for-action="resume"]').text
     assert "Tham quan" in page.select_one('[data-for-action="resume"]').text
     data = {

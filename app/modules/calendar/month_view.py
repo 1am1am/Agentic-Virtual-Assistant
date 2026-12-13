@@ -35,9 +35,9 @@ _VALID_LAYERS: frozenset[str] = frozenset(LAYER_ORDER)
 
 LAYER_LABELS_VI: dict[str, str] = {
     "tracked": "Đang theo dõi",
-    "recommended": "Gợi ý cho bạn",
+    "recommended": "Được gợi ý",
     "busy": "Lịch bận",
-    "all": "Tất cả hoạt động đã đăng",
+    "all": "Hoạt động khác",
 }
 
 PARTICIPATION_STATUS_LABELS: dict[ParticipationStatus, str] = {
@@ -61,7 +61,6 @@ WEEKDAY_FULL_VI: tuple[str, ...] = (
     "Thứ Bảy",
     "Chủ Nhật",
 )
-DRL_CATEGORY_CODES: frozenset[str] = frozenset({"C1", "C2", "C3", "C4", "C5"})
 
 _CELL_PRIORITY: dict[str, int] = {
     "tracked": 0,
@@ -322,12 +321,6 @@ def primary_drl_category(evaluation: EvaluationDTO | None) -> str | None:
     return code or None
 
 
-def _pill_color_class(layer: str, category_code: str | None) -> str:
-    if category_code and category_code in DRL_CATEGORY_CODES:
-        return f"cq-cal-pill--{category_code.lower()}"
-    return f"cq-cal-pill--{layer}"
-
-
 def _format_day_times(
     day: date,
     start_at: datetime,
@@ -499,7 +492,7 @@ def _collect_pills_for_range(
         if layer_of_activity.setdefault(activity.id, layer) != layer:
             return
         cat_code = primary_drl_category(resolved_evals.get(activity.id))
-        color_cls = _pill_color_class(layer, cat_code)
+        color_cls = f"cq-cal-pill--{layer}"
         selected_ids = participation.selected_session_ids if participation else None
 
         for sess, start_at, end_at, has_time in _activity_slices(activity, selected_ids):

@@ -175,11 +175,34 @@ def _after_change(
 # --- public API ---------------------------------------------------------------------------------
 
 
+def is_removed_bookmark(p: ParticipationDTO) -> bool:
+    """A withdrawn activity stays in the history but is no longer a bookmark."""
+    return p.status == PS.WITHDRAWN
+
+
+def remove_bookmark(
+    db: Session, user_id: UUID, activity_id: UUID, *, expected_status: PS = PS.INTERESTED
+) -> None:
+    """Only withdraw the active state displayed when the bookmark was clicked."""
+    row = db.scalars(
+        select(Participation)
+        .where(Participation.user_id == user_id, Participation.activity_id == activity_id)
+        .with_for_update()
+    ).first()
+    if row is None or row.status == PS.WITHDRAWN:
+        return
+    if row.status != expected_status or expected_status not in state_machine.ACTIVE_STATUSES:
+        raise InvalidTransitionError(
+            "Trạng thái tham gia đã thay đổi. Hãy tải lại trang để kiểm tra."
+        )
+    transition(db, user_id, row.id, TransitionRequest(to_status=PS.WITHDRAWN))
+
+
 def track(db: Session, user_id: UUID, activity_id: UUID) -> ParticipationDTO:
     """[service][write] Theo dõi một hoạt động → trạng thái "interested" (idempotent).
 
     Đầu vào: db, user_id, activity_id.
-    Đầu ra: ParticipationDTO (đã có → trả lại dòng cũ, không đổi trạng thái).
+    Đầu ra: ParticipationDTO. Giữ lịch sử và các trạng thái tham gia.
     Cam kết: một participation / (user, activity) (INV-4); term = học kỳ chứa ngày bắt đầu,
              chưa rõ ngày → resolve_term(user); gọi drl.sync_participation_scores, lên lịch nhắc
              hạn đăng ký, publish UserContextChanged(reason="participation").
@@ -189,11 +212,21 @@ def track(db: Session, user_id: UUID, activity_id: UUID) -> ParticipationDTO:
     activity = integrations.get_activity(db, activity_id, viewer_user_id=user_id)
     now = timeutil.now()
     existing = db.scalars(
-        select(Participation).where(
-            Participation.user_id == user_id, Participation.activity_id == activity_id
-        )
+        select(Participation)
+        .where(Participation.user_id == user_id, Participation.activity_id == activity_id)
+        .with_for_update()
     ).first()
     if existing is not None:
+        if existing.status == PS.WITHDRAWN:
+            if activity.status != ActivityStatus.PUBLISHED:
+                raise InvalidTransitionError(
+                    "Chỉ theo dõi được hoạt động đã công bố và chưa bị hủy."
+                )
+            existing.status = PS.INTERESTED.value
+            existing.updated_at = now
+            _append_history(existing, PS.INTERESTED, now)
+            db.flush()
+            _after_change(db, existing, activity, None)
         return _to_dto(db, existing, activity, now)
     if activity.status != ActivityStatus.PUBLISHED:
         raise InvalidTransitionError("Chỉ theo dõi được hoạt động đã công bố và chưa bị hủy.")
@@ -498,6 +531,20 @@ def add_evidence_note(
     """
     row = _own_row(db, user_id, participation_id)
     evidence.save_note_or_link(db, row, user_id, EvidenceKind(kind), text)
+
+
+def add_evidence_file(db: Session, user_id: UUID, participation_id: UUID, data: bytes) -> None:
+    """[service][write] Lưu tệp minh chứng (ảnh JPEG/PNG/WebP hoặc PDF ≤ 5 MB) — P1, sau cờ.
+
+    Đầu vào: db, user_id, participation_id, data (bytes tệp).
+    Đầu ra: None.
+    Cam kết: chỉ chủ sở hữu; loại tệp theo nội dung; has_evidence = True; trạng thái không đổi;
+             tệp không bao giờ gửi cho LLM.
+    Lỗi: NotFoundError; ValidationError (cờ tắt, tệp trống/quá lớn/sai loại, quá 5 tệp).
+    Tác dụng: ghi tệp, INSERT evidence (flush).
+    """
+    row = _own_row(db, user_id, participation_id)
+    evidence.save_file(db, row, user_id, data)
 
 
 def schedule_reminders_for(db: Session, participation_id: UUID) -> None:
