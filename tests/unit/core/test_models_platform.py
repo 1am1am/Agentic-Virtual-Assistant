@@ -51,13 +51,14 @@ def test_users_columns() -> None:
         "locked_until": ("TIMESTAMP WITH TIME ZONE", True),
         "email_verified_at": ("TIMESTAMP WITH TIME ZONE", True),
         "password_changed_at": ("TIMESTAMP WITH TIME ZONE", True),
+        "email_change_notices": ("BOOLEAN", False),
         "created_at": ("TIMESTAMP WITH TIME ZONE", False),
         "updated_at": ("TIMESTAMP WITH TIME ZONE", False),
     }
     assert list(_columns(User)) == [
         "id", "email", "password_hash", "display_name", "role", "is_active",
         "failed_login_count", "locked_until", "email_verified_at", "password_changed_at",
-        "created_at", "updated_at",
+        "email_change_notices", "created_at", "updated_at",
     ]  # fmt: skip
 
 
@@ -164,6 +165,7 @@ def test_user_defaults(pg_models_engine: Engine) -> None:
         row = connection.execute(select(User).where(User.id == user_id)).one()
     assert row.is_active is True
     assert row.failed_login_count == 0
+    assert row.email_change_notices is True
     assert row.display_name is None and row.locked_until is None
     assert row.created_at is not None and row.created_at.tzinfo is not None
     assert row.updated_at == row.created_at

@@ -49,6 +49,10 @@ def test_columns_and_constraints() -> None:
         "delivered_at": (TZ, True),
         "read_at": (TZ, True),
         "cancelled": ("BOOLEAN", False),
+        "email_attempts": ("INTEGER", False),
+        "email_next_at": (TZ, True),
+        "email_sent_at": (TZ, True),
+        "email_done_at": (TZ, True),
         "created_at": (TZ, False),
     }
     ddl = str(CreateTable(TABLE).compile(dialect=PG))
@@ -60,6 +64,7 @@ def test_columns_and_constraints() -> None:
     assert {i.name for i in TABLE.indexes} == {
         "ix_notifications_due_pending",
         "ix_notifications_user_id_delivered_at",
+        "ix_notifications_email_pending",
     }
 
 
@@ -89,6 +94,11 @@ def test_database_names_indexes_and_defaults(pg_models_engine: Engine, seed) -> 
     )
     assert row.cancelled is False and row.payload == {} and row.activity_id is None
     assert row.delivered_at is None and row.read_at is None and row.created_at.tzinfo
+    assert row.email_attempts == 0
+    assert row.email_next_at is None and row.email_sent_at is None and row.email_done_at is None
+    email_index = indexes["ix_notifications_email_pending"]
+    assert "(delivered_at)" in email_index and "email_done_at IS NULL" in email_index
+    assert "activity_changed" in email_index
 
 
 def test_inv7_dedupe_key_is_unique(pg_models_engine: Engine, seed, violation) -> None:

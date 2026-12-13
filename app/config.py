@@ -1,6 +1,6 @@
 """Settings loaded from .env with pydantic-settings (docs/01 §8 Configuration).
 
-Owner: M1 | Layer: L0 | Status: minimal (T1.1: fields used by /health and the database; T1.4: calendar_token_key; T1.6: Gemini and LLM quota settings, show_llm_log_page; T1.8: allow_test_regulation; T1.12.3: AppEnv.PRODUCTION and the production guard)
+Owner: M1 | Layer: L0 | Status: minimal (T1.1: fields used by /health and the database; T1.4: calendar_token_key; T1.6: Gemini and LLM quota settings, show_llm_log_page; T1.8: allow_test_regulation; T1.12.3: AppEnv.PRODUCTION and the production guard; change emails: change_email_since)
 Shared platform code (owner M1). Any module may import it.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 """
@@ -112,6 +112,10 @@ class Settings(BaseSettings):
     auth_smtp_username: str = Field(default="", repr=False)
     auth_smtp_password: SecretStr = SecretStr("")
     auth_mail_from: str = ""
+    # Emails about significant changes of planned activities (sent through AUTH_SMTP_*). One value
+    # is both the feature flag and the backlog cutoff: empty = off; an ISO 8601 time WITH an offset
+    # = on, and no notification delivered before that time is ever emailed.
+    change_email_since: datetime | None = None
 
     def jev_canary_prompt_version(self, user_id: UUID | None) -> str | None:
         """Return the reviewed prompt for an enrolled submitter under the Gemini default."""
@@ -164,10 +168,21 @@ class Settings(BaseSettings):
             raise ValueError("Account email needs PUBLIC_BASE_URL set to the app origin")
         return self
 
-    @field_validator("discord_feed_activated_at", mode="before")
+    @property
+    def change_email_enabled(self) -> bool:
+        """Change emails need the switch-on time and an SMTP relay."""
+        return self.change_email_since is not None and bool(self.auth_smtp_host)
+
+    @field_validator("discord_feed_activated_at", "change_email_since", mode="before")
     @classmethod
-    def _parse_discord_activation(cls, value: object) -> datetime | None:
-        """An invalid activation time turns off the feed without stopping the web process."""
+    def _parse_activation_time(cls, value: object) -> datetime | None:
+        """An empty, invalid or naive activation time turns the feature off, not the web process.
+
+        >>> Settings._parse_activation_time("2026-12-13T00:00:00+07:00").utcoffset().seconds
+        25200
+        >>> Settings._parse_activation_time("2026-12-13T00:00:00") is None
+        True
+        """
         if isinstance(value, str):
             try:
                 value = datetime.fromisoformat(value)
