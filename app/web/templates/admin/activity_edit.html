@@ -4,19 +4,21 @@
 {% block content %}
 <div class="admin-shell">
 {% include "admin/_rail.html" %}
+{% set back_to_activity = ("/activities/" if from_public else "/admin/activities/") ~ activity.id %}
 <main class="container cq-admin-workspace" aria-labelledby="edit-title">
   <header class="cq-page-head">
-    <a class="cq-admin-back" href="/admin/activities/{{ activity.id }}">Thông tin và báo sai</a>
+    <a class="cq-admin-back" href="{{ back_to_activity }}">Quay lại bài đăng</a>
     <h1 id="edit-title">Sửa hoạt động</h1>
   </header>
   <form class="cq-panel cq-admin-edit" method="post" action="/admin/activities/{{ activity.id }}/edit">
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
     <input type="hidden" name="version" value="{{ version }}">
+    {% if from_public %}<input type="hidden" name="from_public" value="true">{% endif %}
     {% if error %}
     <div class="cq-admin-error" role="alert">
       <p>{{ error }}</p>
       {% if version != activity.updated_at.isoformat() %}
-      <a href="/admin/activities/{{ activity.id }}/edit">Mở lại biểu mẫu mới nhất</a>
+      <a href="/admin/activities/{{ activity.id }}/edit{% if from_public %}?from_public=true{% endif %}">Mở lại biểu mẫu mới nhất</a>
       {% endif %}
     </div>
     {% endif %}
@@ -106,7 +108,7 @@
     </section>
     {% endif %}
     <footer class="cq-admin-edit-actions">
-      <a href="/admin/activities/{{ activity.id }}" class="cq-return"><span class="cq-line">Quay lại chi tiết</span></a>
+      <a href="{{ back_to_activity }}" class="cq-return"><span class="cq-line">Quay lại chi tiết</span></a>
       <button type="submit" name="intent" value="preview"{% if preview %} class="secondary outline"{% endif %}>Xem trước thay đổi</button>
       {% if preview %}<button type="submit" name="intent" value="save">Lưu chỉnh sửa</button>{% endif %}
     </footer>

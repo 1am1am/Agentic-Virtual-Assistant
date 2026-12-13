@@ -3558,6 +3558,26 @@ class _AdminCatalog:
             resume_postponed=True,
         )
 
+    @staticmethod
+    def remove_from_catalog(
+        db: Session,
+        actor_user_id: UUID,
+        activity_id: UUID,
+        *,
+        expected_updated_at: datetime,
+        reason: str,
+    ) -> None:
+        """Withdraw a posting without deleting its audit and participation records."""
+        _AdminCatalog.lock_version(db, activity_id, expected_updated_at)
+        _moderate_activity_status(
+            db,
+            actor_user_id,
+            activity_id,
+            ActivityStatus.REJECTED,
+            note_vi=f"Quản trị viên xóa bài: {reason}",
+            remove_from_catalog=True,
+        )
+
 
 admin_catalog = _AdminCatalog()
 
@@ -3643,6 +3663,28 @@ def moderate_activity_status(
     - ``PENDING_REVIEW -> REJECTED`` (admin rejection with ``ADMIN_REJECTED``)
     Never commits; caller owns the transaction.
     """
+    return _moderate_activity_status(
+        db,
+        actor_user_id,
+        activity_id,
+        target_status,
+        reject_reason=reject_reason,
+        note_vi=note_vi,
+        emit_published_event=emit_published_event,
+    )
+
+
+def _moderate_activity_status(
+    db: Session,
+    actor_user_id: UUID | None,
+    activity_id: UUID,
+    target_status: ActivityStatus,
+    *,
+    reject_reason: RejectReason | None = None,
+    note_vi: str | None = None,
+    emit_published_event: bool = True,
+    remove_from_catalog: bool = False,
+) -> RevisionDTO | None:
     runtime = _require_read_runtime()
     io = _mutation_io
     if io is None or io.invalid_state_error_factory is None:
@@ -3667,13 +3709,18 @@ def moderate_activity_status(
         _raise_activity_not_found(runtime)
 
     old_status = ActivityStatus(parent.status)
-    if old_status == target:
+    if old_status == target and not remove_from_catalog:
         return None
 
     allowed = (
         (old_status == ActivityStatus.PUBLISHED and target == ActivityStatus.PENDING_REVIEW)
         or (old_status == ActivityStatus.PENDING_REVIEW and target == ActivityStatus.PUBLISHED)
         or (old_status == ActivityStatus.PENDING_REVIEW and target == ActivityStatus.REJECTED)
+        or (
+            remove_from_catalog
+            and old_status in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED)
+            and target == ActivityStatus.REJECTED
+        )
     )
     if not allowed:
         error = io.invalid_state_error_factory()
@@ -3685,6 +3732,8 @@ def moderate_activity_status(
     if not isinstance(timestamp, datetime):
         raise TypeError("now_fn must return a timezone-aware UTC datetime")
     _validate_finite_recursive(timestamp)
+    if remove_from_catalog:
+        timestamp = max(timestamp, parent.updated_at + timedelta(microseconds=1))
 
     if (
         old_status == ActivityStatus.PUBLISHED
@@ -3733,6 +3782,8 @@ def moderate_activity_status(
     parent.field_sources = sources
     if target == ActivityStatus.REJECTED:
         parent.reject_reason = (reject_reason or RejectReason.ADMIN_REJECTED).value
+        if remove_from_catalog:
+            parent.schedule_postponed = False
     elif target == ActivityStatus.PUBLISHED:
         parent.reject_reason = None
         if actor_id is not None:
@@ -3748,6 +3799,8 @@ def moderate_activity_status(
 
     if target == ActivityStatus.PUBLISHED and emit_published_event:
         io.publish(db, ActivityPublished(activity_id=requested_id, actor_user_id=actor_id))
+    if remove_from_catalog and old_status in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED):
+        io.publish(db, _build_activity_changed(requested_id, result, actor_id))
     return result
 
 
