@@ -15,6 +15,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import JSON, MetaData, Table, create_engine, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.contracts.enums import ActivityField, NotificationType
@@ -183,6 +184,23 @@ def test_notify_rejects_missing_required_payload_ids_or_naive_datetimes(db: Sess
             "Naive due_at",
             payload=NotificationPayload(),
             due_at=datetime(2026, 11, 25, 10, 0),  # naive
+        )
+
+
+def test_notify_surfaces_non_duplicate_integrity_errors(db: Session) -> None:
+    db.connection().exec_driver_sql(
+        "CREATE TRIGGER reject_notice BEFORE INSERT ON notifications "
+        "BEGIN SELECT RAISE(ABORT, 'write failed'); END"
+    )
+    with pytest.raises(IntegrityError, match="write failed"):
+        service.notify(
+            db,
+            uuid4(),
+            NotificationType.ACTIVITY_CHANGED,
+            uuid4(),
+            "Removed",
+            "Message",
+            payload=NotificationPayload(revision_id=uuid4()),
         )
 
 

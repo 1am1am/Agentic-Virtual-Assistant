@@ -22,8 +22,10 @@ from app.core.deps import get_db, require_user
 from app.core.errors import ValidationError
 from app.core.templating import templates
 from app.core.timeutil import to_local
+from app.modules.catalog import service as catalog
 from app.modules.notifications.service import (
     _notification_page,
+    is_catalog_removal,
     list_notifications,
     mark_all_read,
     mark_read,
@@ -73,6 +75,8 @@ def _safe_notification_link(link: str) -> str | None:
 
 
 def _resolve_link(item: NotificationDTO) -> str | None:
+    if is_catalog_removal(item.payload.changes):
+        return None
     if item.payload.link:
         return _safe_notification_link(item.payload.link)
     if item.type == NotificationType.VERIFICATION_NEEDED and item.activity_id is not None:
@@ -120,17 +124,28 @@ def _notifications_page_context(
             {**filter_params, "before": f"{stamp}~{last.notification.id}"}
         )
     count = unread_count(db, user.id)
+    # An older reminder may point at a post removed since delivery, even when the
+    # removal notice is on another page. Keep the history but hide unavailable actions.
+    ids = [row.notification.activity_id for row in rows if row.notification.activity_id]
+    visible = {activity.id for activity in catalog.get_activities(db, ids)}
     view_items = []
     for entry in rows:
         item = entry.notification
+        link = _resolve_link(item)
+        if (
+            link
+            and link.startswith(("/activities/", "/tracker/review/"))
+            and item.activity_id not in visible
+        ):
+            link = None
         view_items.append(
             {
                 "id": item.id,
                 "type_label": _TYPE_LABELS_VI.get(item.type, "Thông báo"),
                 "title_vi": item.title_vi,
                 "message_vi": item.message_vi,
-                "link": _resolve_link(item),
-                "review_link": plan_review_link(item),
+                "link": link,
+                "review_link": plan_review_link(item) if item.activity_id in visible else None,
                 "time_label": _format_local_time(item),
                 "read": item.read,
             }

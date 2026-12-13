@@ -162,6 +162,11 @@ def reconcile_calendar_events(
         logger.warning("calendar reconcile failed: %s", type(exc).__name__)
 
 
+def queue_calendar_removal(db: Session, user_id: UUID, activity_id: UUID) -> None:
+    """Persist deletion work or let the caller roll back the catalog removal."""
+    calendar_service.remove_activity_events(db, user_id, activity_id)
+
+
 def remove_calendar_events(db: Session, user_id: UUID, activity_id: UUID) -> None:
     """[service][write] calendar.remove_activity_events; lỗi chỉ được log, không ném.
 
@@ -172,7 +177,7 @@ def remove_calendar_events(db: Session, user_id: UUID, activity_id: UUID) -> Non
     Tác dụng: đánh dấu xóa trong hàng đợi của M7.
     """
     try:
-        calendar_service.remove_activity_events(db, user_id, activity_id)
+        queue_calendar_removal(db, user_id, activity_id)
     except Exception as exc:
         logger.warning("calendar remove failed: %s", type(exc).__name__)
 

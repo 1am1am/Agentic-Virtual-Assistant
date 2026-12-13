@@ -486,6 +486,7 @@ def test_the_notifications_page_renders_with_the_bell_slot(
         lambda db, uid, **kw: ([DeliveredNotification(item, item.due_at)], False),
     )
     monkeypatch.setattr(notifications_web, "unread_count", lambda db, uid: 1)
+    monkeypatch.setattr(notifications_web.catalog, "get_activities", lambda db, ids: [])
     response = client.get("/notifications")
     assert response.status_code == 200
     assert "Hoạt động đã đổi địa điểm" in response.text

@@ -29,6 +29,7 @@ from app.modules.notifications.read_model import (
     _delivered_for,
     _ensure_utc,
     _to_dto,
+    is_catalog_removal,
     plan_review_link,
     recent_activity_changes,
 )
@@ -71,6 +72,7 @@ __all__ = [
     "deliver_due_notifications",
     "dismiss_verification_notifications",
     "get_delivered_notification",
+    "is_catalog_removal",
     "page_delivered_notifications",
     "recent_activity_changes",
     "plan_review_link",
@@ -206,15 +208,32 @@ def notify(
         due_at=normalized_due_at,
     )
 
-    existing_id = db.scalars(
-        select(Notification.id).where(Notification.dedupe_key == dedupe_key)
-    ).first()
-    if existing_id is not None:
+    existing = select(Notification.id).where(Notification.dedupe_key == dedupe_key)
+    if db.scalars(existing).first() is not None:
         return
 
     current_time = timeutil.now().astimezone(UTC)
     effective_due_at = normalized_due_at if normalized_due_at is not None else current_time
     delivered_at = current_time if normalized_due_at is None else None
+
+    if (
+        type == NotificationType.ACTIVITY_CHANGED
+        and activity_id
+        and is_catalog_removal(payload.changes)
+    ):
+        # Close older mail even if the student reads the removal before the next
+        # mail tick. Keep delivered web history and start a fresh retry budget.
+        db.execute(
+            update(Notification)
+            .where(
+                Notification.user_id == user_id,
+                Notification.activity_id == activity_id,
+                Notification.type == type.value,
+                Notification.email_done_at.is_(None),
+                Notification.dedupe_key != dedupe_key,
+            )
+            .values(email_done_at=current_time)
+        )
 
     row = Notification(
         user_id=user_id,
@@ -237,7 +256,9 @@ def notify(
                 db.add(row)
                 db.flush()
         except IntegrityError:
-            return
+            # Only a concurrent insert of this notice is a successful no-op.
+            if not db.is_active or db.scalars(existing).first() is None:
+                raise
     else:
         db.add(row)
         db.flush()

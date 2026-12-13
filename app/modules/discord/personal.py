@@ -10,7 +10,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
-from app.contracts.enums import ActivityField, ActivityStatus, NotificationType, RevisionReason
+from app.contracts.enums import (
+    ActivityField,
+    ActivityStatus,
+    NotificationType,
+    ParticipationStatus,
+    RevisionReason,
+)
 from app.core import timeutil
 from app.core.accounts import account_is_active
 from app.core.errors import NotFoundError
@@ -118,6 +124,23 @@ def _notification_payload(
     notification = row.notification
     if not notification.activity_id or KINDS.get(notification.type) != job.kind:
         return None
+    if job.kind == "changes" and notifications.is_catalog_removal(notification.payload.changes):
+        # The public activity and its revisions are deliberately inaccessible now.
+        # Use only the owner's delivered notice and check the participation again.
+        if (
+            not notification.payload.revision_id
+            or link.user_id
+            not in tracker.list_tracker_user_ids(
+                db,
+                notification.activity_id,
+                [ParticipationStatus.PLANNED, ParticipationStatus.REGISTERED],
+            )
+        ):
+            return None
+        return message(
+            f"{safe_text(notification.title_vi, 230)}\n{safe_text(notification.message_vi, 550)}\n"
+            f"{settings.public_base_url.rstrip('/')}/notifications#notice-{notification.id}"
+        )
     try:
         activity = catalog.get_activity(db, notification.activity_id, viewer_user_id=None)
         if job.kind == "changes":

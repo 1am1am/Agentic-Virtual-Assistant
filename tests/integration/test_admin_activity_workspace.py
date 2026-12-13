@@ -17,6 +17,7 @@ from app.contracts.events import ActivityCancelled, ActivityChanged
 from app.core import events
 from app.models.catalog import Activity, ActivityRevision, ActivitySession, ActivitySourceLink
 from app.models.ingestion import RawAnnouncement
+from app.models.notifications import Notification
 from app.models.profile import Term
 from app.models.tracker import Participation
 from app.models.verification import ActivityFeedback, VerificationTask
@@ -632,6 +633,8 @@ def test_admin_manages_activity_from_public_detail(
     assert page.h1.get_text() == "Workshop đã sửa"
     assert "Đã lưu chỉnh sửa" in page.get_text()
     form = page.select_one("#activity-delete form")
+    warning = page.select_one("#activity-delete-description").get_text()
+    assert "đã lên kế hoạch hoặc đăng ký" in warning and "Google Calendar" in warning
     assert form["action"] == f"{admin_url}/delete"
 
     deletion = values | {"reason": "Bài đăng thử nghiệm"}
@@ -673,7 +676,7 @@ def test_admin_manages_activity_from_public_detail(
     reminders: list[tuple[UUID, UUID]] = []
     monkeypatch.setattr(
         tracker_handlers.integrations,
-        "remove_calendar_events",
+        "queue_calendar_removal",
         lambda db, user_id, activity_id: removed.append((user_id, activity_id)),
     )
     monkeypatch.setattr(
@@ -682,11 +685,7 @@ def test_admin_manages_activity_from_public_detail(
         lambda db, user_id, activity_id, specs: reminders.append((user_id, activity_id)),
     )
 
-    def on_remove(event: ActivityChanged) -> None:
-        with session_factory.begin() as db:
-            tracker_handlers.handle_activity_changed(db, event)
-
-    events.subscribe(ActivityChanged, on_remove)
+    monkeypatch.setattr(tracker_handlers, "session_factory", session_factory)
     deleted = admin.post(form["action"], data=deletion)
     assert deleted.status_code == 303
     assert "Đã xóa bài khỏi danh mục" in admin.get(deleted.headers["location"]).text
@@ -697,6 +696,16 @@ def test_admin_manages_activity_from_public_detail(
     )
     assert removed == reminders == [(student_id, activity.id)]
     assert admin.post(form["action"], data=deletion).status_code == 409
+    inbox = _html(student.get("/notifications"))
+    notice = next(
+        item
+        for item in inbox.select("[data-notification-id]")
+        if "Đã gỡ bài đăng" in item.get_text()
+    )
+    assert "Workshop đã sửa" in notice.get_text()
+    assert "Bài đăng thử nghiệm" not in notice.get_text()
+    assert not notice.select_one(f'a[href*="{activity.id}"]')
+    assert not inbox.select_one(f'a[href="{public}"]')
     history = _html(admin.get(admin_url))
     assert "Quản trị viên xóa bài: Bài đăng thử nghiệm" in history.get_text()
     assert str(admin_id)[:8] in history.get_text()
@@ -704,3 +713,9 @@ def test_admin_manages_activity_from_public_detail(
     with session_factory() as db:
         assert db.get(Activity, activity.id).status == ActivityStatus.REJECTED.value
         assert db.get(Participation, participation.id).status == "planned"
+        notices = db.scalars(
+            select(Notification).where(
+                Notification.activity_id == activity.id, Notification.type == "activity_changed"
+            )
+        ).all()
+        assert len(notices) == 1 and notices[0].user_id == student_id

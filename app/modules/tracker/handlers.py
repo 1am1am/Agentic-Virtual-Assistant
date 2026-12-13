@@ -4,9 +4,8 @@ Owner: M8 | Layer: L5 | Status: implemented
 Event subscribers. Registered from app/main.py via register(); never imported by other modules.
 Module doc: docs/modules/M08_Profile_Schedule_and_Tracker.md
 
-Each subscriber (IO-51): opens its own session, does the work, commits, is idempotent, logs
-errors and never raises to the publisher. The work itself is in ``handle_*`` functions that take
-a ``db`` so tests can run them inside one transaction.
+Post-commit subscribers (IO-51) use their own sessions. Catalog removal queues its
+database work in the publisher's transaction so a failure can roll back the deletion.
 
 Idempotency: notifications are deduplicated by M4 (``activity_changed:{user}:{revision}``);
 M4 reconciles reminders against the current schedule; merging moves rows only once (a second
@@ -21,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.contracts.activity import ActivityDTO
-from app.contracts.enums import ActivityField, ActivityStatus, NotificationType, ParticipationStatus
+from app.contracts.enums import ActivityField, NotificationType, ParticipationStatus
 from app.contracts.events import (
     ActivityCancelled,
     ActivityChanged,
@@ -33,6 +32,7 @@ from app.core import events, timeutil
 from app.core.errors import NotFoundError
 from app.db import get_session_factory
 from app.models.tracker import Evidence, Participation
+from app.modules.notifications.service import is_catalog_removal
 from app.modules.tracker import integrations, reminders, service, state_machine, timing
 
 logger = logging.getLogger(__name__)
@@ -67,14 +67,8 @@ def handle_activity_changed(db: Session, event: ActivityChanged) -> int:
     Lỗi: không ném lỗi khi hoạt động không còn xem được (bỏ qua).
     Tác dụng: notify và đối soát nhắc nhở (M4) trong transaction của db.
     """
-    if any(
-        change.field == ActivityField.STATUS
-        and change.old in (ActivityStatus.PUBLISHED, ActivityStatus.CANCELLED)
-        and change.new == ActivityStatus.REJECTED
-        for change in event.changes
-    ):
-        _clear_activity_reminders(db, event.activity_id)
-        return 0
+    if is_catalog_removal(event.changes):
+        return _queue_removal(db, event)
     if not event.significant:
         if CALENDAR_FIELDS & set(event.changed_fields):
             try:
@@ -166,9 +160,34 @@ def handle_activity_cancelled(db: Session, event: ActivityCancelled) -> int:
     return len(recipients)
 
 
+def _queue_removal(db: Session, event: ActivityChanged) -> int:
+    """Queue all deletion effects in the catalog transaction, before any provider runs."""
+    if not is_catalog_removal(event.changes):
+        return 0
+    trackers = _clear_activity_reminders(db, event.activity_id)
+    recipients = [
+        user_id
+        for user_id, status in trackers
+        if status in RECIPIENT_STATUSES and user_id != event.actor_user_id
+    ]
+    payload = NotificationPayload(revision_id=event.revision_id, changes=event.changes)
+    for user_id in recipients:
+        integrations.notify(
+            db,
+            user_id,
+            NotificationType.ACTIVITY_CHANGED,
+            event.activity_id,
+            event.summary_vi or "Một bài đăng trong kế hoạch của bạn đã được gỡ",
+            "CampusQuest đã dừng nhắc lịch cho bài này. Hãy kiểm tra thông báo của ban tổ chức "
+            "và cập nhật các sự kiện bạn tự thêm vào lịch.",
+            payload=payload,
+        )
+    return len(recipients)
+
+
 def _clear_activity_reminders(
     db: Session, activity_id: UUID, *, cancelled: ActivityDTO | None = None
-) -> None:
+) -> list[tuple[UUID, ParticipationStatus]]:
     """Cancel reminders and remove calendar copies unless showing an official cancellation."""
     trackers = db.execute(
         select(Participation.user_id, Participation.status)
@@ -178,10 +197,13 @@ def _clear_activity_reminders(
     ).all()
     for user_id, status in trackers:
         integrations.reconcile_reminders(db, user_id, activity_id, [])
-        if cancelled is None or PS(status) not in service.CALENDAR_ACTIVE:
+        if cancelled is None:
+            integrations.queue_calendar_removal(db, user_id, activity_id)
+        elif PS(status) not in service.CALENDAR_ACTIVE:
             integrations.remove_calendar_events(db, user_id, activity_id)
     if cancelled is not None:
         service.resync_calendar_for_activity(db, cancelled)
+    return [(user_id, PS(status)) for user_id, status in trackers]
 
 
 def handle_activity_merged(db: Session, event: ActivityMerged) -> int:
@@ -253,6 +275,8 @@ def _run(name: str, work: Callable[[Session], object]) -> None:
 
 def on_activity_changed(event: ActivityChanged) -> None:
     """[handler] Subscriber ActivityChanged (session riêng, commit, không ném lỗi)."""
+    if is_catalog_removal(event.changes):
+        return  # Already persisted with the admin action.
     _run("activity_changed", lambda db: handle_activity_changed(db, event))
 
 
@@ -275,6 +299,7 @@ def register() -> None:
     Lỗi: không có.
     Tác dụng: sửa registry của app.core.events.
     """
+    events.subscribe_in_transaction(ActivityChanged, _queue_removal)
     events.subscribe(ActivityChanged, on_activity_changed)
     events.subscribe(ActivityCancelled, on_activity_cancelled)
     events.subscribe(ActivityMerged, on_activity_merged)
