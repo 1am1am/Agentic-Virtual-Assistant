@@ -6,10 +6,10 @@
 {% from "components/activity_card.html" import activity_cover %}
 {% from "components/badge.html" import basis_badge, postponed_badge, status_badge %}
 
-{% from "components/admin_activity_actions.html" import activity_actions with context %}
+{% set can_manage_activity = is_admin | default(false) and guest is false %}
 {% block head %}
 <link rel="stylesheet" href="{{ asset_url('/static/css/catalog.css') }}">
-{% if is_admin and not guest | default(false) %}<link rel="stylesheet" href="{{ asset_url('/static/css/admin.css') }}">{% endif %}
+{% if can_manage_activity %}<link rel="stylesheet" href="{{ asset_url('/static/css/admin.css') }}">{% endif %}
 {% endblock %}
 {% block title %}{{ activity.title }} - CampusQuest{% endblock %}
 
@@ -49,7 +49,8 @@
     <h1 class="activity-title">{{ activity.title }}</h1>
   </header>
 
-  {% if is_admin and not guest | default(false) %}
+  {% if can_manage_activity %}
+    {% from "components/admin_activity_actions.html" import activity_actions with context %}
     {{ activity_actions(activity, from_public=true) }}
   {% endif %}
 
@@ -272,5 +273,5 @@
 {% endblock %}
 
 {% block scripts %}
-{% if is_admin and not guest | default(false) %}<script src="{{ asset_url('/static/js/admin-dialog.js') }}" defer></script>{% endif %}
+{% if can_manage_activity %}<script src="{{ asset_url('/static/js/admin-dialog.js') }}" defer></script>{% endif %}
 {% endblock %}

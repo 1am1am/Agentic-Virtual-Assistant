@@ -688,6 +688,19 @@ def test_catalog_list_template_filter_controls_checked_and_mobile_details(
     assert '<input type="hidden" name="page"' not in rendered
 
 
+@pytest.mark.parametrize(
+    "viewer", [{}, {"guest": False}, {"is_admin": True}, {"is_admin": True, "guest": True}]
+)
+def test_catalog_detail_requires_explicit_signed_in_admin(
+    jinja_env: jinja2.Environment, viewer: dict[str, bool]
+) -> None:
+    """Missing or inconsistent viewer flags must never expose moderation actions."""
+    context = build_catalog_detail_context(make_sample_detail())
+    html = jinja_env.get_template("catalog/detail.html").render(**context, **viewer)
+    assert "cq-activity-admin" not in html
+    assert "/admin/activities/" not in html
+
+
 def test_catalog_detail_template_facts_provenance_and_privacy(
     jinja_env: jinja2.Environment,
 ) -> None:
