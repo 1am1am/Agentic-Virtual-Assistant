@@ -268,35 +268,43 @@
 .activity-detail-page .cq-activity-admin { margin-block-end: var(--cq-s6); }
 .cq-activity-admin h2 { margin: 0; font-size: var(--cq-text-md); }
 .cq-activity-admin-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: var(--cq-s2);
 }
-.cq-activity-admin-actions > * {
+.cq-activity-admin-actions > .secondary.outline {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: auto;
+  inline-size: 100%;
   min-block-size: var(--cq-tap);
   margin: 0;
-  padding: var(--cq-s2) var(--cq-s3);
+  padding: var(--cq-s2) var(--cq-s4);
   font-size: var(--cq-text-sm);
+  font-weight: 500;
+  line-height: 1.35;
+  border: 1px solid var(--cq-rule-strong);
+  border-radius: var(--cq-radius);
+  background: var(--cq-surface);
+  color: var(--cq-ink-2);
 }
-.cq-activity-admin-actions > *,
+.cq-activity-admin-actions > .secondary.outline:is(:hover, :focus-visible) {
+  border-color: var(--cq-action);
+  background: var(--cq-mint);
+  color: var(--cq-action-deep);
+}
 .cq-activity-admin-dialog .cq-admin-dialog-actions > button {
   border-radius: var(--cq-radius);
 }
-.cq-activity-admin .cq-activity-admin-actions > .outline,
 .cq-activity-admin-dialog .cq-admin-dialog-actions > .outline {
   border: 1px solid var(--cq-rule-strong);
 }
-.cq-activity-admin .cq-activity-admin-actions > a,
 .cq-activity-admin-dialog .cq-admin-dialog-actions > button:not(.secondary) {
   border-color: var(--cq-ink);
   background: var(--cq-ink);
   color: var(--cq-surface);
 }
-.cq-activity-admin .cq-activity-admin-actions > a:is(:hover, :focus-visible),
 .cq-activity-admin-dialog .cq-admin-dialog-actions > button:not(.secondary):is(:hover, :focus-visible) {
   border-color: var(--cq-action-deep);
   background: var(--cq-action-deep);
@@ -310,12 +318,8 @@
 #activity-delete-reason { margin-block-end: 0; }
 @media (max-width: 36rem) {
   .cq-activity-admin-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
     inline-size: 100%;
-  }
-  .cq-activity-admin-actions > a, .cq-activity-admin-actions > :only-child {
-    grid-column: 1 / -1;
   }
 }
 .cq-activity-admin > .cq-field-error { flex-basis: 100%; margin: 0; }

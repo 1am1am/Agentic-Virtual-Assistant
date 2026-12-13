@@ -22,7 +22,7 @@
     {% if removable %}
     <div class="cq-activity-admin-actions">
       {% if controlled %}
-      <a href="/admin/activities/{{ activity.id }}/edit{% if from_public %}?from_public=true{% endif %}" role="button">Sửa hoạt động</a>
+      <a class="secondary outline" href="/admin/activities/{{ activity.id }}/edit{% if from_public %}?from_public=true{% endif %}" role="button">Sửa hoạt động</a>
       <button type="button" class="secondary outline" aria-haspopup="dialog" aria-controls="activity-status" data-admin-dialog="activity-status">Đổi trạng thái</button>
       {% endif %}
       <button type="button" class="secondary outline" aria-haspopup="dialog" aria-controls="activity-delete" data-admin-dialog="activity-delete">Xóa bài</button>
