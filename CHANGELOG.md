@@ -2,6 +2,19 @@
 
 Contract and documentation versions (`docs/03_API_and_Integration_Contracts.md` §10). Newest first.
 
+## Unreleased — 2026-12-13 (change emails; contracts stay `1.3.2`)
+
+Feature (off until `CHANGE_EMAIL_SINCE` is set)
+- Students are emailed about significant changes and cancellations of activities they have planned or registered, if the web notification is still unread after 10 minutes. Pending changes of one activity share one email. At most 60 change emails per 24 hours; nothing older than 24 hours or than the switch-on time.
+- Opt-out on the Account page (`POST /account/email-notices`), on by default. The privacy page describes the emails.
+
+Code, configuration and schema
+- Migration `0011`: `users.email_change_notices`; `notifications.email_attempts`, `email_next_at`, `email_sent_at`, `email_done_at` and a partial index.
+- New: `app/modules/notifications/{jobs,mail}.py`, `data/config/notification_email.yaml`. `app/jobs.py` runs the job every minute when enabled.
+- `app/core/account_mail.py`: `send_mail` returns sent, temporary or permanent; account mail uses it. `app/core/accounts.py`: `change_mail_address`.
+- `tests/contract/signatures.txt`: two new lines. `.env.example` and `.env.production.example`: `CHANGE_EMAIL_SINCE`; the production template also gains the `AUTH_*` names.
+- No contract or dependency change.
+
 ## 1.3.2 — 2026-11-30 (T1.13 `safe_next` list, CR-40; additive)
 
 Contracts (`CONTRACTS_VERSION = "1.3.2"`; additive, approved by M1 alone: doc 03 §10 step 3; no DTO, enum, event, route, signature or database change)

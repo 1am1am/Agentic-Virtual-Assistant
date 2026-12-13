@@ -17,6 +17,23 @@
    on loopback, use `AUTH_SMTP_MODE=plain` and omit SMTP credentials. Use an SMTP sink rather
    than a real user mailbox in automated tests.
 
+## Change emails
+
+The same relay sends emails about significant changes of planned or registered activities
+(rules: [module M04](../modules/M04_Regulation_and_Notifications.md)). They are off until switched on.
+
+1. Deploy with revision 0011 applied and SMTP configured.
+2. Set `CHANGE_EMAIL_SINCE` in the server environment file to the current time **with its offset**,
+   for example `2026-12-13T09:00:00+07:00`, then recreate the app container. A restart alone keeps
+   the old environment.
+3. Check the app log for `change emails: on`. An empty, invalid or offset-less value logs `off`.
+4. To switch off, empty the value and recreate the app container. After switching on again, set
+   the new current time so that older notifications are not sent.
+
+Smoke test with a team account: verify its email, plan an activity, have another account change
+the activity's time, and leave the notification unread. One email arrives after about 10 minutes.
+Repeat with the opt-out unticked on the Account page: no email arrives.
+
 ## Roll back
 
 Stop the new app before running a schema downgrade. If reverting to any release before T1.15,

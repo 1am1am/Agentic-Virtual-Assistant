@@ -50,14 +50,15 @@ Source: `.env.production.example`. One `KEY=value` per line, no spaces, no inlin
 | `JEV_GEMINI_ASSIST` | for Jev | Leave `false` until excerpt proposals improve both evaluation sets |
 | `GOOGLE_CALENDAR_MODE` | yes | Must be `real` in production (guard) |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | for calendar | Empty means the calendar answers `CALENDAR_NOT_CONFIGURED`. The guard does not check them |
+| `CHANGE_EMAIL_SINCE` | optional | Empty = change emails off. See section 7.1 |
 | `ALLOW_TEST_REGULATION` | yes | `false` (INV-9) |
 | `SHOW_LLM_LOG_PAGE` | yes | `false` (the guard also forces it; Caddy blocks `/dev/*` anyway) |
 | `FEATURE_GOOGLE_CALENDAR` | yes | `true` |
 | `FEATURE_POSTER`, `FEATURE_TIMETABLE_PARSE`, `FEATURE_EVIDENCE_UPLOAD`, `FEATURE_LLM_CHANGE_SUMMARY`, `FEATURE_REGULATION_PASSAGES`, `FEATURE_INTEREST_EMBEDDING` | yes | `false` (P1 flags) |
 
-### 1.2 Not in the template, but needed for registration (T1.15)
+### 1.2 Mail settings (needed for registration and change emails)
 
-In production, `/register` sends a code by email. With `AUTH_SMTP_HOST` empty it answers **503**. Add these lines yourself (follow-up: add them to `.env.production.example`):
+In production, `/register` sends a code by email. With `AUTH_SMTP_HOST` empty it answers **503**. The names are in `.env.production.example`; fill in these values:
 
 | Name | Value / note |
 |---|---|
@@ -451,6 +452,19 @@ Roll back with `git revert` (or checkout of the previous tag) and the same three
 - Before verification, Resend delivers only to the account owner's email and needs its test sender as `AUTH_MAIL_FROM`. Restore the real sender after verification, then `dcp up -d --force-recreate app`.
 - If registration answers 503, `AUTH_SMTP_HOST` is empty. If no email arrives, check `dcp logs --no-color --tail=40 app | grep -iE 'smtp|mail'` and the Resend dashboard log.
 
+### 7.1 Change emails
+
+Emails about significant changes of planned or registered activities, sent through the same relay. They share the Resend limit of 100 per day; the app sends at most 60 change emails per 24 hours (`data/config/notification_email.yaml`). How the switch works: [account-email.md](account-email.md).
+
+1. The release adds migration `0011`. Back up first (section 8.3), then deploy (section 3). Leave `CHANGE_EMAIL_SINCE` empty.
+2. Check `/health`, and that the Account page loads.
+3. To switch on, set `CHANGE_EMAIL_SINCE` to the current time with its offset (for example `2026-12-13T09:00:00+07:00`), then `dcp up -d --force-recreate app`.
+4. `dcp logs --no-color app | grep "change emails"` should show `change emails: on`.
+5. Smoke test with team accounts: change a planned activity, leave the notification unread for about 10 minutes, and check that one email arrives. Open its two links, also while signed out.
+6. To switch off, empty the value and recreate `app`.
+
+Sent and failed emails are visible in the Resend dashboard. The app log holds counts and error class names only.
+
 ## 8. Backups and restore
 
 ### 8.1 What is and is not in a backup
@@ -577,7 +591,7 @@ Get-ChildItem "$HOME\campusquest-backups" | Select-Object Name, Length
 | 1 | INV-9 does not cover production: `app/modules/drl/regulation_loader.py` refuses the TEST regulation only when `app_env == "demo"` | M4 | Refuse for `demo` and `production`. Official file loads fine today |
 | 2 | Google OAuth: `redirect_uri_mismatch`. The app sends `https://campusquest.online/calendar/oauth/callback` (confirmed on the Google error page) | M7 | Register this exact URI on the OAuth Web client; add test users; decide consent-screen publishing status (Testing status limits refresh-token lifetime; check Google's docs) |
 | 3 | Unexplained system activity: 58 of 59 `raw_announcements` (all `url`, no submitter) were created by the app itself, the first at 04:12:50 UTC on the first start, before any user existed. Likely writer: `ingestion.refresh_source_links` (start-up and every 3 hours). No migration inserts rows and `data/config/ingestion.yaml` lists no URLs; why `activity_source_links` had rows at that moment is not known. Effect: outbound fetches and Gemini quota (about 5,000 input tokens per extraction) at each start and every 3 hours; 2 of 4 activities are `pending_confirmation` and may have no visible creator. Evidence says nothing came in from outside | M1 + M9 | Not blocking, handle after Task 7. Next: read `first_seen_at` of the links, `activities.created_by`, and the body of `refresh_source_links`. `/health` does not call Gemini |
-| 4 | `.env.production.example` has no `AUTH_*` lines | M1 | Follow-up PR |
+| 4 | `.env.production.example` has no `AUTH_*` lines | M1 | Done with the change-email release |
 | 5 | `/health` is public and shows `llm_mode` and `calendar_mode` | M1 | Accepted risk (T1.14.8): a test pins the body to `status`, `db`, `llm_mode`, `llm`, `calendar_mode`. Trimming it needs a contract change (docs/03 §8) |
 | 6 | Security headers and the Vietnamese 413 page | M1 | Done in T1.14.8 (`Caddyfile`, section 6.1). HSTS starts at one day; raising it is a later, deliberate change |
 | 7 | Caddy has no ACME contact email | M1 | Optional: `email` global option for expiry notices |

@@ -6,7 +6,7 @@
 | Document owner | M1 (Tech Lead); each table has a module owner (§2) |
 | Database | PostgreSQL 16 with `vector`, `pgcrypto`, `pg_trgm` extensions |
 | ORM / migrations | SQLAlchemy 2.x (pinned 2.1.8; typed `Mapped[...]`), Alembic |
-| Status | **v1.3** (2026-11-14). Migration `0001` creates the original tables (including P1 tables). Later migrations `0002`–`0008` add roles, account security, moderation, postponement, Discord support and the Plan 4B Facebook ingest (`raw_media`, queue columns). v1.3 adds `raw_announcements.extraction_prompt_version`, `score_entries.stage` and `overall_basis` in the view `activity_drl_filter`. T1.3 (2026-11-17) implemented the models and migration `0001`; the decisions taken where this document was silent are in §10 |
+| Status | **v1.3** (2026-11-14). Migration `0001` creates the original tables (including P1 tables). Later migrations `0002`–`0008` add roles, account security, moderation, postponement, Discord support and the Plan 4B Facebook ingest (`raw_media`, queue columns). `0011` adds the change-email columns (§4.1, §4.5). v1.3 adds `raw_announcements.extraction_prompt_version`, `score_entries.stage` and `overall_basis` in the view `activity_drl_filter`. T1.3 (2026-11-17) implemented the models and migration `0001`; the decisions taken where this document was silent are in §10 |
 
 > **Summary.** Every table, column, constraint and index. ORM models live in `app/models/<module>.py`. A module writes (and normally reads) only its own tables; others use its service functions (doc 03). Timestamps are `timestamptz` in UTC. Primary keys are UUIDs generated in Python unless noted. v1.2 changes: no roles, no review queue, no chat, no monitoring sources, no audit log; new `verification_tasks`, `activity_feedback`, `calendar_connections`, `calendar_busy_intervals`; activities carry per-field value sources.
 
@@ -110,6 +110,7 @@ erDiagram
 | role | text | `user` (default) or `admin`, checked by 0002 |
 | email_verified_at | timestamptz | null until mailbox verification |
 | password_changed_at | timestamptz | null on legacy rows until the password is set |
+| email_change_notices | boolean | not null, default true; opt-out of change emails (0011) |
 | created_at, updated_at | timestamptz | |
 
 **auth_sessions**
@@ -372,9 +373,15 @@ Partial unique index: one `active` row.
 | delivered_at | timestamptz | null until delivered |
 | read_at | timestamptz | null |
 | cancelled | boolean | default false |
+| email_attempts | int | not null, default 0; send attempts of the change email (0011) |
+| email_next_at | timestamptz | null; no new attempt before this time (0011) |
+| email_sent_at | timestamptz | null; the mail relay accepted the message (0011) |
+| email_done_at | timestamptz | null = still to decide; set = never looked at again (0011) |
 | created_at | timestamptz | |
 
-Indexes: `(user_id, delivered_at desc)`, `(due_at) WHERE delivered_at IS NULL AND NOT cancelled`.
+Indexes: `(user_id, delivered_at desc)`, `(due_at) WHERE delivered_at IS NULL AND NOT cancelled`, `(delivered_at) WHERE type = 'activity_changed' AND email_done_at IS NULL AND NOT cancelled` (0011).
+
+The `email_*` columns are used only for `activity_changed` rows. `email_done_at` without `email_sent_at` means the email was skipped or given up.
 
 ### 4.6 ĐRL evaluation & scores (M5)
 
@@ -582,7 +589,7 @@ Added CHECK `kind_fields`: a weekly slot has `weekday`, `start_time` and `end_ti
 | Rule | Detail |
 |---|---|
 | Initial | `0001` by M1 (T1.3): the original application tables (P1 included), the three extensions, indexes, CHECKs and the view. Written explicitly with literal names and CHECK lists; it does not import `app`. `downgrade` drops everything it created, the extensions included |
-| Later | `0002` adds the user role, `0003` adds account security, `0004` adds moderation, `0005` adds the postponement flag, `0006` adds the Discord feed and `0007` adds Discord linking and DM delivery. The table owner writes each migration and M1 reviews it. |
+| Later | `0002` adds the user role, `0003` adds account security, `0004` adds moderation, `0005` adds the postponement flag, `0006` adds the Discord feed, `0007` adds Discord linking and DM delivery and `0011` adds the change-email opt-out and state. The table owner writes each migration and M1 reviews it. |
 | Breaking | After Day 7 only with M1 + affected owners' approval |
 | Local reset | `make db-reset` → drop, upgrade head, load TEST regulation, seed demo base |
 | Enum or CHECK change | A new revision that drops and recreates the CHECK; never edit `0001`. `tests/unit/core/test_migration_0001.py` fails while an enum differs from the literals in the database |
