@@ -1,4 +1,7 @@
-"""Account mail over configured SMTP. Logs include neither recipients nor message bodies."""
+"""Mail over the configured SMTP relay: account mail and the transport of change emails.
+
+Logs include neither recipients nor message bodies.
+"""
 
 import logging
 import smtplib
@@ -6,6 +9,7 @@ import ssl
 from email.errors import HeaderParseError
 from email.headerregistry import Address
 from email.message import EmailMessage
+from enum import StrEnum
 from uuid import UUID
 
 from sqlalchemy import select
@@ -40,17 +44,45 @@ def mailbox_address(value: str) -> Address | None:
     return address if address.addr_spec == value else None
 
 
-def deliver_account_message(settings: Settings, recipient: str, subject: str, body: str) -> None:
-    """Send a plain-text account message. A delivery error is logged by class only."""
+class SendOutcome(StrEnum):
+    """What happened to one message, so a caller can decide whether to try again."""
+
+    SENT = "sent"  # the relay accepted the message
+    TEMPORARY = "temporary"  # not accepted; trying again later may work
+    PERMANENT = "permanent"  # not accepted; trying again cannot work
+
+
+def _outcome_of(exc: Exception) -> SendOutcome:
+    """Classify a delivery error. Only a 5xx answer about this message or its recipient is final.
+
+    Everything else (network, TLS, login, sender refused) is a problem of the connection or of
+    our configuration, so the message itself can still be delivered later. The order matters:
+    every ``smtplib`` exception is also an ``OSError``.
+
+    >>> _outcome_of(smtplib.SMTPDataError(550, b"")), _outcome_of(TimeoutError())
+    (<SendOutcome.PERMANENT: 'permanent'>, <SendOutcome.TEMPORARY: 'temporary'>)
+    """
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        final = all(code >= 500 for code, _reply in exc.recipients.values())
+    elif isinstance(exc, smtplib.SMTPDataError):
+        final = exc.smtp_code >= 500
+    else:
+        final = isinstance(exc, (ValueError, HeaderParseError))  # the message cannot be built
+    return SendOutcome.PERMANENT if final else SendOutcome.TEMPORARY
+
+
+def send_mail(settings: Settings, recipient: str, subject: str, body: str) -> SendOutcome:
+    """Send one plain-text message. Never raises; a delivery error is logged by class only."""
 
     address = mailbox_address(recipient)
     if address is None:
-        return
+        return SendOutcome.PERMANENT
+    accepted = False
     try:
         mail = EmailMessage()
         mail["From"] = settings.auth_mail_from
         mail["To"] = address
-        mail["Subject"] = subject
+        mail["Subject"] = " ".join(subject.split())  # a header cannot hold line breaks
         mail.set_content(body)
         tls = ssl.create_default_context()
         dest = (settings.auth_smtp_host, settings.auth_smtp_port)
@@ -66,8 +98,18 @@ def deliver_account_message(settings: Settings, recipient: str, subject: str, bo
                     settings.auth_smtp_username, settings.auth_smtp_password.get_secret_value()
                 )
             connection.send_message(mail)
+            accepted = True
     except (OSError, ValueError, smtplib.SMTPException, HeaderParseError) as exc:
-        logger.warning("account email delivery failed: %s", type(exc).__name__)
+        logger.warning("email delivery failed: %s", type(exc).__name__)
+        # An error while closing the connection must not cause the same message to be sent again.
+        return SendOutcome.SENT if accepted else _outcome_of(exc)
+    return SendOutcome.SENT
+
+
+def deliver_account_message(settings: Settings, recipient: str, subject: str, body: str) -> None:
+    """Send a plain-text account message. A delivery error is logged by class only."""
+
+    send_mail(settings, recipient, subject, body)
 
 
 def send_challenge(

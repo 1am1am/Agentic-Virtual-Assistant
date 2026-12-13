@@ -252,6 +252,21 @@ def purge_expired_auth_state() -> None:
             db.execute(delete(model).where(key.in_(stale)))
 
 
+def change_mail_address(db: Session, user_id: UUID) -> str | None:
+    """Return where change emails for this user go, or None when they must not be sent.
+
+    Requires an active account, a verified address and the opt-out not used.
+    """
+    return db.scalar(
+        select(User.email).where(
+            User.id == user_id,
+            User.is_active.is_(True),
+            User.email_verified_at.is_not(None),
+            User.email_change_notices.is_(True),
+        )
+    )
+
+
 @dataclass(frozen=True)
 class UserAccountInfo:
     """Minimal read-only account metadata used by moderation policy checks (L0)."""
