@@ -45,6 +45,19 @@
         {% endif %}
         <button type="submit">Lưu tên hiển thị</button>
       </form>
+
+      {% if change_email_on %}
+        <form class="cq-settings-form" method="post" action="/account/email-notices">
+          <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+          <label for="account-email-notices">
+            <input id="account-email-notices" type="checkbox" name="email_change_notices" value="1"
+                   {% if email_change_notices %}checked{% endif %}>
+            Gửi email khi hoạt động trong kế hoạch của tôi thay đổi
+          </label>
+          <small>Chỉ gửi khi bạn chưa đọc thông báo trên web.{% if not verified_at %} Cần xác minh email để nhận thư.{% endif %}</small>
+          <button type="submit" class="secondary outline">Lưu tùy chọn email</button>
+        </form>
+      {% endif %}
     </section>
 
     <div class="cq-personal-links">

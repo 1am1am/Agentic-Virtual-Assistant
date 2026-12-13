@@ -33,6 +33,7 @@
         <li><strong>Mã hóa token:</strong> Google OAuth refresh token được mã hóa bằng thuật toán đối xứng có xác thực <strong>Fernet</strong> trước khi lưu vào cơ sở dữ liệu. Khóa mã hóa được quản lý riêng trên máy chủ.</li>
         <li><strong>Khoảng bận 60 ngày:</strong> Hệ thống chỉ lưu các khoảng thời gian bận (<code>start_at</code>, <code>end_at</code>, <code>calendar_id</code>) trong khung <strong>60 ngày</strong> tính từ thời điểm đồng bộ để tính cảnh báo trùng lịch; mỗi lần đồng bộ lại sẽ thay thế dữ liệu khoảng bận cũ.</li>
         <li><strong>Dữ liệu tài khoản khác:</strong> Email đăng nhập, mật khẩu (băm bằng Argon2id), hồ sơ học tập (khoa, cơ sở, sở thích, khung giờ bận thủ công) và danh sách hoạt động theo dõi chỉ dùng để cá nhân hóa trải nghiệm của bạn.</li>
+        <li><strong>Email thông báo:</strong> nếu email của bạn đã xác minh, CampusQuest có thể gửi thư khi hoạt động bạn đã lên kế hoạch hoặc đăng ký có thay đổi quan trọng. Địa chỉ email và nội dung thay đổi được chuyển qua dịch vụ gửi thư Resend. Bạn có thể tắt loại thư này tại trang Tài khoản (<a href="/account">/account</a>).</li>
       </ul>
     </section>
 

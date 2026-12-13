@@ -230,6 +230,8 @@ def _account_form(
             "password_changed_at": user.password_changed_at,
             "password_min": auth_policy().new_password_min_length,
             "mail_ready": bool(settings.auth_smtp_host),
+            "change_email_on": settings.change_email_enabled,
+            "email_change_notices": user.email_change_notices,
             "discord_settings_enabled": getattr(
                 request.app.state, "discord_settings_enabled", False
             ),
@@ -276,6 +278,21 @@ def update_account(
             status=422,
         )
     user.display_name = name or None
+    db.commit()
+    return _redirect(request, "/account?updated=1")
+
+
+@router.post("/account/email-notices")
+def update_email_notices(
+    request: Request,
+    email_change_notices: str = Form(""),
+    current: CurrentUser = Depends(require_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+) -> Response:
+    """Save the opt-out of change emails. An unticked checkbox sends no field at all."""
+    user = _locked_account(request, db, current.id, settings)
+    user.email_change_notices = email_change_notices == "1"
     db.commit()
     return _redirect(request, "/account?updated=1")
 
