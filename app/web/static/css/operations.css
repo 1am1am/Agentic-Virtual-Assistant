@@ -54,6 +54,10 @@
   box-shadow: none;
   font-size: 14px;
 }
+/* The help line under an input (confirm page, report resolution). The rule above sets the input's
+   margin to 0, while the shared .cq-hint pulls itself up by --cq-s2 to cancel an input margin that is
+   no longer there, so the help text sat over the input's bottom border (2026-12-13). */
+.operation-workspace :is(input, select, textarea) + .cq-hint { margin: var(--cq-s1) 0 var(--cq-s2); line-height: 1.45; }
 .submit-form-panel textarea {
   min-height: 150px;
   padding: 16px;
