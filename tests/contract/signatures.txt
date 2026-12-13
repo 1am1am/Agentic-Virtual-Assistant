@@ -99,6 +99,8 @@ app.modules.moderation.service.list_pending_queue(db: 'Session', *, source_filte
 app.modules.moderation.service.load_moderation_policy(path: 'Path | None' = None) -> 'ModerationPolicy'
 app.modules.moderation.service.reject_activity(db: 'Session', admin_user_id: 'UUID', activity_id: 'UUID', *, reason_vi: 'str') -> 'None'
 app.modules.moderation.service.resolve_initial_status(db: 'Session', *, submitter_user_id: 'UUID | None', activity_id: 'UUID | None' = None, raw_announcement_id: 'UUID | None' = None, source_url: 'str | None' = None, source_kind: 'str | None' = None, policy: 'ModerationPolicy | None' = None) -> 'ActivityStatus'
+app.modules.notifications.jobs.enabled(settings: 'Settings') -> 'bool'
+app.modules.notifications.jobs.send_change_emails(now: 'datetime', *, settings: 'Settings', still_planned: 'StillPlanned') -> 'int'
 app.modules.notifications.service.cancel_pending(db: 'Session', user_id: 'UUID', activity_id: 'UUID', types: 'list[NotificationType]') -> 'int'
 app.modules.notifications.service.dismiss_verification_notifications(db: 'Session', user_id: 'UUID', task_ids: 'Sequence[UUID]') -> 'int'
 app.modules.notifications.service.get_delivered_notification(db: 'Session', user_id: 'UUID', notification_id: 'UUID') -> 'DeliveredNotification | None'

@@ -1,9 +1,12 @@
 """Settings: explicit values, mode validation, driver normalisation, unknown variables ignored,
 and the production guard (T1.12.3)."""
 
+from datetime import UTC, datetime
+from pathlib import Path
 from uuid import UUID
 
 import pytest
+import yaml
 from cryptography.fernet import Fernet
 from pydantic import ValidationError
 
@@ -229,3 +232,37 @@ def test_read_app_env_defaults_to_development(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.delenv("APP_ENV", raising=False)
     monkeypatch.chdir("/")  # no .env here
     assert read_app_env() == AppEnv.DEVELOPMENT
+
+
+# --- change emails ------------------------------------------------------------------------------
+
+
+def test_change_email_is_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CHANGE_EMAIL_SINCE", raising=False)
+    assert Settings(_env_file=None).change_email_since is None
+
+
+def test_change_email_since_reads_the_env_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CHANGE_EMAIL_SINCE", "2026-12-13T07:00:00+07:00")
+    assert Settings(_env_file=None).change_email_since == datetime(2026, 12, 13, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("raw", ["", "soon", "2026-12-13", "2026-12-13T07:00:00"])
+def test_change_email_stays_off_for_an_empty_invalid_or_naive_time(
+    monkeypatch: pytest.MonkeyPatch, raw: str
+) -> None:
+    monkeypatch.setenv("CHANGE_EMAIL_SINCE", raw)
+    assert Settings(_env_file=None).change_email_since is None
+
+
+def test_change_email_limits_file() -> None:
+    """The approved rules: 10 minutes, 24 hours, 60 per 24 hours."""
+    path = Path(__file__).resolve().parents[3] / "data" / "config" / "notification_email.yaml"
+    assert yaml.safe_load(path.read_text(encoding="utf-8")) == {
+        "delay_minutes": 10,
+        "max_age_hours": 24,
+        "daily_cap": 60,
+        "max_attempts": 3,
+        "retry_minutes": 5,
+        "batch_limit": 20,
+    }

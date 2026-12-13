@@ -26,6 +26,7 @@
 
 **Notifications**
 - `notify` (builds the `dedupe_key` from type + payload ids; duplicates ignored), `cancel_pending`, list/unread/mark read, delivery every minute and at start-up with current reminder expiry checks, bell partial (polls every 60 s), and paginated `/notifications` with links (activity, confirmation screen, report page, tracker).
+- Change emails: an email copy of `activity_changed` notifications (significant changes, cancellations) for students who do not check the web inbox. Off by default; flag `CHANGE_EMAIL_SINCE`.
 
 Out of scope: deciding reminder times and recipients (M8, M9), scoring (M5).
 
@@ -35,6 +36,7 @@ Out of scope: deciding reminder times and recipients (M8, M9), scoring (M5).
 | Official document | `data/regulation/hcmus_drl_<ver>.yaml`, `<ver>_source.md` |
 | YAML file | `regulation_versions`, `drl_categories`, `drl_rules` (+ passages, P1) |
 | `notify` calls from M8, M9 | `notifications` rows; bell count; list page |
+| Unread `activity_changed` rows | plain-text Vietnamese email through `AUTH_SMTP_*` |
 
 ## 4. Data structures
 YAML (validated by `RegulationFile`):
@@ -65,8 +67,12 @@ tag_feature_fallback: {volunteer: [volunteer_activity]}   # used by M5 when the 
 
 Tables: `regulation_versions`, `drl_categories`, `drl_rules`, `regulation_passages` (P1), `notifications` (doc 02 §4.5). DTOs: `RegulationDTO`, `CategoryDTO`, `RuleDTO`, `RuleConditions`, `RulePassage`, `NotificationDTO`.
 
+Change-email state on `notifications` (migration 0011): `email_attempts`, `email_next_at`, `email_sent_at`, `email_done_at`. Empty `email_done_at` = still to decide; with `email_sent_at` = sent; without it = skipped or given up. The opt-out is `users.email_change_notices` (M1, default true). Limits are in `data/config/notification_email.yaml`.
+
 ## 5. APIs and interfaces
-Doc 03 §4.6. CLI: `python scripts/load_regulation.py <file> --activate --approved-by "M4,M5"`, `python scripts/draft_regulation.py <document.txt> > draft.yaml`. Routes: `/regulation`, `/notifications`, `/partials/bell`, `POST /notifications/{id}/read`, `POST /notifications/read-all`.
+Doc 03 §4.6. CLI: `python scripts/load_regulation.py <file> --activate --approved-by "M4,M5"`, `python scripts/draft_regulation.py <document.txt> > draft.yaml`. Routes: `/regulation`, `/notifications`, `/partials/bell`, `POST /notifications/{id}/read`, `POST /notifications/read-all`. Opt-out: `POST /account/email-notices` (M1).
+
+Job entry file `app/modules/notifications/jobs.py`: `enabled(settings)` and `send_change_emails(now, *, settings, still_planned)`. `app/jobs.py` runs it every minute only when enabled, and supplies `still_planned` from the tracker, because this module may not call the tracker (IO rules §2.2).
 
 ## 6. Dependencies
 | Needs | From | When | If late |
@@ -87,6 +93,13 @@ Doc 03 §4.6. CLI: `python scripts/load_regulation.py <file> --activate --approv
 
 **Notification delivery:** `UPDATE … SET delivered_at = now() WHERE delivered_at IS NULL AND NOT cancelled AND due_at <= now()`. At start-up (`startup=True`): first cancel undelivered reminders whose `payload.activity_end_at` is in the past (set by M8 when scheduling, so this module never queries activity tables), then deliver the rest once.
 
+**Change emails (every minute, when enabled):**
+1. Close pending rows already read on the web, delivered more than 24 hours ago, or delivered before `CHANGE_EMAIL_SINCE`.
+2. Stop at the cap of 60 emails per rolling 24 hours (at most 20 per run).
+3. Group pending rows by user and activity. A group is due 10 minutes after its oldest change; all its pending changes go in one email.
+4. Check again: activity not ended, still `planned`/`registered`, account active, address verified, not opted out. Otherwise close.
+5. Count the attempt and commit, then send, then record the result. A temporary failure is retried after 5 minutes, 3 attempts in all; a permanent one closes at once.
+
 ## 8. Error handling and edge cases
 - Scanned PDF → manual transcription into `<ver>_source.md`.
 - Qualitative rules → points `null` (M5 shows "?").
@@ -95,21 +108,27 @@ Doc 03 §4.6. CLI: `python scripts/load_regulation.py <file> --activate --approv
 - New version while evaluations exist → old evaluations untouched.
 - `notify` whose built `dedupe_key` already exists → ignored (no error); a payload missing an id its type needs → `ValidationError`.
 - Activity deleted → notifications cascade.
+- A crash or lost connection after the relay accepted a change email can send it twice.
+- The daily cap counts change emails only; account mail shares the same provider quota.
+- One failing change email is logged by exception class and does not stop the others. Logs hold no addresses or message text.
+- A canceller who also tracks the activity is notified, and can be emailed.
 
 ## 9. Testing requirements
 - Unit: YAML validation errors, alias mapping ("Tiêu chí III", "tc3", "mục 3"), `check_explicit_claims`, test-fixture guard.
 - Integration: load TEST → activate → active; second version → event; old readable.
 - Notifications with frozen clock: due vs not due; start-up catch-up delivers once; ended activity reminders cancelled; dedupe; mark read; ownership (404 for other users).
+- Change emails: `tests/unit/notifications/test_change_email.py` (SQLite, fake relay), `tests/unit/core/test_change_email_pg.py` (PostgreSQL).
 - Manual: rule review checklist (one row per rule, both reviewers tick).
 
 ## 10. Files / components
-`app/modules/drl/{regulation,regulation_loader,retrieval}.py`, `app/models/regulation.py`, `scripts/{load_regulation,draft_regulation,warm_replay_cache}.py`, `prompts/regulation_draft/v1.md`, `data/regulation/{TEST_fixture.yaml,hcmus_drl_<ver>.yaml,<ver>_source.md}`, `app/modules/notifications/{service,delivery,web}.py`, `app/models/notifications.py`, templates `drl/regulation.html`, `notifications/list.html`, `components/bell.html`, tests.
+`app/modules/drl/{regulation,regulation_loader,retrieval}.py`, `app/models/regulation.py`, `scripts/{load_regulation,draft_regulation,warm_replay_cache}.py`, `prompts/regulation_draft/v1.md`, `data/regulation/{TEST_fixture.yaml,hcmus_drl_<ver>.yaml,<ver>_source.md}`, `app/modules/notifications/{service,delivery,web,jobs,mail}.py`, `data/config/notification_email.yaml`, `app/models/notifications.py`, templates `drl/regulation.html`, `notifications/list.html`, `components/bell.html`, tests.
 
 ## 11. Acceptance criteria
 - TEST fixture loadable by Day 2; official YAML active by Day 6, signed off by M4 + M5 (DRL-01).
 - `map_category_alias` resolves ≥ 95% of explicit category mentions in the golden set.
 - Banner shown whenever a test fixture is active.
 - TRK-03 delivery part: reminders at due time with a test clock; overdue delivered once on start; no duplicates.
+- Change emails: an unread change is mailed once after 10 minutes, a read one never; pending changes of one activity share one email; nothing is sent while the flag is empty; at most 60 per 24 hours.
 - (P1) correct article in top-3 for 10 hand-written queries.
 
 ## 12. AI coding assistant handoff

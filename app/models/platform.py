@@ -1,6 +1,6 @@
 """ORM models: users, llm_call_logs, llm_cache.
 
-Owner: M1 | Layer: L0 | Status: implemented (T1.3)
+Owner: M1 | Layer: L0 | Status: implemented (T1.3; users.email_change_notices, migration 0011)
 SQLAlchemy ORM models of this owner's tables (docs/02). Only the owning module imports them.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 """
@@ -37,6 +37,8 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     locked_until: Mapped[datetime | None]
     email_verified_at: Mapped[datetime | None]
     password_changed_at: Mapped[datetime | None]
+    # Opt-out of emails about changes of planned activities (Account page). On by default.
+    email_change_notices: Mapped[bool] = mapped_column(server_default=text("true"))
 
     __table_args__ = (
         # docs/02: email is stored lowercase. The login code lowercases it (M01 §7); this CHECK

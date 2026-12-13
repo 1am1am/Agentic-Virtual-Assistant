@@ -1,0 +1,8 @@
+# Emails about significant changes of planned activities. Read by the notifications email job.
+# The switch itself is CHANGE_EMAIL_SINCE in .env, not this file.
+delay_minutes: 10     # wait this long, then email only if the web notification is still unread
+max_age_hours: 24     # older notifications are never emailed
+daily_cap: 60         # change emails per rolling 24 hours (Resend free plan: 100 a day, shared)
+max_attempts: 3       # tries per email when the failure is temporary
+retry_minutes: 5      # wait before the next try
+batch_limit: 20       # emails per job run (the job runs every minute)

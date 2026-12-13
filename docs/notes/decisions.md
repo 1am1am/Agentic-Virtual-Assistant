@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Owner | M1 (Tech Lead); updated in stand-up |
-| Last update | 2026-12-07 |
+| Last update | 2026-12-13 |
 
 Spec decisions are in `docs/00_Product_Specification.md` §6.9.3. This file tracks what is still **open** or **assumed**, and the GitHub setup status.
 
@@ -197,6 +197,28 @@ Status: **waiting for M7 and M1 approval; must be approved before PR1 merges.**
 | Notice | The student sees the fallback on the add-to-calendar partial and on the reminder settings card. A student on the default rules never sees it | M8 |
 | New function | `calendar.service.reminder_fallbacks` (read only, no Google call); `tests/contract/signatures.txt` has one new line, M1 must approve | M1, M7 |
 | Not changed | `app/contracts/*`, `DEFAULT_RULES`, the settings form validation. Existing events pick up the change at the next `reconcile` (the content hash changes) | M1 |
+
+## Change emails (recorded on 2026-12-13)
+
+| Topic | Decision | Affects |
+|---|---|---|
+| Reason | Students who open the web only to look for activities can miss a change to a planned one | Team |
+| Scope | Email is added beside the in-app notification for significant changes and cancellations. Reminders stay in-app only | M4, M8 |
+| Rules | `planned`/`registered` users with a verified address; only if unread after 10 minutes; one email per activity for pending changes; 60 per 24 hours; 24-hour maximum age; no backlog; opt-out on the Account page, on by default; feature off by default | M1, M4 |
+| Design | State in four columns of `notifications` (no separate queue table); a job every minute; the tracker is unchanged and `app/jobs.py` supplies the "still planned" check | M1, M4 |
+| Scope widening | M1 also edited `app/models/notifications.py`, `app/modules/notifications/`, `data/config/notification_email.yaml`, the privacy page, `tests/contract/signatures.txt` and docs | M4 to review |
+| Delivery | SMTP cannot guarantee exactly one copy: a crash or lost connection after acceptance can send twice. Temporary failures get 3 attempts | M1 |
+| Contracts, schema | No contract change. Migration `0011` | M1 |
+
+Open items:
+
+| Question | Owner | Status |
+|---|---|---|
+| The spec, `AGENTS.md` and the architecture overview still describe in-app notifications and reminders only | M1 | Follow-up edit |
+| The privacy page says the app cannot create or change Google Calendar events, but calendar auto-sync (Plan 6) does | M7, M1 | Open; raise before release |
+| Which SMTP code Resend returns at the daily quota (a 5xx would close emails instead of retrying) | M1 | Check Resend docs before switch-on |
+| The daily cap counts change emails only; account mail shares Resend's 100 per day | M1 | Watch after switch-on |
+| Email links to `/account`; check that a signed-out reader returns there after login (`/account` is not in the 1.3.2 `safe_next` list) | M1 | Check in the smoke test |
 
 ## GitHub setup (repository `1am1am/Agentic-Virtual-Assistant`)
 

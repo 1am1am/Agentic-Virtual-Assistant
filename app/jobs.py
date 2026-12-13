@@ -1,6 +1,6 @@
 """APScheduler registry: every module's jobs are registered here and run once at start-up when required.
 
-Owner: M1 | Layer: edge | Status: partial (T1.4 part 2: scheduler lifespan, hourly ``drl.jobs.sweep_unevaluated`` and its start-up run; bug bash #12: start-up check of SECRET_KEY; bug bash #2: hourly ``verification.jobs.expire_tasks`` and its start-up run; T1.4 part 3: ``notifications.service.deliver_due_notifications`` every minute and at start-up (``startup=True``); ING-03: ``ingestion.jobs.refresh_source_links`` every 3 hours and at start-up; Plan 4B: ``ingestion.jobs.process_ingest_queue`` every ``facebook_queue.interval_minutes``; the jobs of calendar and recommendation are added when their owners implement them)
+Owner: M1 | Layer: edge | Status: partial (T1.4 part 2: scheduler lifespan, hourly ``drl.jobs.sweep_unevaluated`` and its start-up run; bug bash #12: start-up check of SECRET_KEY; bug bash #2: hourly ``verification.jobs.expire_tasks`` and its start-up run; T1.4 part 3: ``notifications.service.deliver_due_notifications`` every minute and at start-up (``startup=True``); ING-03: ``ingestion.jobs.refresh_source_links`` every 3 hours and at start-up; Plan 4B: ``ingestion.jobs.process_ingest_queue`` every ``facebook_queue.interval_minutes``; change emails: ``notifications.jobs.send_change_emails`` every minute, only when switched on; the jobs of calendar and recommendation are added when their owners implement them)
 Composition root / edge code.
 Module doc: docs/modules/M01_Platform_and_LLM_Gateway.md
 
@@ -34,6 +34,7 @@ from fastapi import FastAPI
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
+from app.contracts.enums import ParticipationStatus
 from app.contracts.notifications import NotificationDTO
 from app.core import timeutil
 from app.core.accounts import purge_expired_auth_state
@@ -44,6 +45,7 @@ from app.modules.catalog import service as catalog_service
 from app.modules.discord import jobs as discord_jobs
 from app.modules.drl import jobs as drl_jobs
 from app.modules.ingestion import jobs as ingestion_jobs
+from app.modules.notifications import jobs as notification_jobs
 from app.modules.notifications import service as notifications_service
 from app.modules.tracker import service as tracker_service
 from app.modules.verification import jobs as verification_jobs
@@ -58,6 +60,7 @@ CALENDAR_PUSH_JOB_ID = "calendar-push-events"
 VERIFICATION_EXPIRE_JOB_ID = "verification-expire-tasks"
 NOTIFICATIONS_DELIVER_JOB_ID = "notifications-deliver-due"
 INGEST_QUEUE_JOB_ID = "process-ingest-queue"
+CHANGE_EMAIL_JOB_ID = "notifications-change-emails"
 
 
 def check_startup_config(settings: Settings) -> None:
@@ -124,6 +127,22 @@ def run_deliver_notifications(*, startup: bool = False) -> bool:
         NOTIFICATIONS_DELIVER_JOB_ID,
         lambda: notifications_service.deliver_due_notifications(
             timeutil.now(), startup=startup, reminder_expiry=_resolve_reminder_expiry
+        ),
+    )
+
+
+def _still_planned(db: Session, user_id: UUID, activity_id: UUID) -> bool:
+    """Same recipient rule as the change notification: the activity is planned or registered."""
+    statuses = [ParticipationStatus.PLANNED, ParticipationStatus.REGISTERED]
+    return user_id in tracker_service.list_tracker_user_ids(db, activity_id, statuses)
+
+
+def run_change_emails(settings: Settings) -> bool:
+    """[background] Email unread activity changes (every minute, only when switched on)."""
+    return _run_safely(
+        CHANGE_EMAIL_JOB_ID,
+        lambda: notification_jobs.send_change_emails(
+            timeutil.now(), settings=settings, still_planned=_still_planned
         ),
     )
 
@@ -265,6 +284,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             "interval",
             seconds=10,
             id="discord-dispatch",
+            max_instances=1,
+            coalesce=True,
+        )
+    change_emails = notification_jobs.enabled(settings)
+    logger.info("change emails: %s", "on" if change_emails else "off")
+    if change_emails:
+        scheduler.add_job(
+            run_change_emails,
+            "interval",
+            args=[settings],
+            minutes=1,
+            id=CHANGE_EMAIL_JOB_ID,
             max_instances=1,
             coalesce=True,
         )
