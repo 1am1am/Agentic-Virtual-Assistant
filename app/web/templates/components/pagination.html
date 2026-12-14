@@ -52,7 +52,7 @@
       {%- if current > 1 -%}
         <a class="pagination-step pagination-prev" href="{{ prefix }}{{ current - 1 }}{{ frag }}" rel="prev" aria-label="{{ prev_sr }}"{% if hx_target %} hx-get="{{ prefix }}{{ current - 1 }}" hx-target="{{ hx_target }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}><span aria-hidden="true">‹</span><span class="visually-hidden">{{ prev_sr }}</span></a>
       {%- else -%}
-        <span class="pagination-step pagination-prev is-disabled" aria-disabled="true" aria-label="{{ prev_sr }}"><span aria-hidden="true">‹</span></span>
+        <span class="pagination-step pagination-prev is-disabled" aria-disabled="true" aria-label="Trang trước"><span aria-hidden="true">‹</span></span>
       {%- endif -%}
     </li>
     {%- if pages <= 3 -%}
@@ -93,7 +93,7 @@
       {%- if current < pages -%}
         <a class="pagination-step pagination-next" href="{{ prefix }}{{ current + 1 }}{{ frag }}" rel="next" aria-label="{{ next_sr }}"{% if hx_target %} hx-get="{{ prefix }}{{ current + 1 }}" hx-target="{{ hx_target }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}><span aria-hidden="true">›</span><span class="visually-hidden">{{ next_sr }}</span></a>
       {%- else -%}
-        <span class="pagination-step pagination-next is-disabled" aria-disabled="true" aria-label="{{ next_sr }}"><span aria-hidden="true">›</span></span>
+        <span class="pagination-step pagination-next is-disabled" aria-disabled="true" aria-label="Trang sau"><span aria-hidden="true">›</span></span>
       {%- endif -%}
     </li>
   </ul>

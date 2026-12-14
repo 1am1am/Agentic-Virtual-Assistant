@@ -947,6 +947,8 @@ def test_public_search_caps_page_size_and_uses_compact_jump_pager_over_three_pag
 
     real_app = FastAPI()
     real_app.include_router(catalog_web.public_router)
+    real_app.dependency_overrides[catalog_web.get_db] = lambda: None
+    real_app.dependency_overrides[catalog_web.optional_user] = lambda: None
     real_client = TestClient(real_app)
     too_big = real_client.get("/activities?page_size=51")
     assert too_big.status_code == 422
