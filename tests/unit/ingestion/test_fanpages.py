@@ -168,3 +168,39 @@ def test_a_directory_in_place_of_the_file_is_reported_not_a_crash(tmp_path: Path
     with pytest.raises(ValidationError) as caught:
         add_fanpage(path, "https://www.facebook.com/osa.hcmus")
     assert caught.value.message_vi == fanpages.UNREADABLE_VI
+
+
+# --- display names (2026-12-14) ----------------------------------------------------------------
+
+
+def test_a_display_name_is_saved_beside_the_crawler_file_and_can_be_cleared(pages: Path) -> None:
+    fanpages.set_name(pages, "facebook.com/osa.hcmus/", "  Phòng Công tác   Sinh viên ")
+    names_path = fanpages.names_file(pages)
+    assert names_path == pages.with_name("fanpage-names.json")
+    assert fanpages.read_names(names_path) == {"osa.hcmus": "Phòng Công tác Sinh viên"}
+    assert pages.read_text(encoding="utf-8").endswith("https://www.facebook.com/osa.hcmus\n")
+    fanpages.set_name(pages, "https://www.facebook.com/osa.hcmus", "   ")
+    assert fanpages.read_names(names_path) == {}
+
+
+def test_a_name_needs_a_listed_page_and_at_most_80_characters(pages: Path) -> None:
+    with pytest.raises(ValidationError) as caught:
+        fanpages.set_name(pages, "https://www.facebook.com/lib.hcmus", "Thư viện")
+    assert caught.value.message_vi == NOT_FOUND_VI
+    with pytest.raises(ValidationError) as caught:
+        fanpages.set_name(pages, "https://www.facebook.com/osa.hcmus", "x" * 81)
+    assert caught.value.message_vi == fanpages.NAME_TOO_LONG_VI
+
+
+def test_a_profile_page_is_named_by_its_number(tmp_path: Path) -> None:
+    path = tmp_path / "pages.txt"
+    path.write_text("https://www.facebook.com/profile.php?id=61583699079021\n", encoding="utf-8")
+    fanpages.set_name(path, "https://www.facebook.com/profile.php?id=61583699079021", "CLB AI")
+    assert fanpages.read_names(fanpages.names_file(path)) == {"61583699079021": "CLB AI"}
+
+
+def test_a_broken_names_file_gives_no_names(tmp_path: Path) -> None:
+    broken = tmp_path / "fanpage-names.json"
+    broken.write_text("{not json", encoding="utf-8")
+    assert fanpages.read_names(broken) == {}
+    assert fanpages.read_names(tmp_path / "missing.json") == {}

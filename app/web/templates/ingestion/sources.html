@@ -38,13 +38,58 @@
   </header>
 
   {% set channel = channel|default("web") %}
-  <nav class="source-channels cq-section-tabs" aria-label="Loại nguồn">
-    <a href="/sources" class="source-channel{% if channel == 'web' %} is-active{% endif %}"{% if channel == 'web' %} aria-current="page"{% endif %}>Trang web</a>
-    <a href="/sources?tab=facebook" class="source-channel{% if channel == 'facebook' %} is-active{% endif %}"{% if channel == 'facebook' %} aria-current="page"{% endif %}>Facebook ({{ facebook_total|default(0) }})</a>
-  </nav>
+  {% set view = view|default("todo") %}
+  {# Classify each link once so the tab counts and article lists agree.
+     Open (todo): nobody sent it, the app did not publish it and did not hide it (state.hidden).
+     Processed (done): its activity is published now (state.published), by the app or after an admin approved it.
+     Any other link (hidden, or sent and not approved yet) is not listed. #}
+  {% set groups = [] %}
+  {% set totals = namespace(todo=0, done=0) %}
+  {% for snap in snapshots %}
+    {% set todo, done = [], [] %}
+    {% for link in snap.links %}
+      {% set state = states.get(link.url) %}
+      {% if state and state.published %}
+        {% set _ = done.append(link) %}
+      {% elif not (state and (state.kind in ("auto_published", "sent") or state.hidden)) %}
+        {% set _ = todo.append(link) %}
+      {% endif %}
+    {% endfor %}
+    {% set totals.todo = totals.todo + todo|length %}
+    {% set totals.done = totals.done + done|length %}
+    {% set _ = groups.append((snap, todo, done)) %}
+  {% endfor %}
+
+  {# One tab row: the two web tabs, then Facebook right next to them (2026-12-14). On the web tab
+     with sources the web tabs are buttons (instant filter); elsewhere every tab is a link. #}
+  {% set web_buttons = channel == "web" and snapshots %}
+  <div class="source-toolbar">
+    <div class="source-tabs cq-section-tabs" role="group" aria-label="Lọc nguồn và trạng thái bài viết">
+      {% if web_buttons %}
+        <button type="button" class="source-tab{% if view == 'todo' %} is-active{% endif %}" data-source-tab="todo" aria-pressed="{{ 'true' if view == 'todo' else 'false' }}"><span>Chưa xử lý</span> (<span data-count>{{ totals.todo }}</span>)</button>
+        <button type="button" class="source-tab{% if view == 'done' %} is-active{% endif %}" data-source-tab="done" aria-pressed="{{ 'true' if view == 'done' else 'false' }}"><span>Đã xử lý</span> (<span data-count>{{ totals.done }}</span>)</button>
+      {% else %}
+        <a class="source-tab source-tab--link{% if channel == 'web' and view == 'todo' %} is-active{% endif %}" href="/sources"{% if channel == 'web' and view == 'todo' %} aria-current="page"{% endif %}><span>Chưa xử lý</span> ({{ totals.todo }})</a>
+        <a class="source-tab source-tab--link{% if channel == 'web' and view == 'done' %} is-active{% endif %}" href="/sources?view=done"{% if channel == 'web' and view == 'done' %} aria-current="page"{% endif %}><span>Đã xử lý</span> ({{ totals.done }})</a>
+      {% endif %}
+      <a class="source-tab source-tab--link{% if channel == 'facebook' %} is-active{% endif %}" href="/sources?tab=facebook"{% if channel == 'facebook' %} aria-current="page"{% endif %}><span>Facebook</span> ({{ facebook_total|default(0) }})</a>
+    </div>
+    {% if web_buttons %}
+      <details class="source-tools">
+        <summary><span>Tìm và lọc bài viết</span></summary>
+        <div class="source-filter-controls">
+          <input id="sources-search-input" type="search" placeholder="Tìm theo tiêu đề" aria-label="Tìm theo tiêu đề">
+          <label class="source-filter-check"><input id="sources-hide-lists" type="checkbox">Ẩn thông báo “Danh sách...”</label>
+          <a href="/submit">Gửi thông báo thủ công</a>
+        </div>
+      </details>
+    {% endif %}
+  </div>
+  {% if web_buttons %}<p id="sources-filter-status" class="cq-muted" role="status"></p>{% endif %}
 
   {% if channel == "facebook" %}
     {% set fb_groups = facebook_groups|default([]) %}
+    {% set fb_names = facebook_names|default({}) %}
     {% if not fb_groups %}
       <section class="empty-state source-empty-card" aria-live="polite">
         <span class="source-tray__icon">{{ icon("clock") }}</span>
@@ -58,7 +103,7 @@
         <div class="cq-tray__head">
           <div class="source-tray__title-wrap">
             <div>
-              <h2 id="{{ fb_code }}">{{ page_id or "Trang Facebook" }}</h2>
+              <h2 id="{{ fb_code }}">{{ fb_names.get(page_id or "") or page_id or "Trang Facebook" }}</h2>
               <p class="source-tray__checked">Bài mới nhất <time datetime="{{ items[0].received_at.isoformat() }}">{{ (items[0].received_at|vn_datetime).split(', ', 1)[-1] }}</time></p>
             </div>
           </div>
@@ -80,9 +125,19 @@
         </ul>
       </section>
     {% endfor %}
+    {% set page_count = facebook_page_count|default(1) %}
+    {% set current = facebook_page|default(1) %}
+    {% if page_count > 1 %}
+      <nav class="source-pager" aria-label="Trang danh sách fanpage">
+        {% if current > 1 %}<a href="/sources?tab=facebook&amp;page={{ current - 1 }}" rel="prev">‹ Trước</a>{% endif %}
+        {% for n in range(1, page_count + 1) %}
+          {% if n == current %}<span aria-current="page">{{ n }}</span>{% else %}<a href="/sources?tab=facebook&amp;page={{ n }}">{{ n }}</a>{% endif %}
+        {% endfor %}
+        {% if current < page_count %}<a href="/sources?tab=facebook&amp;page={{ current + 1 }}" rel="next">Sau ›</a>{% endif %}
+      </nav>
+    {% endif %}
   {% else %}
 
-  {% set groups = [] %}
   {% if not snapshots %}
     <section class="empty-state source-empty-card" aria-live="polite">
       <span class="source-tray__icon">{{ icon("clock") }}</span>
@@ -90,41 +145,6 @@
       <p>Chưa đọc được trang nguồn nào. Danh sách sẽ có sau lần kiểm tra đầu tiên.</p>
       <a href="/submit" role="button" class="outline">Gửi thông báo thủ công</a>
     </section>
-  {% else %}
-    {# Classify each link once so the tab counts and article lists agree.
-       Open (todo): nobody sent it, the app did not publish it and did not hide it (state.hidden).
-       Processed (done): its activity is published now (state.published), by the app or after an admin approved it.
-       Any other link (hidden, or sent and not approved yet) is not listed. #}
-    {% set totals = namespace(todo=0, done=0) %}
-    {% for snap in snapshots %}
-      {% set todo, done = [], [] %}
-      {% for link in snap.links %}
-        {% set state = states.get(link.url) %}
-        {% if state and state.published %}
-          {% set _ = done.append(link) %}
-        {% elif not (state and (state.kind in ("auto_published", "sent") or state.hidden)) %}
-          {% set _ = todo.append(link) %}
-        {% endif %}
-      {% endfor %}
-      {% set totals.todo = totals.todo + todo|length %}
-      {% set totals.done = totals.done + done|length %}
-      {% set _ = groups.append((snap, todo, done)) %}
-    {% endfor %}
-    <div class="source-toolbar">
-      <div class="source-tabs cq-section-tabs" role="group" aria-label="Lọc theo trạng thái bài viết">
-        <button type="button" class="source-tab is-active" data-source-tab="todo" aria-pressed="true"><span>Chưa xử lý</span> (<span data-count>{{ totals.todo }}</span>)</button>
-        <button type="button" class="source-tab" data-source-tab="done" aria-pressed="false"><span>Đã xử lý</span> (<span data-count>{{ totals.done }}</span>)</button>
-      </div>
-      <details class="source-tools">
-        <summary><span>Tìm và lọc bài viết</span></summary>
-        <div class="source-filter-controls">
-          <input id="sources-search-input" type="search" placeholder="Tìm theo tiêu đề" aria-label="Tìm theo tiêu đề">
-          <label class="source-filter-check"><input id="sources-hide-lists" type="checkbox">Ẩn thông báo “Danh sách...”</label>
-          <a href="/submit">Gửi thông báo thủ công</a>
-        </div>
-      </details>
-    </div>
-    <p id="sources-filter-status" class="cq-muted" role="status"></p>
   {% endif %}
 
   {% for snap, todo, done in groups %}
@@ -194,7 +214,8 @@
   var filterStatus = document.getElementById('sources-filter-status');
   var tabButtons = Array.prototype.slice.call(document.querySelectorAll('[data-source-tab]'));
   if (!tabButtons.length) return;
-  var activeTab = 'todo';
+  var pressed = tabButtons.filter(function (b) { return b.getAttribute('aria-pressed') === 'true'; })[0];
+  var activeTab = pressed ? pressed.dataset.sourceTab : 'todo';
   var pageSize = 6;
   var trays = Array.from(document.querySelectorAll('.source-tray'), function (tray) {
     var more = tray.querySelector('.source-more-btn');

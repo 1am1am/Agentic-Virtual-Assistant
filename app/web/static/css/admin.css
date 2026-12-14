@@ -1005,6 +1005,10 @@
 .cq-admin-fanpages__list li a { flex: 1 1 auto; overflow-wrap: anywhere; }
 .cq-admin-fanpages__list form { margin: 0; }
 .cq-admin-fanpages__list button { inline-size: auto; margin: 0; padding-block: .25rem; }
+.cq-admin-fanpages__page { display: flex; flex: 1 1 14rem; flex-wrap: wrap; align-items: baseline; gap: var(--cq-s1) var(--cq-s3); min-inline-size: 0; }
+.cq-admin-fanpages__page strong { flex-basis: 100%; }
+.cq-admin-fanpages__name { display: flex; flex: 1 1 20rem; gap: var(--cq-s2); }
+.cq-admin-fanpages__name input[name="name"] { flex: 1 1 12rem; margin: 0; }
 
 /* Position relative to the toolbar instead of the narrow disclosure label. */
 .cq-admin-toolbar .cq-admin-search { position: static; }
