@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -65,13 +66,19 @@ def render(
     states: dict[str, LinkState] | None = None,
     *,
     auto_publish: bool = True,
+    channel: str = "web",
+    facebook_groups: list[tuple[str | None, list[SimpleNamespace]]] | None = None,
 ) -> str:
     """Render the page like the route does; `show_regulation_footer=False` skips the database."""
+    groups = facebook_groups or []
     return templates.env.get_template("ingestion/sources.html").render(
         snapshots=snapshots,
         states=states or {},
         run_hours_vi="7:00, 13:00 và 19:00",
         auto_publish=auto_publish,
+        channel=channel,
+        facebook_groups=groups,
+        facebook_total=sum(len(items) for _, items in groups),
         is_authenticated=True,
         csrf_token=TOKEN,
         csrf_field_name="csrf_token",
@@ -338,3 +345,59 @@ def test_a_hidden_link_has_no_card_and_is_not_listed() -> None:
     assert page.select_one("ul.source-done") is None
     assert SKIPPED_URL not in html
     assert "Đã ẩn" not in html
+
+
+# --- Web / Facebook tabs (2026-12-14) --------------------------------------------------------------
+
+FB_ACTIVITY_ID = UUID("77777777-8888-9999-aaaa-bbbbbbbbbbbb")
+FB_POST = "https://www.facebook.com/osa.hcmus/posts/123"
+
+
+def fb_item(title: str = "Tập huấn AI cho sinh viên") -> SimpleNamespace:
+    activity = SimpleNamespace(id=FB_ACTIVITY_ID, title=title, start_at=CHECKED_AT)
+    return SimpleNamespace(
+        activity=activity, page_id="osa.hcmus", post_url=FB_POST, received_at=CHECKED_AT
+    )
+
+
+def test_the_page_has_a_web_tab_and_a_facebook_tab_with_its_count() -> None:
+    page = soup(
+        render(
+            [snapshot(SourceLink(OPEN_URL, "Hội thảo AI ngày 3/12"))],
+            facebook_groups=[("osa.hcmus", [fb_item()])],
+        )
+    )
+    tabs = page.select("nav.source-channels a")
+    assert [(a["href"], a.get_text(strip=True)) for a in tabs] == [
+        ("/sources", "Trang web"),
+        ("/sources?tab=facebook", "Facebook (1)"),
+    ]
+    assert tabs[0].get("aria-current") == "page" and tabs[1].get("aria-current") is None
+    # The web tab is unchanged: its cards, no Facebook list.
+    assert cards(page) and page.select_one(".source-facebook-list") is None
+
+
+def test_the_facebook_tab_lists_published_activities_by_fanpage() -> None:
+    page = soup(
+        render(
+            [snapshot(SourceLink(OPEN_URL, "Hội thảo AI ngày 3/12"))],
+            channel="facebook",
+            facebook_groups=[("osa.hcmus", [fb_item()])],
+        )
+    )
+    assert page.select("nav.source-channels a")[1].get("aria-current") == "page"
+    assert cards(page) == [] and page.select_one('form[action="/submit/url"]') is None
+    tray = page.select_one("section.source-tray--facebook")
+    assert tray is not None and tray.find("h2").get_text(strip=True) == "osa.hcmus"
+    assert tray["aria-labelledby"] == tray.find("h2")["id"]
+    (row,) = tray.select("ul.source-facebook-list > li")
+    assert row.select_one("h3 a")["href"] == f"/activities/{FB_ACTIVITY_ID}"
+    original = row.select_one(f'a[href="{FB_POST}"]')
+    assert original is not None and original["rel"] == ["noopener", "noreferrer"]
+    assert "Thứ Năm, 26/11/2026 · 10:00" in row.get_text(" ", strip=True)
+
+
+def test_an_empty_facebook_tab_says_so() -> None:
+    html = render([], channel="facebook")
+    assert "Chưa có hoạt động từ Facebook" in html
+    assert "Facebook (0)" in html

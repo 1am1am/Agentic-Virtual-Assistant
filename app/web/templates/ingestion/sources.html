@@ -37,6 +37,51 @@
     <span class="visually-hidden">Thông báo mới từ trang của Trường và Khoa. Cập nhật nguồn lúc {{ run_hours_vi }} hằng ngày.{% if auto_publish %} CampusQuest tự đăng các bài có đủ thông tin về hoạt động.{% endif %}</span>
   </header>
 
+  {% set channel = channel|default("web") %}
+  <nav class="source-channels cq-section-tabs" aria-label="Loại nguồn">
+    <a href="/sources" class="source-channel{% if channel == 'web' %} is-active{% endif %}"{% if channel == 'web' %} aria-current="page"{% endif %}>Trang web</a>
+    <a href="/sources?tab=facebook" class="source-channel{% if channel == 'facebook' %} is-active{% endif %}"{% if channel == 'facebook' %} aria-current="page"{% endif %}>Facebook ({{ facebook_total|default(0) }})</a>
+  </nav>
+
+  {% if channel == "facebook" %}
+    {% set fb_groups = facebook_groups|default([]) %}
+    {% if not fb_groups %}
+      <section class="empty-state source-empty-card" aria-live="polite">
+        <span class="source-tray__icon">{{ icon("clock") }}</span>
+        <h2>Chưa có hoạt động từ Facebook</h2>
+        <p>Hoạt động từ fanpage của Trường, Khoa và Đoàn – Hội sẽ hiện ở đây sau khi được đăng.</p>
+      </section>
+    {% endif %}
+    {% for page_id, items in fb_groups %}
+      {% set fb_code = "fb-" ~ loop.index %}
+      <section class="cq-tray source-tray source-tray--facebook" aria-labelledby="{{ fb_code }}">
+        <div class="cq-tray__head">
+          <div class="source-tray__title-wrap">
+            <div>
+              <h2 id="{{ fb_code }}">{{ page_id or "Trang Facebook" }}</h2>
+              <p class="source-tray__checked">Bài mới nhất <time datetime="{{ items[0].received_at.isoformat() }}">{{ (items[0].received_at|vn_datetime).split(', ', 1)[-1] }}</time></p>
+            </div>
+          </div>
+          <div class="source-tray__status">
+            <span class="source-state">{{ items|length }} hoạt động</span>
+            {% if page_id %}<a href="https://www.facebook.com/{{ page_id }}" target="_blank" rel="noopener noreferrer" class="source-tray__ext">Mở trang <img src="/static/img/operations/external.svg" alt=""></a>{% endif %}
+          </div>
+        </div>
+        <ul class="source-done source-facebook-list">
+          {% for item in items %}
+            <li class="source-card source-card--done">
+              <div class="source-card__body">
+                <h3 class="source-card__title"><a href="/activities/{{ item.activity.id }}">{{ item.activity.title }}</a></h3>
+                <p class="source-card__meta">{{ item.activity.start_at|vn_datetime if item.activity.start_at else "Chưa rõ thời gian" }}</p>
+              </div>
+              {% if item.post_url %}<a class="source-tray__ext" href="{{ item.post_url }}" target="_blank" rel="noopener noreferrer">Bài gốc <img src="/static/img/operations/external.svg" alt=""></a>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+  {% else %}
+
   {% set groups = [] %}
   {% if not snapshots %}
     <section class="empty-state source-empty-card" aria-live="polite">
@@ -138,6 +183,7 @@
       {% endif %}
     </section>
   {% endfor %}
+  {% endif %}
 
 </main>
 
