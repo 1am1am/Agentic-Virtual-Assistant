@@ -55,11 +55,5 @@
 </main>
 <script>
   if (location.hash === "#busy-slots") document.getElementById("profile-schedule").open = true;
-  document.querySelectorAll(".cq-profile-choice details").forEach(group => {
-    group.addEventListener("change", () => {
-      const selected = Array.from(group.querySelectorAll("input:checked"), input => input.labels[0].textContent.trim());
-      group.querySelector("summary").textContent = selected.join(", ") || "— Chưa chọn —";
-    });
-  });
 </script>
 {% endblock %}

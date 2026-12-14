@@ -171,6 +171,7 @@ details[open] > .cq-tracker-summary .cq-personal-chevron {
 }
 
 .cq-profile-choice details {
+  position: relative;
   margin: 0;
   border: 1px solid var(--cq-rule);
   border-radius: var(--cq-radius);
@@ -187,12 +188,48 @@ details[open] > .cq-tracker-summary .cq-personal-chevron {
   cursor: pointer;
 }
 
-.cq-profile-choice fieldset {
+.cq-profile-choice details[open] > summary { margin-block-end: 0; }
+.cq-profile-choice summary > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cq-profile-choice summary::after { flex-shrink: 0; }
+.cq-profile-choice details[open] { border-color: var(--cq-action); }
+.cq-profile-choice details > fieldset {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: -1px;
+  inline-size: calc(100% + 2px);
+  inset-block-start: calc(100% + var(--cq-s1));
+  min-inline-size: 0;
+  max-block-size: min(18rem, 42dvh);
+  overflow-y: auto;
   margin: 0;
-  padding: var(--cq-s2) var(--cq-s3) var(--cq-s3);
-  border-block-start: 1px solid var(--cq-rule);
+  padding: var(--cq-s1);
+  border: 1px solid var(--cq-rule);
+  border-radius: var(--cq-radius);
+  background: var(--cq-surface);
+  box-shadow: var(--cq-shadow-menu);
   display: grid;
-  gap: var(--cq-s1);
+}
+.cq-profile-choice details.is-above > fieldset {
+  inset-block-start: auto;
+  inset-block-end: calc(100% + var(--cq-s1));
+}
+.cq-profile-choice fieldset label {
+  display: flex;
+  inline-size: 100%;
+  align-items: center;
+  min-block-size: var(--cq-tap);
+  padding-inline: var(--cq-s2);
+  margin: 0;
+  border-radius: var(--cq-radius);
+  cursor: pointer;
+}
+.cq-profile-choice fieldset label:is(:hover, :focus-within) {
+  background: var(--cq-mint);
 }
 
 .cq-onboarding--profile {
