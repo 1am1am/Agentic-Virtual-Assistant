@@ -8,3 +8,6 @@ proxies.txt
 fanpage.png
 # Danh sach fanpage tren VPS (admin sua tren /admin/crawler)
 docker-data/pages.txt
+# Ten hien thi cua fanpage (admin dat tren /admin/crawler)
+fanpage-names.json
+docker-data/fanpage-names.json

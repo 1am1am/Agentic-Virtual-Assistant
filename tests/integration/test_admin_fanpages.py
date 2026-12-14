@@ -97,3 +97,34 @@ def test_students_and_forms_without_a_token_change_nothing(
     )
     assert no_token.status_code in (403, 422)
     assert pages.read_text(encoding="utf-8") == before
+
+
+def test_an_admin_names_a_fanpage_and_students_see_the_name(
+    pages: Path, make_user: Callable[..., object], login_as: Callable[[str], TestClient]
+) -> None:
+    make_user(ADMIN, role="admin")
+    admin = login_as(ADMIN)
+    saved = admin.post(
+        "/admin/crawler/pages/name",
+        data={
+            "csrf_token": _token(admin),
+            "url": "https://www.facebook.com/osa.hcmus",
+            "name": "Phòng Công tác Sinh viên",
+        },
+    )
+    assert saved.status_code == 303
+    assert saved.headers["location"] == "/admin/crawler?saved=named#fanpages"
+    assert fanpages.read_names(fanpages.names_file(pages)) == {
+        "osa.hcmus": "Phòng Công tác Sinh viên"
+    }
+    page = admin.get("/admin/crawler").text
+    assert "Phòng Công tác Sinh viên" in page and 'action="/admin/crawler/pages/name"' in page
+    unknown = admin.post(
+        "/admin/crawler/pages/name",
+        data={
+            "csrf_token": _token(admin),
+            "url": "https://www.facebook.com/lib.hcmus",
+            "name": "X",
+        },
+    )
+    assert unknown.status_code == 422 and fanpages.NOT_FOUND_VI in unknown.text

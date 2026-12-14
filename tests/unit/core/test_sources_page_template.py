@@ -67,7 +67,11 @@ def render(
     *,
     auto_publish: bool = True,
     channel: str = "web",
+    view: str = "todo",
     facebook_groups: list[tuple[str | None, list[SimpleNamespace]]] | None = None,
+    facebook_names: dict[str, str] | None = None,
+    facebook_page: int = 1,
+    facebook_page_count: int = 1,
 ) -> str:
     """Render the page like the route does; `show_regulation_footer=False` skips the database."""
     groups = facebook_groups or []
@@ -77,8 +81,12 @@ def render(
         run_hours_vi="7:00, 13:00 và 19:00",
         auto_publish=auto_publish,
         channel=channel,
+        view=view,
         facebook_groups=groups,
         facebook_total=sum(len(items) for _, items in groups),
+        facebook_names=facebook_names or {},
+        facebook_page=facebook_page,
+        facebook_page_count=facebook_page_count,
         is_authenticated=True,
         csrf_token=TOKEN,
         csrf_field_name="csrf_token",
@@ -360,21 +368,53 @@ def fb_item(title: str = "Tập huấn AI cho sinh viên") -> SimpleNamespace:
     )
 
 
-def test_the_page_has_a_web_tab_and_a_facebook_tab_with_its_count() -> None:
+def tab_row(page: BeautifulSoup) -> list[tuple[str, str]]:
+    """(href or "button", text) of every tab in the one tab row."""
+    group = page.select_one(".source-tabs")
+    return [
+        (tab.get("href", "button"), " ".join(tab.get_text(" ", strip=True).split()))
+        for tab in group.select(":scope > :is(a, button)")
+    ]
+
+
+def test_facebook_is_a_tab_right_next_to_the_web_tabs() -> None:
     page = soup(
         render(
             [snapshot(SourceLink(OPEN_URL, "Hội thảo AI ngày 3/12"))],
             facebook_groups=[("osa.hcmus", [fb_item()])],
         )
     )
-    tabs = page.select("nav.source-channels a")
-    assert [(a["href"], a.get_text(strip=True)) for a in tabs] == [
-        ("/sources", "Trang web"),
+    assert tab_row(page) == [
+        ("button", "Chưa xử lý ( 1 )"),
+        ("button", "Đã xử lý ( 0 )"),
         ("/sources?tab=facebook", "Facebook (1)"),
     ]
-    assert tabs[0].get("aria-current") == "page" and tabs[1].get("aria-current") is None
+    assert page.select_one("nav.source-channels") is None  # no second row of tabs
     # The web tab is unchanged: its cards, no Facebook list.
     assert cards(page) and page.select_one(".source-facebook-list") is None
+
+
+def test_view_done_opens_on_the_processed_tab() -> None:
+    html = render([snapshot(SourceLink(OPEN_URL, "Hội thảo AI ngày 3/12"))], view="done")
+    pressed = [t["data-source-tab"] for t in soup(html).select('[aria-pressed="true"]')]
+    assert pressed == ["done"]
+
+
+def test_on_the_facebook_tab_the_web_tabs_are_links_back() -> None:
+    page = soup(
+        render(
+            [snapshot(SourceLink(OPEN_URL, "Hội thảo AI ngày 3/12"))],
+            channel="facebook",
+            facebook_groups=[("osa.hcmus", [fb_item()])],
+        )
+    )
+    assert tab_row(page) == [
+        ("/sources", "Chưa xử lý (1)"),
+        ("/sources?view=done", "Đã xử lý (0)"),
+        ("/sources?tab=facebook", "Facebook (1)"),
+    ]
+    assert page.select_one('.source-tabs a[aria-current="page"]')["href"] == "/sources?tab=facebook"
+    assert page.select_one("#sources-search-input") is None
 
 
 def test_the_facebook_tab_lists_published_activities_by_fanpage() -> None:
@@ -385,7 +425,6 @@ def test_the_facebook_tab_lists_published_activities_by_fanpage() -> None:
             facebook_groups=[("osa.hcmus", [fb_item()])],
         )
     )
-    assert page.select("nav.source-channels a")[1].get("aria-current") == "page"
     assert cards(page) == [] and page.select_one('form[action="/submit/url"]') is None
     tray = page.select_one("section.source-tray--facebook")
     assert tray is not None and tray.find("h2").get_text(strip=True) == "osa.hcmus"
@@ -397,7 +436,44 @@ def test_the_facebook_tab_lists_published_activities_by_fanpage() -> None:
     assert "Thứ Năm, 26/11/2026 · 10:00" in row.get_text(" ", strip=True)
 
 
+def test_a_fanpage_shows_the_name_an_admin_set() -> None:
+    page = soup(
+        render(
+            [],
+            channel="facebook",
+            facebook_groups=[("osa.hcmus", [fb_item()])],
+            facebook_names={"osa.hcmus": "Phòng Công tác Sinh viên"},
+        )
+    )
+    tray = page.select_one("section.source-tray--facebook")
+    assert tray.find("h2").get_text(strip=True) == "Phòng Công tác Sinh viên"
+    assert tray.select_one('a[href="https://www.facebook.com/osa.hcmus"]') is not None
+
+
+def test_the_facebook_tab_pages_through_fanpages() -> None:
+    page = soup(
+        render(
+            [],
+            channel="facebook",
+            facebook_groups=[("osa.hcmus", [fb_item()])],
+            facebook_page=2,
+            facebook_page_count=3,
+        )
+    )
+    pager = page.select_one("nav.source-pager")
+    assert pager is not None
+    assert [(a.get("href"), a.get_text(strip=True)) for a in pager.select("a")] == [
+        ("/sources?tab=facebook&page=1", "‹ Trước"),
+        ("/sources?tab=facebook&page=1", "1"),
+        ("/sources?tab=facebook&page=3", "3"),
+        ("/sources?tab=facebook&page=3", "Sau ›"),
+    ]
+    assert pager.select_one('[aria-current="page"]').get_text(strip=True) == "2"
+    one_page = soup(render([], channel="facebook", facebook_groups=[("osa.hcmus", [fb_item()])]))
+    assert one_page.select_one("nav.source-pager") is None
+
+
 def test_an_empty_facebook_tab_says_so() -> None:
     html = render([], channel="facebook")
     assert "Chưa có hoạt động từ Facebook" in html
-    assert "Facebook (0)" in html
+    assert "<span>Facebook</span> (0)" in html

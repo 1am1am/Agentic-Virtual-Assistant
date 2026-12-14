@@ -43,9 +43,9 @@
           <td><span class="cq-admin-cell-label">Bắt đầu </span>{{ item.activity.start_at | vn_datetime if item.activity.start_at else "Chưa rõ" }}</td>
           <td>
             {% if item.post_url %}
-            <a href="{{ item.post_url }}" rel="noopener noreferrer" target="_blank">{{ item.page_id or "Bài gốc" }}</a>
+            <a href="{{ item.post_url }}" rel="noopener noreferrer" target="_blank">{{ (fanpage_names|default({})).get(item.page_id or "") or item.page_id or "Bài gốc" }}</a>
             {% else %}
-            {{ item.page_id or "—" }}
+            {{ (fanpage_names|default({})).get(item.page_id or "") or item.page_id or "—" }}
             {% endif %}
           </td>
           <td><span class="cq-admin-cell-label">Nhận lúc </span>{{ item.received_at | vn_datetime }}</td>
@@ -107,10 +107,22 @@
       {% if fanpages %}
       <p class="cq-muted">{{ fanpages | length }} fanpage</p>
       <ul class="cq-admin-fanpages__list">
-        {% for page in fanpages %}
+        {% for page, page_id, display_name in fanpage_rows|default([]) %}
         <li>
-          <a href="{{ page.url }}" target="_blank" rel="noopener noreferrer">{{ page.url | replace("https://www.facebook.com/", "") }}</a>
-          {% if page.max_posts %}<span class="cq-muted">{{ page.max_posts }} bài mỗi lần</span>{% endif %}
+          <span class="cq-admin-fanpages__page">
+            {% if display_name %}<strong>{{ display_name }}</strong>{% endif %}
+            <a href="{{ page.url }}" target="_blank" rel="noopener noreferrer">{{ page.url | replace("https://www.facebook.com/", "") }}</a>
+            {% if page.max_posts %}<span class="cq-muted">{{ page.max_posts }} bài mỗi lần</span>{% endif %}
+          </span>
+          {% if page_id %}
+          <form method="post" action="/admin/crawler/pages/name" class="cq-admin-fanpages__name">
+            <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+            <input type="hidden" name="url" value="{{ page.url }}">
+            <label class="visually-hidden" for="fanpage-name-{{ loop.index }}">Tên hiển thị của {{ page_id }}</label>
+            <input id="fanpage-name-{{ loop.index }}" name="name" value="{{ display_name }}" maxlength="80" placeholder="Tên hiển thị, ví dụ Phòng Công tác Sinh viên">
+            <button type="submit" class="secondary outline">Lưu tên</button>
+          </form>
+          {% endif %}
           <form method="post" action="/admin/crawler/pages/remove">
             <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
             <input type="hidden" name="url" value="{{ page.url }}">

@@ -226,9 +226,23 @@ main.sources-page > header:first-child { margin: 0; }
   background: var(--cq-mint);
 }
 
-/* Web / Facebook tabs at the top of /sources (2026-12-14) */
-.source-channels { display: flex; gap: var(--cq-s2) var(--cq-s5); flex-wrap: wrap; margin-block-end: var(--cq-s4); border-block-end: 1px solid var(--cq-rule); }
-.source-channel { padding: var(--cq-s2) 0; border-block-end: 2px solid transparent; color: var(--cq-ink-2); font-weight: 600; text-decoration: none; }
-.source-channel:hover { color: var(--cq-ink); }
-.source-channel.is-active { color: var(--cq-action-deep); border-block-end-color: currentColor; }
+/* One tab row: "Chưa xử lý", "Đã xử lý", then "Facebook" (2026-12-14). A tab that changes page is
+   a link; it looks like the button tabs beside it. */
+.sources-page .source-tabs > a.source-tab {
+  display: inline-flex; align-items: center; min-block-size: var(--cq-tap);
+  color: var(--cq-ink-2); font-size: var(--cq-text-sm); font-weight: 500; white-space: nowrap;
+  text-decoration: none; font-variant-numeric: tabular-nums;
+}
+.sources-page .source-tabs > a.source-tab:hover { color: var(--cq-action); }
+.sources-page .source-tabs > a.source-tab[aria-current] {
+  color: var(--cq-action); font-weight: 600; box-shadow: inset 0 -2px 0 var(--cq-action);
+}
+/* Facebook tab: at most 10 fanpages per page */
+.source-pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--cq-s2); }
+.source-pager :is(a, span) {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-inline-size: var(--cq-tap); min-block-size: var(--cq-tap); padding-inline: var(--cq-s2);
+  border: 1px solid var(--cq-rule); border-radius: var(--cq-radius); text-decoration: none;
+}
+.source-pager span[aria-current] { background: var(--cq-action); border-color: var(--cq-action); color: var(--cq-action-ink); font-weight: 600; }
 .source-card__meta { margin: 2px 0 0; color: var(--cq-muted); font-size: var(--cq-text-sm); }

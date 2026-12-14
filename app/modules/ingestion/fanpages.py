@@ -14,6 +14,8 @@ file in place (same inode), so a single-file bind mount keeps seeing the new con
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import threading
 import urllib.parse
@@ -231,3 +233,81 @@ def add_fanpage(path: Path, url: str) -> None:
 def remove_fanpage(path: Path, url: str) -> None:
     """[file] Remove a fanpage from the crawler file (`ValidationError` when it is not there)."""
     _rewrite(path, lambda text: with_page_removed(text, url))
+
+
+# --- display names (admin sets them on /admin/crawler; 2026-12-14) ---------------------------------
+# A fanpage id ("osa.hcmus", "61583699079021") is what the crawler sends; it rarely matches the
+# page's real name, so an admin can set the name students see. The names live in a small JSON file
+# next to the crawler file (same mounted folder on the VPS); the crawler never reads it.
+
+NAMES_FILE_NAME = "fanpage-names.json"
+MAX_NAME_CHARS = 80
+NAME_TOO_LONG_VI = f"Tên hiển thị tối đa {MAX_NAME_CHARS} ký tự."
+
+
+def page_id_of(url: str) -> str:
+    """[pure] The id the crawler sends for a fanpage link (workers/facebook_crawler payload.py).
+
+    >>> page_id_of("https://www.facebook.com/osa.hcmus"), page_id_of(
+    ...     "https://www.facebook.com/profile.php?id=61583699079021")
+    ('osa.hcmus', '61583699079021')
+    """
+    parts = urllib.parse.urlsplit(normalize_page_url(url))
+    ids = urllib.parse.parse_qs(parts.query).get("id")
+    if ids:
+        return ids[0]
+    return parts.path.strip("/")
+
+
+def names_file(pages_path: Path) -> Path:
+    """The display-name file beside the crawler file."""
+    return pages_path.with_name(NAMES_FILE_NAME)
+
+
+def read_names(path: Path) -> dict[str, str]:
+    """[file] page id -> display name; a missing or unreadable file gives no names (never raises)."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): str(v) for k, v in raw.items() if isinstance(v, str) and v.strip()}
+
+
+def clean_name(name: str) -> str | None:
+    """[pure] The trimmed display name, None to clear it, or `ValidationError` when too long.
+
+    >>> clean_name("  Phòng Công tác Sinh viên  "), clean_name("   ")
+    ('Phòng Công tác Sinh viên', None)
+    """
+    value = " ".join((name or "").split())
+    if not value:
+        return None
+    if len(value) > MAX_NAME_CHARS:
+        raise ValidationError(NAME_TOO_LONG_VI)
+    return value
+
+
+def set_name(pages_path: Path, url: str, name: str) -> None:
+    """[file] Set (or clear, with an empty name) the display name of a listed fanpage."""
+    value = clean_name(name)
+    listed = read_fanpages(pages_path)
+    if listed.pages is None:
+        raise ValidationError(listed.problem_vi or NO_FILE_VI)
+    page_id = page_id_of(url)
+    if not any(_key(page.url) == _key(url) for page in listed.pages):
+        raise ValidationError(NOT_FOUND_VI)
+    path = names_file(pages_path)
+    with _lock:
+        names = read_names(path)
+        if value is None:
+            names.pop(page_id, None)
+        else:
+            names[page_id] = value
+        tmp = path.with_name(path.name + ".tmp")
+        try:
+            tmp.write_text(json.dumps(names, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError as exc:
+            raise ValidationError(UNREADABLE_VI) from exc

@@ -648,6 +648,8 @@ async def post_manual_activity_form(
 def get_sources_page(
     request: Request,
     tab: str = Query("web"),
+    view: str = Query("todo"),
+    page: int = Query(1),
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
@@ -660,9 +662,16 @@ def get_sources_page(
 
     Two tabs (2026-12-14): `?tab=web` (default) the school and faculty pages above; `?tab=facebook`
     the activities made from crawled Facebook posts that are published now, grouped by fanpage.
+    One tab row holds "Chưa xử lý", "Đã xử lý" (`?view=done`) and "Facebook". The Facebook tab
+    shows at most `FACEBOOK_PAGES_PER_PAGE` fanpages per page (`&page=2`, ...); a fanpage shows
+    the display name an admin set on /admin/crawler, else its id.
     """
     channel = "facebook" if tab == "facebook" else "web"
     facebook_groups = _published_facebook_groups(db)
+    page_count = max(1, -(-len(facebook_groups) // FACEBOOK_PAGES_PER_PAGE))
+    current_page = min(max(page, 1), page_count)
+    start = (current_page - 1) * FACEBOOK_PAGES_PER_PAGE
+    pages_path = _fanpages.pages_file(get_app_settings(request).crawler_pages_file)
     snapshots = latest_snapshots()
     urls = [link.url for snap in snapshots for link in snap.links]
     config = load_sources_config()
@@ -675,10 +684,17 @@ def get_sources_page(
             "run_hours_vi": run_hours_vi(config.run_at_hours),
             "auto_publish": config.auto_publish.enabled,
             "channel": channel,
-            "facebook_groups": facebook_groups,
+            "view": "done" if view == "done" else "todo",
+            "facebook_groups": facebook_groups[start : start + FACEBOOK_PAGES_PER_PAGE],
             "facebook_total": sum(len(items) for _, items in facebook_groups),
+            "facebook_names": _fanpages.read_names(_fanpages.names_file(pages_path)),
+            "facebook_page": current_page,
+            "facebook_page_count": page_count,
         },
     )
+
+
+FACEBOOK_PAGES_PER_PAGE = 10
 
 
 def _published_facebook_groups(
@@ -689,7 +705,7 @@ def _published_facebook_groups(
     Students see only what is published: pending, rejected or cancelled activities never appear.
     """
     groups: dict[str | None, list[ingestion_service.CrawledActivity]] = {}
-    for item in ingestion_service.list_crawled_activities(db, limit=100):
+    for item in ingestion_service.list_crawled_activities(db, limit=300):
         if item.activity.status == ActivityStatus.PUBLISHED:
             groups.setdefault(item.page_id, []).append(item)
     return list(groups.items())
@@ -779,6 +795,7 @@ async def ingest_facebook(request: Request) -> Response:
 _FANPAGE_SAVED_VI = {
     "added": "Đã thêm fanpage. Crawler sẽ đọc trang này từ lần chạy tiếp theo.",
     "removed": "Đã xóa fanpage. Crawler sẽ bỏ trang này từ lần chạy tiếp theo.",
+    "named": "Đã lưu tên hiển thị. Trang Nguồn thông báo dùng tên này ngay.",
 }
 
 
@@ -793,6 +810,14 @@ def _crawler_page(
 ) -> HTMLResponse:
     path = _fanpages.pages_file(get_app_settings(request).crawler_pages_file)
     listed = _fanpages.read_fanpages(path)
+    names = _fanpages.read_names(_fanpages.names_file(path))
+    rows = []
+    for fanpage in listed.pages or []:
+        try:
+            page_id = _fanpages.page_id_of(fanpage.url)
+        except ValidationError:
+            page_id = None
+        rows.append((fanpage, page_id, names.get(page_id or "", "")))
     return render_template(
         "admin/crawler.html",
         {
@@ -800,6 +825,8 @@ def _crawler_page(
             "current_user": user,
             "items": ingestion_service.list_crawled_activities(db, limit=100),
             "fanpages": listed.pages,
+            "fanpage_names": names,
+            "fanpage_rows": rows,
             "fanpage_problem_vi": listed.problem_vi,
             "fanpage_error_vi": error_vi,
             "fanpage_saved_vi": _FANPAGE_SAVED_VI.get(request.query_params.get("saved", "")),
@@ -854,3 +881,21 @@ def admin_remove_fanpage(
         msg = getattr(exc, "message_vi", str(exc))
         return _crawler_page(request, user, db, error_vi=msg, status_code=422)
     return RedirectResponse(url="/admin/crawler?saved=removed#fanpages", status_code=303)
+
+
+@admin_router.post("/admin/crawler/pages/name", response_class=HTMLResponse)
+def admin_name_fanpage(
+    request: Request,
+    url: str = Form(default=""),
+    name: str = Form(default=""),
+    user: CurrentUser = Depends(require_admin),
+    db: Session = Depends(get_db_dep),
+) -> Response:
+    """Set the display name students see for a fanpage (empty = show its id again)."""
+    path = _fanpages.pages_file(get_app_settings(request).crawler_pages_file)
+    try:
+        _fanpages.set_name(path, url, name)
+    except ValidationError as exc:
+        msg = getattr(exc, "message_vi", str(exc))
+        return _crawler_page(request, user, db, error_vi=msg, status_code=422)
+    return RedirectResponse(url="/admin/crawler?saved=named#fanpages", status_code=303)
