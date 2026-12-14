@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from app.contracts.common import CurrentUser
 from app.contracts.drl import CategoryDTO, RegulationDTO
-from app.contracts.enums import ScoreSource, TermScope
+from app.contracts.enums import ScoreSource, ScoreStage, TermScope
 from app.contracts.events import UserContextChanged
 from app.core.deps import get_db, require_user
 from app.core.errors import NotFoundError, ValidationError
@@ -186,8 +186,31 @@ def test_set_target_validates_bounds_and_publishes_event(monkeypatch) -> None:
 def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
     reg = _make_regulation()
     uid, tid, eid = uuid4(), uuid4(), uuid4()
+    reported = scores.ScoreEntryDTO(
+        id=eid,
+        term_id=tid,
+        category_code="C3",
+        source_type=ScoreSource.SELF_REPORTED,
+        points=5.0,
+        points_max=None,
+        participation_id=None,
+        superseded=False,
+        note="Hiến máu",
+        stage=None,
+    )
+    planned = reported.model_copy(
+        update={
+            "id": uuid4(),
+            "source_type": ScoreSource.SYSTEM_ESTIMATED,
+            "stage": ScoreStage.PLANNED,
+            "points": 2.0,
+            "points_max": 4.0,
+            "note": "Ngày hội thể thao",
+        }
+    )
+    entries = [reported, planned]
     summary = scores.compute_score_summary(
-        user_id=uid, term_id=tid, regulation=reg, entries=[], target_total=85.0
+        user_id=uid, term_id=tid, regulation=reg, entries=entries, target_total=85.0
     )
 
     test_app = FastAPI()
@@ -199,24 +222,7 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
 
     monkeypatch.setattr(web, "_get_active_regulation", lambda _db: reg)
     monkeypatch.setattr(web, "get_score_summary", lambda _db, _u, _t: summary)
-    monkeypatch.setattr(
-        web,
-        "list_score_entries",
-        lambda _db, _u, _t: [
-            scores.ScoreEntryDTO(
-                id=eid,
-                term_id=tid,
-                category_code="C3",
-                source_type=ScoreSource.SELF_REPORTED,
-                points=5.0,
-                points_max=None,
-                participation_id=None,
-                superseded=False,
-                note="Hiến máu",
-                stage=None,
-            )
-        ],
-    )
+    monkeypatch.setattr(web, "list_score_entries", lambda _db, _u, _t: entries)
 
     client = TestClient(test_app)
 
@@ -232,9 +238,14 @@ def test_score_and_target_routes_render_and_trigger_htmx(monkeypatch) -> None:
     assert 'data-tier-col="current" class="is-tier-col-active"' in dash.text
     assert "Đã xác nhận" in dash.text
     assert "Tự nhập" in dash.text
-    assert "Tiềm năng" not in dash.text
+    assert ">Tiềm năng</option>" in dash.text
     assert "Điểm hiện có" not in dash.text
-    assert 'data-tier-col="potential"' not in dash.text
+    assert 'data-tier-col="potential"' in dash.text
+    assert 'value="expected" data-score="5"' in dash.text
+    assert 'value="potential" data-score="7–9"' in dash.text
+    assert 'data-in-expected="false" data-in-potential="true"' in " ".join(dash.text.split())
+    assert 'data-potential-label="7–9"' in dash.text
+    assert "Ước tính (Tiềm năng)" in dash.text
     assert ">Hiện có</option>" in dash.text
     assert ">Dự kiến</option>" in dash.text
     assert "Hoạt động CT-XH" in dash.text

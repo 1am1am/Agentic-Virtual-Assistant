@@ -1,151 +1,68 @@
-{# One participation with allowed actions | Owner: M8 | Conventions: docs/modules/Frontend_and_User_Interface.md | Status: implemented
-   Partial (swapped as a whole). Context: p (ParticipationDTO), activity (ActivityDTO | None), status_labels,
-   role_labels, error, show_add_to_calendar, evidence_items (EvidenceItem), upload_enabled.
-   Only the allowed transitions are shown (M08 §11). "Đã tham gia" ≠ "Đã xác nhận". #}
-{% from "components/conflict_badge.html" import conflict_badge %}
+{# Tracker card with inline actions | Owner: M8 #}
+{% from "components/icon.html" import nav_icon %}
 {% from "components/activity_card.html" import activity_card %}
-<div id="p-{{ p.id }}" class="cq-participation" data-participation-status="{{ p.status }}">
-  {% call activity_card(activity or p.activity, compact=true, show_cta=false, gallery=gallery|default(none),
-                        venue=activity.location_text if activity else none, show_bookmark=p.status == 'interested', participation=p, authed=true,
-                        csrf_token=csrf_token|default('')) %}
-  <details class="cq-plan-details"{% if error or details_open|default(false) %} open{% endif %}>
-    <summary><span class="cq-line">Xem thông tin chi tiết</span></summary>
-  {% if p.conflict.status in ("conflict", "partial") %}{{ conflict_badge(p.conflict) }}{% endif %}
-  <div class="cq-tracker-body">
-      {% if p.role != "participant" %}<p>Vai trò · {{ role_labels[p.role] }}</p>{% endif %}
-      {% if p.has_evidence %}<p>Có minh chứng</p>{% endif %}
-      {% if p.activity.status == "cancelled" %}<p><span class="badge badge-status-cancelled">Hoạt động đã bị hủy</span></p>{% endif %}
-  {% if error %}<p class="cq-error" role="alert">{{ error }}</p>{% endif %}
-  {% if p.note %}<p><small>Ghi chú: {{ p.note }}</small></p>{% endif %}
+{% set t_labels = tracker_status_labels|default({
+  "interested": "Đã lưu",
+  "planned": "Đã lên kế hoạch",
+  "registered": "Đã đăng ký",
+  "attended": "Đã tham gia",
+  "confirmed": "Đã ghi điểm",
+  "not_awarded": "Không được cộng điểm",
+  "missed": "Vắng mặt",
+  "withdrawn": "Đã bỏ theo dõi"
+}) %}
+{% set is_cancelled = p.activity.status == "cancelled" %}
+{% set is_postponed = p.activity.schedule_postponed %}
+{% set item_ended = is_ended if is_ended is defined else ((p.id in ended_ids) if ended_ids is defined else ((now_utc is defined and now_utc and ((activity.end_at if activity else p.activity.end_at) is not none) and (activity.end_at if activity else p.activity.end_at) <= now_utc))) %}
+{% set sessions = activity.sessions if activity else [] %}
+{% set cur_tab = active_tab|default("all") %}
+{% set cur_page = page|default(1) %}
+{% set panel_url = "/tracker/" ~ p.id ~ "/panel?tab=" ~ cur_tab ~ "&page=" ~ cur_page %}
+{% set row_sched = display_schedules.get(p.id) if display_schedules is defined else (display_schedule if display_schedule is defined else none) %}
 
-  {% set going = p.status in ("planned", "registered") %}
-  {% set can_plan = "planned" in p.allowed_transitions %}
-  {% set can_decline = "withdrawn" in p.allowed_transitions %}
-  {% set roles = activity.roles_offered | reject("equalto", "participant") | list if activity else [] %}
-  {% set sessions = activity.sessions if activity else [] %}
-  {% set required = activity and activity.attendance_requirement == "specific_sessions" and sessions %}
-  {% if p.allowed_transitions or going %}
-  <form class="cq-plan" method="post" action="/tracker/{{ p.id }}/transition"
-        hx-post="/tracker/{{ p.id }}/transition" hx-target="#p-{{ p.id }}" hx-swap="outerHTML" hx-sync="this:drop" hx-disabled-elt="find button">
-    {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-    {% if going or can_plan or can_decline %}
-      <div class="cq-plan-choices" role="group" aria-label="Kế hoạch tham gia">
-        {% if can_plan %}
-          <button type="submit" name="to_status" value="planned"><span class="cq-line">Tham gia</span></button>
-        {% elif going %}
-          <span class="cq-plan-choice" aria-label="{{ status_labels[p.status] }}">Tham gia</span>
-        {% endif %}
-        {% if can_decline %}
-          <button type="submit" name="to_status" value="withdrawn"><span class="cq-line">Không tham gia</span></button>
-        {% elif p.status in ("withdrawn", "missed") %}
-          <span class="cq-plan-choice">Không tham gia</span>
-        {% endif %}
+<div id="p-{{ p.id }}" class="cq-participation" role="listitem"
+     data-participation-status="{{ p.status }}"
+     data-activity-state="{{ 'cancelled' if is_cancelled else ('postponed' if is_postponed else 'normal') }}"
+     data-activity-ended="{{ 'true' if item_ended else 'false' }}">
+  {% call activity_card(activity or p.activity, compact=true, show_cta=false, show_bookmark=false,
+                        venue=(activity.location_text or activity.online_platform) if activity else none,
+                        back_url=tracker_back_url|default('/tracker'), schedule=row_sched) %}
+    {% if p.status in ("interested", "planned", "registered") and not is_cancelled %}
+    {% set remove_label = "Bỏ theo dõi và gỡ khỏi lịch tham gia" if p.status != "interested" else "Bỏ theo dõi" %}
+    <div class="cq-bookmark-wrap">
+      <form method="post" action="/tracker/track/{{ p.activity.id }}"
+            hx-post="/tracker/track/{{ p.activity.id }}?variant=tracker_list"
+            hx-target="#tracker-workspace" hx-swap="outerHTML" hx-sync="this:drop" hx-disabled-elt="find button">
+        {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+        <input type="hidden" name="remove" value="true">
+        <input type="hidden" name="expected_status" value="{{ p.status }}">
+        <input type="hidden" name="tab" value="{{ cur_tab }}">
+        <input type="hidden" name="page" value="{{ cur_page }}">
+        <button type="submit" class="outline cq-bookmark-btn is-tracked" aria-label="{{ remove_label }} · {{ p.activity.title }}" title="{{ remove_label }}">
+          {{ nav_icon("bookmark_filled") }}
+        </button>
+      </form>
+    </div>
+    {% endif %}
+    <div class="cq-tr-status">
+      <span class="cq-tr-status-badge cq-tr-status--{{ p.status }}">{{ t_labels.get(p.status, p.status) }}</span>
+      <small data-evidence-label{% if not p.has_evidence %} hidden{% endif %}>Có minh chứng</small>
+      {% if p.conflict and p.conflict.status in ("conflict", "partial") and not is_cancelled and not is_postponed %}
+        <small>Trùng lịch{% if p.conflict.status == "partial" %} một phần{% endif %}</small>
+      {% endif %}
+    </div>
+    {% if error %}<p class="cq-error" role="alert" tabindex="-1">{{ error }}</p>{% endif %}
+    <details class="cq-plan-details" name="tracker-card">
+      <summary><span class="cq-line">Xem thông tin chi tiết</span></summary>
+      {% set has_options = activity and (sessions or activity.roles_offered | reject("equalto", "participant") | list) %}
+      {% set needs_picker = "planned" in p.allowed_transitions and has_options and not is_cancelled and not is_postponed %}
+      {% if not needs_picker %}
+        {% include "tracker/_actions.html" %}
+      {% endif %}
+      <div id="tracker-options-{{ p.id }}" class="cq-tr-options" hx-get="{{ panel_url }}"
+           hx-trigger="toggle once from:closest details" hx-swap="innerHTML">
+        <a href="{{ panel_url }}">Xem tùy chọn và kết quả</a>
       </div>
-    {% endif %}
-    {% if (can_plan or going) and (sessions or roles) %}
-      <details{% if error or (required and not p.selected_session_ids) %} open{% endif %}>
-        <summary>{{ 'Chọn buổi và vai trò' if sessions and roles else ('Chọn buổi' if sessions else 'Chọn vai trò') }}</summary>
-    {% if sessions %}
-      <fieldset>
-        <legend>Buổi bạn sẽ tham gia{% if activity.attendance_requirement == "specific_sessions" %} (bắt buộc chọn){% endif %}</legend>
-        {% for s in activity.sessions %}
-          <label><input type="checkbox" name="session_ids" value="{{ s.id }}" {% if s.id in p.selected_session_ids %}checked{% endif %}>
-            {{ s.label or "Buổi " ~ loop.index }} — {{ s.start_at | vn_datetime(has_time=s.start_has_time) }}</label>
-        {% endfor %}
-      </fieldset>
-    {% endif %}
-    {% if roles %}
-      <label for="role-{{ p.id }}">Vai trò</label>
-      <select id="role-{{ p.id }}" name="role">
-        <option value="participant" {% if p.role == "participant" %}selected{% endif %}>{{ role_labels["participant"] }}</option>
-        {% for r in roles %}
-          <option value="{{ r }}" {% if p.role == r %}selected{% endif %}>{{ role_labels[r] }}</option>
-        {% endfor %}
-      </select>
-    {% endif %}
-        {% if going %}<button type="submit" name="to_status" value="{{ p.status }}">Lưu lựa chọn</button>{% endif %}
-      </details>
-    {% endif %}
-    {% set next_steps = p.allowed_transitions | reject("in", ["planned", "withdrawn"]) | list %}
-    {% if next_steps %}
-    <details{% if error %} open{% endif %}>
-      <summary>{{ "Xác nhận kết quả" if "confirmed" in next_steps else "Cập nhật tham gia" }}</summary>
-    {% if going and "attended" not in next_steps and p.activity.status != "cancelled" %}
-      <small>Chỉ có thể xác nhận đã tham gia khi hoạt động hoặc buổi đã chọn bắt đầu.</small>
-    {% endif %}
-    {% if "confirmed" in next_steps %}
-      <fieldset>
-        <legend>Kết quả chính thức (khi xác nhận)</legend>
-        {% for i in range(3) %}
-          <div class="grid">
-            <input name="official_category" placeholder="Mã tiêu chí (ví dụ: C3)" aria-label="Mã tiêu chí {{ i + 1 }}">
-            <input name="official_points" type="number" step="0.5" min="0" placeholder="Điểm" aria-label="Điểm {{ i + 1 }}">
-          </div>
-        {% endfor %}
-      </fieldset>
-    {% endif %}
-    <div class="form-actions">
-      {% for t in next_steps %}
-        <button type="submit" name="to_status" value="{{ t }}">{{ status_labels[t] }}</button>
-      {% endfor %}
-    </div>
     </details>
-    {% endif %}
-  </form>
-  {% else %}
-    <span class="cq-participation__status">{{ status_labels[p.status] }}</span>
-  {% endif %}
-
-  {% if show_add_to_calendar and p.status in ("planned", "registered", "attended") and not sync_enabled|default(false) %}
-    <details>
-      <summary>Thêm lịch thủ công</summary>
-      <div hx-get="/partials/add-to-calendar/{{ p.id }}" hx-trigger="toggle once from:closest details" hx-swap="innerHTML"></div>
-    </details>
-  {% endif %}
-
-  {% if p.status in ("planned", "registered", "attended", "confirmed", "not_awarded", "missed") %}
-  <details>
-    <summary>Minh chứng tham gia</summary>
-    {% if evidence_items %}
-      <ul>{% for ev in evidence_items %}
-        <li>{% if ev.kind == "link" %}<a href="{{ ev.value }}" target="_blank" rel="noopener noreferrer nofollow">{{ ev.value }}</a>{% elif ev.kind == "file" %}<a href="/tracker/evidence/{{ ev.id }}/file" download>Tệp minh chứng ({{ ((ev.size_bytes or 0) / 1024) | round(0) | int }} KB)</a>{% else %}{{ ev.value }}{% endif %}</li>
-      {% endfor %}</ul>
-    {% endif %}
-    {% if upload_enabled %}
-    {# Two ways to add proof; the radios are outside both forms, so they are never submitted.
-       Without :has() support both forms simply stay visible. #}
-    <fieldset class="ev-mode">
-      <legend>Thêm minh chứng bằng</legend>
-      <label><input type="radio" name="ev-mode-{{ p.id }}" value="manual" checked> Nhập thủ công</label>
-      <label><input type="radio" name="ev-mode-{{ p.id }}" value="file"> Tải tệp lên (ảnh/PDF)</label>
-    </fieldset>
-    {% endif %}
-    <form class="ev-manual" method="post" action="/tracker/{{ p.id }}/evidence"
-          hx-post="/tracker/{{ p.id }}/evidence" hx-target="#p-{{ p.id }}" hx-swap="outerHTML" hx-disabled-elt="find button">
-      {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-      <label for="ev-kind-{{ p.id }}">Loại</label>
-      <select id="ev-kind-{{ p.id }}" name="kind">
-        <option value="note">Ghi chú</option>
-        <option value="link">Đường dẫn</option>
-      </select>
-      <label for="ev-text-{{ p.id }}">Nội dung</label>
-      <input id="ev-text-{{ p.id }}" name="text" maxlength="2000">
-      <button type="submit">Lưu minh chứng</button>
-    </form>
-    {% if upload_enabled %}
-    <form class="ev-file" method="post" action="/tracker/{{ p.id }}/evidence/file" enctype="multipart/form-data"
-          hx-post="/tracker/{{ p.id }}/evidence/file" hx-encoding="multipart/form-data" hx-target="#p-{{ p.id }}" hx-swap="outerHTML" hx-disabled-elt="find button">
-      {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
-      <label for="ev-file-{{ p.id }}">Tải tệp (ảnh JPEG/PNG/WebP hoặc PDF, tối đa 5 MB)</label>
-      <input id="ev-file-{{ p.id }}" type="file" name="file" accept="image/jpeg,image/png,image/webp,application/pdf" required>
-      <button type="submit">Tải tệp lên</button>
-    </form>
-    {% else %}
-    <p><small class="muted">Tải tệp minh chứng (ảnh/PDF) đang phát triển.</small></p>
-    {% endif %}
-  </details>
-  {% endif %}
-    </div>
-  </details>
   {% endcall %}
 </div>

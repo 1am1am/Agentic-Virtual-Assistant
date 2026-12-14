@@ -66,7 +66,10 @@ def test_confirmation_validation_preserves_input_for_resubmission(
     assert {
         element["value"] for element in form.select('input[name="confirmed_fields"][checked]')
     } == {"title", "location"}
-    assert "không đúng định dạng" in form.select_one("#confirm-start").parent.get_text()
+    assert (
+        "không đúng định dạng"
+        in form.select_one("#confirm-start").find_parent(class_="form-field-box").get_text()
+    )
     assert not submitted
     saved = client.post(path, data={**values, "start_at": "2026-12-12T08:00"})
     assert saved.status_code == 303

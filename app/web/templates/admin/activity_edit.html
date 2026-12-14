@@ -10,6 +10,8 @@
     <a class="cq-admin-back" href="{{ back_to_activity }}">Quay lại bài đăng</a>
     <h1 id="edit-title">Sửa hoạt động</h1>
   </header>
+  {% set has_source = (source_texts|default([])) or activity.source_urls %}
+  <div class="{% if has_source %}cq-admin-edit-layout{% endif %}">
   <form class="cq-panel cq-admin-edit" method="post" action="/admin/activities/{{ activity.id }}/edit">
     <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
     <input type="hidden" name="version" value="{{ version }}">
@@ -113,6 +115,24 @@
       {% if preview %}<button type="submit" name="intent" value="save">Lưu chỉnh sửa</button>{% endif %}
     </footer>
   </form>
+  {% if has_source %}
+  <aside class="cq-panel cq-admin-source-aside" aria-labelledby="admin-source-title">
+    <details open>
+      <summary id="admin-source-title">Thông báo gốc</summary>
+      {% if activity.source_urls %}
+      <ul class="cq-admin-source-links">
+        {% for url in activity.source_urls %}
+        <li>{% if url.startswith("https://") or url.startswith("http://") %}<a href="{{ url }}" rel="noopener noreferrer nofollow" target="_blank">{{ url }}</a>{% else %}{{ url }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% for text in source_texts|default([]) %}
+      <pre class="cq-admin-source-text" tabindex="0" aria-label="Nội dung thông báo gốc">{{ text }}</pre>
+      {% endfor %}
+    </details>
+  </aside>
+  {% endif %}
+  </div>
 </main>
 </div>
 {% endblock %}

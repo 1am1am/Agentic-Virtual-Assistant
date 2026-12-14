@@ -78,7 +78,6 @@ def postponed(app, make_user, session_factory, monkeypatch, freeze_now):
         ("manual_end_change", True),
         ("manual_repeat_old_start", False),
         ("manual_title_only", False),
-        ("manual_invalid_schedule", False),
         ("auto_same_source_change", True),
         ("auto_same_source_old", False),
         ("auto_same_source_uncertain", False),
@@ -148,9 +147,6 @@ def test_schedule_resume_requires_evidence(postponed, session_factory, path, res
                     start_at=ordinary.start_at, start_has_time=True
                 ),
                 "manual_title_only": ActivityEdit(title=ordinary.title + " bản đính chính"),
-                "manual_invalid_schedule": ActivityEdit(
-                    end_at=ordinary.start_at - timedelta(minutes=30)
-                ),
             }[path]
             service.apply_user_changes(db, owner, activity_id, edit, RevisionReason.SUBMITTER_EDIT)
         assert len(sent) == 1  # Nothing queued in this transaction has been dispatched yet.
@@ -171,6 +167,31 @@ def test_schedule_resume_requires_evidence(postponed, session_factory, path, res
             )
         else:
             assert all(ActivityField.START not in event.changed_fields for event in sent[1:])
+
+
+def test_manual_invalid_schedule_rejected_without_mutation(postponed, session_factory):
+    from app.core.errors import ValidationError
+
+    owner, activity_id, ordinary, _, sent = postponed
+    with session_factory() as db:
+        with pytest.raises(ValidationError) as caught:
+            service.apply_user_changes(
+                db,
+                owner,
+                activity_id,
+                ActivityEdit(end_at=ordinary.start_at - timedelta(minutes=30)),
+                RevisionReason.SUBMITTER_EDIT,
+            )
+        assert "end" in caught.value.details
+        assert "không được trước" in caught.value.details["end"]
+        db.rollback()
+    with session_factory() as db:
+        saved = db.get(Activity, activity_id)
+        assert saved.schedule_postponed is True
+        assert saved.start_at == ordinary.start_at
+        assert saved.end_at == ordinary.end_at
+        assert db.scalar(select(func.count()).select_from(ActivityRevision)) == 1
+        assert len(sent) == 1
 
 
 def test_resume_rollback_keeps_hold_and_revision_count(postponed, session_factory):

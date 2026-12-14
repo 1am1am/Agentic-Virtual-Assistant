@@ -23,7 +23,7 @@
         <li class="cq-cal-day-item">
           {% if pill.kind == "activity" %}
             <a href="/activities/{{ pill.activity_id }}"
-                    class="cq-cal-day-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}{% if pill.cancelled %} cq-cal-pill--cancelled{% endif %}"
+                    class="cq-cal-day-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}{% if pill.cancelled %} cq-cal-pill--cancelled{% endif %}{% if pill.postponed %} cq-cal-pill--postponed{% endif %}"
                     hx-get="{{ pill.modal_url }}"
                     hx-target="#calendar-modal-body"
                     hx-swap="innerHTML">

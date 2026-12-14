@@ -90,8 +90,8 @@
                   <li{% if is_spanned %} class="is-spanned-desktop"{% endif %}>
                     {% if pill.kind == "activity" %}
                       <a href="/activities/{{ pill.activity_id }}"
-                              class="cq-cal-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}{% if pill.cancelled %} cq-cal-pill--cancelled{% endif %}"
-                              {% if pill.cancelled %}aria-label="{{ pill.tooltip }}"{% endif %}
+                              class="cq-cal-pill {{ pill.color_class }} cq-cal-pill--layer-{{ pill.layer }}{% if pill.cancelled %} cq-cal-pill--cancelled{% endif %}{% if pill.postponed %} cq-cal-pill--postponed{% endif %}"
+                              {% if pill.cancelled or pill.postponed %}aria-label="{{ pill.tooltip }}"{% endif %}
                               hx-get="{{ pill.modal_url }}"
                               hx-target="#calendar-modal-body"
                               hx-swap="innerHTML"
@@ -134,15 +134,15 @@
         {% for bar in grid.week_spans[week_idx] %}
           {% set last_day = week[bar.start_col + bar.span - 2].date %}
           <a href="/activities/{{ bar.pill.activity_id }}"
-             class="cq-cal-span-bar {{ bar.pill.color_class }} cq-cal-pill--layer-{{ bar.pill.layer }}{% if bar.pill.cancelled %} cq-cal-pill--cancelled{% endif %}{% if bar.continues_prev %} is-cont-prev{% endif %}{% if bar.continues_next %} is-cont-next{% endif %}{% if last_day < grid.today %} is-past{% endif %} cq-cal-span-col-{{ bar.start_col }} cq-cal-span-len-{{ bar.span }} cq-cal-span-lane-{{ bar.lane }}"
-             {% if bar.pill.cancelled %}aria-label="{{ bar.pill.tooltip }}"{% endif %}
+             class="cq-cal-span-bar {{ bar.pill.color_class }} cq-cal-pill--layer-{{ bar.pill.layer }}{% if bar.pill.cancelled %} cq-cal-pill--cancelled{% endif %}{% if bar.pill.postponed %} cq-cal-pill--postponed{% endif %}{% if bar.continues_prev %} is-cont-prev{% endif %}{% if bar.continues_next %} is-cont-next{% endif %}{% if last_day < grid.today %} is-past{% endif %} cq-cal-span-col-{{ bar.start_col }} cq-cal-span-len-{{ bar.span }} cq-cal-span-lane-{{ bar.lane }}"
+             {% if bar.pill.cancelled or bar.pill.postponed %}aria-label="{{ bar.pill.tooltip }}"{% endif %}
              hx-get="{{ bar.pill.modal_url }}"
              hx-target="#calendar-modal-body"
              hx-swap="innerHTML"
              title="{{ bar.pill.tooltip }}"
              data-layer="{{ bar.pill.layer }}"
              data-activity-id="{{ bar.pill.activity_id }}">
-            {% if bar.pill.time_label and not bar.continues_prev %}<span class="cq-cal-pill__time">{{ bar.pill.time_label }}</span>{% endif %}
+            {% if bar.pill.time_label and (bar.pill.postponed or not bar.continues_prev) %}<span class="cq-cal-pill__time">{{ bar.pill.time_label }}</span>{% endif %}
             <span class="cq-cal-pill__title">{{ bar.pill.title }}</span>
           </a>
         {% endfor %}

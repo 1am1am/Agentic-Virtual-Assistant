@@ -328,6 +328,7 @@ def test_explicit_clear_date_keeps_omitted_flag_and_records_both_start_columns(e
 
 def test_valid_dateonly_pair_preserves_datetime_storage_and_json_history(env):
     row = activity(env)
+    row.end_at = None
     midnight_vn = datetime(2026, 11, 27, 17, tzinfo=UTC)
     revision = apply(
         WriteSession(row), row, ActivityEdit(start_at=midnight_vn, start_has_time=False)

@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -650,6 +651,7 @@ def test_all_contributors_notified_and_submissions_page_synced_on_approve_and_re
             outcome=[],
             created_at=datetime.now(UTC),
         )
+        raw_a_id = raw_a2.id
         db.add(raw_a2)
         db.flush()
         out_a2 = catalog_service.upsert_from_extraction(
@@ -682,6 +684,7 @@ def test_all_contributors_notified_and_submissions_page_synced_on_approve_and_re
             outcome=[],
             created_at=datetime.now(UTC),
         )
+        raw_b_id = raw_b2.id
         db.add(raw_b2)
         db.flush()
         out_b2 = catalog_service.upsert_from_extraction(
@@ -745,3 +748,13 @@ def test_all_contributors_notified_and_submissions_page_synced_on_approve_and_re
     assert "bản B2" in subs_b_rej.text
     assert "Không phải hoạt động dành cho sinh viên" in subs_b_rej.text
     assert f"/activities/{aid_reject}" not in subs_b_rej.text
+    for client, raw_id in ((client_a, raw_a_id), (client_b, raw_b_id)):
+        html = BeautifulSoup(client.get("/submissions").text, "html.parser")
+        row = html.select_one(f'a.post-action[href="/submissions/{raw_id}"]').find_parent("article")
+        assert row.select_one(".post-state").get_text(strip=True) == "Đã từ chối"
+        assert "chờ" not in row.get_text().casefold()
+        assert str(aid_reject) not in str(row)
+        for url in (f"/submissions/{raw_id}", f"/partials/submission-status/{raw_id}"):
+            result = client.get(url)
+            assert result.status_code == 200 and "Đã từ chối" in result.text
+            assert str(aid_reject) not in result.text

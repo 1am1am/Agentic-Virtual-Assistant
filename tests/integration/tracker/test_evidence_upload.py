@@ -58,9 +58,10 @@ def test_flag_off_shows_developing_and_rejects(setup, monkeypatch) -> None:  # n
     monkeypatch.delenv("FEATURE_EVIDENCE_UPLOAD", raising=False)
     client, _, _ = setup
     pid = _participation(client)
-    assert "đang phát triển" in client.get("/tracker").text
-    assert 'type="file"' not in client.get("/tracker").text
-    assert "Nhập thủ công" not in client.get("/tracker").text  # no choice without uploads
+    panel = client.get(f"/tracker/{pid}/panel", headers=HX).text
+    assert "đang phát triển" in panel
+    assert 'type="file"' not in panel
+    assert "Nhập thủ công" not in panel  # no choice without uploads
     resp = client.post(
         f"/tracker/{pid}/evidence/file", headers=HX, files={"file": ("x.png", PNG, "image/png")}
     )
@@ -70,7 +71,7 @@ def test_flag_off_shows_developing_and_rejects(setup, monkeypatch) -> None:  # n
 def test_flag_on_shows_form_and_kind_file_hint(setup, enabled) -> None:  # noqa: F811
     client, _, _ = setup
     pid = _participation(client)
-    page = client.get("/tracker").text
+    page = client.get(f"/tracker/{pid}/panel", headers=HX).text
     assert 'type="file"' in page and '<option value="file"' not in page
     # One choice, two ways: type it in, or upload a file (2026-12-13).
     assert "Nhập thủ công" in page and "Tải tệp lên (ảnh/PDF)" in page

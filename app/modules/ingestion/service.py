@@ -51,8 +51,10 @@ from app.modules.ingestion.content import (
     local_today_date,
     normalize_and_validate_text,
     parse_form_datetime,
+    preserve_activity_form_values,
     raise_app_error,
     row_to_submission_dto,
+    schedule_input,
 )
 from app.modules.ingestion.ssrf import canonicalize_input_url
 
@@ -65,6 +67,8 @@ __all__ = [
     "get_raw_text",
     "fetch_url",
     "parse_form_datetime",
+    "preserve_activity_form_values",
+    "schedule_input",
     "process_raw_announcement",
     "ingest_facebook_push",
     "import_facebook_post",
@@ -462,6 +466,8 @@ def refetch_activity_source(
     activity = _catalog_service.get_activity(db, activity_id, viewer_user_id=user_id)
     if activity.status == ActivityStatus.CANCELLED:
         raise InvalidStateError("Hoạt động đã hủy không thể kiểm tra cập nhật.")
+    if activity.status != ActivityStatus.PUBLISHED:
+        raise InvalidStateError("Chỉ có thể kiểm tra cập nhật cho hoạt động đã công bố.")
     target_url = activity.canonical_url or (
         activity.source_urls[0] if activity.source_urls else None
     )
@@ -624,6 +630,83 @@ def _reconcile_pending_outcome(
     )
 
 
+_WITHDRAWN_PUBLISHED_MSG = (
+    "Hoạt động này từng được công bố nhưng hiện không còn hiển thị trên CampusQuest."
+)
+_UNAVAILABLE_NEUTRAL_MSG = "Hoạt động này hiện không còn hiển thị trên CampusQuest."
+_REJECTED_INITIAL_MSG = "Hoạt động này đã không được quản trị viên duyệt."
+
+
+def _moderated_outcome(
+    out: PipelineOutcome,
+    post: _catalog_service.SubmissionPost | None,
+) -> PipelineOutcome:
+    """Translate a live catalog decision identically for the list and the result page."""
+    if not out.activity_id:
+        return out
+    if post is None:
+        return PipelineOutcome(kind=PipelineOutcomeKind.MERGED, message_vi=_UNAVAILABLE_NEUTRAL_MSG)
+    if post.status == ActivityStatus.REJECTED:
+        if post.ever_published:
+            return PipelineOutcome(
+                kind=PipelineOutcomeKind.MERGED, message_vi=_WITHDRAWN_PUBLISHED_MSG
+            )
+        if post.initial_rejected:
+            return PipelineOutcome(
+                kind=PipelineOutcomeKind.REUSED_PREVIOUS,
+                message_vi=_REJECTED_INITIAL_MSG,
+            )
+        return PipelineOutcome(kind=PipelineOutcomeKind.MERGED, message_vi=_UNAVAILABLE_NEUTRAL_MSG)
+    if (
+        post.status == ActivityStatus.PENDING_REVIEW
+        and out.kind != PipelineOutcomeKind.PENDING_REVIEW
+    ):
+        return PipelineOutcome(
+            kind=PipelineOutcomeKind.PENDING_REVIEW,
+            activity_id=out.activity_id,
+            message_vi="Hoạt động đang chờ quản trị viên duyệt.",
+        )
+    if out.kind == PipelineOutcomeKind.PENDING_REVIEW and post.status in (
+        ActivityStatus.PUBLISHED,
+        ActivityStatus.CANCELLED,
+    ):
+        return PipelineOutcome(
+            kind=PipelineOutcomeKind.CREATED_PUBLISHED,
+            activity_id=out.activity_id,
+            message_vi="Hoạt động đã được quản trị viên duyệt và công bố.",
+        )
+    return out
+
+
+def _submission_history(
+    db: Session,
+    user_id: UUID,
+    rows: list[RawAnnouncement],
+) -> tuple[dict[UUID, SubmissionDTO], dict[UUID, _catalog_service.SubmissionPost]]:
+    """Resolve outstanding tasks before the single viewer-scoped catalog lookup."""
+    submissions = {}
+    ids: set[UUID] = set()
+    for row in rows:
+        dto = row_to_submission_dto(row)
+        if dto.status == RawStatus.DONE:
+            outcomes = [_reconcile_pending_outcome(db, user_id, o) for o in dto.outcomes]
+            ids.update(o.activity_id for o in outcomes if o.activity_id)
+            dto = dto.model_copy(update={"outcomes": outcomes})
+        submissions[row.id] = dto
+    posts = {p.id: p for p in _catalog_service.submission_posts(db, user_id, linked_ids=ids)}
+    for rid, dto in submissions.items():
+        if dto.status == RawStatus.DONE:
+            submissions[rid] = dto.model_copy(
+                update={
+                    "outcomes": [
+                        _moderated_outcome(o, posts.get(o.activity_id) if o.activity_id else None)
+                        for o in dto.outcomes
+                    ]
+                }
+            )
+    return submissions, posts
+
+
 def get_submission(
     db: Session,
     user_id: UUID,
@@ -636,12 +719,8 @@ def get_submission(
     if row is None or (row.submitted_by is not None and row.submitted_by != user_id):
         raise_app_error(NotFoundError, "Không tìm thấy thông báo đã gửi.")
     assert row is not None
-    dto = row_to_submission_dto(row)
-    if dto.status == RawStatus.DONE and any(o.kind in _PENDING_OUTCOME_KINDS for o in dto.outcomes):
-        reconciled = [_reconcile_pending_outcome(db, user_id, o) for o in dto.outcomes]
-        if reconciled != dto.outcomes:
-            return dto.model_copy(update={"outcomes": reconciled})
-    return dto
+    submissions, _ = _submission_history(db, user_id, [row])
+    return submissions[row.id]
 
 
 def get_raw_text(

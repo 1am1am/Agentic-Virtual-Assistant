@@ -30,7 +30,7 @@
         <div class="post-title">
           <h3>
             {% if first %}
-              {% if first.can_view %}<a href="/activities/{{ first.id }}">{{ first.title }}</a>{% else %}{{ first.title }}{% endif %}
+              {% if first.can_view %}<a href="/activities/{{ first.id }}{% if activity_back_query %}?{{ activity_back_query }}{% endif %}">{{ first.title }}</a>{% else %}{{ first.title }}{% endif %}
             {% else %}
               <a href="/submissions/{{ entry.raw_id }}">{% if entry.preview_text %}{{ entry.preview_text }}{% elif entry.source_name %}Bài viết từ {{ entry.source_name }}{% else %}Thông báo đã gửi{% endif %}</a>
             {% endif %}
@@ -43,7 +43,7 @@
           {% if entry.activities|length > 1 %}
             <ul>
               {% for act in entry.activities[1:] %}
-                <li>{% if act.can_view %}<a href="/activities/{{ act.id }}">{{ act.title }}</a>{% else %}{{ act.title }}{% endif %} {{ status_badge(act.status) }}</li>
+                <li>{% if act.can_view %}<a href="/activities/{{ act.id }}{% if activity_back_query %}?{{ activity_back_query }}{% endif %}">{{ act.title }}</a>{% else %}{{ act.title }}{% endif %} {% if act.status %}{{ status_badge(act.status) }}{% else %}<span class="badge badge-status-unknown">Đã ẩn hoặc gỡ</span>{% endif %}</li>
               {% endfor %}
             </ul>
           {% endif %}
@@ -57,17 +57,37 @@
           {% endif %}
         </div>
         <div class="post-state{% if failed %} post-state-attention{% endif %}">
-          {% if first %}{{ status_badge(first.status) }}{% elif entry.needs_text %}Cần bổ sung nội dung{% else %}{{ entry.raw_status_label }}{% endif %}
+          {% if first %}{% if first.status %}{{ status_badge(first.status) }}{% else %}<span class="badge badge-status-unknown">Đã ẩn hoặc gỡ</span>{% endif %}{% elif entry.needs_text %}Cần bổ sung nội dung{% else %}{{ entry.raw_status_label }}{% endif %}
         </div>
-        <a class="post-action" href="/submissions/{{ entry.raw_id }}">
-          <span class="cq-line">{{ 'Bổ sung' if entry.needs_text else ('Xem chi tiết' if failed else 'Xem kết quả') }}</span><span aria-hidden="true">→</span>
-        </a>
+        {% if entry.raw_id %}
+          <a class="post-action" href="/submissions/{{ entry.raw_id }}">
+            <span class="cq-line">{{ 'Bổ sung' if entry.needs_text else ('Xem chi tiết' if failed else 'Xem kết quả') }}</span><span aria-hidden="true">→</span>
+          </a>
+        {% elif first and first.can_view %}
+          <a class="post-action" href="/activities/{{ first.id }}{% if activity_back_query %}?{{ activity_back_query }}{% endif %}">
+            <span class="cq-line">Xem hoạt động</span><span aria-hidden="true">→</span>
+          </a>
+        {% elif first and not first.status %}
+          <a class="post-action" href="/activities">
+            <span class="cq-line">Khám phá hoạt động khác</span><span aria-hidden="true">→</span>
+          </a>
+        {% endif %}
       </article>
     {% else %}
       <p class="cq-muted">Bạn chưa gửi thông báo nào.</p>
     {% endfor %}
   {% endblock %}
   </div>
+  {% if not checking and (more or page|default(1) > 1) %}
+    <nav aria-label="Các trang bài đã gửi">
+      {% if page > 1 %}<a href="/submissions?page={{ page - 1 }}">← Mới hơn</a>{% endif %}
+      <span>Trang {{ page }}</span>
+      {% if more %}<a href="/submissions?page={{ page + 1 }}">Cũ hơn →</a>{% endif %}
+    </nav>
+    {% if limit_reached|default(false) %}
+      <p class="cq-muted">Chỉ hiển thị tối đa {{ max_page|default(200) }} trang lịch sử gần nhất.</p>
+    {% endif %}
+  {% endif %}
 </main>
 <script>
 (function () {

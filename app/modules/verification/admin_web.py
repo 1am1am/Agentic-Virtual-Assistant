@@ -350,6 +350,20 @@ def _stored_values(
     return values
 
 
+def _source_texts(db: Session, activity_id: UUID) -> list[str]:
+    """Load non-empty original announcement texts linked to an activity for admin cross-checking."""
+    texts: list[str] = []
+    seen: set[str] = set()
+    raw_ids = catalog.list_activity_source_raw_ids(db, [activity_id]).get(activity_id, [])
+    for raw_id in raw_ids:
+        raw_text = ingestion.get_raw_text(db, raw_id)
+        cleaned = (raw_text or "").strip()
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            texts.append(cleaned)
+    return texts
+
+
 def _edit_page(
     request: Request,
     activity: ActivityDTO,
@@ -358,6 +372,7 @@ def _edit_page(
     version: datetime,
     from_public: bool = False,
     regulation: RegulationDTO | None = None,
+    source_texts: list[str] | None = None,
     error: str | None = None,
     preview: list[tuple[str, str, str]] | None = None,
     status: int = 200,
@@ -372,6 +387,7 @@ def _edit_page(
             "format_labels": _FORMAT_LABELS,
             "drl_regulation": regulation,
             "drl_prefilled": bool(_stored_drl(activity, regulation)["drl_category"]),
+            "source_texts": source_texts or [],
             "error": error,
             "preview": preview,
             "version": version.isoformat(),
@@ -406,6 +422,7 @@ def edit_page(
         version=activity.updated_at,
         from_public=from_public,
         regulation=regulation,
+        source_texts=_source_texts(db, activity_id),
     )
 
 
@@ -487,6 +504,7 @@ def edit_activity(
                 version=form.version,
                 from_public=form.from_public,
                 regulation=regulation,
+                source_texts=_source_texts(db, activity_id),
                 preview=changed,
             )
         with db.begin_nested():
@@ -512,6 +530,7 @@ def edit_activity(
             version=form.version,
             from_public=form.from_public,
             regulation=regulation,
+            source_texts=_source_texts(db, activity_id),
             error=exc.message_vi,
             status=exc.status,
         )

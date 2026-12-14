@@ -1252,7 +1252,11 @@ def test_step7_planned_activity_offers_add_to_google_calendar(
         f"/tracker/{participation_id}/transition",
         data={"csrf_token": csrf_for(student), "to_status": ParticipationStatus.PLANNED.value},
     )
-    assert f"/partials/add-to-calendar/{participation_id}" in student.get("/tracker").text
+    assert f"/tracker/{participation_id}/panel" in student.get("/tracker").text
+    assert (
+        f"/partials/add-to-calendar/{participation_id}"
+        in student.get(f"/tracker/{participation_id}/panel").text
+    )
 
     partial = student.get(
         f"/partials/add-to-calendar/{participation_id}", headers={"HX-Request": "true"}

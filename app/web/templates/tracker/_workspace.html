@@ -1,0 +1,87 @@
+{# Tracker filter tabs, activity cards, pagination, and hidden count | Owner: M8 #}
+{% from "components/icon.html" import nav_icon %}
+<div id="tracker-workspace" class="cq-tr-workspace" data-active-tab="{{ active_tab }}" data-current-page="{{ page }}">
+  {% if notice_msg %}
+    <p class="cq-tr-live-notice" role="status" tabindex="-1">{{ notice_msg }}</p>
+  {% endif %}
+  {% if error_msg and not error_pid %}
+    <p class="cq-error" role="alert" tabindex="-1">{{ error_msg }}</p>
+  {% endif %}
+
+  {% set hidden_total = hidden_count|default(0) %}
+  {% if total_all > 0 %}
+    <nav class="cq-tr-tabs" aria-label="Lọc hoạt động theo dõi">
+      <div class="cq-tr-tabs-main">
+        {% for tab_key, tab_label in [
+          ("all", "Tất cả"),
+          ("upcoming", "Sắp tới"),
+          ("attended", "Đã tham gia"),
+        ] %}
+          <a href="/tracker{% if tab_key != 'all' %}?tab={{ tab_key }}{% endif %}"
+             class="cq-tr-tab{% if active_tab == tab_key %} is-active{% endif %}"
+             {% if active_tab == tab_key %}aria-current="page"{% endif %}
+             hx-get="/tracker{% if tab_key != 'all' %}?tab={{ tab_key }}{% endif %}"
+             hx-target="#tracker-workspace"
+             hx-swap="outerHTML"
+             hx-push-url="true">
+            <span>{{ tab_label }}</span>
+            <span class="cq-tr-count">{{ counts[tab_key] }}</span>
+          </a>
+        {% endfor %}
+      </div>
+    </nav>
+
+    {% if items %}
+      <div class="catalog-results-section">
+        <div class="activity-cards-list" role="list" aria-label="Danh sách hoạt động theo dõi">
+          {% for p in items %}
+            {% set activity = activities.get(p.activity.id) %}
+            {% set error = error_msg if (error_pid and error_pid == p.id) else None %}
+            {% include "tracker/item.html" %}
+          {% endfor %}
+        </div>
+      </div>
+
+      {% if total_pages > 1 %}
+        <nav class="cq-tr-pagination" aria-label="Phân trang theo dõi">
+          {% if page > 1 %}
+            {% set prev_qs = ('?tab=' ~ active_tab ~ '&page=' ~ (page - 1)) if active_tab != 'all' else ('?page=' ~ (page - 1)) %}
+            <a class="secondary outline" role="button" href="/tracker{{ prev_qs }}"
+               hx-get="/tracker{{ prev_qs }}" hx-target="#tracker-workspace" hx-swap="outerHTML" hx-push-url="true">← Trang trước</a>
+          {% endif %}
+          <span class="cq-tr-page-info">Trang {{ page }} / {{ total_pages }} ({{ total_filtered }} hoạt động)</span>
+          {% if page < total_pages %}
+            {% set next_qs = ('?tab=' ~ active_tab ~ '&page=' ~ (page + 1)) if active_tab != 'all' else ('?page=' ~ (page + 1)) %}
+            <a class="secondary outline" role="button" href="/tracker{{ next_qs }}"
+               hx-get="/tracker{{ next_qs }}" hx-target="#tracker-workspace" hx-swap="outerHTML" hx-push-url="true">Trang sau →</a>
+          {% endif %}
+        </nav>
+      {% endif %}
+    {% else %}
+      <p class="empty-state" role="status" tabindex="-1">Chưa có hoạt động trong mục này.</p>
+    {% endif %}
+  {% elif not hidden_total %}
+    <section class="cq-tracker-start" aria-labelledby="tracker-start-title">
+      {{ nav_icon("bookmark") }}
+      <h2 id="tracker-start-title" tabindex="-1">Bạn chưa theo dõi hoạt động nào</h2>
+      <p>Nhấn biểu tượng dấu trang để lưu hoạt động vào đây.</p>
+      <div class="cq-tracker-links">
+        <a href="/activities">{{ nav_icon("grid") }}<span class="cq-line">Khám phá hoạt động</span></a>
+        <a href="/recommendations">{{ nav_icon("sparkles") }}<span class="cq-line">Gợi ý cho bạn</span></a>
+      </div>
+    </section>
+  {% endif %}
+
+  {% if hidden_total > 0 %}
+    <section class="cq-tracker-hidden" aria-label="Hoạt động đang tạm ẩn hoặc đã gỡ">
+      <h2>Hoạt động đang tạm ẩn hoặc đã gỡ</h2>
+      <p>
+        {% if hidden_total == 1 %}
+          Một hoạt động bạn theo dõi hiện không khả dụng.
+        {% else %}
+          {{ hidden_total }} hoạt động bạn theo dõi hiện không khả dụng.
+        {% endif %}
+      </p>
+    </section>
+  {% endif %}
+</div>

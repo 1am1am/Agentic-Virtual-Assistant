@@ -1,0 +1,20 @@
+{# Standalone Tracker detail page (fallback when JS is disabled) | Owner: M8 #}
+{% extends "base.html" %}
+{% block head %}
+<link rel="stylesheet" href="{{ asset_url('/static/css/m8.css') }}">
+<link rel="stylesheet" href="{{ asset_url('/static/css/personal.css') }}">
+{% endblock %}
+{% block title %}{{ p.activity.title }} · Theo dõi — CampusQuest{% endblock %}
+{% block content %}
+<main class="container">
+  <div class="tracker-page cq-personal">
+    <p class="cq-tr-panel-back">
+      <a href="{{ tracker_back_url|default('/tracker') }}" class="cq-return"><span class="cq-line">Quay lại Theo dõi</span></a>
+    </p>
+    <div class="cq-tr-panel-standalone">
+      {% set standalone_panel = true %}
+      {% include "tracker/_panel.html" %}
+    </div>
+  </div>
+</main>
+{% endblock %}

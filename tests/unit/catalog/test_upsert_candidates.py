@@ -10,7 +10,7 @@ import math
 from array import array
 from copy import deepcopy
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import UUID, uuid4
@@ -495,7 +495,6 @@ def test_real_parent_expiration_never_issues_hidden_sql(env, attribute):
         {"canonical_url": 1},
         {"start_at": "2026-11-20"},
         {"start_at": DAY.replace(tzinfo=None)},
-        {"start_at": DAY, "end_at": DAY - timedelta(seconds=1)},
         {"start_has_time": "true"},
         {"start_has_time": None},
         {"start_has_time": False, "start_at": DAY},
@@ -543,10 +542,8 @@ def test_required_nullable_feature_is_not_defaulted_when_missing(env, attribute)
         {"position": "1"},
         {"start_at": DAY.replace(tzinfo=None)},
         {"start_at": "tomorrow"},
-        {"start_at": DAY, "end_at": DAY - timedelta(seconds=1)},
         {"start_at": DAY, "start_has_time": False},
         {"start_has_time": None},
-        {"end_at": DAY.astimezone(timezone(timedelta(hours=7)))},
     ],
 )
 def test_bad_or_misowned_child_rejected_before_staging(env, changes):
@@ -874,6 +871,34 @@ def test_same_url_is_exact_nonempty_and_stored_url_not_recanonicalized(env, url)
     assert result.decision == DuplicateDecision.POSSIBLE
     assert result.similarity.url == 0
     env.canonicalizer.assert_called_once_with(base.URL)
+
+
+def test_corrupt_chronology_candidate_is_isolated_for_unrelated_incoming(env):
+    parent = snapshot(candidate(env))
+    parent.update({"start_at": DAY, "end_at": DAY - timedelta(seconds=1)})
+    db = base.RecordingSession(env, [parent])
+    result = base.upsert(db, base.normalized(env))
+    assert result.created is True
+    assert result.decision == DuplicateDecision.DIFFERENT
+
+    env.publisher.reset_mock()
+    parent_same_url = snapshot(candidate(env, canonical_url=base.URL))
+    parent_same_url.update({"start_at": DAY, "end_at": DAY - timedelta(seconds=1)})
+    db_same = base.RecordingSession(env, [parent_same_url])
+    with pytest.raises(ValueError, match="precedes start"):
+        base.upsert(db_same, base.normalized(env))
+    base.assert_no_write(env, db_same)
+
+
+def test_corrupt_chronology_session_is_isolated_for_unrelated_incoming(env):
+    parent = candidate(env)
+    child = session(env, parent)
+    payload = {name: getattr(child, name) for name in _CANDIDATE_SESSION_COLUMNS}
+    payload.update({"start_at": DAY, "end_at": DAY - timedelta(seconds=1)})
+    db = base.RecordingSession(env, [parent], sessions=[payload])
+    result = base.upsert(db, base.normalized(env))
+    assert result.created is True
+    assert result.decision == DuplicateDecision.DIFFERENT
 
 
 @pytest.mark.parametrize("attribute", _CANDIDATE_SESSION_COLUMNS)

@@ -767,6 +767,7 @@ def test_catalog_detail_template_facts_provenance_and_privacy(
     # One source label per group, with all populated fields attributable.
     assert rendered.count("Người dùng xác nhận") == 1
     assert rendered.count("AI trích xuất") == 1
+    assert len(BeautifulSoup(rendered, "html.parser").select("details.cq-provenance dt")) == 2
     assert "Tên hoạt động · Đơn vị tổ chức · Bắt đầu · Lịch từng buổi" in rendered
     assert "Mô tả · Hình thức · Địa điểm · Kết thúc" in rendered
 
@@ -843,8 +844,9 @@ def test_catalog_detail_template_unknown_values_no_fake_all_eligible(
     assert "Khoa CNTT, KTSX" in rendered
     assert "AI trích xuất" not in rendered
 
-    # Missing provenance: must render 'Chưa rõ', never guess AI
-    assert '<span class="field-source field-source-unknown">Chưa rõ</span>' in rendered
+    # Missing provenance must never be attributed to an AI or a user.
+    sources = BeautifulSoup(rendered, "html.parser").select_one(".cq-provenance")
+    assert sources.get_text(strip=True) == "Chưa rõ nguồn"
 
 
 def test_security_templates_autoescape_and_no_pipe_safe() -> None:
@@ -973,11 +975,17 @@ def test_catalog_detail_format_vs_location_provenance_and_platform(
     assert rendered.count("Microsoft Teams Enterprise") == 1
     assert rendered.count("Phòng họp F.101") == 1
     assert "Cơ sở Nguyễn Văn Cừ" in rendered
-    provenance = rendered.split('class="cq-extra-facts cq-provenance"')[1]
-    user = provenance.split("field-source-user")[1].split("</dd>")[0]
-    ai = provenance.split("field-source-ai")[1].split("</dd>")[0]
-    assert "Địa điểm" in user and "Hình thức" not in user
-    assert "Hình thức" in ai and "Địa điểm" not in ai
+    groups = BeautifulSoup(rendered, "html.parser").select("details.cq-provenance dl > div")
+    assert len(groups) == 3
+    user, ai, unknown = groups
+    assert user.select_one("dd span").get_text(strip=True) == "Địa điểm"
+    assert user.select_one("dd small").get_text() == (
+        "Người dùng đã nhập, chỉnh sửa hoặc xác nhận các thông tin sau."
+    )
+    assert ai.select_one("dd span").get_text(strip=True) == "Hình thức"
+    assert ai.select_one("dd small").get_text() == "AI đọc các thông tin sau từ thông báo gốc."
+    assert "Tên hoạt động" in unknown.select_one("dd span").get_text()
+    assert "Chưa có thông tin về nguồn" in unknown.select_one("dd small").get_text()
 
 
 def test_detail_single_source_is_compact(jinja_env: jinja2.Environment) -> None:
@@ -991,6 +999,23 @@ def test_detail_single_source_is_compact(jinja_env: jinja2.Environment) -> None:
         )
         assert html.count(label) == 1
         assert 'class="cq-extra-facts cq-provenance"' not in html
+        sources = BeautifulSoup(html, "html.parser").select_one(".cq-provenance")
+        assert sources.get_text(" ", strip=True).removesuffix(" ✓") == label
+        assert not sources.select("dl, summary")
+
+
+@pytest.mark.parametrize("source", [ValueSource.USER, ValueSource.AI])
+def test_partial_source_stays_compact_without_claiming_all_fields(
+    jinja_env: jinja2.Environment, source: ValueSource
+) -> None:
+    activity = make_sample_detail(field_sources={ActivityField.TITLE: source})
+    html = jinja_env.get_template("catalog/detail.html").render(
+        **build_catalog_detail_context(activity)
+    )
+    panel = BeautifulSoup(html, "html.parser").select_one(".cq-provenance")
+    assert panel.select_one(f".field-source-{source.value}")
+    assert "Một số mục chưa rõ nguồn" in panel.get_text()
+    assert not panel.select("dl, summary")
 
 
 def test_catalog_detail_explicit_drl_roles_and_missing_category(

@@ -369,12 +369,78 @@ def build_catalog_list_context(
     }
 
 
+_SAFE_BACK_LABELS: dict[str, str] = {
+    "/submissions": "Bài viết của tôi",
+    "/tracker": "Theo dõi",
+    "/calendar": "Lịch hoạt động",
+    "/recommendations": "Gợi ý cho bạn",
+}
+_MAX_SUBMISSIONS_BACK_PAGE = 200
+
+
 def _safe_submission_back_url(back: str | None) -> str | None:
-    """Allow only safe internal /submissions/<id> paths for the detail back link."""
-    if not back:
+    """Allow only safe internal back paths (/submissions, /tracker, /calendar, /recommendations)."""
+    if not back or not back.startswith("/") or back.startswith("//"):
         return None
+    parts = urllib.parse.urlsplit(back)
+    if not parts.scheme and not parts.netloc and not parts.fragment:
+        if parts.path == "/submissions":
+            if not parts.query:
+                return "/submissions"
+            params = urllib.parse.parse_qs(parts.query, keep_blank_values=True)
+            if set(params.keys()) == {"page"} and len(params["page"]) == 1:
+                raw_page = params["page"][0]
+                if raw_page.isdigit():
+                    page_num = int(raw_page)
+                    if 1 <= page_num <= _MAX_SUBMISSIONS_BACK_PAGE:
+                        return f"/submissions?page={page_num}" if page_num > 1 else "/submissions"
+            return None
+        if parts.path == "/tracker":
+            if not parts.query:
+                return "/tracker"
+            params = urllib.parse.parse_qs(parts.query, keep_blank_values=True)
+            if set(params.keys()) <= {"tab", "page"}:
+                safe_params: list[tuple[str, str]] = []
+                if "tab" in params:
+                    if len(params["tab"]) != 1 or params["tab"][0] not in {
+                        "all",
+                        "upcoming",
+                        "action_needed",
+                        "history",
+                        "saved",
+                        "attended",
+                    }:
+                        return None
+                    if params["tab"][0] != "all":
+                        safe_params.append(("tab", params["tab"][0]))
+                if "page" in params:
+                    if len(params["page"]) != 1 or not params["page"][0].isdigit():
+                        return None
+                    pnum = int(params["page"][0])
+                    if not (1 <= pnum <= 500):
+                        return None
+                    if pnum > 1:
+                        safe_params.append(("page", str(pnum)))
+                return (
+                    f"/tracker?{urllib.parse.urlencode(safe_params)}" if safe_params else "/tracker"
+                )
+            return None
     candidate = safe_next(back, "")
-    return candidate if candidate.startswith("/submissions/") else None
+    if candidate.startswith("/submissions/") or candidate in _SAFE_BACK_LABELS:
+        return candidate
+    return None
+
+
+def _safe_back_label(safe_back: str | None) -> str | None:
+    if not safe_back:
+        return None
+    if safe_back in _SAFE_BACK_LABELS:
+        return _SAFE_BACK_LABELS[safe_back]
+    if safe_back.startswith("/submissions?page="):
+        return _SAFE_BACK_LABELS["/submissions"]
+    if safe_back.startswith("/tracker?"):
+        return _SAFE_BACK_LABELS["/tracker"]
+    return None
 
 
 def build_catalog_detail_context(
@@ -413,9 +479,15 @@ def build_catalog_detail_context(
             key_str = k.value if hasattr(k, "value") else str(k)
             normalized_field_evidence[key_str] = evid
 
+    registration_closed = bool(
+        activity.registration_deadline is not None and activity.registration_deadline < now()
+    )
+
+    safe_back = _safe_submission_back_url(back_url)
     return {
         "activity": activity,
         "show_public_history": _can_read_public_history(activity.status),
+        "registration_closed": registration_closed,
         "safe_registration_url": safe_reg,
         "safe_canonical_url": safe_canonical,
         "source_link_items": source_link_items,
@@ -428,7 +500,8 @@ def build_catalog_detail_context(
         if role_labels is not None
         else dict(PARTICIPANT_ROLE_LABELS),
         "safe_public_url": safe_public_url,
-        "back_url": _safe_submission_back_url(back_url),
+        "back_url": safe_back,
+        "back_label": _safe_back_label(safe_back),
     }
 
 

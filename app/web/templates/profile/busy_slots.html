@@ -34,6 +34,9 @@
             </label>
           {% endfor %}
         </div>
+        {% if not recurring %}
+          <label><input type="checkbox" data-one-off-all-day> Bận cả ngày (tự điền 00:00 – 23:59)</label>
+        {% endif %}
         <label>{{ "Tên môn" if recurring else "Ghi chú" }} <small>(tùy chọn)</small>
           <input name="label" maxlength="80" value="{{ draft.label if active else '' }}">
         </label>
@@ -69,3 +72,49 @@
     </ul>
   {% endfor %}
 </section>
+<script>
+(function () {
+  var box = document.querySelector('#busy-slots [data-one-off-all-day]');
+  if (!box) return;
+  var form = box.closest('form');
+  var startEl = form && form.querySelector('#start_at');
+  var endEl = form && form.querySelector('#end_at');
+  if (!startEl || !endEl) return;
+  function syncMode() {
+    if (box.checked) {
+      var sDate = (startEl.value || '').slice(0, 10);
+      var eDate = (endEl.value || '').slice(0, 10) || sDate;
+      startEl.type = 'date';
+      endEl.type = 'date';
+      if (sDate) startEl.value = sDate;
+      if (eDate) endEl.value = eDate;
+    } else {
+      var sD = (startEl.value || '').slice(0, 10);
+      var eD = (endEl.value || '').slice(0, 10);
+      startEl.type = 'datetime-local';
+      endEl.type = 'datetime-local';
+      if (sD) startEl.value = sD + 'T00:00';
+      if (eD) endEl.value = eD + 'T23:59';
+    }
+  }
+  box.addEventListener('change', syncMode);
+  form.addEventListener('htmx:configRequest', function (ev) {
+    if (!box.checked) return;
+    if (ev.detail.parameters.start_at && ev.detail.parameters.start_at.length === 10) {
+      ev.detail.parameters.start_at += 'T00:00';
+    }
+    if (ev.detail.parameters.end_at && ev.detail.parameters.end_at.length === 10) {
+      ev.detail.parameters.end_at += 'T23:59';
+    }
+  });
+  form.addEventListener('submit', function () {
+    if (!box.checked) return;
+    var sD = (startEl.value || '').slice(0, 10);
+    var eD = (endEl.value || '').slice(0, 10);
+    startEl.type = 'datetime-local';
+    endEl.type = 'datetime-local';
+    if (sD) startEl.value = sD + 'T00:00';
+    if (eD) endEl.value = eD + 'T23:59';
+  });
+})();
+</script>

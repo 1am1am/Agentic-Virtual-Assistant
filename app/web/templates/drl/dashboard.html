@@ -62,13 +62,15 @@
 
       <section class="cq-score-layout" aria-label="Tổng quan điểm rèn luyện">
         <div class="cq-score-summary">
-          <select id="score-tier" aria-label="Mức điểm hiển thị">
+          <select id="score-tier" aria-label="Mức điểm hiển thị" aria-describedby="score-tier-help">
             <option value="current" selected data-score="{{ '%g'|format(summary.total_current) }}" data-max="{{ summary.total_current }}">Hiện có</option>
             <option value="confirmed" data-score="{{ summary.total_confirmed | points }}" data-max="{{ summary.total_confirmed }}">Đã xác nhận</option>
-            <option value="expected" data-score="{{ score_range(summary.total_expected_min, summary.total_expected_max) }}" data-max="{{ summary.total_expected_max }}">Dự kiến</option>
+            <option value="expected" data-score="{{ score_range(summary.total_expected_min, summary.total_expected_max) }}" data-max="{{ summary.total_expected_max }}" data-help="Tính cả điểm ước tính từ các hoạt động bạn đã tham gia.">Dự kiến</option>
+            <option value="potential" data-score="{{ score_range(summary.total_potential_min, summary.total_potential_max) }}" data-max="{{ summary.total_potential_max }}" data-help="Tính thêm điểm bạn có thể nhận nếu hoàn thành các hoạt động đã đăng ký hoặc lên kế hoạch.">Tiềm năng</option>
           </select>
           <div aria-live="polite">
             <p class="cq-score-number" data-score-value>{{ "%g"|format(summary.total_current) }} / 100</p>
+            <p id="score-tier-help" hidden></p>
             {% if summary.target_total > 0 %}
               <progress value="{{ [summary.total_current, summary.target_total] | min }}" max="{{ summary.target_total }}" aria-label="Tiến độ đến mục tiêu"></progress>
               <div class="cq-score-goal">
@@ -89,7 +91,10 @@
                   data-max="{{ cat.max_points }}"
                   data-confirmed="{{ cat.confirmed }}"
                   data-current="{{ cat.current }}"
-                  data-expected="{{ cat.expected_max }}">
+                  data-expected="{{ cat.expected_max }}"
+                  data-expected-label="{{ score_range(cat.expected_min, cat.expected_max) }}"
+                  data-potential="{{ cat.potential_max }}"
+                  data-potential-label="{{ score_range(cat.potential_min, cat.potential_max) }}">
                 <div class="cq-drl-hbar-row">
                   <strong>{{ short_category(cat) }}</strong>
                   <span data-drl-hbar-pts>{{ cat.current | points }} / {{ cat.max_points | points }}</span>
@@ -129,7 +134,8 @@
               <th data-tier-col="current" class="is-tier-col-active">Hiện có</th>
               <th data-tier-col="confirmed">Đã xác nhận</th>
               <th data-tier-col="expected">Dự kiến</th>
-              <th>Còn trống</th>
+              <th data-tier-col="potential">Tiềm năng</th>
+              <th>Còn trống sau dự kiến</th>
               <th>Tối đa</th>
             </tr>
           </thead>
@@ -154,7 +160,8 @@
                 </th>
                 <td data-tier-col="current" class="is-tier-col-active">{{ cat.current | points }}</td>
                 <td data-tier-col="confirmed">{{ cat.confirmed | points }}</td>
-                <td data-tier-col="expected">{{ cat.expected_min | points }}{% if cat.expected_max != cat.expected_min %}–{{ cat.expected_max | points }}{% endif %}</td>
+                <td data-tier-col="expected">{{ score_range(cat.expected_min, cat.expected_max) }}</td>
+                <td data-tier-col="potential">{{ score_range(cat.potential_min, cat.potential_max) }}</td>
                 <td>{{ [cat.max_points - cat.expected_max, 0] | max | points }}</td>
                 <td>{{ cat.max_points | points }}</td>
               </tr>
@@ -165,11 +172,13 @@
                 {% set in_confirmed = (src == "official") %}
                 {% set in_current = (src == "official") or ((not ns.has_official) and src == "self_reported") %}
                 {% set in_expected = in_current or (src == "system_estimated" and stg == "attended") %}
+                {% set in_potential = in_expected or (src == "system_estimated" and stg == "planned") %}
                 <tr class="cq-cat-contrib-row"
                     data-cat-group="{{ cat.code }}"
                     data-in-confirmed="{{ 'true' if in_confirmed else 'false' }}"
                     data-in-current="{{ 'true' if in_current else 'false' }}"
                     data-in-expected="{{ 'true' if in_expected else 'false' }}"
+                    data-in-potential="{{ 'true' if in_potential else 'false' }}"
                     hidden>
                   <th scope="row" class="cq-cat-contrib-title-cell"><div>
                     {% if row.activity_id %}
@@ -181,6 +190,7 @@
                   <td data-tier-col="current" class="cq-score-pts is-tier-col-active"><div>{{ row.points_label if in_current else "—" }}</div></td>
                   <td data-tier-col="confirmed" class="cq-score-pts"><div>{{ row.points_label if in_confirmed else "—" }}</div></td>
                   <td data-tier-col="expected" class="cq-score-pts"><div>{{ row.points_label if in_expected else "—" }}</div></td>
+                  <td data-tier-col="potential" class="cq-score-pts"><div>{{ row.points_label if in_potential else "—" }}</div></td>
                   <td></td>
                   <td></td>
                 </tr>
@@ -240,11 +250,6 @@
       window.location.reload();
     });
 
-    var TIER_LABELS = {
-      confirmed: 'Đã xác nhận',
-      current: 'Hiện có',
-      expected: 'Dự kiến'
-    };
     var tierSelect = document.getElementById('score-tier');
     var summaryBox = document.querySelector('.cq-score-summary');
     var table = document.querySelector('.cq-drl-category-table');
@@ -267,7 +272,7 @@
         r.hidden = !(expanded && match);
       });
       var summary = btn.querySelector('[data-cat-summary]');
-      var tierLabel = TIER_LABELS[currentTier] || currentTier;
+      var tierLabel = tierSelect.selectedOptions[0].textContent;
       if (summary) {
         summary.textContent = matchCount + ' hoạt động / nguồn đóng góp (' + tierLabel + ')';
       }
@@ -278,6 +283,9 @@
       currentTier = tier;
       var option = tierSelect.selectedOptions[0];
       summaryBox.querySelector('[data-score-value]').textContent = option.dataset.score + ' / 100';
+      var help = document.getElementById('score-tier-help');
+      help.textContent = option.dataset.help || '';
+      help.hidden = !option.dataset.help;
       var meter = summaryBox.querySelector('progress');
       if (meter) {
         var amount = Number(option.dataset.max);
@@ -303,7 +311,8 @@
           fill.style.inlineSize = pct + '%';
           fill.classList.toggle('is-empty', pct <= 0);
         }
-        if (pts) pts.textContent = fmtPts(val) + ' / ' + fmtPts(maxV);
+        var label = row.getAttribute('data-' + tier + '-label') || fmtPts(val);
+        if (pts) pts.textContent = label + ' / ' + fmtPts(maxV);
       });
       toggles.forEach(function (btn) {
         var code = btn.getAttribute('data-cat-toggle');

@@ -128,6 +128,7 @@ class CalendarPill:
     tooltip: str = ""
     layer_label: str = ""
     cancelled: bool = False
+    postponed: bool = False
     busy_ranges: tuple[BusyRange, ...] = ()
 
 
@@ -487,6 +488,7 @@ def _collect_pills_for_range(
         activity = resolved_activities.get(summary_or_dto.id, summary_or_dto)
         # A cancelled activity stays visible only to someone already following it.
         cancelled = activity.status == ActivityStatus.CANCELLED
+        postponed = bool(getattr(activity, "schedule_postponed", False)) and not cancelled
         if activity.status != ActivityStatus.PUBLISHED and not (cancelled and layer == "tracked"):
             return
         if layer_of_activity.setdefault(activity.id, layer) != layer:
@@ -502,9 +504,13 @@ def _collect_pills_for_range(
                 key = (activity.id, session_id, local_day)
                 if key in deduped_activity_pills:
                     continue
-                compact_time, range_time = _format_day_times(
-                    local_day, start_at, end_at, has_time=has_time
-                )
+                if postponed:
+                    compact_time = "Tạm hoãn"
+                    range_time = "Tạm hoãn · Chưa có lịch mới"
+                else:
+                    compact_time, range_time = _format_day_times(
+                        local_day, start_at, end_at, has_time=has_time
+                    )
                 tooltip_parts = [range_time, activity.title]
                 if session_label:
                     tooltip_parts.append(session_label)
@@ -518,7 +524,7 @@ def _collect_pills_for_range(
                     local_date=local_day,
                     start_at=_as_utc(start_at),
                     end_at=_as_utc(end_at) if end_at is not None else None,
-                    has_time=has_time,
+                    has_time=False if postponed else has_time,
                     time_label=compact_time,
                     time_range_label=range_time,
                     activity_id=activity.id,
@@ -532,6 +538,7 @@ def _collect_pills_for_range(
                     tooltip=" · ".join(part for part in tooltip_parts if part),
                     layer_label=LAYER_LABELS_VI[layer],
                     cancelled=cancelled,
+                    postponed=postponed,
                 )
 
     if "tracked" in active_layers:

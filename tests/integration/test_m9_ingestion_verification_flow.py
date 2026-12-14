@@ -242,6 +242,12 @@ class InMemoryCatalogAdapter:
             raise NotFoundError("Hoạt động đang chờ xác nhận.")
         return act
 
+    def submission_posts(
+        self, db: Any, viewer_id: UUID, *, linked_ids: set[UUID]
+    ) -> list[ActivityDTO]:
+        """Use the same in-memory catalog when the history reads the current state."""
+        return [self.get_activity(db, aid, viewer_user_id=viewer_id) for aid in linked_ids]
+
     def publish_activity(
         self,
         _db: Any,
@@ -452,6 +458,7 @@ def test_m9_full_integration_flows(monkeypatch: pytest.MonkeyPatch) -> None:
     ):
         monkeypatch.setattr(mod, "upsert_from_extraction", catalog.upsert_from_extraction)
         monkeypatch.setattr(mod, "get_activity", catalog.get_activity)
+        monkeypatch.setattr(mod, "submission_posts", catalog.submission_posts)
         monkeypatch.setattr(mod, "publish_activity", catalog.publish_activity)
         monkeypatch.setattr(mod, "merge_into", catalog.merge_into)
         monkeypatch.setattr(mod, "apply_user_changes", catalog.apply_user_changes)
@@ -810,6 +817,7 @@ def test_m9_t2_7_handoff_four_cases_end_to_end(monkeypatch: pytest.MonkeyPatch) 
         ):
             monkeypatch.setattr(mod, "upsert_from_extraction", catalog.upsert_from_extraction)
             monkeypatch.setattr(mod, "get_activity", catalog.get_activity)
+            monkeypatch.setattr(mod, "submission_posts", catalog.submission_posts)
             monkeypatch.setattr(mod, "publish_activity", catalog.publish_activity)
             monkeypatch.setattr(mod, "merge_into", catalog.merge_into)
             monkeypatch.setattr(mod, "apply_user_changes", catalog.apply_user_changes)

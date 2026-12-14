@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.contracts.common import CurrentUser
-from app.contracts.enums import ActivityFormat, ActivityTag, DRLBasis
+from app.contracts.enums import ActivityFormat, ActivityTag, DRLBasis, ParticipantRole
 from app.core.deps import csrf_protect, get_db, require_user
 from app.core.templating import templates
 from app.llm import gateway as llm_gateway
@@ -94,6 +94,8 @@ def test_recommendation_routes_render_escape_xss_and_hide_persists(
     act_xss = make_activity(
         id=aid_xss,
         title="<script>alert(1)</script> Hội thảo XSS",
+        location_text="Chùa Kỳ Quang 2, Gò Vấp <script>alert(3)</script>",
+        campus_code=None,
         organizer="<img src=x onerror=alert(2)>",
         tags=[ActivityTag.CAREER],
         start_at=vn(2026, 11, 29, 19, 0),
@@ -102,15 +104,27 @@ def test_recommendation_routes_render_escape_xss_and_hide_persists(
     act_ok = make_activity(
         id=aid_ok,
         title="Workshop Kỹ năng Hợp lệ",
+        location_text=" ",
+        online_platform="Microsoft Teams",
+        roles_offered=[ParticipantRole.VOLUNTEER],
         format=ActivityFormat.ONLINE,
         campus_code="online",
         tags=[ActivityTag.WORKSHOP_SKILLS],
         start_at=vn(2026, 11, 25, 19, 0),
         end_at=vn(2026, 11, 25, 21, 0),
     )
+    volunteer = make_evaluation(aid_ok, basis=DRLBasis.ESTIMATED, points_min=5, points_max=15)
     evals = {
         aid_xss: make_evaluation(aid_xss, points_min=4.0),
-        aid_ok: make_evaluation(aid_ok, category_code="C3", points_min=3.0),
+        aid_ok: volunteer.model_copy(
+            update={
+                "options": [
+                    volunteer.options[0].model_copy(
+                        update={"role_condition": ParticipantRole.VOLUNTEER}
+                    )
+                ]
+            }
+        ),
     }
     state = {
         "profile": make_profile(
@@ -167,10 +181,43 @@ def test_recommendation_routes_render_escape_xss_and_hide_persists(
         assert "&lt;script&gt;alert(1)&lt;/script&gt;" in home.text
         assert "<script>alert(1)</script>" not in home.text
 
-        rec_page = client.get("/recommendations")
+        # The M6 candidate query already supplies the venue, including off-campus addresses.
+        with monkeypatch.context() as check:
+            check.setattr(
+                catalog_service,
+                "get_activities",
+                lambda *_args: pytest.fail("Unexpected second catalog lookup for venues"),
+            )
+            rec_page = client.get("/recommendations")
         assert rec_page.status_code == 200
         assert "Kết nối Google Calendar để kiểm tra trùng lịch chính xác hơn" in rec_page.text
         assert "<script>alert(1)</script>" not in rec_page.text
+        assert "Chùa Kỳ Quang 2, Gò Vấp &lt;script&gt;alert(3)&lt;/script&gt;" in rec_page.text
+        assert "Microsoft Teams" in rec_page.text
+        assert "Chưa rõ địa điểm" not in rec_page.text
+        cached = client.get("/recommendations")
+        assert "Chùa Kỳ Quang 2, Gò Vấp" in cached.text
+        assert "<script>alert(3)</script>" not in cached.text
+        assert rec_page.text.count('class="cq-role-award"') == 1
+        assert "Ước tính 5–15 ĐRL" in " ".join(rec_page.text.split())
+        assert "Khi tham gia với vai trò tình nguyện viên" in rec_page.text
+        assert "+5–15 điểm" not in rec_page.text
+
+        with monkeypatch.context() as fallback:
+            no_address = act_xss.model_copy(update={"location_text": None})
+            campus_only = act_ok.model_copy(
+                update={"campus_code": "nvc", "location_text": None, "online_platform": None}
+            )
+            fallback.setattr(
+                catalog_service,
+                "list_recommendable_activities",
+                lambda db, now: [no_address, campus_only],
+            )
+            service._clear_cache()
+            fallback_page = client.get("/recommendations")
+            assert "Cơ sở Nguyễn Văn Cừ" in fallback_page.text
+            assert "Chưa rõ địa điểm" in fallback_page.text
+            service._clear_cache()
 
         # Filter by ONLINE keeps Workshop Kỹ năng Hợp lệ only
         filtered = client.get("/recommendations?formats=online")

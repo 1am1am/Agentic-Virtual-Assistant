@@ -1216,3 +1216,181 @@ def test_build_month_grid_groups_multi_day_activities_per_week(
     assert sat_dom is not None
     assert "cq-cal-cell--lanes-1" in sat_dom["class"]
     assert len(sat_dom.select("li.is-spanned-desktop")) == 1
+
+
+def test_calendar_modal_postponed_hides_old_schedule_conflict_track_and_export(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.contracts.activity import SessionDTO
+
+    client, _, _ = month_client
+    sess = SessionDTO(
+        id=uuid4(),
+        label="Buổi 1",
+        start_at=vn(2026, 12, 18, 9, 0).astimezone(UTC),
+        start_has_time=True,
+        end_at=vn(2026, 12, 18, 11, 0).astimezone(UTC),
+        location_text="Hội trường I",
+        campus_code="nvc",
+    )
+    act = make_activity(
+        title="Hội thảo Tạm hoãn",
+        status="published",
+        schedule_postponed=True,
+        start_at=vn(2026, 12, 18, 9, 0).astimezone(UTC),
+        start_has_time=True,
+        end_at=vn(2026, 12, 18, 11, 0).astimezone(UTC),
+        sessions=[sess],
+    )
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activity", lambda db, aid, **kw: act)
+    monkeypatch.setattr(calendar_web.drl_service, "get_current_evaluations", lambda db, ids: {})
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "get_participation_for_activity",
+        lambda db, u, aid: _participation(act, status=ParticipationStatus.PLANNED),
+    )
+
+    for qs in ("", f"?session_id={sess.id}"):
+        resp = client.get(f"/calendar/modal/activity/{act.id}{qs}")
+        assert resp.status_code == 200
+        body = resp.text
+        assert body.count("Tạm hoãn · Chưa có lịch mới") == 1
+        assert "09:00" not in body
+        assert "18/12/2026" not in body
+        assert "cq-cal-modal__conflict" not in body
+        assert f'action="/tracker/track/{act.id}"' not in body
+        assert "Đang theo dõi" not in body
+        assert "Thêm vào Google Calendar" not in body
+        assert "Tải .ics" not in body
+        assert f'href="/activities/{act.id}?back=/calendar"' in body
+        assert "Đóng" in body
+
+    # Once resumed (schedule_postponed=False), modal restores time and actions.
+    resumed = act.model_copy(update={"schedule_postponed": False})
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activity", lambda db, aid, **kw: resumed)
+    monkeypatch.setattr(
+        calendar_web.profile_service,
+        "check_conflict",
+        lambda db, u, a, selected_session_ids=None: ConflictResult(
+            status=ConflictStatus.NO_CONFLICT,
+            conflicts_with=[],
+            feasible_session_ids=[],
+            conflicting_session_ids=[],
+            message_vi="Không trùng lịch",
+        ),
+    )
+    resp_resumed = client.get(f"/calendar/modal/activity/{act.id}")
+    assert resp_resumed.status_code == 200
+    assert "Tạm hoãn · Chưa có lịch mới" not in resp_resumed.text
+    assert "09:00" in resp_resumed.text
+    assert "Thêm vào Google Calendar" in resp_resumed.text
+    assert "Tải .ics" in resp_resumed.text
+
+
+def test_calendar_postponed_grid_tooltip_day_list_sessions_and_multiday(
+    month_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """BUG 03: postponed activities hide old clock times in grid, tooltip, day list, sessions, and span bars."""
+    client, _, _ = month_client
+    single = make_activity(
+        title="Ngày hội việc làm tháng 12",
+        start_at=vn(2026, 12, 16, 19, 57).astimezone(UTC),
+        start_has_time=True,
+        end_at=vn(2026, 12, 16, 23, 57).astimezone(UTC),
+        schedule_postponed=True,
+    )
+    multiday = make_activity(
+        title="Trại học thuật nhiều ngày",
+        start_at=vn(2026, 12, 18, 8, 30).astimezone(UTC),
+        start_has_time=True,
+        end_at=vn(2026, 12, 23, 17, 0).astimezone(UTC),
+        schedule_postponed=True,
+    )
+    sess = make_session(
+        vn(2026, 12, 22, 14, 15).astimezone(UTC),
+        vn(2026, 12, 22, 16, 45).astimezone(UTC),
+        label="Buổi chiều",
+    )
+    multi_sess = make_activity(
+        title="Chuỗi seminar",
+        start_at=sess.start_at,
+        start_has_time=True,
+        end_at=sess.end_at,
+        sessions=[sess],
+        schedule_postponed=True,
+    )
+    all_acts = [single, multiday, multi_sess]
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "list_participations",
+        lambda db, u, statuses=None: [
+            _participation(single),
+            _participation(multiday),
+            _participation(multi_sess, selected_session_ids=[sess.id]),
+        ],
+    )
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activities", lambda db, ids: all_acts)
+
+    grid_resp = client.get("/calendar?month=2026-12&layers=tracked")
+    assert grid_resp.status_code == 200
+    soup = BeautifulSoup(grid_resp.text, "html.parser")
+
+    # Single-day postponed pill & day details template: no old clock 19:57
+    dec16 = soup.find("div", attrs={"data-date": "2026-12-16"})
+    assert dec16 is not None
+    pill = dec16.find(class_="cq-cal-pill")
+    assert pill is not None
+    assert "cq-cal-pill--postponed" in pill["class"]
+    assert pill.find(class_="cq-cal-pill__time").get_text(strip=True) == "Tạm hoãn"
+    assert "19:57" not in pill.get_text()
+    assert "19:57" not in pill["title"]
+    assert "Tạm hoãn · Chưa có lịch mới" in pill["title"]
+    tpl = dec16.find("template", attrs={"data-calendar-day-details": "2026-12-16"})
+    assert tpl is not None
+    assert "Tạm hoãn · Chưa có lịch mới" in str(tpl)
+    assert "19:57" not in str(tpl)
+
+    # Multi-day span bar across two weeks: EVERY week bar shows Tạm hoãn, no old 08:30
+    span_bars = soup.find_all(
+        "a", attrs={"data-activity-id": str(multiday.id)}, class_="cq-cal-span-bar"
+    )
+    assert len(span_bars) == 2
+    for span_bar in span_bars:
+        assert "cq-cal-pill--postponed" in span_bar["class"]
+        assert "08:30" not in span_bar.get_text()
+        assert "Tạm hoãn" in span_bar.get_text()
+        assert "Tạm hoãn · Chưa có lịch mới" in span_bar["title"]
+
+    # Multi-session postponed pill: shows Tạm hoãn + session label in tooltip, no 14:15
+    dec22 = soup.find("div", attrs={"data-date": "2026-12-22"})
+    sess_pill = dec22.find(class_="cq-cal-pill")
+    assert sess_pill is not None
+    assert "14:15" not in sess_pill["title"]
+    assert "Tạm hoãn · Chưa có lịch mới" in sess_pill["title"]
+    assert "Buổi chiều" in sess_pill["title"]
+
+    # Day list modal: shows Tạm hoãn · Chưa có lịch mới ONCE (no duplicate badge), no 19:57
+    day_resp = client.get("/calendar/day/2026-12-16?layers=tracked")
+    assert day_resp.status_code == 200
+    assert day_resp.text.count("Tạm hoãn") == 1
+    assert "Tạm hoãn · Chưa có lịch mới" in day_resp.text
+    assert "19:57" not in day_resp.text
+    assert "cq-cal-pill--postponed" in day_resp.text
+
+    # Resumed schedule restores normal clock display
+    resumed = single.model_copy(
+        update={
+            "schedule_postponed": False,
+            "start_at": vn(2026, 12, 16, 9, 0).astimezone(UTC),
+            "end_at": vn(2026, 12, 16, 11, 0).astimezone(UTC),
+        }
+    )
+    monkeypatch.setattr(
+        calendar_web.tracker_service,
+        "list_participations",
+        lambda db, u, statuses=None: [_participation(resumed)],
+    )
+    monkeypatch.setattr(calendar_web.catalog_service, "get_activities", lambda db, ids: [resumed])
+    resumed_grid = client.get("/calendar?month=2026-12&layers=tracked").text
+    assert "09:00" in resumed_grid
+    assert "cq-cal-pill--postponed" not in resumed_grid

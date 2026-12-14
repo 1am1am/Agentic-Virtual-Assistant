@@ -188,14 +188,32 @@
 .cq-admin-review-fields, .cq-admin-error {
   padding: var(--cq-s3);
   border-radius: var(--cq-radius);
+  font-size: var(--cq-text-sm);
 }
-.cq-admin-review-fields { background: var(--cq-warning-bg); color: var(--cq-warning-ink); }
+.cq-admin-review-fields {
+  background: var(--cq-paper-2);
+  color: var(--cq-ink-2);
+  border: 1px solid var(--cq-rule);
+  border-inline-start: 3px solid var(--cq-warning);
+}
+.cq-admin-review-fields h4 {
+  margin: 0 0 var(--cq-s1);
+  font-size: var(--cq-text-sm);
+  font-weight: 600;
+  color: var(--cq-warning-ink);
+}
 .cq-admin-workspace .cq-admin-error {
   background: var(--cq-danger-bg);
   color: var(--cq-danger-ink);
   border-color: var(--cq-danger);
 }
-.cq-admin-review-fields ul, .cq-admin-error p { margin-block-end: 0; }
+.cq-admin-review-fields ul {
+  margin: 0;
+  padding-inline-start: 1.15rem;
+  display: grid;
+  gap: .25rem;
+}
+.cq-admin-error p { margin-block-end: 0; }
 
 .cq-admin-card-actions {
   border-block-start: 1px solid var(--cq-rule);
@@ -1038,4 +1056,48 @@
   border: 1px solid var(--cq-rule);
   padding: var(--cq-s4);
   border-radius: var(--cq-radius);
+}
+.cq-admin-edit-layout {
+  display: grid;
+  gap: var(--cq-s5);
+  align-items: start;
+}
+.cq-admin-source-aside {
+  border: 1px solid var(--cq-rule);
+  border-radius: var(--cq-radius-card);
+  padding: var(--cq-s4);
+  background: var(--cq-surface);
+}
+.cq-admin-source-aside summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.cq-admin-source-links {
+  margin: var(--cq-s3) 0 0;
+  padding-inline-start: 1.15rem;
+  font-size: var(--cq-text-sm);
+  overflow-wrap: anywhere;
+}
+.cq-admin-source-text {
+  margin: var(--cq-s3) 0 0;
+  padding: var(--cq-s3);
+  max-block-size: 62vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: var(--cq-text-sm);
+  line-height: 1.55;
+  background: var(--cq-tray-cream, var(--cq-surface-alt));
+  border: 1px solid var(--cq-rule);
+  border-radius: var(--cq-radius);
+}
+@media (min-width: 68rem) {
+  .cq-admin-edit-layout {
+    grid-template-columns: minmax(0, 1.45fr) minmax(18rem, 1fr);
+  }
+  .cq-admin-source-aside {
+    position: sticky;
+    top: calc(var(--cq-nav-height, 4rem) + var(--cq-s4));
+  }
 }
