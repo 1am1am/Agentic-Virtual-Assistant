@@ -473,6 +473,12 @@ def list_my_submissions_page(
             }
         )
     has_more_items = len(timeline) > stop
+    if has_more_items:
+        raw_total = db.scalar(select(func.count(RawAnnouncement.id)).where(mine)) or 0
+        est_total = max(len(timeline), raw_total)
+        total_pages = min(_MAX_SUBMISSIONS_PAGE, max(page + 1, (est_total + size - 1) // size))
+    else:
+        total_pages = max(1, (len(timeline) + size - 1) // size)
     back_target = f"/submissions?page={page}" if page > 1 else "/submissions"
     return render_template(
         "ingestion/submissions.html",
@@ -481,6 +487,7 @@ def list_my_submissions_page(
             "current_user": user,
             "submissions": entries,
             "page": page,
+            "total_pages": total_pages,
             "more": has_more_items and page < _MAX_SUBMISSIONS_PAGE,
             "limit_reached": has_more_items and page >= _MAX_SUBMISSIONS_PAGE,
             "max_page": _MAX_SUBMISSIONS_PAGE,
@@ -833,7 +840,10 @@ def get_sources_page(
             "auto_publish": config.auto_publish.enabled,
             "channel": channel,
             "view": "done" if view == "done" else "todo",
-            "facebook_groups": facebook_groups[start : start + FACEBOOK_PAGES_PER_PAGE],
+            "facebook_groups": [
+                (pid, grp_items[:FACEBOOK_ITEMS_PER_FANPAGE])
+                for pid, grp_items in facebook_groups[start : start + FACEBOOK_PAGES_PER_PAGE]
+            ],
             "facebook_total": sum(len(items) for _, items in facebook_groups),
             "facebook_names": _fanpages.read_names(_fanpages.names_file(pages_path)),
             "facebook_page": current_page,
@@ -843,6 +853,7 @@ def get_sources_page(
 
 
 FACEBOOK_PAGES_PER_PAGE = 10
+FACEBOOK_ITEMS_PER_FANPAGE = 20
 
 
 def _published_facebook_groups(

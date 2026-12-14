@@ -1,4 +1,5 @@
 {% extends "ingestion/submissions.html" %}
+{% from "components/pagination.html" import pagination %}
 {% block post_rows %}
   {% for t in tasks %}
     {% set t_type = t.type.value if t.type.value is defined else t.type %}
@@ -22,4 +23,9 @@
   {% else %}
     <p class="cq-muted">Bạn không có hoạt động nào đang chờ kiểm tra.</p>
   {% endfor %}
+{% endblock %}
+{% block post_pager %}
+  {% if tasks_page is defined %}
+    {{ pagination(tasks_page, "/tasks", aria_label="Phân trang việc cần kiểm tra") }}
+  {% endif %}
 {% endblock %}

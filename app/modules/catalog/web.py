@@ -323,9 +323,28 @@ def build_catalog_list_context(
         or status_filter == "cancelled"
     )
 
+    pagination_params: dict[str, Any] = {
+        "text": query.text,
+        "date_from": query.date_from.isoformat() if query.date_from else None,
+        "date_to": query.date_to.isoformat() if query.date_to else None,
+        "formats": sorted(selected_formats),
+        "campus_codes": sorted(selected_campuses),
+        "tags": sorted(selected_tags),
+        "category_codes": sorted(selected_categories),
+        "bases": sorted(selected_bases),
+        "registration_open_only": "true" if query.registration_open_only else None,
+        "include_past": "true" if query.include_past else None,
+        "status": status_filter,
+        "include_cancelled": "true"
+        if (status_filter is None and query.include_cancelled)
+        else None,
+        "page_size": safe_page_size,
+    }
+
     return {
         "page_data": page_data,
         "query": query,
+        "pagination_params": pagination_params,
         "quick_tag_filters": quick_tag_filters,
         "quick_preserve": [(k, v) for k, v in quick_preserve if k not in {"text", "page"}],
         "catalog_period": period,
@@ -534,7 +553,7 @@ def catalog_list(
     include_past: bool = False,
     status: CatalogStatusFilter = "published",
     page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1)] = 20,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> HTMLResponse:
     """Render the catalogue using shared SQL search and the active regulation."""
     today = to_local(now()).date()
@@ -649,8 +668,8 @@ def catalog_detail(
 def catalog_revisions(
     request: Request, activity_id: UUID, db: Annotated[Session, Depends(get_db)]
 ) -> HTMLResponse:
-    """Render the history of an activity visible through the public history service."""
-    revisions = service.list_revisions(db, activity_id)
+    """Render the recent history of an activity visible through the public history service."""
+    revisions = service.recent_public_revisions(db, activity_id)
     return templates.TemplateResponse(
         request, "catalog/revisions.html", {"revisions": revisions, "field_labels": _FIELD_LABELS}
     )

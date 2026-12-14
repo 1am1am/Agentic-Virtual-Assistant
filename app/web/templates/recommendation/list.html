@@ -3,6 +3,7 @@
 {% from "components/category_short.html" import short_category %}
 
 {% from "components/icon.html" import nav_icon %}
+{% from "components/pagination.html" import pagination %}
 {% block title %}Gợi ý cho bạn - CampusQuest{% endblock %}
 {% block head %}
   <link rel="stylesheet" href="{{ asset_url('/static/css/catalog.css') }}">
@@ -111,7 +112,7 @@
       </form>
       <div class="catalog-results-heading">
         <h2 id="recommendations-title">{% if search_query %}“{{ search_query }}”{% else %}Gợi ý cho bạn{% endif %}</h2>
-        <p class="results-count">{{ items | length }} hoạt động</p>
+        <p class="results-count">{{ total_recommendations|default(items | length) }} hoạt động</p>
       </div>
     </section>
 
@@ -125,6 +126,9 @@
             {% include "recommendation/item.html" %}
           {% endfor %}
         </div>
+        {% if rec_pagination is defined %}
+          {{ pagination(rec_pagination, "/recommendations", rec_pagination_params|default({}), aria_label="Phân trang gợi ý") }}
+        {% endif %}
       {% else %}
         <div class="empty-state">
           <h3>Chưa có hoạt động gợi ý phù hợp</h3>

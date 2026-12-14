@@ -1,11 +1,8 @@
 /* Catalog search and detail. Shared typography and status colors come from app.css. */
-.activity-status-bar, .pagination-nav {
+.activity-status-bar {
   display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .6rem;
 }
 .catalog-results-section, .cq-detail-facts { min-inline-size: 0; }
-.pagination-nav { justify-content: space-between; margin-block: .9rem; }
-.pagination-nav > * { display: inline-flex; align-items: center; min-block-size: var(--app-tap); margin: 0; padding: .4rem; }
-.pagination-nav .disabled { color: var(--cq-muted); }
 .breadcrumb-nav { margin-block-end: .85rem; }
 .breadcrumb-nav ul { flex-wrap: wrap; font-size: .875rem; }
 .breadcrumb-nav li { min-inline-size: 0; padding-block: .35rem; overflow-wrap: anywhere; }
@@ -714,29 +711,16 @@ main.catalog-page a.cq-back-top {
   box-shadow: var(--cq-shadow-menu);
 }
 main.catalog-page a.cq-back-top[hidden] { display: none; }
+@media (max-width: 48rem) {
+  main.catalog-page:has(.pagination) a.cq-back-top {
+    inset: auto var(--cq-s3) calc(var(--cq-tap) + var(--cq-s6)) auto;
+    z-index: 21;
+  }
+}
 @media (max-width: 40rem) {
   .cq-detail-meta-list { grid-template-columns: minmax(0, 1fr); gap: var(--cq-s2); }
 }
-.pagination-nav { margin-block: var(--cq-s5); gap: var(--cq-s3); }
-.pagination-center { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--cq-s3); padding: 0; }
-.pagination-jump-form { display: inline-flex; align-items: center; gap: var(--cq-s2); margin: 0; }
-.pagination-jump-form input[type="number"] {
-  width: 4.5rem;
-  min-block-size: 2.25rem;
-  height: 2.25rem;
-  margin: 0;
-  padding: .25rem .5rem;
-  text-align: center;
-  font-size: var(--cq-text-sm);
-  font-variant-numeric: tabular-nums;
-}
-.pagination-jump-form button {
-  width: auto;
-  min-block-size: 2.25rem;
-  margin: 0;
-  padding: .25rem .75rem;
-  font-size: var(--cq-text-sm);
-}
+.pagination-nav { margin-block: var(--cq-s5) var(--cq-s2); }
 /* Compact Activity Detail layout so desktop pages stay concise and scannable */
 .activity-detail-page .activity-header { margin-block-end: var(--cq-s4); }
 .activity-detail-page .cq-detail-cover img {

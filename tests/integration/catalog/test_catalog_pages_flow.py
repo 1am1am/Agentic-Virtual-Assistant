@@ -444,8 +444,8 @@ def test_public_search_catalog_flow_with_items_and_navigation(orm_bundle: Any):
     assert 'id="campus-NVL" name="campus_codes" value="NVL" checked' in html
 
     # Pagination navigation controls
-    assert "« Trang trước" in html
-    assert "Trang sau »" in html
+    assert 'aria-label="Trang trước"' in html
+    assert 'aria-label="Trang sau"' in html
     assert "Trang 2 / 3" in html
 
     # Preserved query parameters in pagination URLs
@@ -517,7 +517,7 @@ def test_public_search_empty_state_and_reset_navigation(orm_bundle: Any):
     assert "Không tìm thấy hoạt động" in html
     assert "Không có hoạt động nào phù hợp với bộ lọc hiện tại của bạn." in html
     assert '<a href="/activities" role="button" class="secondary">Đặt lại bộ lọc</a>' in html
-    assert "« Trang trước" not in html
+    assert 'aria-label="Trang trước"' not in html
     assert "Trang không khả dụng" not in html
     assert len(db.calls) == 1
 
@@ -937,3 +937,32 @@ def test_safe_public_url_link_rendering_and_xss_autoescape(orm_bundle: Any):
     # 2. XSS payload in title is autoescaped, not rendered as raw script tag
     assert '<script>alert("XSS")</script>' not in html
     assert "&lt;script&gt;alert(&#34;XSS&#34;)&lt;/script&gt;" in html
+
+
+def test_public_search_caps_page_size_and_uses_compact_jump_pager_over_three_pages(
+    orm_bundle: Any,
+):
+    """GET /activities rejects excessive page_size (>50) and renders compact pager when >3 pages."""
+    from app.modules.catalog import web as catalog_web
+
+    real_app = FastAPI()
+    real_app.include_router(catalog_web.public_router)
+    real_client = TestClient(real_app)
+    too_big = real_client.get("/activities?page_size=51")
+    assert too_big.status_code == 422
+
+    bind_test_runtime(orm_bundle, view=False)
+    act = fixtures._make_valid_orm_activity(orm_bundle, status="published", title="Hoạt động Demo")
+    db = FlowScriptedSession([("scalars", [100]), ("scalars", [act])])
+    app = create_catalog_test_app(db)
+    client = TestClient(app)
+
+    resp = client.get("/activities?text=Demo&page_size=20&page=3")
+    assert resp.status_code == 200
+    html = resp.text
+    assert 'placeholder="…"' in html
+    assert "Trang 3 / 5" in html
+    assert 'aria-label="Trang 1"' in html
+    assert 'aria-label="Trang 5"' in html
+    assert 'aria-label="Trang 2"' not in html
+    assert 'name="text" value="Demo"' in html

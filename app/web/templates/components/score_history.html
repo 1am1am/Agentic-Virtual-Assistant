@@ -1,4 +1,5 @@
 {% from "components/category_short.html" import short_category %}
+{% from "components/pagination.html" import pagination %}
 <div id="score-history-content">
   {% if history_error %}<p role="alert">{{ history_error }}</p>{% endif %}
   {% if history_rows is defined and history_rows %}
@@ -54,6 +55,9 @@
       </tbody>
     </table>
     </div>
+    {% if history_pagination is defined %}
+      {{ pagination(history_pagination, "/dashboard", history_pagination_params|default({}), page_param="history_page", aria_label="Phân trang lịch sử điểm", fragment="#score-history") }}
+    {% endif %}
   {% elif entries %}
     <div class="table-scroll" tabindex="0" role="region" aria-label="Điểm đã nhập">
     <table>

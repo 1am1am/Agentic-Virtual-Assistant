@@ -462,13 +462,36 @@ def test_the_facebook_tab_pages_through_fanpages() -> None:
     )
     pager = page.select_one("nav.source-pager")
     assert pager is not None
-    assert [(a.get("href"), a.get_text(strip=True)) for a in pager.select("a")] == [
-        ("/sources?tab=facebook&page=1", "‹ Trước"),
-        ("/sources?tab=facebook&page=1", "1"),
-        ("/sources?tab=facebook&page=3", "3"),
-        ("/sources?tab=facebook&page=3", "Sau ›"),
+    assert [(a.get("href"), a.get("aria-label")) for a in pager.select("a")] == [
+        ("/sources?tab=facebook&page=1", "Trang trước"),
+        ("/sources?tab=facebook&page=1", "Trang 1"),
+        ("/sources?tab=facebook&page=3", "Trang 3"),
+        ("/sources?tab=facebook&page=3", "Trang sau"),
     ]
     assert pager.select_one('[aria-current="page"]').get_text(strip=True) == "2"
+
+    many_pages = soup(
+        render(
+            [],
+            channel="facebook",
+            facebook_groups=[("osa.hcmus", [fb_item()])],
+            facebook_page=3,
+            facebook_page_count=6,
+        )
+    )
+    many_pager = many_pages.select_one("nav.source-pager")
+    assert many_pager is not None
+    assert [(a.get("href"), a.get("aria-label")) for a in many_pager.select("a")] == [
+        ("/sources?tab=facebook&page=2", "Trang trước"),
+        ("/sources?tab=facebook&page=1", "Trang 1"),
+        ("/sources?tab=facebook&page=6", "Trang 6"),
+        ("/sources?tab=facebook&page=4", "Trang sau"),
+    ]
+    jump_inp = many_pager.select_one('form.pagination-jump input[name="page"]')
+    assert jump_inp is not None and jump_inp["placeholder"] == "…" and jump_inp.get("value") is None
+    assert many_pager.select_one('form.pagination-jump input[name="tab"]')["value"] == "facebook"
+    assert many_pager.select_one(".pagination-meta").get_text(strip=True) == "Trang 3 / 6"
+
     one_page = soup(render([], channel="facebook", facebook_groups=[("osa.hcmus", [fb_item()])]))
     assert one_page.select_one("nav.source-pager") is None
 

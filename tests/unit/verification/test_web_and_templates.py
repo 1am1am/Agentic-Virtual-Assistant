@@ -1385,3 +1385,65 @@ def test_report_corrections_for_drl_and_eligibility_are_applied() -> None:
     }
     for key in yaml.safe_load(vocab.read_text(encoding="utf-8"))["fields"]:
         build_single_field_edit(ActivityField(key), sample.get(key, "Giá trị đúng"))
+
+
+def test_tasks_page_paginates_and_uses_compact_pager(monkeypatch: pytest.MonkeyPatch) -> None:
+    """GET /tasks limits each page to TASKS_PAGE_SIZE and renders the compact jump pager."""
+    from types import SimpleNamespace
+
+    from app.contracts.verification import VerificationPayload, VerificationTaskDTO
+
+    user = CurrentUser(id=uuid4(), email="sv@hcmus.edu.vn", display_name="SV")
+    now_dt = datetime(2026, 12, 14, 9, 0, tzinfo=UTC)
+    tasks: list[VerificationTaskDTO] = []
+    titles: dict[UUID, str] = {}
+    for idx in range(65):
+        aid = uuid4()
+        titles[aid] = f"Hoạt động chờ xác nhận #{idx:02d}"
+        tasks.append(
+            VerificationTaskDTO(
+                id=uuid4(),
+                type=VerificationTaskType.UNCERTAIN_FIELDS,
+                user_id=user.id,
+                activity_id=aid,
+                candidate_activity_id=None,
+                raw_announcement_id=None,
+                status=TaskStatus.OPEN,
+                payload=VerificationPayload(),
+                expires_at=now_dt + timedelta(hours=24),
+                created_at=now_dt + timedelta(minutes=idx),
+            )
+        )
+
+    queried_batches: list[list[UUID]] = []
+
+    def fake_get_activities(_db: object, ids: list[UUID]) -> list[Any]:
+        queried_batches.append(list(ids))
+        return [SimpleNamespace(id=aid, title=titles[aid]) for aid in ids]
+
+    monkeypatch.setattr(
+        verification_web.verification_service, "list_open_tasks", lambda _db, _u: tasks
+    )
+    monkeypatch.setattr(verification_web._catalog_service, "get_activities", fake_get_activities)
+
+    client = TestClient(_build_test_app(CombinedFakeSession(), user))
+
+    p1 = client.get("/tasks")
+    assert p1.status_code == 200
+    s1 = BeautifulSoup(p1.text, "html.parser")
+    assert len(s1.select("article.task-card")) == 20
+    assert len(queried_batches[-1]) == 20
+    assert "Hoạt động chờ xác nhận #00" in p1.text
+    assert "Hoạt động chờ xác nhận #20" not in p1.text
+    pager = s1.select_one("nav.pagination")
+    assert pager is not None
+    assert pager.select_one('form.pagination-jump input[name="page"]')["placeholder"] == "…"
+    assert [a["aria-label"] for a in pager.select("a") if not a.get("rel")] == ["Trang 4"]
+    assert pager.select_one(".pagination-meta").get_text(strip=True) == "Trang 1 / 4"
+
+    p4 = client.get("/tasks?page=4")
+    assert p4.status_code == 200
+    s4 = BeautifulSoup(p4.text, "html.parser")
+    assert len(s4.select("article.task-card")) == 5
+    assert "Hoạt động chờ xác nhận #64" in p4.text
+    assert s4.select_one("nav.pagination .pagination-meta").get_text(strip=True) == "Trang 4 / 4"

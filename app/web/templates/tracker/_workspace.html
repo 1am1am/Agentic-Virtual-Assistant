@@ -1,5 +1,6 @@
 {# Tracker filter tabs, activity cards, pagination, and hidden count | Owner: M8 #}
 {% from "components/icon.html" import nav_icon %}
+{% from "components/pagination.html" import pagination %}
 <div id="tracker-workspace" class="cq-tr-workspace" data-active-tab="{{ active_tab }}" data-current-page="{{ page }}">
   {% if notice_msg %}
     <p class="cq-tr-live-notice" role="status" tabindex="-1">{{ notice_msg }}</p>
@@ -43,19 +44,8 @@
       </div>
 
       {% if total_pages > 1 %}
-        <nav class="cq-tr-pagination" aria-label="Phân trang theo dõi">
-          {% if page > 1 %}
-            {% set prev_qs = ('?tab=' ~ active_tab ~ '&page=' ~ (page - 1)) if active_tab != 'all' else ('?page=' ~ (page - 1)) %}
-            <a class="secondary outline" role="button" href="/tracker{{ prev_qs }}"
-               hx-get="/tracker{{ prev_qs }}" hx-target="#tracker-workspace" hx-swap="outerHTML" hx-push-url="true">← Trang trước</a>
-          {% endif %}
-          <span class="cq-tr-page-info">Trang {{ page }} / {{ total_pages }} ({{ total_filtered }} hoạt động)</span>
-          {% if page < total_pages %}
-            {% set next_qs = ('?tab=' ~ active_tab ~ '&page=' ~ (page + 1)) if active_tab != 'all' else ('?page=' ~ (page + 1)) %}
-            <a class="secondary outline" role="button" href="/tracker{{ next_qs }}"
-               hx-get="/tracker{{ next_qs }}" hx-target="#tracker-workspace" hx-swap="outerHTML" hx-push-url="true">Trang sau →</a>
-          {% endif %}
-        </nav>
+        <p class="cq-tr-page-summary">Hiển thị {{ items|length }} / {{ total_filtered }} hoạt động</p>
+        {{ pagination({"total": total_pages, "page": page, "page_size": 1}, "/tracker", {"tab": active_tab if active_tab != "all" else none}, aria_label="Phân trang theo dõi", nav_class="cq-tr-pagination", hx_target="#tracker-workspace") }}
       {% endif %}
     {% else %}
       <p class="empty-state" role="status" tabindex="-1">Chưa có hoạt động trong mục này.</p>

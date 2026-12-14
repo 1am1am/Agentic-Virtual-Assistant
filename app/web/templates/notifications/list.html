@@ -67,7 +67,7 @@
       </article>
     {% endif %}
     {% if on_older_page or older_url %}
-      <nav aria-label="Phân trang thông báo">
+      <nav class="pagination cq-notice-pager" aria-label="Phân trang thông báo">
         <ul>
           {% if on_older_page %}<li><a href="{{ first_url }}">Trang đầu</a></li>{% endif %}
           {% if older_url %}<li><a href="{{ older_url }}">Thông báo cũ hơn</a></li>{% endif %}

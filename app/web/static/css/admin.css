@@ -1102,11 +1102,5 @@
   }
 }
 
-/* /admin/crawler and /admin/crawler/fanpages: 10 rows per page (2026-12-14) */
-.cq-admin-pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--cq-s2); margin-block-start: var(--cq-s4); }
-.cq-admin-pager :is(a, span) {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-inline-size: var(--cq-tap); min-block-size: var(--cq-tap); padding-inline: var(--cq-s2);
-  border: 1px solid var(--cq-rule); border-radius: var(--cq-radius); text-decoration: none;
-}
-.cq-admin-pager span[aria-current] { background: var(--cq-action); border-color: var(--cq-action); color: var(--cq-action-ink); font-weight: 600; }
+/* /admin/crawler and /admin/crawler/fanpages: uses shared sticky compact .pagination from app.css */
+.cq-admin-pager { margin-block-start: var(--cq-s4); }

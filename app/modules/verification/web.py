@@ -686,13 +686,22 @@ def post_refetch_activity(
     return _redirect_or_hx(request, f"/submissions/{submission.raw_announcement_id}")
 
 
+TASKS_PAGE_SIZE = 20
+
+
 @router.get("/tasks", response_class=HTMLResponse)
 def get_tasks_page(
     request: Request,
+    page: int = Query(default=1, ge=1),
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
-    tasks = verification_service.list_open_tasks(db, user.id)
+    all_tasks = verification_service.list_open_tasks(db, user.id)
+    total_tasks = len(all_tasks)
+    total_pages = max(1, (total_tasks + TASKS_PAGE_SIZE - 1) // TASKS_PAGE_SIZE)
+    current_page = min(page, total_pages)
+    start = (current_page - 1) * TASKS_PAGE_SIZE
+    tasks = all_tasks[start : start + TASKS_PAGE_SIZE]
     activity_ids = list(dict.fromkeys(task.activity_id for task in tasks))
     activity_titles: dict[UUID, str] = {}
     if activity_ids:
@@ -714,6 +723,11 @@ def get_tasks_page(
             "current_user": user,
             "tasks": tasks,
             "activity_titles": activity_titles,
+            "tasks_page": {
+                "total": total_tasks,
+                "page": current_page,
+                "page_size": TASKS_PAGE_SIZE,
+            },
         },
     )
 

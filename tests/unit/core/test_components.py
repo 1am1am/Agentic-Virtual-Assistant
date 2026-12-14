@@ -189,7 +189,12 @@ def test_a_hostile_value_never_reaches_the_page(macro: str) -> None:
 
 
 def pagination(
-    total: int, page: int, size: int = 20, path: object = "/activities", params: object = None
+    total: int,
+    page: int,
+    size: int = 20,
+    path: object = "/activities",
+    params: object = None,
+    **kwargs: object,
 ) -> str:
     return render_macro(
         "pagination",
@@ -197,6 +202,7 @@ def pagination(
         Page[int](items=[], total=total, page=page, page_size=size),
         path,
         params,
+        **kwargs,
     )
 
 
@@ -207,7 +213,7 @@ def numbers(html: str) -> list[str]:
     for li in items[1:-1]:
         jump = li.find("form", class_="pagination-jump")
         if jump is not None:
-            inp = jump.find("input", attrs={"name": "page"})
+            inp = jump.find("input", attrs={"type": "number"})
             out.append(inp["placeholder"] if inp else "")
         else:
             out.append(li.get_text(strip=True))
@@ -228,24 +234,35 @@ def test_middle_page_has_previous_next_and_a_marked_current_page() -> None:
     assert nav["aria-label"] == "Phân trang"
     prev = nav.find("a", rel="prev")
     nxt = nav.find("a", rel="next")
-    assert prev["href"] == "/activities?page=1" and prev.get_text() == "‹ Trước"
-    assert nxt["href"] == "/activities?page=3" and nxt.get_text() == "Sau ›"
+    assert prev["href"] == "/activities?page=1"
+    assert prev["aria-label"] == "Trang trước"
+    assert "‹" in prev.get_text()
+    assert nxt["href"] == "/activities?page=3"
+    assert nxt["aria-label"] == "Trang sau"
+    assert "›" in nxt.get_text()
     current = nav.find(attrs={"aria-current": "page"})
-    assert current.get_text() == "2" and current.name == "span"  # the current page is not a link
-    assert [a["aria-label"] for a in nav.find_all("a", attrs={"aria-label": True})] == [
+    assert current.get_text(strip=True) == "2" and current.name == "span"
+    assert [
+        a["aria-label"] for a in nav.find_all("a", attrs={"aria-label": True}) if not a.get("rel")
+    ] == [
         "Trang 1",
         "Trang 3",
     ]
+    assert nav.find(class_="pagination-meta").get_text(strip=True) == "Trang 2 / 3"
     assert numbers(str(nav.parent)) == ["1", "2", "3"]
 
 
 def test_first_and_last_page_disable_the_missing_direction() -> None:
     first = soup(pagination(45, 1)).find("nav")
     assert first.find("a", rel="prev") is None
-    assert first.find("span", attrs={"aria-disabled": "true"}).get_text() == "‹ Trước"
+    prev_disabled = first.find("span", attrs={"aria-disabled": "true"})
+    assert (
+        prev_disabled["aria-label"] == "Trang trước" and prev_disabled.get_text(strip=True) == "‹"
+    )
     last = soup(pagination(45, 3)).find("nav")
     assert last.find("a", rel="next") is None
-    assert last.find("span", attrs={"aria-disabled": "true"}).get_text() == "Sau ›"
+    next_disabled = last.find("span", attrs={"aria-disabled": "true"})
+    assert next_disabled["aria-label"] == "Trang sau" and next_disabled.get_text(strip=True) == "›"
 
 
 def test_the_page_count_rounds_up() -> None:
@@ -254,32 +271,63 @@ def test_the_page_count_rounds_up() -> None:
     assert numbers(pagination(5, 1, size=2)) == ["1", "2", "3"]
 
 
-def test_up_to_seven_pages_show_every_number() -> None:
-    assert numbers(pagination(140, 4)) == ["1", "2", "3", "4", "5", "6", "7"]
+def test_up_to_three_pages_show_every_number() -> None:
+    assert numbers(pagination(40, 1)) == ["1", "2"]
+    assert numbers(pagination(60, 2)) == ["1", "2", "3"]
 
 
-def test_many_pages_show_first_last_and_the_neighbours_with_gaps() -> None:
-    assert numbers(pagination(400, 10)) == ["1", "…", "9", "10", "11", "…", "20"]
-    assert numbers(pagination(400, 1)) == ["1", "2", "…", "20"]
-    assert numbers(pagination(400, 20)) == ["1", "…", "19", "20"]
-    assert numbers(pagination(400, 3)) == ["1", "2", "3", "4", "…", "20"]
+def test_more_than_three_pages_show_first_empty_jump_and_last() -> None:
+    assert numbers(pagination(61, 2)) == ["1", "…", "4"]
+    for p in (1, 10, 20):
+        html = pagination(400, p)
+        assert numbers(html) == ["1", "…", "20"]
+        nav = soup(html).find("nav")
+        assert nav.find(class_="pagination-meta").get_text(strip=True) == f"Trang {p} / 20"
+    mid = soup(pagination(400, 10)).find("nav")
+    assert mid.find(class_="pagination-meta")["aria-current"] == "page"
 
 
 def test_the_gap_renders_an_accessible_page_jump_form_preserving_filters() -> None:
     html = pagination(400, 10, params={"q": "ai", "tag": ["a", "b"], "page": 10, "empty": ""})
     forms = soup(html).find_all("form", class_="pagination-jump")
-    assert len(forms) == 2
-    for form in forms:
-        assert form["method"] == "get"
-        assert form["action"] == "/activities"
-        hidden = [(h["name"], h["value"]) for h in form.find_all("input", attrs={"type": "hidden"})]
-        assert hidden == [("q", "ai"), ("tag", "a"), ("tag", "b")]
-        page_input = form.find("input", attrs={"name": "page"})
-        assert page_input["type"] == "number"
-        assert page_input["min"] == "1"
-        assert page_input["max"] == "20"
-        assert page_input["placeholder"] == "…"
-        assert "1 đến 20" in page_input["aria-label"]
+    assert len(forms) == 1
+    form = forms[0]
+    assert form["method"] == "get"
+    assert form["action"] == "/activities"
+    hidden = [(h["name"], h["value"]) for h in form.find_all("input", attrs={"type": "hidden"})]
+    assert hidden == [("q", "ai"), ("tag", "a"), ("tag", "b")]
+    page_input = form.find("input", attrs={"name": "page"})
+    assert page_input["type"] == "number"
+    assert page_input["min"] == "1"
+    assert page_input["max"] == "20"
+    assert page_input["placeholder"] == "…"
+    assert page_input.get("value") is None
+    assert "1 đến 20" in page_input["aria-label"]
+
+
+def test_custom_page_param_fragment_and_htmx_target() -> None:
+    html = pagination(
+        75,
+        2,
+        size=15,
+        path="/dashboard",
+        params={"term_id": "abc", "history_page": 9},
+        page_param="history_page",
+        fragment="#score-history",
+        hx_target="#tracker-workspace",
+    )
+    nav = soup(html).find("nav")
+    first_link = nav.find("a", attrs={"aria-label": "Trang 1"})
+    assert first_link["href"] == "/dashboard?term_id=abc&history_page=1#score-history"
+    assert first_link["hx-get"] == "/dashboard?term_id=abc&history_page=1"
+    assert first_link["hx-target"] == "#tracker-workspace"
+    form = nav.find("form", class_="pagination-jump")
+    assert form["action"] == "/dashboard#score-history"
+    assert form["hx-get"] == "/dashboard"
+    assert form.find("input", attrs={"type": "number"})["name"] == "history_page"
+    assert [(h["name"], h["value"]) for h in form.find_all("input", attrs={"type": "hidden"})] == [
+        ("term_id", "abc")
+    ]
 
 
 def test_an_out_of_range_page_is_clamped() -> None:

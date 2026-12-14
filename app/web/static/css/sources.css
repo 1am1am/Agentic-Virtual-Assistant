@@ -241,12 +241,6 @@ main.sources-page > header:first-child { margin: 0; }
 .sources-page .source-tabs > a.source-tab[aria-current] {
   color: var(--cq-action); font-weight: 600; box-shadow: inset 0 -2px 0 var(--cq-action);
 }
-/* Facebook tab: at most 10 fanpages per page */
-.source-pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--cq-s2); }
-.source-pager :is(a, span) {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-inline-size: var(--cq-tap); min-block-size: var(--cq-tap); padding-inline: var(--cq-s2);
-  border: 1px solid var(--cq-rule); border-radius: var(--cq-radius); text-decoration: none;
-}
-.source-pager span[aria-current] { background: var(--cq-action); border-color: var(--cq-action); color: var(--cq-action-ink); font-weight: 600; }
+/* Facebook tab: at most 10 fanpages per page; uses shared sticky compact .pagination */
+.source-pager { margin-block-start: var(--cq-s4); }
 .source-card__meta { margin: 2px 0 0; color: var(--cq-muted); font-size: var(--cq-text-sm); }

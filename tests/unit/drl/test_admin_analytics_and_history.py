@@ -332,3 +332,96 @@ def test_drl_score_history_links_to_activities_and_marks_superseded(
     assert c3_link["href"] == f"/activities/{act_id}"
     assert c3_link.get_text(strip=True) == "Ngày hội Hiến máu HCMUS"
     assert contrib_rows[1].select_one('[data-tier-col="confirmed"]').get_text(strip=True) == "+5"
+
+
+def test_drl_dashboard_score_history_paginates_and_preserves_full_contributors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """GET /dashboard paginates score history (>15 rows) while keeping full category totals."""
+    app = create_app()
+    fake_db = _FakeAdminDb()
+    user = CurrentUser(id=uuid4(), email="sv@hcmus.edu.vn", display_name="SV")
+    app.dependency_overrides[get_db] = lambda: fake_db
+    app.dependency_overrides[require_user] = lambda: user
+    client = TestClient(app)
+
+    term_id = uuid4()
+    entries = [
+        ScoreEntryDTO(
+            id=uuid4(),
+            term_id=term_id,
+            category_code="C1" if idx % 2 == 0 else "C3",
+            source_type=ScoreSource.SELF_REPORTED,
+            points=1.0,
+            points_max=None,
+            participation_id=None,
+            superseded=False,
+            note=f"Mục điểm #{idx:02d}",
+            stage=None,
+        )
+        for idx in range(50)
+    ]
+    summary = ScoreSummary(
+        user_id=user.id,
+        term_id=term_id,
+        regulation_code="2025",
+        categories=[
+            CategoryScoreSummary(
+                code="C1",
+                name="Học tập",
+                max_points=20.0,
+                confirmed=0.0,
+                current=20.0,
+                expected_min=20.0,
+                expected_max=20.0,
+                potential_min=20.0,
+                potential_max=20.0,
+                target=20.0,
+            ),
+            CategoryScoreSummary(
+                code="C3",
+                name="Hoạt động xã hội",
+                max_points=25.0,
+                confirmed=0.0,
+                current=25.0,
+                expected_min=25.0,
+                expected_max=25.0,
+                potential_min=25.0,
+                potential_max=25.0,
+                target=25.0,
+            ),
+        ],
+        total_confirmed=0.0,
+        total_current=45.0,
+        total_expected_min=45.0,
+        total_expected_max=45.0,
+        total_potential_min=45.0,
+        total_potential_max=45.0,
+        target_total=80.0,
+        gap=35.0,
+    )
+
+    monkeypatch.setattr(drl_web, "_get_active_regulation", lambda db: _make_reg())
+    monkeypatch.setattr(drl_web, "list_score_entries", lambda db, uid, tid: entries)
+    monkeypatch.setattr(drl_web, "get_score_summary", lambda db, uid, tid: summary)
+    monkeypatch.setattr(drl_web.profile_service, "get_term_by_id", lambda db, tid: None)
+    monkeypatch.setattr(drl_web, "_dashboard_years", lambda request, db, uid: ["2026-2027"])
+
+    resp = client.get(f"/dashboard?term_id={term_id}&history_page=2")
+    assert resp.status_code == 200
+    soup = BeautifulSoup(resp.text, "html.parser")
+    drawer = soup.select_one("#score-history")
+    assert drawer is not None and "is-open" in drawer.get("class", [])
+    assert "Lịch sử điểm (50)" in soup.get_text(" ", strip=True)
+    assert len(drawer.select(".cq-score-history-table tbody tr")) == 15
+    assert "Mục điểm #34" in drawer.get_text()
+    assert "Mục điểm #49" not in drawer.get_text()
+    assert len(soup.select("tr.cq-cat-contrib-row")) == 50
+
+    pager = drawer.select_one("nav.pagination")
+    assert pager is not None
+    assert pager.select_one(".pagination-meta").get_text(strip=True) == "Trang 2 / 4"
+    jump = pager.select_one("form.pagination-jump")
+    assert jump is not None and jump["action"] == "/dashboard#score-history"
+    assert jump.select_one('input[name="history_page"]')["placeholder"] == "…"
+    assert jump.select_one('input[name="term_id"]')["value"] == str(term_id)

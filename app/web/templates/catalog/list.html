@@ -3,6 +3,7 @@
 {% from "components/category_short.html" import short_category %}
 {% from "components/activity_card.html" import activity_card %}
 {% from "components/icon.html" import nav_icon %}
+{% from "components/pagination.html" import pagination %}
 
 {% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/catalog.css') }}">{% endblock %}
 {% block title %}Danh mục hoạt động - CampusQuest{% endblock %}
@@ -198,38 +199,7 @@
       </div>
 
       {% if total_pages > 1 %}
-      <nav class="pagination-nav" aria-label="Phân trang">
-        {% if has_previous %}
-          <a href="{{ previous_url }}" class="pagination-link pagination-prev" aria-label="Trang trước">« Trang trước</a>
-        {% else %}
-          <span class="pagination-link pagination-prev disabled" aria-disabled="true">« Trang trước</span>
-        {% endif %}
-        <div class="pagination-center">
-          <span class="pagination-current" aria-current="page">Trang {{ page }} / {{ total_pages }}</span>
-          <form method="get" action="/activities" class="pagination-jump-form" onsubmit="const inp=this.querySelector('input[name=page]');const raw=(inp.value||'').trim();const max=Number(inp.max)||1;if(!/^\d+$/.test(raw)){inp.setCustomValidity('Vui lòng nhập số nguyên từ 1 đến '+max);inp.reportValidity();return false;}const n=Number(raw);if(n<1||n>max){inp.setCustomValidity('Số trang phải từ 1 đến '+max);inp.reportValidity();return false;}inp.setCustomValidity('');inp.value=String(n);return true;">
-            {% if query.text %}<input type="hidden" name="text" value="{{ query.text }}">{% endif %}
-            {% if query.date_from %}<input type="hidden" name="date_from" value="{{ query.date_from.isoformat() }}">{% endif %}
-            {% if query.date_to %}<input type="hidden" name="date_to" value="{{ query.date_to.isoformat() }}">{% endif %}
-            {% for f in selected_formats %}<input type="hidden" name="formats" value="{{ f }}">{% endfor %}
-            {% for c in selected_campuses %}<input type="hidden" name="campus_codes" value="{{ c }}">{% endfor %}
-            {% for t in selected_tags %}<input type="hidden" name="tags" value="{{ t }}">{% endfor %}
-            {% for cat in selected_categories %}<input type="hidden" name="category_codes" value="{{ cat }}">{% endfor %}
-            {% for b in selected_bases %}<input type="hidden" name="bases" value="{{ b }}">{% endfor %}
-            {% if status_filter and status_filter != 'published' %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
-            {% if query.registration_open_only %}<input type="hidden" name="registration_open_only" value="true">{% endif %}
-            {% if query.include_past %}<input type="hidden" name="include_past" value="true">{% endif %}
-            <input type="hidden" name="page_size" value="{{ page_size }}">
-            <label for="catalog-page-jump" class="visually-hidden">Đi tới trang (1 đến {{ total_pages }})</label>
-            <input id="catalog-page-jump" type="number" name="page" min="1" max="{{ total_pages }}" step="1" inputmode="numeric" value="{{ page }}" required oninput="this.setCustomValidity('')" aria-label="Đi tới trang (1 đến {{ total_pages }})">
-            <button type="submit" class="secondary outline">Đi</button>
-          </form>
-        </div>
-        {% if has_next %}
-          <a href="{{ next_url }}" class="pagination-link pagination-next" aria-label="Trang sau">Trang sau »</a>
-        {% else %}
-          <span class="pagination-link pagination-next disabled" aria-disabled="true">Trang sau »</span>
-        {% endif %}
-      </nav>
+      {{ pagination({"total": total, "page": page, "page_size": page_size}, "/activities", pagination_params|default({}), aria_label="Phân trang", nav_class="pagination-nav") }}
       {% endif %}
 
     {% elif is_stale_page %}

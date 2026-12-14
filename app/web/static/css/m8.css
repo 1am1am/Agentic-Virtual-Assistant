@@ -320,14 +320,8 @@ details:has(.ev-mode input[value="file"]:checked) .ev-manual,
   border-color: var(--cq-danger);
   color: var(--cq-danger-ink);
 }
-.cq-tr-pagination {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--cq-s3);
-}
-.cq-tr-page-info { font-size: var(--cq-text-sm); color: var(--cq-muted); }
+.cq-tr-pagination { margin-block-start: var(--cq-s4); }
+.cq-tr-page-summary { font-size: var(--cq-text-sm); color: var(--cq-muted); text-align: center; margin-block-start: var(--cq-s2); }
 
 .cq-tr-panel { display: grid; gap: var(--cq-s4); }
 .cq-tr-panel-head {

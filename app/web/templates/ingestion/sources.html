@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "components/icon.html" import icon %}
+{% from "components/pagination.html" import pagination %}
 
 {% block title %}Nguồn mới - CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/sources.css') }}">{% endblock %}
@@ -127,15 +128,7 @@
     {% endfor %}
     {% set page_count = facebook_page_count|default(1) %}
     {% set current = facebook_page|default(1) %}
-    {% if page_count > 1 %}
-      <nav class="source-pager" aria-label="Trang danh sách fanpage">
-        {% if current > 1 %}<a href="/sources?tab=facebook&amp;page={{ current - 1 }}" rel="prev">‹ Trước</a>{% endif %}
-        {% for n in range(1, page_count + 1) %}
-          {% if n == current %}<span aria-current="page">{{ n }}</span>{% else %}<a href="/sources?tab=facebook&amp;page={{ n }}">{{ n }}</a>{% endif %}
-        {% endfor %}
-        {% if current < page_count %}<a href="/sources?tab=facebook&amp;page={{ current + 1 }}" rel="next">Sau ›</a>{% endif %}
-      </nav>
-    {% endif %}
+    {{ pagination({"total": page_count, "page": current, "page_size": 1}, "/sources", {"tab": "facebook"}, aria_label="Trang danh sách fanpage", nav_class="source-pager") }}
   {% else %}
 
   {% if not snapshots %}

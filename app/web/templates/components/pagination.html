@@ -1,24 +1,40 @@
 {#- Pagination macro.
-    Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md §5 | Status: implemented (T1.7 chunk C)
+    Owner: M1 | Conventions: docs/modules/Frontend_and_User_Interface.md §5 | Status: updated (compact sticky pager)
     Usage: {% from "components/pagination.html" import pagination %}{{ pagination(page, "/activities", {"q": q, "tag": tags}) }}
-    ``page``     a ``Page`` DTO (or anything with total, page, page_size); page numbers start at 1 (IO-24).
-                 Renders nothing when there is only one page (or page_size < 1). A page number out of range is clamped.
-    ``base_path`` an internal path that starts with a single "/" (code, not user input). Anything else falls back to a
-                 relative "?page=N" link on the current page, so a "javascript:" or "//host" value can never become a link.
-    ``params``   the other query parameters to keep (filters), as a mapping. Values may be text, numbers or lists
-                 (a list repeats the key); None and "" are dropped; a ``page`` key is ignored. Every key and value is
-                 percent-encoded, then escaped by autoescape.
-    Pages are plain links (full page load). Shown: first, last, the current page and its neighbours, "…" in the gaps;
-    with up to 7 pages every number is shown. The words "Phân trang", "Trước", "Sau", "Trang N" are proposals until
-    Frontend doc §5 lists them. -#}
-{% macro pagination(page, base_path, params=none) -%}
+    ``page``       a ``Page`` DTO (or mapping with total, page, page_size); page numbers start at 1 (IO-24).
+                   Renders nothing when there is only one page (or page_size < 1). A page number out of range is clamped.
+    ``base_path``  an internal path starting with a single "/". Anything else falls back to a relative "?page=N" link.
+    ``params``     query parameters to preserve (filters). None and "" are dropped; ``page_param`` is skipped.
+    ``page_param`` query key for the page number (default "page").
+    ``aria_label`` accessible nav label (default "Phân trang").
+    ``nav_class``  optional extra class(es) on <nav>.
+    ``hx_target``  optional HTMX target selector (e.g. "#tracker-workspace") for partial swap + push-url.
+    ``fragment``   optional "#anchor" suffix appended to GET links and form action.
+    Compact rule:
+      - 2–3 pages: <, 1, 2, (3), >
+      - > 3 pages: <, 1, […], last, > where […] is an empty numeric jump input (Enter submits),
+        plus a compact "Trang X / Y" indicator so current middle pages remain visible. -#}
+{% macro pagination(
+  page,
+  base_path,
+  params=none,
+  page_param="page",
+  aria_label="Phân trang",
+  nav_class="",
+  hx_target=none,
+  fragment="",
+  prev_sr="Trang trước",
+  next_sr="Trang sau"
+) -%}
 {%- set size = page.page_size -%}
 {%- set pages = ((page.total + size - 1) // size) if size >= 1 else 0 -%}
 {%- if pages > 1 -%}
 {%- set current = [[page.page, 1]|max, pages]|min -%}
 {%- set root = base_path if (base_path is string and base_path.startswith("/") and not base_path.startswith("//")) else "" -%}
+{%- set frag = fragment if (fragment is string and fragment.startswith("#")) else "" -%}
+{%- set pkey = page_param|string -%}
 {%- set kept = namespace(parts=[], inputs=[]) -%}
-{%- for key, value in (params or {}).items() if key != "page" -%}
+{%- for key, value in (params or {}).items() if key|string != pkey -%}
   {%- if value is iterable and value is not string and value is not mapping -%}
     {%- for item in value if item is not none and item|string != "" -%}
       {%- set kept.parts = kept.parts + [(key|string|urlencode) ~ "=" ~ (item|string|urlencode)] -%}
@@ -29,36 +45,59 @@
     {%- set kept.inputs = kept.inputs + [(key|string, value|string)] -%}
   {%- endif -%}
 {%- endfor -%}
-{%- set prefix = root ~ "?" ~ ((kept.parts|join("&")) ~ "&" if kept.parts else "") ~ "page=" -%}
-<nav class="pagination" aria-label="Phân trang">
+{%- set prefix = root ~ "?" ~ ((kept.parts|join("&")) ~ "&" if kept.parts else "") ~ (pkey|urlencode) ~ "=" -%}
+<nav class="pagination{{ ' ' ~ nav_class if nav_class else '' }}" aria-label="{{ aria_label }}" data-current-page="{{ current }}" data-total-pages="{{ pages }}">
   <ul>
     <li>
-      {% if current > 1 %}<a href="{{ prefix }}{{ current - 1 }}" rel="prev">‹ Trước</a>
-      {% else %}<span aria-disabled="true">‹ Trước</span>{% endif %}
+      {%- if current > 1 -%}
+        <a class="pagination-step pagination-prev" href="{{ prefix }}{{ current - 1 }}{{ frag }}" rel="prev" aria-label="{{ prev_sr }}"{% if hx_target %} hx-get="{{ prefix }}{{ current - 1 }}" hx-target="{{ hx_target }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}><span aria-hidden="true">‹</span><span class="visually-hidden">{{ prev_sr }}</span></a>
+      {%- else -%}
+        <span class="pagination-step pagination-prev is-disabled" aria-disabled="true" aria-label="{{ prev_sr }}"><span aria-hidden="true">‹</span></span>
+      {%- endif -%}
     </li>
-    {%- set shown = namespace(last=0) -%}
-    {%- for n in range(1, pages + 1) if pages <= 7 or n == 1 or n == pages or (n - current)|abs <= 1 %}
-    {%- if shown.last and n - shown.last > 1 %}
+    {%- if pages <= 3 -%}
+      {%- for n in range(1, pages + 1) -%}
+      <li>
+        {%- if n == current -%}
+          <span class="pagination-num" aria-current="page" aria-label="Trang {{ n }}">{{ n }}</span>
+        {%- else -%}
+          <a class="pagination-num" href="{{ prefix }}{{ n }}{{ frag }}" aria-label="Trang {{ n }}"{% if hx_target %} hx-get="{{ prefix }}{{ n }}" hx-target="{{ hx_target }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}>{{ n }}</a>
+        {%- endif -%}
+      </li>
+      {%- endfor -%}
+    {%- else -%}
+      <li>
+        {%- if current == 1 -%}
+          <span class="pagination-num" aria-current="page" aria-label="Trang 1">1</span>
+        {%- else -%}
+          <a class="pagination-num" href="{{ prefix }}1{{ frag }}" aria-label="Trang 1"{% if hx_target %} hx-get="{{ prefix }}1" hx-target="{{ hx_target }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}>1</a>
+        {%- endif -%}
+      </li>
+      <li class="pagination-jump-item">
+        <form class="pagination-jump" method="get" action="{{ root }}{{ frag }}"{% if hx_target %} hx-get="{{ root }}" hx-target="{{ hx_target }}" hx-swap="outerHTML" hx-push-url="true"{% endif %} onsubmit="const inp=this.querySelector('input[type=number]');const raw=(inp.value||'').trim();const max=Number(inp.max)||1;if(!/^\d+$/.test(raw)){inp.setCustomValidity('Vui lòng nhập số nguyên từ 1 đến '+max);inp.reportValidity();event.preventDefault();return false;}const n=Number(raw);if(n<1||n>max){inp.setCustomValidity('Số trang phải từ 1 đến '+max);inp.reportValidity();event.preventDefault();return false;}inp.setCustomValidity('');inp.value=String(n);return true;">
+          {%- for k, v in kept.inputs -%}
+          <input type="hidden" name="{{ k }}" value="{{ v }}">
+          {%- endfor -%}
+          <input type="number" name="{{ pkey }}" min="1" max="{{ pages }}" step="1" inputmode="numeric" required placeholder="…" oninput="this.setCustomValidity('')" title="Trang {{ current }}/{{ pages }} · Nhập số trang rồi nhấn Enter (1–{{ pages }})" aria-label="Đi tới trang (1 đến {{ pages }})">
+        </form>
+      </li>
+      <li>
+        {%- if current == pages -%}
+          <span class="pagination-num" aria-current="page" aria-label="Trang {{ pages }}">{{ pages }}</span>
+        {%- else -%}
+          <a class="pagination-num" href="{{ prefix }}{{ pages }}{{ frag }}" aria-label="Trang {{ pages }}"{% if hx_target %} hx-get="{{ prefix }}{{ pages }}" hx-target="{{ hx_target }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}>{{ pages }}</a>
+        {%- endif -%}
+      </li>
+    {%- endif -%}
     <li>
-      <form class="pagination-jump" method="get" action="{{ root }}">
-        {%- for k, v in kept.inputs %}
-        <input type="hidden" name="{{ k }}" value="{{ v }}">
-        {%- endfor %}
-        <input type="number" name="page" min="1" max="{{ pages }}" inputmode="numeric" placeholder="…" title="Nhập số trang rồi nhấn Enter (1–{{ pages }})" aria-label="Đi tới trang (1 đến {{ pages }})">
-      </form>
-    </li>
-    {%- endif %}
-    <li>
-      {% if n == current %}<span aria-current="page" aria-label="Trang {{ n }}">{{ n }}</span>
-      {% else %}<a href="{{ prefix }}{{ n }}" aria-label="Trang {{ n }}">{{ n }}</a>{% endif %}
-    </li>
-    {%- set shown.last = n -%}
-    {%- endfor %}
-    <li>
-      {% if current < pages %}<a href="{{ prefix }}{{ current + 1 }}" rel="next">Sau ›</a>
-      {% else %}<span aria-disabled="true">Sau ›</span>{% endif %}
+      {%- if current < pages -%}
+        <a class="pagination-step pagination-next" href="{{ prefix }}{{ current + 1 }}{{ frag }}" rel="next" aria-label="{{ next_sr }}"{% if hx_target %} hx-get="{{ prefix }}{{ current + 1 }}" hx-target="{{ hx_target }}" hx-swap="outerHTML" hx-push-url="true"{% endif %}><span aria-hidden="true">›</span><span class="visually-hidden">{{ next_sr }}</span></a>
+      {%- else -%}
+        <span class="pagination-step pagination-next is-disabled" aria-disabled="true" aria-label="{{ next_sr }}"><span aria-hidden="true">›</span></span>
+      {%- endif -%}
     </li>
   </ul>
+  <span class="pagination-meta"{% if pages > 3 and current > 1 and current < pages %} aria-current="page"{% endif %}>Trang {{ current }} / {{ pages }}</span>
 </nav>
 {%- endif -%}
 {%- endmacro %}

@@ -314,6 +314,10 @@ def quick_answer(
     )
 
 
+_RECOMMENDATIONS_PAGE_SIZE = 20
+_MAX_RECOMMENDATION_ITEMS = 200
+
+
 @router.get("/recommendations", response_class=HTMLResponse)
 def recommendations_page(
     request: Request,
@@ -326,6 +330,7 @@ def recommendations_page(
     topic: str = Query(default=""),
     period: str = Query(default=""),
     campus: str = Query(default=""),
+    page: int = Query(default=1, ge=1),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
@@ -363,7 +368,7 @@ def recommendations_page(
         date_from=start,
         date_to=end,
         formats=parsed_formats,
-        limit=-1 if filtered_by_card else 20,
+        limit=_MAX_RECOMMENDATION_ITEMS,
     )
     profile = profile_service.get_profile(db, user.id)
     rec_list = service.get_recommendations(db, user.id, filters)
@@ -390,7 +395,25 @@ def recommendations_page(
                     )
                 )
             )
-        ][:20]
+        ]
+
+    total_recommendations = len(items)
+    total_rec_pages = max(
+        1, (total_recommendations + _RECOMMENDATIONS_PAGE_SIZE - 1) // _RECOMMENDATIONS_PAGE_SIZE
+    )
+    current_page = min(page, total_rec_pages)
+    start_idx = (current_page - 1) * _RECOMMENDATIONS_PAGE_SIZE
+    items = items[start_idx : start_idx + _RECOMMENDATIONS_PAGE_SIZE]
+    rec_pagination_params: dict[str, object] = {
+        "q": q.strip() or None,
+        "topic": selected_topic or None,
+        "period": selected_period or None,
+        "campus": selected_campus or None,
+        "category_codes": selected_categories,
+        "formats": [f.value for f in parsed_formats],
+        "date_from": date_from or None,
+        "date_to": date_to or None,
+    }
 
     categories = _category_names(db)
 
@@ -407,6 +430,13 @@ def recommendations_page(
             "card_evaluations": card_evaluations,
             "recommendations": rec_list,
             "items": items,
+            "total_recommendations": total_recommendations,
+            "rec_pagination": {
+                "total": total_recommendations,
+                "page": current_page,
+                "page_size": _RECOMMENDATIONS_PAGE_SIZE,
+            },
+            "rec_pagination_params": rec_pagination_params,
             "search_query": q.strip(),
             "selected_topic": selected_topic,
             "selected_period": selected_period,

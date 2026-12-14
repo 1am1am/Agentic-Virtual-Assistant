@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "components/badge.html" import status_badge %}
+{% from "components/pagination.html" import pagination %}
 {% set checking = tasks is defined %}
 {% block title %}{{ 'Cần kiểm tra' if checking else 'Bài đã gửi' }} · Bài viết của tôi — CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/operations.css') }}">{% endblock %}
@@ -78,16 +79,17 @@
     {% endfor %}
   {% endblock %}
   </div>
-  {% if not checking and (more or page|default(1) > 1) %}
-    <nav aria-label="Các trang bài đã gửi">
-      {% if page > 1 %}<a href="/submissions?page={{ page - 1 }}">← Mới hơn</a>{% endif %}
-      <span>Trang {{ page }}</span>
-      {% if more %}<a href="/submissions?page={{ page + 1 }}">Cũ hơn →</a>{% endif %}
-    </nav>
+  {% block post_pager %}
+  {% if not checking %}
+    {% set total_p = total_pages|default(page + 1 if more|default(false) else page|default(1)) %}
+    {% if total_p > 1 %}
+      {{ pagination({"total": total_p, "page": page|default(1), "page_size": 1}, "/submissions", aria_label="Các trang bài đã gửi", prev_sr="Mới hơn", next_sr="Cũ hơn") }}
+    {% endif %}
     {% if limit_reached|default(false) %}
       <p class="cq-muted">Chỉ hiển thị tối đa {{ max_page|default(200) }} trang lịch sử gần nhất.</p>
     {% endif %}
   {% endif %}
+  {% endblock %}
 </main>
 <script>
 (function () {

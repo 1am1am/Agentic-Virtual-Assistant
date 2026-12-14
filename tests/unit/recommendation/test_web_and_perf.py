@@ -351,3 +351,96 @@ def test_t7_8_recommendation_1000_activities_p95_under_2s_and_no_llm_calls(
         f"p95={p95:.3f}s, samples in run order (s): [{sample_times}]"
     )
     assert p95 <= 2.0, f"T7.8 ranking p95 too slow: {p95:.3f}s (samples: [{sample_times}])"
+
+
+def test_recommendation_route_paginates_and_caps_candidate_fetch(
+    rec_env: RecEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GET /recommendations bounds candidate fetches (never limit=-1) and paginates results."""
+    from bs4 import BeautifulSoup
+
+    from app.modules.recommendation import web as rec_web
+
+    uid = rec_env.user()
+    with rec_env.session() as db:
+        term = Term(
+            code="HK1-2627",
+            name="HK1 26-27",
+            start_date=vn(2026, 9, 1).date(),
+            end_date=vn(2027, 1, 31).date(),
+            is_current=True,
+        )
+        db.add(term)
+        db.commit()
+        term_id = term.id
+
+    profile = make_profile(
+        uid, interest_tags=[ActivityTag.WORKSHOP_SKILLS], onboarding_completed=True
+    )
+    summary = make_summary(uid, term_id)
+    base_start = vn(2026, 11, 25, 8, 0)
+    activities = []
+    evaluations = {}
+    for idx in range(45):
+        aid = rec_env.seed_activity_id()
+        start = base_start + timedelta(hours=idx)
+        activities.append(
+            make_activity(
+                id=aid,
+                title=f"Gợi ý thứ {idx:02d}",
+                campus_code="nvc",
+                format=ActivityFormat.OFFLINE,
+                tags=[ActivityTag.WORKSHOP_SKILLS],
+                start_at=start,
+                end_at=start + timedelta(hours=2),
+            )
+        )
+        evaluations[aid] = make_evaluation(aid, points_min=float((idx % 5) + 1))
+
+    seen_limits: list[int] = []
+    real_get_recommendations = service.get_recommendations
+
+    def spy_get_recommendations(db, user_id, filters=None):
+        assert filters is not None
+        seen_limits.append(filters.limit)
+        return real_get_recommendations(db, user_id, filters)
+
+    monkeypatch.setattr(profile_service, "get_profile", lambda db, user_id: profile)
+    monkeypatch.setattr(
+        profile_service, "resolve_term", lambda db, user_id: type("T", (), {"id": term_id})()
+    )
+    monkeypatch.setattr(drl_service, "get_score_summary", lambda db, user_id, tid: summary)
+    monkeypatch.setattr(drl_regulation, "get_active_regulation", lambda db: make_regulation())
+    monkeypatch.setattr(drl_service, "get_current_evaluations", lambda db, ids: evaluations)
+    monkeypatch.setattr(
+        catalog_service, "list_recommendable_activities", lambda db, now: activities
+    )
+    monkeypatch.setattr(
+        tracker_service, "list_participations", lambda db, user_id, statuses=None: []
+    )
+    monkeypatch.setattr(verification_service, "list_reported_activity_ids", lambda db, ids: [])
+    monkeypatch.setattr(calendar_service, "get_connection", lambda db, user_id: None)
+    monkeypatch.setattr(calendar_service, "busy_snapshot_covers", lambda *args: True)
+    monkeypatch.setattr(rec_web.service, "get_recommendations", spy_get_recommendations)
+
+    for client in _make_web_client(rec_env, uid, monkeypatch):
+        service._clear_cache()
+        p2 = client.get("/recommendations?q=Goi+y&page=2")
+        assert p2.status_code == 200
+        assert seen_limits and all(lim == rec_web._MAX_RECOMMENDATION_ITEMS for lim in seen_limits)
+        soup = BeautifulSoup(p2.text, "html.parser")
+        assert len(soup.select(".cq-discovery-results .activity-card")) == 20
+        assert soup.select_one(".results-count").get_text(strip=True) == "45 hoạt động"
+        pager = soup.select_one("nav.pagination")
+        assert pager is not None
+        assert pager.select_one(".pagination-meta").get_text(strip=True) == "Trang 2 / 3"
+        assert "q=Goi" in pager.find("a", rel="next")["href"]
+
+        p3 = client.get("/recommendations?q=Goi+y&page=3")
+        assert p3.status_code == 200
+        assert (
+            len(
+                BeautifulSoup(p3.text, "html.parser").select(".cq-discovery-results .activity-card")
+            )
+            == 5
+        )

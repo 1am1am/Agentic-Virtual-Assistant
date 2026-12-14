@@ -113,8 +113,8 @@
 
       {% if history_rows %}
       <section class="cq-history" aria-label="Lịch sử điểm">
-        <a href="#score-history" class="cq-history-toggle">Lịch sử điểm ({{ history_rows | length }})</a>
-        <div id="score-history" class="cq-score-tool" tabindex="-1"
+        <a href="#score-history" class="cq-history-toggle">Lịch sử điểm ({{ history_total|default(history_rows | length) }})</a>
+        <div id="score-history" class="cq-score-tool{% if history_pagination is defined and history_pagination.page > 1 %} is-open{% endif %}" tabindex="-1"
              hx-target="#score-history-content" hx-select="#score-history-content">
           <div>
             {% with hide_history_title=true %}

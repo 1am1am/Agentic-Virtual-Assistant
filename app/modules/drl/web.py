@@ -287,12 +287,16 @@ def select_dashboard_term(
     return RedirectResponse(f"/dashboard?term_id={term.id}", status_code=303)
 
 
+SCORE_HISTORY_PAGE_SIZE = 15
+
+
 @router.get("/dashboard", response_class=HTMLResponse)
 def drl_dashboard(
     request: Request,
     semester: str | None = Query(default=None),
     academic_year: str | None = Query(default=None),
     term_id: UUID | None = Query(default=None),
+    history_page: int = Query(default=1, ge=1),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
@@ -328,7 +332,20 @@ def drl_dashboard(
 
     categories = reg.categories if reg else []
     category_names = {c.code: c.name for c in categories}
-    history_rows = _build_score_history(db, user.id, entries, category_names)
+    all_history_rows = _build_score_history(db, user.id, entries, category_names)
+    history_total = len(all_history_rows)
+    total_history_pages = max(
+        1, (history_total + SCORE_HISTORY_PAGE_SIZE - 1) // SCORE_HISTORY_PAGE_SIZE
+    )
+    current_history_page = min(history_page, total_history_pages)
+    start = (current_history_page - 1) * SCORE_HISTORY_PAGE_SIZE
+    paged_history_rows = all_history_rows[start : start + SCORE_HISTORY_PAGE_SIZE]
+    history_pagination_params: dict[str, object] = {}
+    if term_id is not None:
+        history_pagination_params["term_id"] = str(term_id)
+    elif semester and academic_year:
+        history_pagination_params["semester"] = semester
+        history_pagination_params["academic_year"] = academic_year
     return templates.TemplateResponse(
         request,
         "drl/dashboard.html",
@@ -342,8 +359,15 @@ def drl_dashboard(
             "regulation": reg,
             "summary": summary,
             "entries": entries,
-            "history_rows": history_rows,
-            "category_contributors": _group_contributors_by_category(history_rows),
+            "history_rows": paged_history_rows,
+            "history_total": history_total,
+            "history_pagination": {
+                "total": history_total,
+                "page": current_history_page,
+                "page_size": SCORE_HISTORY_PAGE_SIZE,
+            },
+            "history_pagination_params": history_pagination_params,
+            "category_contributors": _group_contributors_by_category(all_history_rows),
             "categories": categories,
             "category_names": category_names,
             "short_category_names": SHORT_CATEGORY_NAMES,
