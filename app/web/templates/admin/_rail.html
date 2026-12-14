@@ -8,7 +8,8 @@
       <li><a href="/admin"{% if cur == "/admin" %} aria-current="page"{% endif %}>{{ nav_icon("grid") }}Tổng quan</a></li>
       <li><a href="/admin/moderation"{% if cur.startswith("/admin/moderation") %} aria-current="page"{% endif %}>{{ nav_icon("shield") }}Duyệt bài</a></li>
       <li><a href="/admin/activities?view=compact"{% if cur.startswith("/admin/activities") %} aria-current="page"{% endif %}>{{ icon("calendar") }}Hoạt động</a></li>
-      <li><a href="/admin/crawler"{% if cur.startswith("/admin/crawler") %} aria-current="page"{% endif %}>{{ nav_icon("file") }}Facebook</a></li>
+      <li><a href="/admin/crawler"{% if cur == "/admin/crawler" %} aria-current="page"{% endif %}>{{ nav_icon("file") }}Facebook</a></li>
+      <li><a href="/admin/crawler/fanpages"{% if cur.startswith("/admin/crawler/") %} aria-current="page"{% endif %}>{{ nav_icon("file") }}Fanpage</a></li>
       {% if dev_tools_enabled|default(false) %}
       <li><a href="/dev/llm-logs"{% if cur.startswith("/dev/llm-logs") %} aria-current="page"{% endif %}>{{ nav_icon("book") }}Nhật ký LLM</a></li>
       {% endif %}

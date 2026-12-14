@@ -1,0 +1,13 @@
+{# Page bar of the admin lists (10 rows per page) | Owner: M9 | 2026-12-14
+   pager(base, page, page_count): links "‹ Trước 1 2 3 Sau ›" to base?page=N; nothing for one page. #}
+{% macro pager(base, page, page_count, label) -%}
+{% if page_count > 1 %}
+<nav class="cq-admin-pager" aria-label="{{ label }}">
+  {% if page > 1 %}<a href="{{ base }}?page={{ page - 1 }}" rel="prev">‹ Trước</a>{% endif %}
+  {% for n in range(1, page_count + 1) %}
+    {% if n == page %}<span aria-current="page">{{ n }}</span>{% else %}<a href="{{ base }}?page={{ n }}">{{ n }}</a>{% endif %}
+  {% endfor %}
+  {% if page < page_count %}<a href="{{ base }}?page={{ page + 1 }}" rel="next">Sau ›</a>{% endif %}
+</nav>
+{% endif %}
+{%- endmacro %}
