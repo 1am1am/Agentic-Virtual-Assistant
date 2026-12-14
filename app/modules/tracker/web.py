@@ -10,7 +10,7 @@ M7's add-to-calendar and "Dành cho bạn" partials reload themselves.
 
 import logging
 from datetime import UTC, datetime
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile
@@ -123,6 +123,7 @@ def _render(
         response.headers["HX-Trigger"] = trigger
     if replace_url:
         response.headers["HX-Replace-Url"] = replace_url
+    response.headers.setdefault("Cache-Control", "private, no-store")
     return response
 
 
@@ -157,22 +158,8 @@ def _slot_is_ended(
     start_has_time: bool,
     now_utc: datetime,
 ) -> bool:
-    """Return True when a single activity or session slot has ended for display filtering.
-
-    - Known end_at: ended once end_at <= now_utc.
-    - Missing end_at & date-only (start_has_time=False, stored at 00:00 Asia/Ho_Chi_Minh):
-      remains active through the end of that local calendar day.
-    - Missing end_at & timed (start_has_time=True): ended once start_at + 2h <= now_utc.
-    """
-    now_u = timing.as_utc(now_utc)
-    if end_at is not None:
-        return timing.as_utc(end_at) <= now_u
-    if start_at is None:
-        return False
-    start_u = timing.as_utc(start_at)
-    if not start_has_time:
-        return timeutil.to_local(start_u).date() < timeutil.to_local(now_u).date()
-    return (start_u + timing.DEFAULT_SESSION_DURATION) <= now_u
+    """Delegate to shared timeutil.slot_is_ended (single source of truth across modules)."""
+    return timeutil.slot_is_ended(start_at, end_at, start_has_time, now_utc)
 
 
 def _is_participation_ended(
@@ -195,23 +182,9 @@ def _is_display_ended(
     activity: ActivityDTO | None,
     now_utc: datetime,
 ) -> bool:
-    """Return True when all relevant sessions (or the activity) have ended for display filtering.
-
-    Multi-session activities inspect each relevant session via timing.chosen_sessions:
-    if any relevant session is still ongoing or in the future, the activity is not ended.
-    Postponed activities are never considered ended.
-    """
-    if getattr(p.activity, "schedule_postponed", False):
-        return False
-    if activity is not None and activity.sessions:
-        chosen = timing.chosen_sessions(activity, p.selected_session_ids)
-        if not chosen:
-            return False
-        return all(_slot_is_ended(s.start_at, s.end_at, s.start_has_time, now_utc) for s in chosen)
-    start_at = activity.start_at if activity is not None else p.activity.start_at
-    end_at = activity.end_at if activity is not None else p.activity.end_at
-    start_has_time = activity.start_has_time if activity is not None else p.activity.start_has_time
-    return _slot_is_ended(start_at, end_at, start_has_time, now_utc)
+    """Delegate to shared timeutil.activity_is_ended (respects selected sessions & postponement)."""
+    target = activity if activity is not None else p.activity
+    return timeutil.activity_is_ended(target, now_utc, p.selected_session_ids)
 
 
 def _sort_start_at(
@@ -372,54 +345,10 @@ def _tracker_entry_flags(
     }
 
 
-def _tracker_workspace_context(
-    db: Session,
-    user: CurrentUser,
-    *,
-    tab: str = "all",
-    page: int = 1,
-    error_pid: UUID | None = None,
-    error_msg: str | None = None,
-    notice_msg: str | None = None,
-) -> dict[str, object]:
-    """Build filtered, stably sorted, paginated Tracker workspace context (12 rows/page, no N+1)."""
-    active_tab = _normalize_tab(tab)
-    safe_req_page = max(1, min(page, _TRACKER_MAX_PAGE))
-    now_utc = timeutil.now()
-
-    items = [
-        p for p in service.list_participations(db, user.id) if not service.is_removed_bookmark(p)
-    ]
-    activities = {a.id: a for a in integrations.get_activities(db, [p.activity.id for p in items])}
-    visible_ids = set(activities)
-
-    # Hidden count stays independent of active tab and page (#66 privacy preserved).
-    own_activity_ids = db.scalars(
-        select(Participation.activity_id).where(
-            Participation.user_id == user.id,
-            Participation.status != ParticipationStatus.WITHDRAWN.value,
-        )
-    ).all()
-    hidden_count = sum(1 for aid in own_activity_ids if aid not in visible_ids)
-
-    annotated = [
-        (
-            p,
-            activities.get(p.activity.id),
-            _tracker_entry_flags(p, activities.get(p.activity.id), now_utc),
-        )
-        for p in items
-    ]
-
-    counts = {
-        "all": len(annotated),
-        "upcoming": sum(1 for _, _, f in annotated if f["upcoming"]),
-        "action_needed": sum(1 for _, _, f in annotated if f["action_needed"]),
-        "history": sum(1 for _, _, f in annotated if f["history"]),
-        "saved": sum(1 for _, _, f in annotated if f["saved"]),
-        "attended": sum(1 for _, _, f in annotated if f["attended"]),
-    }
-
+def _filter_and_sort_rows(
+    annotated: list[tuple[ParticipationDTO, ActivityDTO | None, dict[str, object]]],
+    active_tab: str,
+) -> list[tuple[ParticipationDTO, ActivityDTO | None, dict[str, object]]]:
     if active_tab == "all":
         filtered = list(annotated)
         filtered.sort(
@@ -478,13 +407,75 @@ def _tracker_workspace_context(
                 str(row[0].id),
             )
         )
+    return filtered
+
+
+def _tracker_workspace_context(
+    db: Session,
+    user: CurrentUser,
+    *,
+    tab: str = "all",
+    page: int = 1,
+    focus_pid: UUID | None = None,
+    error_pid: UUID | None = None,
+    error_msg: str | None = None,
+    notice_msg: str | None = None,
+) -> dict[str, object]:
+    """Build filtered, stably sorted, paginated Tracker workspace context (12 rows/page, batched SQL)."""
+    active_tab = _normalize_tab(tab)
+    safe_req_page = max(1, min(page, _TRACKER_MAX_PAGE))
+    now_utc = timeutil.now()
+
+    items, activities, hidden_count = service._list_workspace_data(db, user.id, now_utc)
+
+    annotated = [
+        (
+            p,
+            activities.get(p.activity.id),
+            _tracker_entry_flags(p, activities.get(p.activity.id), now_utc),
+        )
+        for p in items
+    ]
+
+    counts = {
+        "all": len(annotated),
+        "upcoming": sum(1 for _, _, f in annotated if f["upcoming"]),
+        "action_needed": sum(1 for _, _, f in annotated if f["action_needed"]),
+        "history": sum(1 for _, _, f in annotated if f["history"]),
+        "saved": sum(1 for _, _, f in annotated if f["saved"]),
+        "attended": sum(1 for _, _, f in annotated if f["attended"]),
+    }
+
+    filtered = _filter_and_sort_rows(annotated, active_tab)
+    focus_found = False
+    if focus_pid is not None:
+        idx = next((i for i, row in enumerate(filtered) if row[0].id == focus_pid), None)
+        if idx is None and active_tab != "all":
+            all_filtered = _filter_and_sort_rows(annotated, "all")
+            idx_all = next(
+                (i for i, row in enumerate(all_filtered) if row[0].id == focus_pid), None
+            )
+            if idx_all is not None:
+                active_tab = "all"
+                filtered = all_filtered
+                idx = idx_all
+        if idx is not None:
+            safe_req_page = (idx // _TRACKER_PAGE_SIZE) + 1
+            focus_found = True
 
     total_filtered = len(filtered)
     total_pages = max(1, (total_filtered + _TRACKER_PAGE_SIZE - 1) // _TRACKER_PAGE_SIZE)
     current_page = min(safe_req_page, total_pages)
     start_idx = (current_page - 1) * _TRACKER_PAGE_SIZE
     page_rows = filtered[start_idx : start_idx + _TRACKER_PAGE_SIZE]
-    page_items = [row[0] for row in page_rows]
+    page_items = service._attach_page_conflicts(
+        db,
+        user.id,
+        [row[0] for row in page_rows],
+        items,
+        activities,
+        now_utc,
+    )
     ended_ids = {row[0].id for row in page_rows if row[2]["is_ended"]}
     started_ids = {row[0].id for row in page_rows if row[2]["has_started"]}
     display_schedules = {row[0].id: _display_schedule(row[0], row[1], now_utc) for row in page_rows}
@@ -502,6 +493,7 @@ def _tracker_workspace_context(
         "total_filtered": total_filtered,
         "total_all": counts["all"],
         "hidden_count": hidden_count,
+        "focus_found": focus_found,
         "sync_enabled": calendar_service.is_event_sync_active(db, user.id),
         "tracker_back_url": _tracker_url(active_tab, current_page),
         "now_utc": now_utc,
@@ -595,15 +587,23 @@ def tracker_page(
     request: Request,
     tab: str = Query(default="all"),
     page: int = Query(default=1, ge=1, le=_TRACKER_MAX_PAGE),
+    focus: str | None = Query(default=None),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> Response:
     """GET /tracker — lưới hoạt động có lọc, sắp xếp và phân trang 12 thẻ/trang."""
-    context = _tracker_workspace_context(db, user, tab=tab, page=page)
+    focus_pid: UUID | None = None
+    if focus:
+        try:
+            focus_pid = UUID(focus)
+        except ValueError:
+            focus_pid = None
+    context = _tracker_workspace_context(db, user, tab=tab, page=page, focus_pid=focus_pid)
     actual_tab = str(context["active_tab"])
     actual_page = int(context["page"])
-    canonical_url = _tracker_url(actual_tab, actual_page)
-    was_adjusted = actual_page != page or actual_tab != tab
+    anchor = f"#p-{focus_pid}" if (focus_pid is not None and context.get("focus_found")) else ""
+    canonical_url = _tracker_url(actual_tab, actual_page, anchor)
+    was_adjusted = actual_page != page or actual_tab != tab or focus is not None
     if _is_htmx(request) and request.headers.get("HX-Target") == "tracker-workspace":
         return _render(
             request,
@@ -927,7 +927,7 @@ def transition(
             user,
             tab=tab,
             page=page,
-            notice_msg="Đã rút khỏi kế hoạch. Hoạt động vẫn nằm trong mục Đã lưu."
+            notice_msg="Đã rút khỏi kế hoạch. Bạn vẫn theo dõi hoạt động này."
             if participation.status == ParticipationStatus.INTERESTED
             else f"Đã cập nhật: {TRACKER_STATUS_LABELS[participation.status.value]}.",
         )
@@ -1102,15 +1102,26 @@ def download_evidence_file(
 def track_button_partial(
     request: Request,
     activity_id: UUID,
+    back: str | None = Query(default=None),
     user: CurrentUser = Depends(require_user),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """GET /partials/track-button/{activity_id} — nút "Theo dõi" hoặc trạng thái hiện tại."""
     context: dict[str, object] = {"activity_id": activity_id, "participation": None, "error": None}
+    tab_hint: str | None = None
+    if back and back.startswith("/tracker"):
+        parsed_qs = parse_qs(urlsplit(back).query)
+        raw_tab = parsed_qs.get("tab", [None])[0]
+        if raw_tab in _VALID_TABS and raw_tab != "all":
+            tab_hint = raw_tab
     try:
         item = service.get_participation_for_activity(db, user.id, activity_id)
         if item and not service.is_removed_bookmark(item):
             context["participation"] = item
+            qs_params: dict[str, str] = {"focus": str(item.id)}
+            if tab_hint:
+                qs_params["tab"] = tab_hint
+            context["tracker_focus_url"] = f"/tracker?{urlencode(qs_params)}#p-{item.id}"
     except Exception:  # IO-63: a failing partial renders its own error state
         logger.exception("track button partial failed")
         context["error"] = "Không tải được phần này."

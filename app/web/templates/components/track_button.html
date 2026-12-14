@@ -7,7 +7,8 @@
      hx-swap="outerHTML">
   {% set removable = participation and participation.status == "interested" %}
   {% if participation and not removable %}
-    <a class="cq-track-selected" href="/tracker#p-{{ participation.id }}" aria-label="Xem trong trang Theo dõi">
+    {% set tracker_href = tracker_focus_url if tracker_focus_url is defined and tracker_focus_url else ('/tracker?focus=' ~ participation.id ~ '#p-' ~ participation.id) %}
+    <a class="cq-track-selected" href="{{ tracker_href }}" aria-label="Xem trong trang Theo dõi">
       {{ icon("check") }} <span>Đang theo dõi</span>
     </a>
   {% elif not error %}

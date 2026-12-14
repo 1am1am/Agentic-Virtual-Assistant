@@ -39,7 +39,7 @@ from app.contracts.enums import (
 from app.core.deps import get_db, optional_user
 from app.core.errors import LLMOutputInvalidError, LLMUnavailableError, NotFoundError
 from app.core.templating import templates
-from app.core.timeutil import now, to_local
+from app.core.timeutil import activity_is_ended, now, to_local
 from app.core.urls import safe_next
 from app.llm import gateway
 from app.llm.prompts import PromptError, load_prompt
@@ -479,15 +479,18 @@ def build_catalog_detail_context(
             key_str = k.value if hasattr(k, "value") else str(k)
             normalized_field_evidence[key_str] = evid
 
+    now_utc = now()
     registration_closed = bool(
-        activity.registration_deadline is not None and activity.registration_deadline < now()
+        activity.registration_deadline is not None and activity.registration_deadline < now_utc
     )
+    activity_ended = activity_is_ended(activity, now_utc)
 
     safe_back = _safe_submission_back_url(back_url)
     return {
         "activity": activity,
         "show_public_history": _can_read_public_history(activity.status),
         "registration_closed": registration_closed,
+        "activity_ended": activity_ended,
         "safe_registration_url": safe_reg,
         "safe_canonical_url": safe_canonical,
         "source_link_items": source_link_items,

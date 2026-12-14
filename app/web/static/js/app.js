@@ -299,11 +299,87 @@
     window.addEventListener("hashchange", syncEditor);
   }
 
+  // Shared mutation token persisted in sessionStorage so F5 between a POST and Back/Forward
+  // still detects stale HTMX history snapshots and bfcache restores.
+  let storage;
+  try { storage = window.sessionStorage; } catch { /* Storage may be disabled. */ }
+  let trackerChangeSeq = 0;
+  let lastChange = storage?.getItem("cq-tracker-change") || "v0";
+  const getTrackerToken = () => (storage ? (storage.getItem("cq-tracker-change") || "v0") : null);
+  const bumpTrackerToken = () => {
+    lastChange = `${Date.now()}-${++trackerChangeSeq}`;
+    try { storage?.setItem("cq-tracker-change", lastChange); } catch { storage = null; }
+    return lastChange;
+  };
+  body.addEventListener("participationChanged", () => {
+    bumpTrackerToken();
+  });
+
   // Tracker cards are replaced by HTMX on filtering, paging and transitions.
-  // Use live elements after Back/Forward, and restore only the edited card.
+  // Use live elements after Back/Forward, restore only the edited card, and
+  // refresh any stale history snapshot restored after a participation mutation (even across F5).
   {
     const requests = new WeakMap();
+    const historyRefreshXhrs = new WeakSet();
+    let activeHistoryXhr = null;
+    let historyRefreshPending = false;
+    let userMovedFocus = false;
+
+    const cancelHistoryRefresh = () => {
+      historyRefreshPending = false;
+      if (activeHistoryXhr) {
+        const stale = activeHistoryXhr;
+        activeHistoryXhr = null;
+        try { stale.abort(); } catch { /* ignore */ }
+      }
+    };
+
+    const clearHistoryXhr = xhr => {
+      if (xhr && xhr === activeHistoryXhr) activeHistoryXhr = null;
+    };
+
+    const initWs = document.getElementById("tracker-workspace");
+    if (initWs) {
+      const initToken = getTrackerToken();
+      if (initToken) initWs.dataset.trackerVersion = initToken;
+
+      if (/^#p-[0-9a-f-]+$/i.test(window.location.hash)) {
+        const targetId = window.location.hash.slice(1);
+        const markInteracted = () => { userMovedFocus = true; };
+        document.addEventListener("pointerdown", markInteracted, { once: true, capture: true });
+        document.addEventListener("keydown", markInteracted, { once: true, capture: true });
+
+        const focusHashCard = () => {
+          if (userMovedFocus) return;
+          const ws = document.getElementById("tracker-workspace");
+          const targetCard = ws && document.getElementById(targetId);
+          const link = targetCard?.querySelector(".activity-title a");
+          if (!link) return;
+          if (document.activeElement && document.activeElement !== document.body && document.activeElement !== link) {
+            return;
+          }
+          targetCard.scrollIntoView({ block: "center" });
+          link.focus({ preventScroll: true });
+        };
+
+        focusHashCard();
+        window.addEventListener("load", () => {
+          requestAnimationFrame(() => setTimeout(focusHashCard, 0));
+        }, { once: true });
+      }
+    }
+
     body.addEventListener("htmx:beforeRequest", ({ detail }) => {
+      if (historyRefreshPending && detail.target?.id === "tracker-workspace") {
+        historyRefreshPending = false;
+        activeHistoryXhr = detail.xhr;
+        historyRefreshXhrs.add(detail.xhr);
+        return;
+      }
+      // User-initiated tab/pagination/workspace request supersedes any in-flight history refresh.
+      if (detail.target?.id === "tracker-workspace") {
+        cancelHistoryRefresh();
+      }
       const card = detail.elt.closest("#tracker-workspace .cq-participation");
       if (!card || !detail.elt.matches("form")) return;
       requests.set(detail.xhr, {
@@ -313,9 +389,25 @@
       });
     });
 
+    body.addEventListener("htmx:beforeSwap", ({ detail }) => {
+      // Only drop superseded background history-refresh responses; never block user clicks or POSTs.
+      if (detail.xhr && historyRefreshXhrs.has(detail.xhr) && detail.xhr !== activeHistoryXhr) {
+        detail.shouldSwap = false;
+      }
+    });
+
+    for (const evt of ["htmx:responseError", "htmx:sendError", "htmx:timeout", "htmx:abort"]) {
+      body.addEventListener(evt, ({ detail }) => {
+        clearHistoryXhr(detail?.xhr);
+      });
+    }
+
     body.addEventListener("htmx:afterSettle", ({ detail }) => {
       const ws = document.getElementById("tracker-workspace");
-      if (!ws) return;
+      if (!ws) {
+        clearHistoryXhr(detail?.xhr);
+        return;
+      }
       if (detail.target?.matches(".cq-tr-options")) {
         const card = detail.target.closest(".cq-participation");
         const proof = card?.querySelector("[data-evidence-label]");
@@ -325,6 +417,12 @@
         return;
       }
       if (detail.target?.id !== "tracker-workspace") return;
+      const freshToken = getTrackerToken();
+      if (freshToken) ws.dataset.trackerVersion = freshToken;
+      if (detail.xhr && historyRefreshXhrs.has(detail.xhr)) {
+        clearHistoryXhr(detail.xhr);
+        return;
+      }
       const edit = requests.get(detail.xhr);
       const current = edit && document.getElementById(edit.id);
       const details = current?.querySelector(".cq-plan-details");
@@ -337,6 +435,23 @@
         (detail.requestConfig?.elt?.closest(".cq-tr-pagination") && first) ||
         tab || first || ws.querySelector("[tabindex='-1']");
       focus?.focus();
+    });
+
+    body.addEventListener("htmx:historyRestore", () => {
+      // Always cancel any older in-flight history refresh BEFORE checking version parity.
+      cancelHistoryRefresh();
+      const ws = document.getElementById("tracker-workspace");
+      if (!ws || !window.htmx) return;
+      const expected = getTrackerToken();
+      if (expected !== null && ws.dataset.trackerVersion === expected) return;
+      ws.querySelectorAll(".cq-plan-details[open]").forEach(el => { el.open = false; });
+      historyRefreshPending = true;
+      const url = `${window.location.pathname}${window.location.search}`;
+      Promise.resolve(
+        window.htmx.ajax("GET", url, { target: "#tracker-workspace", swap: "outerHTML" })
+      ).catch(() => {
+        historyRefreshPending = false;
+      });
     });
 
     body.addEventListener("keydown", event => {
@@ -456,16 +571,9 @@
     if (!siteDrawer?.contains(event.target) && !menuToggle?.contains(event.target)) setDrawer(false);
   });
 
-  // Back/forward may restore a gallery from before a change on the detail page.
-  let storage;
-  try { storage = window.sessionStorage; } catch { /* Storage may be disabled. */ }
-  let lastChange = storage?.getItem("cq-tracker-change");
-  body.addEventListener("participationChanged", () => {
-    lastChange = String(Date.now());
-    try { storage?.setItem("cq-tracker-change", lastChange); } catch { storage = null; }
-  });
+  // Back/forward bfcache may restore a gallery from before a change on another page.
   window.addEventListener("pageshow", event => {
-    if (event.persisted && (!storage || lastChange !== storage.getItem("cq-tracker-change")) &&
+    if (event.persisted && (!storage || lastChange !== (storage.getItem("cq-tracker-change") || "v0")) &&
         document.querySelector(".cq-bookmark-wrap, .cq-track-button, .tracker-page, .calendar-page")) {
       location.reload();
     }

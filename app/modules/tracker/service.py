@@ -22,11 +22,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.contracts.activity import ActivityDTO, ActivitySummaryDTO
+from app.contracts.common import Interval
 from app.contracts.drl import OfficialPoints, ParticipationSnapshot
 from app.contracts.enums import (
     ActivityStatus,
     AttendanceRequirement,
+    ConflictStatus,
     EvidenceKind,
+    IntervalKind,
     NotificationType,
     ParticipantRole,
     ParticipationStatus,
@@ -102,13 +105,18 @@ def _snapshot(
 
 
 def _to_dto(
-    db: Session, row: Participation, activity: ActivityDTO, now: datetime
+    db: Session,
+    row: Participation,
+    activity: ActivityDTO,
+    now: datetime,
+    *,
+    include_conflict: bool = True,
 ) -> ParticipationDTO:
     status = PS(row.status)
     selected = _selected(row)
     conflict = None
     end = timing.activity_end(activity)
-    if status in state_machine.ACTIVE_STATUSES and (end is None or end > now):
+    if include_conflict and status in state_machine.ACTIVE_STATUSES and (end is None or end > now):
         conflict = profile_service.check_conflict(db, row.user_id, activity, selected or None)
     return ParticipationDTO(
         id=row.id,
@@ -325,6 +333,12 @@ def transition(
         state_machine.check_transition(current, target, activity, now, selected)
 
     if (
+        target in (PS.PLANNED, PS.REGISTERED, PS.ATTENDED)
+        and current == PS.INTERESTED
+        and activity.attendance_requirement == AttendanceRequirement.SPECIFIC_SESSIONS
+        and activity.sessions
+        and not selected
+    ) or (
         target in (PS.PLANNED, PS.REGISTERED)
         and activity.attendance_requirement == AttendanceRequirement.SPECIFIC_SESSIONS
         and activity.sessions
@@ -342,8 +356,10 @@ def transition(
 
     row.selected_session_ids = selected
     if target != current:
-        # Direct registration starts the same score estimate as planning.
-        if target == PS.PLANNED or (current == PS.INTERESTED and target == PS.REGISTERED):
+        # Direct registration or past attendance starts the same score estimate as planning.
+        if target == PS.PLANNED or (
+            current == PS.INTERESTED and target in (PS.REGISTERED, PS.ATTENDED)
+        ):
             evaluation = integrations.get_current_evaluation(db, row.activity_id)
             row.evaluation_id_at_planning = evaluation.id if evaluation else None
         elif target == PS.INTERESTED:
@@ -368,6 +384,154 @@ def get_participation(db: Session, user_id: UUID, participation_id: UUID) -> Par
     row = _own_row(db, user_id, participation_id)
     activity = integrations.get_activity(db, row.activity_id, viewer_user_id=user_id)
     return _to_dto(db, row, activity, timeutil.now())
+
+
+def _list_workspace_data(
+    db: Session, user_id: UUID, now: datetime
+) -> tuple[list[ParticipationDTO], dict[UUID, ActivityDTO], int]:
+    """[internal] Load all visible non-withdrawn participations without per-row conflict SQL."""
+    rows = db.scalars(
+        select(Participation)
+        .where(
+            Participation.user_id == user_id,
+            Participation.status != PS.WITHDRAWN.value,
+        )
+        .order_by(Participation.updated_at.desc())
+    ).all()
+    if not rows:
+        return [], {}, 0
+    activities = {a.id: a for a in integrations.get_activities(db, [r.activity_id for r in rows])}
+    hidden_count = sum(1 for r in rows if r.activity_id not in activities)
+    items = [
+        _to_dto(db, r, activities[r.activity_id], now, include_conflict=False)
+        for r in rows
+        if r.activity_id in activities
+    ]
+    return items, activities, hidden_count
+
+
+_SELF_CONFLICT_TOLERANCE = timedelta(minutes=5)
+
+
+def _effective_end(start_utc: datetime, end_at: datetime | None) -> datetime:
+    """Match profile/schedule.py: use end_at only when strictly after start, else start + 2h."""
+    if end_at is not None and timing.as_utc(end_at) > start_utc:
+        return timing.as_utc(end_at)
+    return start_utc + timing.DEFAULT_SESSION_DURATION
+
+
+def _timed_ranges_for(
+    activity: ActivityDTO, selected_session_ids: list[UUID] | None = None
+) -> list[tuple[datetime, datetime]]:
+    """Compute timed UTC [start, end) ranges for an activity/selected sessions (for batch conflict)."""
+    if activity.schedule_postponed:
+        return []
+    ranges: list[tuple[datetime, datetime]] = []
+    if activity.sessions:
+        for s in timing.chosen_sessions(activity, selected_session_ids):
+            if s.start_at is not None and s.start_has_time:
+                st = timing.as_utc(s.start_at)
+                ranges.append((st, _effective_end(st, s.end_at)))
+        return ranges
+    if activity.start_at is not None and activity.start_has_time:
+        st = timing.as_utc(activity.start_at)
+        ranges.append((st, _effective_end(st, activity.end_at)))
+    return ranges
+
+
+def _self_recognition_ranges(activity: ActivityDTO) -> list[tuple[datetime, datetime]]:
+    """Return UTC [start, end) ranges used ONLY to drop self-matching Google blocks (ADR-12).
+
+    Matches profile/schedule.py:drop_self_conflicts: includes every timed session range AND the
+    activity's overall timed range so a single Google event spanning an all_sessions activity
+    is recognized as self without turning inter-session gaps into busy time against other activities.
+    """
+    if activity.schedule_postponed:
+        return []
+    own: list[tuple[datetime, datetime]] = []
+    for s in activity.sessions:
+        if s.start_at is not None and s.start_has_time:
+            st = timing.as_utc(s.start_at)
+            own.append((st, _effective_end(st, s.end_at)))
+    if activity.start_at is not None and activity.start_has_time:
+        st = timing.as_utc(activity.start_at)
+        own.append((st, _effective_end(st, activity.end_at)))
+    return own
+
+
+def _attach_page_conflicts(
+    db: Session,
+    user_id: UUID,
+    page_items: list[ParticipationDTO],
+    all_items: list[ParticipationDTO],
+    activities: dict[UUID, ActivityDTO],
+    now: datetime,
+) -> list[ParticipationDTO]:
+    """[internal] Compute conflicts ONLY for active cards on the current page via 1 batch busy query."""
+    candidates: list[
+        tuple[
+            int,
+            ParticipationDTO,
+            ActivityDTO,
+            list[tuple[datetime, datetime]],
+            list[tuple[datetime, datetime]],
+        ]
+    ] = []
+    for idx, p in enumerate(page_items):
+        if p.status not in state_machine.ACTIVE_STATUSES:
+            continue
+        act = activities.get(p.activity.id)
+        if act is None or act.status == ActivityStatus.CANCELLED:
+            continue
+        end = timing.activity_end(act)
+        if end is not None and end <= now:
+            continue
+        ranges = _timed_ranges_for(act, p.selected_session_ids or None)
+        if act.schedule_postponed or not ranges:
+            continue
+        self_ranges = _self_recognition_ranges(act)
+        candidates.append((idx, p, act, ranges, self_ranges))
+
+    if not candidates:
+        return page_items
+
+    min_start = min(st for _, _, _, rs, srs in candidates for st, _ in (*rs, *srs))
+    max_end = max(en for _, _, _, rs, srs in candidates for _, en in (*rs, *srs))
+    all_busy = profile_service.get_busy_intervals(db, user_id, min_start, max_end)
+    non_activity_busy = [b for b in all_busy if b.kind != IntervalKind.ACTIVITY]
+
+    # Build other planned/registered activity intervals in memory from already-loaded activities.
+    planned_by_aid: dict[UUID, list[Interval]] = {}
+    for other in all_items:
+        if other.status not in (PS.PLANNED, PS.REGISTERED):
+            continue
+        oact = activities.get(other.activity.id)
+        if oact is None or oact.status == ActivityStatus.CANCELLED or oact.schedule_postponed:
+            continue
+        for st, en in _timed_ranges_for(oact, other.selected_session_ids or None):
+            if st < max_end and en > min_start:
+                planned_by_aid.setdefault(oact.id, []).append(
+                    Interval(start=st, end=en, kind=IntervalKind.ACTIVITY, label=oact.title)
+                )
+
+    updated = list(page_items)
+    for idx, p, act, _own_ranges, self_ranges in candidates:
+        card_busy: list[Interval] = []
+        for b in non_activity_busy:
+            if b.kind == IntervalKind.GOOGLE and any(
+                abs(b.start - st) <= _SELF_CONFLICT_TOLERANCE
+                and abs(b.end - en) <= _SELF_CONFLICT_TOLERANCE
+                for st, en in self_ranges
+            ):
+                continue
+            card_busy.append(b)
+        for oaid, ointervals in planned_by_aid.items():
+            if oaid != act.id:
+                card_busy.extend(ointervals)
+        result = profile_service.detect_conflict(card_busy, act, p.selected_session_ids or None)
+        if result.status != ConflictStatus.UNKNOWN:
+            updated[idx] = p.model_copy(update={"conflict": result})
+    return updated
 
 
 def list_participations(

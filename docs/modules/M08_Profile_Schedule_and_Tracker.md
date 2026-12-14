@@ -37,14 +37,17 @@ Tables: `terms`, `student_profiles`, `busy_slots`, `participations`, `evidence`.
 
 | From | Allowed to |
 |---|---|
-| interested | planned, withdrawn |
-| planned | registered, withdrawn, attended* |
-| registered | attended*, withdrawn, missed |
-| attended | confirmed, not_awarded, missed (correction) |
-| withdrawn / missed | planned (if activity not ended) |
-| confirmed / not_awarded | — (official points editable on the dashboard, M5) |
+| interested | planned, registered\*, attended\*\*, withdrawn |
+| planned | interested (rút khỏi kế hoạch), registered, attended\*\*\*, missed\*\*\*, withdrawn |
+| registered | interested (rút khỏi kế hoạch), attended\*\*\*, missed\*\*\*, withdrawn |
+| attended | confirmed, not_awarded, missed (sửa kết quả) |
+| withdrawn | planned (chỉ khi hoạt động chưa kết thúc) |
+| missed | attended (sửa kết quả), planned (chỉ khi hoạt động chưa kết thúc) |
+| confirmed / not_awarded | — (điểm chính thức chỉnh sửa trên bảng điểm ĐRL, M5) |
 
-\*Only after the (selected) session start; `planned → attended` allowed for students who joined without registering.
+\* `interested → registered` bị chặn nếu hoạt động đã hủy hoặc đang tạm hoãn; vẫn áp dụng yêu cầu chọn buổi bắt buộc (`specific_sessions`).
+\*\* `interested → attended` chỉ cho phép khi hoạt động đã kết thúc (ghi nhận tham gia trong quá khứ mà không mời lên kế hoạch tương lai).
+\*\*\* `planned/registered → attended/missed` yêu cầu hoạt động đã có ngày bắt đầu hợp lệ và thời điểm hiện tại đã qua giờ bắt đầu của buổi đã chọn (hoặc của hoạt động). Rút khỏi kế hoạch (`planned/registered → interested`) giữ hoạt động trong danh sách theo dõi, gỡ sự kiện lịch tự đồng bộ & điểm tiềm năng và không hủy đăng ký với ban tổ chức; bấm bỏ bookmark mới chuyển sang `withdrawn`.
 
 ## 5. APIs and interfaces
 Doc 03 §4.8 and §4.11. `resolve_term(user)` decides the term for every module. Routes: `/onboarding`, `POST /onboarding/{step}`, `/profile`, `POST /profile/busy-slots`, `POST /profile/busy-slots/{id}/delete`, `/tracker`, `POST /tracker/track/{activity_id}`, `POST /tracker/{pid}/transition`, `POST /tracker/{pid}/evidence`, `/partials/track-button/{activity_id}`, `/partials/conflict/{activity_id}`; P1 `/profile/timetable/parse|confirm`.
