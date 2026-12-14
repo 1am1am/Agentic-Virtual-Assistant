@@ -416,6 +416,9 @@ def test_admin_crawler_page_lists_published_and_pending_crawled_activities(
     assert page.status_code == 200
     assert TITLE in page.text and "Đã công bố" in page.text and "sab.ctda" in page.text
     assert vague_title in page.text and "Chờ duyệt" in page.text
+    # The fanpages have their own page now (2026-12-14).
+    assert 'href="/admin/crawler/fanpages"' in page.text
+    assert 'action="/admin/crawler/pages"' not in page.text
 
 
 def test_facebook_possible_duplicate_routes_to_pending_review(

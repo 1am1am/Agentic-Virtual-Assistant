@@ -1,0 +1,77 @@
+{# Fanpages the Facebook crawler reads (/admin/crawler/fanpages), 10 per page | Owner: M9 | 2026-12-14
+   Add a fanpage, set the name students see, remove it. Writes the crawler's pages.txt. #}
+{% extends "base.html" %}
+{% from "admin/_pager.html" import pager %}
+
+{% block title %}Fanpage crawler — Quản trị — CampusQuest{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/admin.css') }}">{% endblock %}
+
+{% block content %}
+<div class="admin-shell">
+{% include "admin/_rail.html" %}
+<main class="container cq-admin-crawler" aria-labelledby="crawler-title">
+  <header class="cq-page-head">
+    <h1 id="crawler-title">Fanpage crawler đọc</h1>
+    <a class="cq-admin-jump" href="/admin/crawler">Hoạt động từ Facebook <span aria-hidden="true">→</span></a>
+  </header>
+
+  <section id="fanpages" class="cq-admin-fanpages" aria-labelledby="crawler-title">
+    <p>
+      Crawler đọc các fanpage này mỗi ngày một lần. Thay đổi có hiệu lực từ lần chạy tiếp theo.
+      Chỉ thêm trang công khai của Trường, Khoa, Đoàn – Hội và câu lạc bộ.
+    </p>
+    {% if fanpage_saved_vi %}<p role="status" class="cq-admin-fanpages__ok">{{ fanpage_saved_vi }}</p>{% endif %}
+    {% if fanpage_error_vi %}<p role="alert" class="cq-admin-fanpages__error">{{ fanpage_error_vi }}</p>{% endif %}
+
+    {% if fanpages is none %}
+      <p role="status">{{ fanpage_problem_vi or "Chưa có tệp danh sách fanpage trên máy chủ." }} Xem hướng dẫn trong README của crawler (mục VPS).</p>
+    {% else %}
+      <form method="post" action="/admin/crawler/pages" class="cq-admin-fanpages__form">
+        <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+        <label for="fanpage-url">Link fanpage</label>
+        <div class="cq-admin-fanpages__row">
+          <input id="fanpage-url" name="url" type="url" inputmode="url" required
+                 placeholder="https://www.facebook.com/ten-trang" value="{{ fanpage_url }}"
+                 {% if fanpage_error_vi %}aria-invalid="true"{% endif %}>
+          <button type="submit">Thêm fanpage</button>
+        </div>
+      </form>
+
+      {% if fanpages %}
+      <p class="cq-muted">{{ fanpages | length }} fanpage{% if page_count > 1 %} · trang {{ page }}/{{ page_count }}{% endif %}</p>
+      <ul class="cq-admin-fanpages__list">
+        {% for fp, page_id, display_name in fanpage_rows|default([]) %}
+        <li>
+          <span class="cq-admin-fanpages__page">
+            {% if display_name %}<strong>{{ display_name }}</strong>{% endif %}
+            <a href="{{ fp.url }}" target="_blank" rel="noopener noreferrer">{{ fp.url | replace("https://www.facebook.com/", "") }}</a>
+            {% if fp.max_posts %}<span class="cq-muted">{{ fp.max_posts }} bài mỗi lần</span>{% endif %}
+          </span>
+          {% if page_id %}
+          <form method="post" action="/admin/crawler/pages/name" class="cq-admin-fanpages__name">
+            <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+            <input type="hidden" name="url" value="{{ fp.url }}">
+            <input type="hidden" name="page" value="{{ page }}">
+            <label class="visually-hidden" for="fanpage-name-{{ first_index + loop.index }}">Tên hiển thị của {{ page_id }}</label>
+            <input id="fanpage-name-{{ first_index + loop.index }}" name="name" value="{{ display_name }}" maxlength="80" placeholder="Tên hiển thị, ví dụ Phòng Công tác Sinh viên">
+            <button type="submit" class="secondary outline">Lưu tên</button>
+          </form>
+          {% endif %}
+          <form method="post" action="/admin/crawler/pages/remove">
+            <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
+            <input type="hidden" name="page" value="{{ page }}">
+            <input type="hidden" name="url" value="{{ fp.url }}">
+            <button type="submit" class="secondary outline" aria-label="Xóa fanpage {{ fp.url }}">Xóa</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {{ pager("/admin/crawler/fanpages", page, page_count, "Trang danh sách fanpage") }}
+      {% else %}
+      <p role="status">Danh sách đang trống: crawler sẽ không đọc trang nào.</p>
+      {% endif %}
+    {% endif %}
+  </section>
+</main>
+</div>
+{% endblock %}

@@ -1,6 +1,8 @@
-{# Activities from the Facebook crawler (/admin/crawler) | Owner: M9 | Plan 4B #}
+{# Activities from the Facebook crawler (/admin/crawler), 10 per page | Owner: M9 | Plan 4B
+   The fanpages are managed on their own page, admin/fanpages.html (2026-12-14). #}
 {% extends "base.html" %}
 {% from "components/badge.html" import status_badge, confidence_badge %}
+{% from "admin/_pager.html" import pager %}
 
 {% block title %}Hoạt động từ crawler — Quản trị — CampusQuest{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ asset_url('/static/css/admin.css') }}">{% endblock %}
@@ -12,6 +14,7 @@
   <header class="cq-page-head">
     <h1 id="crawler-title">Hoạt động từ Facebook</h1>
     <a class="cq-admin-jump" href="/admin/moderation?source=facebook">Bài Facebook chờ duyệt <span aria-hidden="true">→</span></a>
+    <a class="cq-admin-jump" href="/admin/crawler/fanpages">Quản lý fanpage <span aria-hidden="true">→</span></a>
   </header>
 
   {% if items %}
@@ -54,6 +57,7 @@
       </tbody>
     </table>
   </figure>
+  {{ pager("/admin/crawler", page|default(1), page_count|default(1), "Trang danh sách hoạt động Facebook") }}
   {% else %}
   <p class="cq-admin-empty" role="status">Chưa có hoạt động nào từ Facebook.</p>
   {% endif %}
@@ -81,61 +85,6 @@
   </script>
   {% endif %}
 
-  <section id="fanpages" class="cq-admin-fanpages" aria-labelledby="fanpages-title">
-    <h2 id="fanpages-title">Fanpage crawler đọc</h2>
-    <p>
-      Crawler đọc các fanpage này mỗi ngày một lần. Thay đổi có hiệu lực từ lần chạy tiếp theo.
-      Chỉ thêm trang công khai của Trường, Khoa, Đoàn – Hội và câu lạc bộ.
-    </p>
-    {% if fanpage_saved_vi %}<p role="status" class="cq-admin-fanpages__ok">{{ fanpage_saved_vi }}</p>{% endif %}
-    {% if fanpage_error_vi %}<p role="alert" class="cq-admin-fanpages__error">{{ fanpage_error_vi }}</p>{% endif %}
-
-    {% if fanpages is none %}
-      <p role="status">{{ fanpage_problem_vi or "Chưa có tệp danh sách fanpage trên máy chủ." }} Xem hướng dẫn trong README của crawler (mục VPS).</p>
-    {% else %}
-      <form method="post" action="/admin/crawler/pages" class="cq-admin-fanpages__form">
-        <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-        <label for="fanpage-url">Link fanpage</label>
-        <div class="cq-admin-fanpages__row">
-          <input id="fanpage-url" name="url" type="url" inputmode="url" required
-                 placeholder="https://www.facebook.com/ten-trang" value="{{ fanpage_url }}"
-                 {% if fanpage_error_vi %}aria-invalid="true"{% endif %}>
-          <button type="submit">Thêm fanpage</button>
-        </div>
-      </form>
-
-      {% if fanpages %}
-      <p class="cq-muted">{{ fanpages | length }} fanpage</p>
-      <ul class="cq-admin-fanpages__list">
-        {% for page, page_id, display_name in fanpage_rows|default([]) %}
-        <li>
-          <span class="cq-admin-fanpages__page">
-            {% if display_name %}<strong>{{ display_name }}</strong>{% endif %}
-            <a href="{{ page.url }}" target="_blank" rel="noopener noreferrer">{{ page.url | replace("https://www.facebook.com/", "") }}</a>
-            {% if page.max_posts %}<span class="cq-muted">{{ page.max_posts }} bài mỗi lần</span>{% endif %}
-          </span>
-          {% if page_id %}
-          <form method="post" action="/admin/crawler/pages/name" class="cq-admin-fanpages__name">
-            <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-            <input type="hidden" name="url" value="{{ page.url }}">
-            <label class="visually-hidden" for="fanpage-name-{{ loop.index }}">Tên hiển thị của {{ page_id }}</label>
-            <input id="fanpage-name-{{ loop.index }}" name="name" value="{{ display_name }}" maxlength="80" placeholder="Tên hiển thị, ví dụ Phòng Công tác Sinh viên">
-            <button type="submit" class="secondary outline">Lưu tên</button>
-          </form>
-          {% endif %}
-          <form method="post" action="/admin/crawler/pages/remove">
-            <input type="hidden" name="{{ csrf_field_name }}" value="{{ csrf_token }}">
-            <input type="hidden" name="url" value="{{ page.url }}">
-            <button type="submit" class="secondary outline" aria-label="Xóa fanpage {{ page.url }}">Xóa</button>
-          </form>
-        </li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p role="status">Danh sách đang trống: crawler sẽ không đọc trang nào.</p>
-      {% endif %}
-    {% endif %}
-  </section>
 </main>
 </div>
 {% endblock %}

@@ -945,13 +945,61 @@ _FANPAGE_SAVED_VI = {
     "removed": "Đã xóa fanpage. Crawler sẽ bỏ trang này từ lần chạy tiếp theo.",
     "named": "Đã lưu tên hiển thị. Trang Nguồn thông báo dùng tên này ngay.",
 }
+# Two admin pages (2026-12-14): /admin/crawler lists the activities from Facebook posts,
+# /admin/crawler/fanpages manages the fanpages the crawler reads. Each shows 10 rows per page.
+ADMIN_ROWS_PER_PAGE = 10
+FANPAGES_PATH = "/admin/crawler/fanpages"
 
 
-def _crawler_page(
+def _page_of(rows: list[Any], page: int) -> tuple[list[Any], int, int]:
+    """[pure] (rows of `page`, the page shown, page count); a page out of range shows the nearest.
+
+    >>> _page_of(list(range(23)), 3), _page_of([], 5)
+    (([20, 21, 22], 3, 3), ([], 1, 1))
+    >>> _page_of(list(range(23)), 0)[1], _page_of(list(range(23)), 9)[1]
+    (1, 3)
+    """
+    count = max(1, -(-len(rows) // ADMIN_ROWS_PER_PAGE))
+    current = min(max(page, 1), count)
+    start = (current - 1) * ADMIN_ROWS_PER_PAGE
+    return rows[start : start + ADMIN_ROWS_PER_PAGE], current, count
+
+
+def _fanpage_names(request: Request) -> dict[str, str]:
+    path = _fanpages.pages_file(get_app_settings(request).crawler_pages_file)
+    return _fanpages.read_names(_fanpages.names_file(path))
+
+
+@admin_router.get("/admin/crawler", response_class=HTMLResponse)
+def admin_crawled_activities(
+    request: Request,
+    page: int = Query(1),
+    user: CurrentUser = Depends(require_admin),
+    db: Session = Depends(get_db_dep),
+) -> Response:
+    """Activities made from crawled Facebook posts, newest first, 10 per page (`?page=2`).
+
+    Non-activities never appear. The fanpages themselves are managed on /admin/crawler/fanpages.
+    """
+    items, current, count = _page_of(ingestion_service.list_crawled_activities(db, limit=500), page)
+    return render_template(
+        "admin/crawler.html",
+        {
+            "request": request,
+            "current_user": user,
+            "items": items,
+            "fanpage_names": _fanpage_names(request),
+            "page": current,
+            "page_count": count,
+        },
+    )
+
+
+def _fanpages_page(
     request: Request,
     user: CurrentUser,
-    db: Session,
     *,
+    page: int = 1,
     error_vi: str | None = None,
     page_url: str = "",
     status_code: int = 200,
@@ -966,35 +1014,39 @@ def _crawler_page(
         except ValidationError:
             page_id = None
         rows.append((fanpage, page_id, names.get(page_id or "", "")))
+    shown, current, count = _page_of(rows, page)
     return render_template(
-        "admin/crawler.html",
+        "admin/fanpages.html",
         {
             "request": request,
             "current_user": user,
-            "items": ingestion_service.list_crawled_activities(db, limit=100),
             "fanpages": listed.pages,
-            "fanpage_names": names,
-            "fanpage_rows": rows,
+            "fanpage_rows": shown,
             "fanpage_problem_vi": listed.problem_vi,
             "fanpage_error_vi": error_vi,
             "fanpage_saved_vi": _FANPAGE_SAVED_VI.get(request.query_params.get("saved", "")),
             "fanpage_url": page_url,
+            "page": current,
+            "page_count": count,
+            "first_index": (current - 1) * ADMIN_ROWS_PER_PAGE,
         },
         status_code=status_code,
     )
 
 
-@admin_router.get("/admin/crawler", response_class=HTMLResponse)
-def admin_crawled_activities(
-    request: Request,
-    user: CurrentUser = Depends(require_admin),
-    db: Session = Depends(get_db_dep),
-) -> Response:
-    """Activities made from crawled Facebook posts, newest first; non-activities never appear.
+def _back_to_fanpages(saved: str, page: int) -> RedirectResponse:
+    query = f"?saved={saved}" + (f"&page={page}" if page > 1 else "")
+    return RedirectResponse(url=f"{FANPAGES_PATH}{query}", status_code=303)
 
-    The page also lists the crawler's fanpages, with a form to add one and a button to remove one.
-    """
-    return _crawler_page(request, user, db)
+
+@admin_router.get(FANPAGES_PATH, response_class=HTMLResponse)
+def admin_fanpages(
+    request: Request,
+    page: int = Query(1),
+    user: CurrentUser = Depends(require_admin),
+) -> Response:
+    """The fanpages the crawler reads, 10 per page: add one, set its display name, remove it."""
+    return _fanpages_page(request, user, page=page)
 
 
 @admin_router.post("/admin/crawler/pages", response_class=HTMLResponse)
@@ -1002,33 +1054,36 @@ def admin_add_fanpage(
     request: Request,
     url: str = Form(default=""),
     user: CurrentUser = Depends(require_admin),
-    db: Session = Depends(get_db_dep),
 ) -> Response:
-    """Add a fanpage to the crawler file; a wrong or repeated link is shown again with the reason."""
+    """Add a fanpage to the crawler file; a wrong or repeated link is shown again with the reason.
+
+    After adding, the last page (where the new fanpage is) is shown.
+    """
     path = _fanpages.pages_file(get_app_settings(request).crawler_pages_file)
     try:
         _fanpages.add_fanpage(path, url)
     except ValidationError as exc:
         msg = getattr(exc, "message_vi", str(exc))
-        return _crawler_page(request, user, db, error_vi=msg, page_url=url, status_code=422)
-    return RedirectResponse(url="/admin/crawler?saved=added#fanpages", status_code=303)
+        return _fanpages_page(request, user, error_vi=msg, page_url=url, status_code=422)
+    total = len(_fanpages.read_fanpages(path).pages or [])
+    return _back_to_fanpages("added", _page_of(list(range(total)), total)[1])
 
 
 @admin_router.post("/admin/crawler/pages/remove", response_class=HTMLResponse)
 def admin_remove_fanpage(
     request: Request,
     url: str = Form(default=""),
+    page: int = Form(default=1),
     user: CurrentUser = Depends(require_admin),
-    db: Session = Depends(get_db_dep),
 ) -> Response:
-    """Remove a fanpage from the crawler file."""
+    """Remove a fanpage from the crawler file, then show the same page again."""
     path = _fanpages.pages_file(get_app_settings(request).crawler_pages_file)
     try:
         _fanpages.remove_fanpage(path, url)
     except ValidationError as exc:
         msg = getattr(exc, "message_vi", str(exc))
-        return _crawler_page(request, user, db, error_vi=msg, status_code=422)
-    return RedirectResponse(url="/admin/crawler?saved=removed#fanpages", status_code=303)
+        return _fanpages_page(request, user, page=page, error_vi=msg, status_code=422)
+    return _back_to_fanpages("removed", page)
 
 
 @admin_router.post("/admin/crawler/pages/name", response_class=HTMLResponse)
@@ -1036,8 +1091,8 @@ def admin_name_fanpage(
     request: Request,
     url: str = Form(default=""),
     name: str = Form(default=""),
+    page: int = Form(default=1),
     user: CurrentUser = Depends(require_admin),
-    db: Session = Depends(get_db_dep),
 ) -> Response:
     """Set the display name students see for a fanpage (empty = show its id again)."""
     path = _fanpages.pages_file(get_app_settings(request).crawler_pages_file)
@@ -1045,5 +1100,5 @@ def admin_name_fanpage(
         _fanpages.set_name(path, url, name)
     except ValidationError as exc:
         msg = getattr(exc, "message_vi", str(exc))
-        return _crawler_page(request, user, db, error_vi=msg, status_code=422)
-    return RedirectResponse(url="/admin/crawler?saved=named#fanpages", status_code=303)
+        return _fanpages_page(request, user, page=page, error_vi=msg, status_code=422)
+    return _back_to_fanpages("named", page)
