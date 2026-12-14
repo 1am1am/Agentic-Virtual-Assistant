@@ -225,3 +225,10 @@ main.sources-page > header:first-child { margin: 0; }
 .sources-page .source-tray button[data-expand-source]:is(:hover, [aria-expanded="true"]) {
   background: var(--cq-mint);
 }
+
+/* Web / Facebook tabs at the top of /sources (2026-12-14) */
+.source-channels { display: flex; gap: var(--cq-s2) var(--cq-s5); flex-wrap: wrap; margin-block-end: var(--cq-s4); border-block-end: 1px solid var(--cq-rule); }
+.source-channel { padding: var(--cq-s2) 0; border-block-end: 2px solid transparent; color: var(--cq-ink-2); font-weight: 600; text-decoration: none; }
+.source-channel:hover { color: var(--cq-ink); }
+.source-channel.is-active { color: var(--cq-action-deep); border-block-end-color: currentColor; }
+.source-card__meta { margin: 2px 0 0; color: var(--cq-muted); font-size: var(--cq-text-sm); }

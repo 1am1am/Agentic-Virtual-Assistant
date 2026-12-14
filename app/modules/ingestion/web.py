@@ -647,6 +647,7 @@ async def post_manual_activity_form(
 @sources_router.get("/sources", response_class=HTMLResponse)
 def get_sources_page(
     request: Request,
+    tab: str = Query("web"),
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
@@ -656,7 +657,12 @@ def get_sources_page(
     sent it is never shown); a link the app judged not an activity, past or not reliable enough is
     listed as hidden, without a form; any other link has the normal URL submission form
     (`POST /submit/url`), with the reason when the app read it but did not publish it.
+
+    Two tabs (2026-12-14): `?tab=web` (default) the school and faculty pages above; `?tab=facebook`
+    the activities made from crawled Facebook posts that are published now, grouped by fanpage.
     """
+    channel = "facebook" if tab == "facebook" else "web"
+    facebook_groups = _published_facebook_groups(db)
     snapshots = latest_snapshots()
     urls = [link.url for snap in snapshots for link in snap.links]
     config = load_sources_config()
@@ -668,8 +674,25 @@ def get_sources_page(
             "states": _with_published_flags(db, link_states(db, urls)),
             "run_hours_vi": run_hours_vi(config.run_at_hours),
             "auto_publish": config.auto_publish.enabled,
+            "channel": channel,
+            "facebook_groups": facebook_groups,
+            "facebook_total": sum(len(items) for _, items in facebook_groups),
         },
     )
+
+
+def _published_facebook_groups(
+    db: Session,
+) -> list[tuple[str | None, list[ingestion_service.CrawledActivity]]]:
+    """[read] Published activities from crawled Facebook posts, grouped by fanpage, newest first.
+
+    Students see only what is published: pending, rejected or cancelled activities never appear.
+    """
+    groups: dict[str | None, list[ingestion_service.CrawledActivity]] = {}
+    for item in ingestion_service.list_crawled_activities(db, limit=100):
+        if item.activity.status == ActivityStatus.PUBLISHED:
+            groups.setdefault(item.page_id, []).append(item)
+    return list(groups.items())
 
 
 def _with_published_flags(db: Session, states: dict[str, LinkState]) -> dict[str, LinkState]:
