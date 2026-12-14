@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="CampusQuest ĐRL">
+  <rect width="32" height="32" rx="7" fill="#f7efe0"/>
+  <rect x="1.5" y="1.5" width="29" height="29" rx="5.8" fill="none" stroke="#134e35" stroke-width="2"/>
+  <rect x="3.5" y="3.5" width="25" height="25" rx="4" fill="none" stroke="#134e35" stroke-opacity="0.28" stroke-width="0.8"/>
+  <path fill="#10442e" d="
+    M4.0,9.0 H8.5 C10.8,9.0 12.1,10.8 12.1,14.8 C12.1,18.8 10.8,20.6 8.5,20.6 H4.0 V18.8 H5.1 V10.8 H4.0 Z
+    M7.0,10.8 V18.8 H8.2 C9.4,18.8 10.0,17.5 10.0,14.8 C10.0,12.1 9.4,10.8 8.2,10.8 Z
+  "/>
+  <rect x="3.0" y="13.9" width="4.9" height="1.8" rx="0.5" fill="#10442e"/>
+  <path fill="#10442e" d="
+    M13.2,9.0 H17.6 C19.6,9.0 20.8,10.2 20.8,12.3 C20.8,13.9 20.0,15.0 18.5,15.5 L20.7,18.8 H21.6 V20.6 H18.4 L16.3,15.8 H15.8 V18.8 H16.9 V20.6 H13.2 V18.8 H14.0 V10.8 H13.2 Z
+    M15.8,10.8 V14.2 H17.2 C18.2,14.2 18.8,13.5 18.8,12.5 C18.8,11.4 18.2,10.8 17.2,10.8 Z
+  "/>
+  <path fill="#10442e" d="
+    M22.2,9.0 H25.9 V10.8 H25.0 V18.8 H27.1 V16.6 H28.8 V20.6 H22.2 V18.8 H23.0 V10.8 H22.2 Z
+  "/>
+  <rect x="6" y="22.8" width="20" height="2.4" rx="1.2" fill="#d97706"/>
+</svg>

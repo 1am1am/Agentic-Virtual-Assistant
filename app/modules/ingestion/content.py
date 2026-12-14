@@ -13,6 +13,7 @@ import re
 import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
+from dataclasses import field as _dataclass_field
 from datetime import UTC, date, datetime, time
 from functools import lru_cache
 from pathlib import Path
@@ -155,6 +156,28 @@ class IngestionLimits:
     max_redirects: int = 3
 
 
+_DEFAULT_PREFERRED_REGISTRATION_HOSTS = (
+    "forms.gle",
+    "docs.google.com",
+    "bit.ly",
+    "tinyurl.com",
+    "go.sabies.vn",
+    "link.hcmus.edu.vn",
+    "byvn.net",
+    "sites.google.com",
+)
+
+
+@dataclass(frozen=True)
+class RegistrationEnrichmentConfig:
+    """Configuration for read-only first-page enrichment of registration links."""
+
+    enabled: bool = True
+    max_links: int = 1
+    max_chars: int = 2500
+    preferred_hosts: tuple[str, ...] = _DEFAULT_PREFERRED_REGISTRATION_HOSTS
+
+
 @dataclass(frozen=True)
 class IngestionConfig:
     """Parsed configuration from data/config/ingestion.yaml."""
@@ -165,6 +188,9 @@ class IngestionConfig:
     registration_link_labels: tuple[str, ...] = ()
     registration_pointer_labels: tuple[str, ...] = ()
     registration_link_exclusions: tuple[str, ...] = ()
+    registration_enrichment: RegistrationEnrichmentConfig = _dataclass_field(
+        default_factory=RegistrationEnrichmentConfig
+    )
 
 
 @lru_cache(maxsize=1)
@@ -188,6 +214,19 @@ def load_ingestion_config(path: Path | None = None) -> IngestionConfig:
     user_agent = str(
         raw.get("user_agent") or "CampusQuestBot/1.0 (university course project)"
     ).strip()
+    raw_enrich = raw.get("registration_enrichment") or {}
+    raw_hosts = raw_enrich.get("preferred_hosts")
+    preferred_hosts = (
+        tuple(str(h).strip().lower() for h in raw_hosts if str(h).strip())
+        if raw_hosts is not None
+        else _DEFAULT_PREFERRED_REGISTRATION_HOSTS
+    )
+    registration_enrichment = RegistrationEnrichmentConfig(
+        enabled=bool(raw_enrich.get("enabled", True)),
+        max_links=max(0, int(raw_enrich.get("max_links", 1))),
+        max_chars=max(0, int(raw_enrich.get("max_chars", 2500))),
+        preferred_hosts=preferred_hosts,
+    )
     return IngestionConfig(
         unsupported_domains=domains,
         limits=limits,
@@ -195,6 +234,7 @@ def load_ingestion_config(path: Path | None = None) -> IngestionConfig:
         registration_link_labels=tuple(raw.get("registration_link_labels") or ()),
         registration_pointer_labels=tuple(raw.get("registration_pointer_labels") or ()),
         registration_link_exclusions=tuple(raw.get("registration_link_exclusions") or ()),
+        registration_enrichment=registration_enrichment,
     )
 
 

@@ -22,3 +22,17 @@ facebook_queue:
   # Minimum AI confidence for auto-publish (low | medium | high); activities below this
   # (or flagged as possible duplicates) go to /admin/moderation instead of being dropped.
   min_confidence: medium
+
+registration_enrichment:
+  enabled: true
+  max_links: 1
+  max_chars: 2500
+  preferred_hosts:
+    - forms.gle
+    - docs.google.com
+    - bit.ly
+    - tinyurl.com
+    - go.sabies.vn
+    - link.hcmus.edu.vn
+    - byvn.net
+    - sites.google.com

@@ -51,6 +51,7 @@
   <meta name="htmx-config" content='{{ htmx_config|tojson }}'>
   <title>{% block title %}CampusQuest{% endblock %}</title>
   <meta name="description" content="CampusQuest: tìm hoạt động hợp lịch, theo dõi Điểm Rèn Luyện và xác nhận thông báo cho sinh viên HCMUS.">
+  <link rel="icon" type="image/svg+xml" href="{{ asset_url('/static/favicon.svg') }}">
   <link rel="stylesheet" href="{{ asset_url('/static/vendor/pico.min.css') }}">
   <link rel="stylesheet" href="{{ asset_url('/static/css/app.css') }}">
   {% block head %}{% endblock %}

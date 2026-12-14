@@ -81,6 +81,9 @@ def test_page_skeleton_is_vietnamese_responsive_and_loads_only_local_files() -> 
         "/static/vendor/pico.min.css",
         "/static/css/app.css",
     ]
+    favicon = page.find("link", rel="icon")
+    assert favicon is not None
+    assert favicon["href"].startswith("/static/favicon.svg?v=")
     assert re.fullmatch(r"/static/css/app\.css\?v=[0-9a-f]{10,12}", hrefs[1])
     sources = [tag["src"] for tag in page.find_all("script", src=True)]
     assert [s.split("?", 1)[0] for s in sources] == [

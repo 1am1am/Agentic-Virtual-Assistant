@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 import app.core.errors as _core_errors
 import app.modules.catalog.service as _catalog_service
 import app.modules.extraction.service as _extraction_service
+import app.modules.ingestion.registration_enrichment as _reg_enrichment
 import app.modules.moderation.service as _moderation_service
 import app.modules.verification.service as _verification_service
 from app.config import get_settings
@@ -39,7 +40,7 @@ from app.contracts.enums import (
     VerificationTaskType,
 )
 from app.contracts.extraction import ExtractionResult, NormalizedActivity
-from app.contracts.ingestion import PipelineOutcome, RawAnnouncementDTO
+from app.contracts.ingestion import FetchResult, PipelineOutcome, RawAnnouncementDTO
 from app.contracts.verification import VerificationPayload
 from app.core import timeutil
 from app.db import get_session_factory
@@ -55,6 +56,7 @@ logger = logging.getLogger(__name__)
 
 _pipeline_session_factory_override: Callable[[], Session] | None = None
 _extract_fn_override: Callable[[Session, RawAnnouncementDTO], ExtractionResult] | None = None
+_registration_fetch_fn_override: Callable[[str], FetchResult] | None = None
 
 
 def _bind_pipeline_runtime(
@@ -452,6 +454,16 @@ def process_raw_announcement_in_session(
     db.flush()
 
     raw_dto = row_to_raw_dto(row)
+    if raw_dto.raw_text and (
+        _registration_fetch_fn_override is not None or get_settings().llm_mode == "real"
+    ):
+        enriched_text = _reg_enrichment.enrich_text_with_registration_page(
+            raw_dto.raw_text,
+            source_url=raw_dto.url,
+            fetch_fn=_registration_fetch_fn_override,
+        )
+        if enriched_text != raw_dto.raw_text:
+            raw_dto = raw_dto.model_copy(update={"raw_text": enriched_text})
     try:
         extraction_res = _call_extract(db, raw_dto)
     except Exception:
