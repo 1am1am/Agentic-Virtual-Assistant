@@ -86,10 +86,12 @@ Những chỗ cần M9 xác nhận:
   permalink đọc được dùng `h_<mã băm nội dung>`, nên nếu bài bị sửa chữ thì có thể thành bài mới.
 - Định dạng header chữ ký (`sha256=<hex>`).
 
-## Giới hạn tốc độ
+## Giới hạn tốc độ và lịch chạy
 
-Nghỉ 30–45 giây giữa hai trang, 1 giây giữa hai lần gửi. Mặc định 20 bài mỗi trang. Đừng chạy liên tục
-nhiều lần trong ngày: Facebook dễ bắt xác minh hoặc khoá tài khoản.
+Nghỉ 30–45 giây giữa hai trang, 1 giây giữa hai lần gửi. Mặc định 20 bài mỗi trang. Lịch khuyến nghị
+trên VPS chạy 3 lần/ngày lúc **07:00, 13:00, 19:00** giờ Việt Nam (`0 0,6,12 * * *` theo giờ UTC,
+đồng bộ với `run_at_hours: [7, 13, 19]` trong `data/config/sources.yaml` — xem `deploy/crontab.example`).
+Đừng chạy quá dày trong ngày: Facebook dễ bắt xác minh hoặc khoá tài khoản.
 
 ## Đổi IP theo chu kỳ crawl (Proxy)
 

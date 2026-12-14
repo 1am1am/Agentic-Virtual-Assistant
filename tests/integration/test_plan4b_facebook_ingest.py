@@ -245,7 +245,7 @@ def test_two_overlapping_runs_never_claim_the_same_post(
     assert {r.attempts for r in rows} == {1}
 
 
-def test_a_post_becomes_a_pending_review_activity_and_its_images_are_deleted(
+def test_a_post_auto_publishes_when_confident_and_its_images_are_deleted(
     queue_env: None, session_factory: sessionmaker[Session]
 ) -> None:
     raw_id = import_post(session_factory, "q1", text="Mời các bạn tham gia!")
@@ -268,9 +268,9 @@ def test_a_post_becomes_a_pending_review_activity_and_its_images_are_deleted(
         assert row.raw_text.startswith("Mời các bạn tham gia!") and TITLE in row.raw_text
         kinds = [o["kind"] for o in row.outcome]
         activity = db.scalars(select(Activity).where(Activity.title == TITLE)).one()
-    assert kinds == [PipelineOutcomeKind.PENDING_REVIEW.value]
-    # MODERATION_MODE=open in tests, but per_source_mode.facebook is admin_review.
-    assert activity.status == ActivityStatus.PENDING_REVIEW.value
+    assert kinds == [PipelineOutcomeKind.CREATED_PUBLISHED.value]
+    # Facebook follows the same auto-publish rules as /sources when no per_source_mode override is set.
+    assert activity.status == ActivityStatus.PUBLISHED.value
     assert activity.created_by is None
 
     # A finished post is never processed again.
@@ -351,10 +351,10 @@ def test_time_budget_stops_taking_new_posts(
     assert len(waiting) == 2
 
 
-def test_a_low_confidence_activity_is_dropped_not_queued_for_the_admin(
+def test_a_low_confidence_activity_is_routed_to_admin_review(
     queue_env: None, session_factory: sessionmaker[Session]
 ) -> None:
-    """No start date = low confidence (M2 §7): no activity, so no admin review, no recommendation."""
+    """No start date and no registration deadline = low confidence: queued for admin review."""
     vague_title = "Chương trình giao lưu chưa rõ thời gian"
     vague = json.loads(json.dumps(EXTRACTION_ANSWER))
     vague["activities"][0].update(
@@ -375,19 +375,20 @@ def test_a_low_confidence_activity_is_dropped_not_queued_for_the_admin(
     with session_factory() as db:
         row = db.get(RawAnnouncement, raw_id)
         assert row is not None and row.status == RawStatus.DONE.value
-        assert [o["kind"] for o in row.outcome] == [PipelineOutcomeKind.FAILED.value]
-        assert "chưa đủ tự tin" in row.outcome[0]["message_vi"]
-        assert db.scalars(select(Activity).where(Activity.title == vague_title)).first() is None
+        assert [o["kind"] for o in row.outcome] == [PipelineOutcomeKind.PENDING_REVIEW.value]
+        act = db.scalars(select(Activity).where(Activity.title == vague_title)).one()
+        assert act.status == ActivityStatus.PENDING_REVIEW.value
+        assert act.created_by is None
     assert count(session_factory, RawMedia) == 0
 
 
-def test_admin_crawler_page_lists_only_crawled_activities(
+def test_admin_crawler_page_lists_published_and_pending_crawled_activities(
     queue_env: None,
     session_factory: sessionmaker[Session],
     make_user: Callable[..., Any],
     login_as: Callable[[str], TestClient],
 ) -> None:
-    """/admin/crawler: the activity appears; a dropped (low-confidence) post never does."""
+    """/admin/crawler lists both confident auto-published posts and low-confidence queued posts."""
     vague_title = "Buổi gặp mặt chưa có lịch cụ thể"
     vague = json.loads(json.dumps(EXTRACTION_ANSWER))
     vague["activities"][0].update(
@@ -413,5 +414,80 @@ def test_admin_crawler_page_lists_only_crawled_activities(
     assert login_as("crawler-sv@hcmus.edu.vn").get("/admin/crawler").status_code == 403
     page = login_as("crawler-admin@hcmus.edu.vn").get("/admin/crawler")
     assert page.status_code == 200
-    assert TITLE in page.text and "Chờ duyệt" in page.text and "sab.ctda" in page.text
-    assert vague_title not in page.text
+    assert TITLE in page.text and "Đã công bố" in page.text and "sab.ctda" in page.text
+    assert vague_title in page.text and "Chờ duyệt" in page.text
+
+
+def test_facebook_possible_duplicate_routes_to_pending_review(
+    queue_env: None, session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace as dc_replace
+    from types import SimpleNamespace
+
+    from app.modules.catalog import service as catalog_service
+
+    monkeypatch.setattr(
+        catalog_service, "get_settings", lambda: SimpleNamespace(text_embeddings_provider="gemini")
+    )
+    monkeypatch.setattr(
+        catalog_service,
+        "_upsert_io",
+        dc_replace(
+            catalog_service._upsert_io,
+            embed_texts=lambda texts, **_kw: [[1.0] + [0.0] * 767] * len(texts),
+        ),
+    )
+    import_post(session_factory, "dup1", text="Mời các bạn tham gia!")
+    assert fb.process_ingest_queue(session_factory, transcribe=lambda _imgs: POSTER_TEXT) == 1
+
+    follow_up_title = f"{TITLE} (Nhắc lịch)"
+    follow_up = json.loads(json.dumps(EXTRACTION_ANSWER))
+    follow_up["activities"][0].update(
+        title=follow_up_title,
+        overall_start="2026-12-22T08:00",
+    )
+    follow_up["activities"][0]["field_evidence"] = {
+        "title": follow_up_title,
+        "overall_start": "08:00 ngày 22/12/2026",
+        "location_text": "Sảnh nhà E, 227 Nguyễn Văn Cừ",
+    }
+    FakeLLM.register(LLMPurpose.EXTRACTION, lambda r: follow_up_title in r.user_content, follow_up)
+    raw_id2 = import_post(
+        session_factory,
+        "dup2",
+        text=f"{follow_up_title}. Thời gian: 08:00 ngày 22/12/2026 tại Sảnh nhà E, 227 Nguyễn Văn Cừ.",
+        images=[],
+    )
+
+    assert fb.process_ingest_queue(session_factory, transcribe=lambda _imgs: None) == 1
+    with session_factory() as db:
+        row2 = db.get(RawAnnouncement, raw_id2)
+        assert row2 is not None and row2.status == RawStatus.DONE.value
+        assert [o["kind"] for o in row2.outcome] == [PipelineOutcomeKind.PENDING_REVIEW.value]
+        act2 = db.scalars(select(Activity).where(Activity.title == follow_up_title)).one()
+        assert act2.status == ActivityStatus.PENDING_REVIEW.value
+        assert act2.created_by is None
+
+
+def test_facebook_per_source_mode_override_still_holds_when_configured(
+    queue_env: None, session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.modules.moderation import service as moderation_service
+    from app.modules.moderation.policy import ModerationPolicy
+
+    monkeypatch.setattr(
+        moderation_service,
+        "load_moderation_policy",
+        lambda path=None: ModerationPolicy(
+            mode="admin_review", per_source_mode={"facebook": "admin_review"}
+        ),
+    )
+    raw_id = import_post(session_factory, "hold1", text="Mời các bạn tham gia!")
+    assert fb.process_ingest_queue(session_factory, transcribe=lambda _imgs: POSTER_TEXT) == 1
+    with session_factory() as db:
+        row = db.get(RawAnnouncement, raw_id)
+        assert row is not None and [o["kind"] for o in row.outcome] == [
+            PipelineOutcomeKind.PENDING_REVIEW.value
+        ]
+        act = db.scalars(select(Activity).where(Activity.title == TITLE)).one()
+        assert act.status == ActivityStatus.PENDING_REVIEW.value

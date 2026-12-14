@@ -249,21 +249,28 @@ def test_high_and_medium_are_published_without_a_submitter_and_the_rest_waits(
 
     with session_factory() as db:
         activities = {a.title: a for a in db.scalars(select(Activity))}
-    assert set(activities) == {"Hội thảo Tự động Phỏng vấn", "Ngày hội Tự động Việc làm"}
+    assert set(activities) == {
+        "Hội thảo Tự động Phỏng vấn",
+        "Ngày hội Tự động Việc làm",
+        "Cuộc thi Tự động Ý tưởng",
+    }
     high = activities["Hội thảo Tự động Phỏng vấn"]
     medium = activities["Ngày hội Tự động Việc làm"]
+    low = activities["Cuộc thi Tự động Ý tưởng"]
     assert (high.status, high.confidence_level) == (ActivityStatus.PUBLISHED, "high")
     # Medium is published too (option B); its uncertain fields stay stored with their reasons.
     assert (medium.status, medium.confidence_level) == (ActivityStatus.PUBLISHED, "medium")
     assert ActivityField.START.value in {u["field"] for u in medium.uncertain_fields}
-    assert high.created_by is None and medium.created_by is None
+    # Low confidence routes to admin review instead of being dropped.
+    assert (low.status, low.confidence_level) == (ActivityStatus.PENDING_REVIEW, "low")
+    assert high.created_by is None and medium.created_by is None and low.created_by is None
 
     with session_factory() as db:
         states = sources.link_states(db, [link.url for link in SNAPSHOT.links])
     assert states[HIGH_URL].kind == "auto_published"
     assert states[LOW_URL].kind == "auto_skipped"
-    assert states[LOW_URL].reason_vi == "Không tự đăng: AI chưa đủ tự tin (mức thấp)."
-    assert states[LOW_URL].hidden is True  # low confidence: no send button on /sources
+    assert states[LOW_URL].activity_id == low.id
+    assert states[LOW_URL].hidden is True  # queued for admin: no duplicate send button on /sources
     assert states[BLOCKED_URL].hidden is False  # the app could not read it: a student may send it
     assert states[BLOCKED_URL].reason_vi == (
         "Trang web này không cho phép đọc tự động theo robots.txt."
@@ -366,3 +373,90 @@ def test_reports_on_an_activity_without_a_submitter_wait_for_the_higher_threshol
     with session_factory() as db:
         location = catalog_service.get_activity(db, activity_id, viewer_user_id=None).location_text
     assert location == "Hội trường I, cơ sở Nguyễn Văn Cừ"  # warning only, never auto-applied
+
+
+def test_auto_publish_still_publishes_when_moderation_mode_is_admin_review_and_routes_possible_duplicate(
+    auto_env: None,
+    session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dataclasses import replace as dc_replace
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("MODERATION_MODE", "admin_review")
+    monkeypatch.setattr(
+        catalog_service, "get_settings", lambda: SimpleNamespace(text_embeddings_provider="gemini")
+    )
+    monkeypatch.setattr(
+        catalog_service,
+        "_upsert_io",
+        dc_replace(
+            catalog_service._upsert_io,
+            embed_texts=lambda texts, **_kw: [[1.0] + [0.0] * 767] * len(texts),
+        ),
+    )
+    fetched: list[str] = []
+    published = sources.auto_publish_new_links(
+        session_factory, config=CONFIG, snapshots=[SNAPSHOT], fetch=fake_fetch(fetched)
+    )
+    assert published == 2
+    with session_factory() as db:
+        acts = {a.title: a for a in db.scalars(select(Activity))}
+    assert acts["Hội thảo Tự động Phỏng vấn"].status == ActivityStatus.PUBLISHED
+    assert acts["Ngày hội Tự động Việc làm"].status == ActivityStatus.PUBLISHED
+    assert acts["Cuộc thi Tự động Ý tưởng"].status == ActivityStatus.PENDING_REVIEW
+
+    # A follow-up post on the same topic flagged as POSSIBLE duplicate goes to PENDING_REVIEW,
+    # never orphaned in PENDING_CONFIRMATION.
+    dup_url = BASE + "hoi-thao-tu-dong-ban-2"
+    dup_title = "Hội thảo Tự động Phỏng vấn (Đợt 2)"
+    dup_text = (
+        "Khoa Công nghệ Thông tin tổ chức Hội thảo Tự động Phỏng vấn (Đợt 2) lúc 08:00 đến 11:00 "
+        "ngày 12/12/2026 tại Hội trường I, cơ sở Nguyễn Văn Cừ."
+    )
+    dup_answer = answer(
+        llm_activity(
+            title=dup_title,
+            organizer="Khoa Công nghệ Thông tin",
+            format="offline",
+            location_text="Hội trường I, cơ sở Nguyễn Văn Cừ",
+            campus_hint="Nguyễn Văn Cừ",
+            overall_start="2026-12-12T08:00",
+            overall_end="2026-12-12T11:00",
+            field_evidence={
+                "title": dup_title,
+                "overall_start": "08:00 đến 11:00 ngày 12/12/2026",
+                "location_text": "Hội trường I, cơ sở Nguyễn Văn Cừ",
+            },
+        )
+    )
+    FakeLLM.register(LLMPurpose.EXTRACTION, lambda r: dup_title in r.user_content, dup_answer)
+    dup_snap = SourceSnapshot(
+        code="fit",
+        name="Khoa Công nghệ Thông tin",
+        listing_url="https://www.fit.hcmus.edu.vn/tin-tuc",
+        checked_at=datetime(2026, 11, 27, 2, 0, tzinfo=UTC),
+        links=(SourceLink(dup_url, dup_title),),
+        error_vi=None,
+    )
+
+    def fetch_dup(_url: str) -> FetchResult:
+        return FetchResult(
+            status=FetchStatus.OK,
+            text=dup_text,
+            final_url=dup_url,
+            published_date=None,
+            error_code=None,
+            error_vi=None,
+        )
+
+    assert (
+        sources.auto_publish_new_links(
+            session_factory, config=CONFIG, snapshots=[dup_snap], fetch=fetch_dup
+        )
+        == 0
+    )
+    with session_factory() as db:
+        dup = db.scalar(select(Activity).where(Activity.title == dup_title))
+    assert dup is not None and dup.status == ActivityStatus.PENDING_REVIEW
+    assert dup.created_by is None

@@ -2,13 +2,13 @@
 # The app reads each listing page at each hour of `run_at_hours` (Vietnam time) and shows the newest article links on
 # /sources; a student can send one with the normal URL submission (/submit/url).
 #
-# Auto-publish (option B, team decision 27/11/2026, reports/proposals/
-# 2026-11-26_tu_dong_dang_theo_muc_tu_tin.md; rule change of AGENTS.md §4.4 by M1): after each check,
-# at most `max_per_run` new articles are fetched and extracted (only when the LLM mode is real), and
-# an activity is published without a submitter when Python rates its confidence at least
-# `min_confidence`. Past events, cancel/postpone notices and lower confidence are not published; a
-# student can still send a cancel/postpone notice from /sources and confirm it. /sources hides
-# links that are not an activity, past events and low-confidence results (no send button).
+# Auto-publish (option B, team decision 27/11/2026; updated 14/12/2026): after each check,
+# at most `max_per_run` new articles are fetched and extracted (only when the LLM mode is real).
+# An activity with confidence at least `min_confidence` (and not a possible duplicate) is
+# published without a submitter; lower confidence or possible duplicates go to /admin/moderation.
+# Past events, cancel/postpone notices and non-activities are skipped; a student can still send a
+# cancel/postpone notice from /sources and confirm it. /sources hides links that are not an
+# activity, past events, or already queued for moderation (no send button).
 #
 # Only public pages of *.hcmus.edu.vn. Never social media (spec NG-1). robots.txt is checked by the
 # shared fetcher; `min_delay_seconds` is the pause between two listing requests to the same host

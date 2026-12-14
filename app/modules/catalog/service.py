@@ -44,6 +44,7 @@ from app.contracts.enums import (
     ActivityField,
     ActivityStatus,
     AttendanceRequirement,
+    ConfidenceLevel,
     DuplicateDecision,
     NoticeKind,
     OverallBasis,
@@ -2819,18 +2820,25 @@ def upsert_from_extraction(
         if downgrade_pending_same
         else (best[2] if best else DuplicateDecision.DIFFERENT)
     )
-    pending = clean.needs_user_confirmation or decision == DuplicateDecision.POSSIBLE
-    staged = clean.model_copy(update={"needs_user_confirmation": pending})
-    initial_status = (
-        None
-        if pending
-        else _resolve_target_status(
-            db,
-            submitter_user_id=submitter_user_id,
-            raw_announcement_id=raw_announcement_id,
-            source_url=canonical_url,
+    is_system_crawl = submitter_user_id is None
+    if is_system_crawl and (
+        decision == DuplicateDecision.POSSIBLE or clean.confidence_level == ConfidenceLevel.LOW
+    ):
+        pending = False
+        initial_status = ActivityStatus.PENDING_REVIEW
+    else:
+        pending = clean.needs_user_confirmation or decision == DuplicateDecision.POSSIBLE
+        initial_status = (
+            None
+            if pending
+            else _resolve_target_status(
+                db,
+                submitter_user_id=submitter_user_id,
+                raw_announcement_id=raw_announcement_id,
+                source_url=canonical_url,
+            )
         )
-    )
+    staged = clean.model_copy(update={"needs_user_confirmation": pending})
     row = _new_extraction_row(
         runtime.models,
         staged,

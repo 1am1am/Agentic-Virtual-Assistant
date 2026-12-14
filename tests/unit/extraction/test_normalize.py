@@ -437,7 +437,7 @@ def test_missing_year_and_time_needs_confirmation() -> None:
     assert a.year_inferred is True
     assert (ActivityField.START, UncertaintyCode.YEAR_INFERRED) in uncertain_pairs(a)
     assert (ActivityField.START, UncertaintyCode.MISSING) in uncertain_pairs(a)
-    assert a.confidence_level == ConfidenceLevel.LOW
+    assert a.confidence_level == ConfidenceLevel.MEDIUM
     assert a.needs_user_confirmation is True
 
 

@@ -63,24 +63,29 @@ def test_high_and_medium_are_published(level: ConfidenceLevel) -> None:
     assert auto_publish_refusal_vi(norm, AutoPublishPolicy(), NOW) is None
 
 
-def test_low_confidence_is_refused_with_the_level_in_vietnamese() -> None:
+def test_low_confidence_routes_to_moderation_by_default_and_refuses_when_disabled() -> None:
     norm = activity(confidence_level=ConfidenceLevel.LOW)
-    assert auto_publish_refusal_vi(norm, AutoPublishPolicy(), NOW) == (
-        "AI chưa đủ tự tin (mức thấp)."
-    )
+    assert auto_publish_refusal_vi(norm, AutoPublishPolicy(), NOW) is None
+    strict = AutoPublishPolicy(route_low_to_moderation=False)
+    assert auto_publish_refusal_vi(norm, strict, NOW) == "AI chưa đủ tự tin (mức thấp)."
 
 
-def test_a_stricter_policy_refuses_medium() -> None:
-    policy = AutoPublishPolicy(min_confidence=ConfidenceLevel.HIGH)
+def test_a_stricter_policy_routes_or_refuses_medium() -> None:
+    policy = AutoPublishPolicy(min_confidence=ConfidenceLevel.HIGH, route_low_to_moderation=False)
     norm = activity(confidence_level=ConfidenceLevel.MEDIUM)
     assert auto_publish_refusal_vi(norm, policy, NOW) == "AI chưa đủ tự tin (mức trung bình)."
+    assert (
+        auto_publish_refusal_vi(norm, AutoPublishPolicy(min_confidence=ConfidenceLevel.HIGH), NOW)
+        is None
+    )
 
 
 def test_past_events_are_refused_by_the_llm_flag_or_by_python_dates() -> None:
     by_flag = activity(is_past_event=True)
     by_start = activity(start_at=PAST)
     by_end = activity(start_at=PAST, end_at=datetime(2026, 11, 21, tzinfo=UTC))
-    for norm in (by_flag, by_start, by_end):
+    by_deadline = activity(start_at=None, start_has_time=False, registration_deadline=PAST)
+    for norm in (by_flag, by_start, by_end, by_deadline):
         assert auto_publish_refusal_vi(norm, AutoPublishPolicy(), NOW) == "Hoạt động đã diễn ra."
 
 

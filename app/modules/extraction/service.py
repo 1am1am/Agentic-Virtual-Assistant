@@ -191,6 +191,7 @@ def _facts(a: NormalizedActivity) -> ActivityFacts:
         format=a.format,
         location_known=a.location_text is not None or a.campus_code is not None,
         year_inferred=a.year_inferred,
+        has_registration_deadline=a.registration_deadline is not None,
     )
 
 

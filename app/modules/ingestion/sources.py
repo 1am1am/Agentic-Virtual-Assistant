@@ -442,6 +442,21 @@ def _state_of(row: RawAnnouncement) -> LinkState:
     for outcome in outcomes:
         if outcome.kind.value in _PUBLISHED_KINDS and outcome.activity_id is not None:
             return LinkState("auto_published", activity_id=outcome.activity_id)
+    pending = next(
+        (
+            o
+            for o in outcomes
+            if o.kind == PipelineOutcomeKind.PENDING_REVIEW and o.activity_id is not None
+        ),
+        None,
+    )
+    if pending is not None:
+        return LinkState(
+            "auto_skipped",
+            activity_id=pending.activity_id,
+            reason_vi=pending.message_vi,
+            hidden=True,
+        )
     reason = next((o.message_vi for o in outcomes if o.message_vi), None) or row.fetch_error
     hidden = bool(outcomes) and all(_is_final_refusal(o) for o in outcomes)
     return LinkState("auto_skipped", reason_vi=reason, hidden=hidden)

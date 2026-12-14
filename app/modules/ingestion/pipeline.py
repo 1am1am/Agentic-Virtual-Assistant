@@ -147,6 +147,18 @@ def plan_outcome_tasks_and_pipeline_outcome(
         )
 
     if outcome.created:
+        if outcome.status == ActivityStatus.PENDING_REVIEW and (
+            outcome.decision == DuplicateDecision.POSSIBLE
+            or outcome.candidate_activity_id is not None
+        ):
+            return (
+                specs,
+                PipelineOutcome(
+                    kind=PipelineOutcomeKind.PENDING_REVIEW,
+                    activity_id=outcome.activity_id,
+                    message_vi="Phát hiện hoạt động có thể trùng lặp; đã chuyển sang hàng đợi quản trị viên duyệt.",
+                ),
+            )
         if (
             outcome.decision == DuplicateDecision.POSSIBLE
             or outcome.candidate_activity_id is not None
@@ -349,19 +361,22 @@ AUTO_SKIP_LOW_CONFIDENCE_VI = "AI chưa đủ tự tin"
 
 @dataclass(frozen=True)
 class AutoPublishPolicy:
-    """Rule for an article the app fetched itself (no submitter): publish from `min_confidence`."""
+    """Rule for an article the app fetched itself (no submitter): publish from ``min_confidence``."""
 
     min_confidence: ConfidenceLevel = ConfidenceLevel.MEDIUM
+    route_low_to_moderation: bool = True
 
 
 def auto_publish_refusal_vi(
     norm: NormalizedActivity, policy: AutoPublishPolicy, now: datetime
 ) -> str | None:
-    """[pure] Why an activity without a submitter is NOT published (Vietnamese), or None to publish.
+    """[pure] Why an activity without a submitter is skipped altogether (Vietnamese), or None.
 
     Python decides from the extraction output (AGENTS.md §4.1): the confidence level computed by
     M2, the notice kind and the dates. A past event is refused when the LLM says so or when its end
-    (or start) is before `now`.
+    (or start, or registration deadline when start is absent) is before ``now``. When
+    ``policy.route_low_to_moderation`` is True, activities below ``policy.min_confidence`` are NOT
+    refused here: the pipeline routes them into ``PENDING_REVIEW`` for admin moderation.
 
     >>> from datetime import UTC, datetime
     >>> from app.contracts.extraction import NormalizedActivity
@@ -377,15 +392,20 @@ def auto_publish_refusal_vi(
     >>> auto_publish_refusal_vi(medium, AutoPublishPolicy(), now) is None
     True
     >>> low = NormalizedActivity(confidence_level="low", **base)
-    >>> auto_publish_refusal_vi(low, AutoPublishPolicy(), now)
+    >>> auto_publish_refusal_vi(low, AutoPublishPolicy(route_low_to_moderation=False), now)
     'AI chưa đủ tự tin (mức thấp).'
+    >>> auto_publish_refusal_vi(low, AutoPublishPolicy(), now) is None
+    True
     """
     if norm.notice.kind != NoticeKind.NONE or norm.is_cancellation_notice:
         return AUTO_SKIP_CANCEL_VI
-    last_moment = norm.end_at or norm.start_at
+    last_moment = norm.end_at or norm.start_at or norm.registration_deadline
     if norm.is_past_event or (last_moment is not None and last_moment < now):
         return AUTO_SKIP_PAST_VI
-    if _CONFIDENCE_RANK[norm.confidence_level] < _CONFIDENCE_RANK[policy.min_confidence]:
+    if (
+        not policy.route_low_to_moderation
+        and _CONFIDENCE_RANK[norm.confidence_level] < _CONFIDENCE_RANK[policy.min_confidence]
+    ):
         return f"{AUTO_SKIP_LOW_CONFIDENCE_VI} (mức {_CONFIDENCE_VI[norm.confidence_level]})."
     return None
 
@@ -494,6 +514,7 @@ def process_raw_announcement_in_session(
     batch_activity_count = len(extraction_res.activities)
 
     for norm_activity in extraction_res.activities:
+        below_min_confidence = False
         if auto_publish is not None:
             refusal = auto_publish_refusal_vi(norm_activity, auto_publish, timeutil.now())
             if refusal is not None:
@@ -506,6 +527,10 @@ def process_raw_announcement_in_session(
                 )
                 handled_count += 1
                 continue
+            below_min_confidence = (
+                _CONFIDENCE_RANK[norm_activity.confidence_level]
+                < _CONFIDENCE_RANK[auto_publish.min_confidence]
+            )
             norm_activity = norm_activity.model_copy(update={"needs_user_confirmation": False})
         try:
             with db.begin_nested():
@@ -517,7 +542,28 @@ def process_raw_announcement_in_session(
                     row.url,
                     batch_activity_count=batch_activity_count,
                 )
-                if (
+                hold_for_review = auto_publish is not None and (
+                    below_min_confidence or upsert_outcome.decision == DuplicateDecision.POSSIBLE
+                )
+                if hold_for_review:
+                    if (
+                        upsert_outcome.activity_id is not None
+                        and upsert_outcome.created
+                        and upsert_outcome.status == ActivityStatus.PUBLISHED
+                        and callable(getattr(_catalog_service, "moderate_activity_status", None))
+                    ):
+                        _catalog_service.moderate_activity_status(
+                            db,
+                            None,
+                            upsert_outcome.activity_id,
+                            ActivityStatus.PENDING_REVIEW,
+                            note_vi=None,
+                            emit_published_event=False,
+                        )
+                        upsert_outcome = upsert_outcome.model_copy(
+                            update={"status": ActivityStatus.PENDING_REVIEW}
+                        )
+                elif (
                     upsert_outcome.activity_id is not None
                     and (
                         upsert_outcome.created

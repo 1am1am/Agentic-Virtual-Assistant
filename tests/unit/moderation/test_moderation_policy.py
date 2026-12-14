@@ -34,7 +34,7 @@ def test_default_moderation_yaml_loads_with_plan4a_defaults(
     assert policy.min_account_age_hours == 24
     assert policy.escalate_after_reports == 2
     assert policy.trusted_sources == ()
-    assert policy.per_source_mode == {"facebook": "admin_review"}
+    assert policy.per_source_mode == {}
 
 
 def test_load_moderation_policy_validates_custom_and_invalid_yaml(tmp_path: Path) -> None:

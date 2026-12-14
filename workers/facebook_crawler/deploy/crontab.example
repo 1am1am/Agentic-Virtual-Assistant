@@ -2,9 +2,11 @@
 # Sua duong dan cho dung noi clone repo.
 #
 # Gio trong crontab la gio cua server. Xem bang: timedatectl
-#   - Server dang o gio Viet Nam (Asia/Ho_Chi_Minh): 07:10 sang  -> 10 7 * * *
-#   - Server dang o UTC:                             07:10 VN    -> 10 0 * * *
+#   - Server dang o gio Viet Nam (Asia/Ho_Chi_Minh): 07:00, 13:00, 19:00 VN -> 0 7,13,19 * * *
+#   - Server dang o UTC:                             07:00, 13:00, 19:00 VN -> 0 0,6,12 * * *
 # Doi gio server neu muon: sudo timedatectl set-timezone Asia/Ho_Chi_Minh
 #
-# Moi ngay mot lan la du. Chay day hon de bi Facebook bat xac minh hoac khoa tai khoan.
-10 7 * * * /home/USER/Agentic-Virtual-Assistant/workers/facebook_crawler/deploy/run_daily.sh
+# Lich chuan 3 lan/ngay khop voi /sources (data/config/sources.yaml). Khong nen chay qua day de tranh checkpoint.
+0 0,6,12 * * * cd /home/USER/Agentic-Virtual-Assistant/workers/facebook_crawler && /usr/bin/docker compose -f docker-compose.yml -f docker-compose.vps.yml run --rm crawler >> /home/USER/Agentic-Virtual-Assistant/workers/facebook_crawler/docker-data/output/_cron_logs/cron.log 2>&1
+# Hoac neu chay truc tiep bang shell script (server Asia/Ho_Chi_Minh):
+# 0 7,13,19 * * * /home/USER/Agentic-Virtual-Assistant/workers/facebook_crawler/deploy/run_daily.sh

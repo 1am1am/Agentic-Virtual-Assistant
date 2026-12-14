@@ -261,6 +261,12 @@ def resolve_initial_status(
                 "url" if source_url else "text", source_url
             )
 
+    is_system_crawl = submitter_user_id is None and not any(
+        c.submitted_by is not None for c in contributions
+    )
+    if is_system_crawl and resolved_kind not in active_policy.per_source_mode:
+        return ActivityStatus.PUBLISHED
+
     now_dt = timeutil.now()
     independent = _policy_mod.count_independent_sources(
         contributions,
@@ -312,29 +318,35 @@ def evaluate_submission_moderation(
     raw_id_map = _catalog_service.list_activity_source_raw_ids(db, [activity_id])
     _, contributions = _load_source_contributions(db, activity, raw_id_map.get(activity_id, []))
     resolved_kind = _resolve_activity_source_kind(source_kind, contributions, activity)
-    now_dt = timeutil.now()
-    independent = _policy_mod.count_independent_sources(
-        contributions,
-        min_account_age_hours=active_policy.min_account_age_hours,
-        now=now_dt,
+    is_system_crawl = activity.created_by is None and not any(
+        c.submitted_by is not None for c in contributions
     )
-    trusted = _policy_mod.is_trusted_source(
-        active_policy,
-        contributions,
-        extra_identifiers=[u for u in (activity.canonical_url, *activity.source_urls) if u],
-    )
+    if is_system_crawl and resolved_kind not in active_policy.per_source_mode:
+        target_status = ActivityStatus.PUBLISHED
+    else:
+        now_dt = timeutil.now()
+        independent = _policy_mod.count_independent_sources(
+            contributions,
+            min_account_age_hours=active_policy.min_account_age_hours,
+            now=now_dt,
+        )
+        trusted = _policy_mod.is_trusted_source(
+            active_policy,
+            contributions,
+            extra_identifiers=[u for u in (activity.canonical_url, *activity.source_urls) if u],
+        )
 
-    decision_ctx = ModerationActivityContext(
-        status=ActivityStatus.PENDING_REVIEW,
-        source_kind=resolved_kind,
-    )
-    target_status = decide_status(
-        active_policy,
-        decision_ctx,
-        independent_sources=independent,
-        reports=0,
-        trusted=trusted,
-    )
+        decision_ctx = ModerationActivityContext(
+            status=ActivityStatus.PENDING_REVIEW,
+            source_kind=resolved_kind,
+        )
+        target_status = decide_status(
+            active_policy,
+            decision_ctx,
+            independent_sources=independent,
+            reports=0,
+            trusted=trusted,
+        )
 
     if (
         is_new_submission

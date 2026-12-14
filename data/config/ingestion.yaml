@@ -19,5 +19,6 @@ facebook_queue:
   time_budget_s: 90
   stuck_after_minutes: 10
   max_attempts: 3
-  # Activities the AI is less sure of are dropped (not sent to admin, never recommended): low | medium | high
+  # Minimum AI confidence for auto-publish (low | medium | high); activities below this
+  # (or flagged as possible duplicates) go to /admin/moderation instead of being dropped.
   min_confidence: medium

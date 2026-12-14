@@ -514,6 +514,7 @@ def normalize_activity(
         format=llm.format,
         location_known=location_text is not None or campus_code is not None,
         year_inferred=year_inferred,
+        has_registration_deadline=times.registration_deadline is not None,
     )
     summary = validate.truncate_summary(llm.summary)
     organizer = validate.clean_text(llm.organizer)

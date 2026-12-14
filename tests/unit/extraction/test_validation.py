@@ -221,8 +221,40 @@ def test_bookkeeping_warnings_keep_high() -> None:
     [
         (replace(FULL, start_date_known=False, start_has_time=False), []),
         (replace(FULL, has_title=False), []),
-        (replace(FULL, start_has_time=False, year_inferred=True), []),  # two gaps
         (FULL, [warning(ActivityField.START, WarningCode.CONTRADICTORY_VALUES)]),
+        (FULL, [warning(ActivityField.START, WarningCode.DATE_UNPARSEABLE)]),
+        (FULL, [warning(ActivityField.EXPLICIT_DRL, WarningCode.EXCERPT_NOT_FOUND)]),
+        (FULL, [warning(ActivityField.EXPLICIT_DRL, WarningCode.POINTS_OVER_CATEGORY_MAX)]),
+        (FULL, [warning(ActivityField.EXPLICIT_DRL, WarningCode.POINTS_INVALID)]),
+    ],
+)
+def test_low_confidence(facts, warnings) -> None:
+    assert confidence_level(facts, warnings) == ConfidenceLevel.LOW
+
+
+@pytest.mark.parametrize(
+    ("facts", "warnings"),
+    [
+        (replace(FULL, start_has_time=False, year_inferred=True), []),
+        (
+            replace(
+                FULL,
+                start_has_time=False,
+                location_known=False,
+                format=None,
+                year_inferred=True,
+            ),
+            [],
+        ),
+        (
+            replace(
+                FULL,
+                start_date_known=False,
+                start_has_time=False,
+                has_registration_deadline=True,
+            ),
+            [],
+        ),
         (
             FULL,
             [
@@ -232,8 +264,10 @@ def test_bookkeeping_warnings_keep_high() -> None:
         ),
     ],
 )
-def test_low_confidence(facts, warnings) -> None:
-    assert confidence_level(facts, warnings) == ConfidenceLevel.LOW
+def test_relaxed_medium_confidence_allows_secondary_gaps_and_registration_deadline(
+    facts, warnings
+) -> None:
+    assert confidence_level(facts, warnings) == ConfidenceLevel.MEDIUM
 
 
 @pytest.mark.parametrize(
@@ -247,12 +281,12 @@ def test_low_confidence(facts, warnings) -> None:
         ActivityField.EXPLICIT_DRL,
     ],
 )
-def test_a_contradiction_about_a_detail_is_one_counted_warning(field) -> None:
-    """An unconfirmed registration link alone dropped a real contest post (2026-12-10)."""
+def test_contradictions_on_detail_fields_stay_medium(field) -> None:
+    """Secondary detail contradictions stay medium instead of dropping the activity."""
     one = [warning(field, WarningCode.CONTRADICTORY_VALUES)]
     assert confidence_level(FULL, one) == ConfidenceLevel.MEDIUM
     two = one + [warning(ActivityField.ORGANIZER, WarningCode.CONTRADICTORY_VALUES)]
-    assert confidence_level(FULL, two) == ConfidenceLevel.LOW
+    assert confidence_level(FULL, two) == ConfidenceLevel.MEDIUM
 
 
 @pytest.mark.parametrize(
