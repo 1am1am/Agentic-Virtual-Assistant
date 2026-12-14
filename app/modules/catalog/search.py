@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import unicodedata
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
@@ -19,6 +20,7 @@ from sqlalchemy import (
     ColumnElement,
     Select,
     and_,
+    case,
     false,
     func,
     literal_column,
@@ -28,7 +30,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Session
 
 from app.contracts.activity import ActivitySearchQuery
-from app.contracts.enums import ActivityStatus
+from app.contracts.enums import ActivityStatus, RejectReason
 from app.core.errors import NotFoundError
 from app.models.catalog import ACTIVITY_DRL_FILTER as _DRL_FILTER_VIEW
 from app.modules.catalog.config import DedupBlocking
@@ -145,6 +147,107 @@ def _select_activity_by_id(
 
     visibility = _activity_read_visibility_clause(models, viewer_id)
     return select(models.Activity).where(models.Activity.id == a_id, visibility)
+
+
+@dataclass(frozen=True)
+class SubmissionPost:
+    """Minimal history projection. Never include a private title or a moderation note."""
+
+    id: UUID
+    created_at: datetime
+    status: ActivityStatus
+    title: str | None
+    ever_published: bool = False
+    initial_rejected: bool = False
+
+
+def submission_posts(
+    db: Session, viewer_id: UUID, *, linked_ids: set[UUID], unlinked_limit: int = 0
+) -> list[SubmissionPost]:
+    """Read referenced posts, or the viewer's own posts missing from their raw history.
+
+    A rejected post is only a receipt for its creator, except that a formerly published
+    post referenced by a submitter's raw history returns a redacted withdrawal receipt
+    (title=None, ever_published=True) without exposing private content or admin notes.
+    """
+    if not isinstance(viewer_id, UUID):
+        raise ValueError("viewer_id is required")
+    model = CATALOG_MODELS.Activity
+    rev = CATALOG_MODELS.ActivityRevision
+    visible = _activity_read_visibility_clause(CATALOG_MODELS, viewer_id)
+    ever_published = (
+        select(1)
+        .where(
+            rev.activity_id == model.id,
+            or_(
+                rev.changes.contains([{"field": "status", "new": ActivityStatus.PUBLISHED.value}]),
+                rev.changes.contains([{"field": "status", "old": ActivityStatus.PUBLISHED.value}]),
+                rev.changes.contains([{"field": "status", "old": ActivityStatus.CANCELLED.value}]),
+            ),
+        )
+        .exists()
+    )
+    initial_rejected = (
+        select(1)
+        .where(
+            rev.activity_id == model.id,
+            rev.changes.contains(
+                [
+                    {
+                        "field": "status",
+                        "old": ActivityStatus.PENDING_REVIEW.value,
+                        "new": ActivityStatus.REJECTED.value,
+                    }
+                ]
+            ),
+        )
+        .exists()
+    )
+    rejected = and_(
+        model.created_by == viewer_id,
+        model.status == ActivityStatus.REJECTED,
+        model.reject_reason == RejectReason.ADMIN_REJECTED,
+    )
+    stmt = select(
+        model.id,
+        model.created_at,
+        model.status,
+        case((visible, model.title), else_=None),
+        ever_published,
+        initial_rejected,
+    )
+    if unlinked_limit:
+        stmt = (
+            stmt.where(
+                or_(visible, rejected),
+                model.created_by == viewer_id,
+                model.id.not_in(linked_ids),
+            )
+            .order_by(model.created_at.desc(), model.id.desc())
+            .limit(unlinked_limit)
+        )
+    elif linked_ids:
+        withdrawn_published = and_(
+            model.status == ActivityStatus.REJECTED,
+            ever_published,
+        )
+        stmt = stmt.where(
+            or_(visible, rejected, withdrawn_published),
+            model.id.in_(linked_ids),
+        )
+    else:
+        return []
+    return [
+        SubmissionPost(
+            aid,
+            created,
+            ActivityStatus(status),
+            title,
+            bool(was_published),
+            bool(was_initial_rejected) and not bool(was_published),
+        )
+        for aid, created, status, title, was_published, was_initial_rejected in db.execute(stmt)
+    ]
 
 
 def lock_public_schedule(db: Session, activity_id: UUID) -> None:

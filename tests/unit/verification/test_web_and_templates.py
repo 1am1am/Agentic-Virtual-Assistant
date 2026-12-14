@@ -201,7 +201,7 @@ def test_every_m9_post_form_carries_csrf_field_and_no_fake_user_fallback() -> No
             total_post_forms += 1
             body = match.group(1)
             assert "csrf_token" in body, f"POST form in {path.name} is missing csrf_token input"
-    assert total_post_forms == 14  # shared form plus pasting text after a failed read
+    assert total_post_forms == 15  # shared form plus pasting text and retrying failed URL (#46)
 
 
 def test_m9_submit_smoke_with_shared_templates_and_csrf_protection() -> None:
@@ -265,7 +265,12 @@ def test_m9_submit_smoke_with_shared_templates_and_csrf_protection() -> None:
     assert good_post.headers["location"].startswith("/submissions/")
 
 
-def test_submit_and_status_polling_routes_and_unsupported_domain_fallback() -> None:
+def test_submit_and_status_polling_routes_and_unsupported_domain_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        ingestion_web._catalog_service, "submission_posts", lambda *args, **kwargs: []
+    )
     session = CombinedFakeSession()
     user = CurrentUser(id=uuid4(), email="sv@hcmus.edu.vn", display_name="SV")
     app = _build_test_app(session, user)
@@ -548,13 +553,18 @@ def test_duplicate_comparison_shows_both_schedules(
         activity=submitted, source_text=None, source_url=None, tasks=[], candidate=original
     )
     page = verification_web.render_template("verification/confirm.html", {"view": view})
-    comparison = BeautifulSoup(page.body, "html.parser").select_one(".duplicate-side-by-side")
+    box = BeautifulSoup(page.body, "html.parser").select_one(".duplicate-comparison-box")
+    assert box is not None
+    comparison = box.select_one(".duplicate-side-by-side")
     assert comparison is not None
     existing_card = comparison.select_one(".candidate-card")
     submitted_card = comparison.select_one(".pending-card")
     assert existing_card is not None and submitted_card is not None
-    assert original.title in existing_card.get_text(" ", strip=True)
-    assert original.title in submitted_card.get_text(" ", strip=True)
+    # Identical title is shown once above the comparison cards (Fix D)
+    shared_title = box.select_one(".dup-shared-title")
+    assert shared_title is not None and shared_title.get_text(strip=True) == original.title
+    assert original.title not in existing_card.get_text(" ", strip=True)
+    assert original.title not in submitted_card.get_text(" ", strip=True)
     assert "10/12/2026 · 08:00–11:00" in existing_card.get_text(" ", strip=True)
     assert expected in submitted_card.get_text(" ", strip=True)
     if not has_time:
@@ -1153,6 +1163,11 @@ def test_confirmation_redirects_to_submission_and_syncs_multi_activity_status(
 
     client = TestClient(_build_test_app(session, owner), follow_redirects=False)
 
+    monkeypatch.setattr(
+        ingestion_web._catalog_service,
+        "submission_posts",
+        lambda db, user, *, linked_ids: [activities[aid] for aid in linked_ids],
+    )
     # 1. Confirm activity 1 -> redirects to /submissions/{raw_id}, activity 1 published, activity 2 still pending
     res1 = client.post(
         f"/confirm/{pending_publish_id}",
@@ -1268,6 +1283,11 @@ def test_get_submission_reconciles_stale_needs_confirmation_from_closed_tasks(
         lambda _db, aid, *, viewer_user_id=None: target,
     )
 
+    monkeypatch.setattr(
+        ingestion_web._catalog_service,
+        "submission_posts",
+        lambda db, user, *, linked_ids: [target] if target_id in linked_ids else [],
+    )
     dto = ingestion_web.ingestion_service.get_submission(session, owner.id, raw_id)
     assert [(o.kind, o.activity_id) for o in dto.outcomes] == [
         (PipelineOutcomeKind.MERGED, target_id),

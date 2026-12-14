@@ -91,14 +91,23 @@ def _is_calendar_connected(db: Session, user_id: UUID) -> bool:
     return conn is not None and conn.status == CalendarStatus.ACTIVE
 
 
-def _to_summary(activity: ActivityDTO) -> ActivitySummaryDTO:
-    return ActivitySummaryDTO(
+class _CardSummary(ActivitySummaryDTO):
+    """Keep the public venue already loaded by M6 on the in-memory recommendation card."""
+
+    venue: str | None
+
+
+def _to_summary(activity: ActivityDTO) -> _CardSummary:
+    return _CardSummary(
         id=activity.id,
         title=activity.title,
         summary=activity.summary,
         organizer=activity.organizer,
         format=activity.format,
         campus_code=activity.campus_code,
+        venue=(activity.location_text or "").strip()
+        or (activity.online_platform or "").strip()
+        or None,
         start_at=activity.start_at,
         start_has_time=activity.start_has_time,
         end_at=activity.end_at,

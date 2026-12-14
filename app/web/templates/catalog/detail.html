@@ -18,10 +18,14 @@
 <main class="container activity-detail-page" data-activity-id="{{ activity.id }}">
   <nav aria-label="Đường dẫn điều hướng" class="breadcrumb-nav">
     <ul>
-      <li class="cq-back-pill-item"><a href="/activities">Danh mục hoạt động</a></li>
+      {% if back_url and back_label %}
+        <li class="cq-back-pill-item"><a href="{{ back_url }}">{{ back_label }}</a></li>
+      {% else %}
+        <li class="cq-back-pill-item"><a href="/activities">Danh mục hoạt động</a></li>
+      {% endif %}
     </ul>
   </nav>
-  {% if back_url %}
+  {% if back_url and not back_label %}
     <p class="catalog-back-link"><a href="{{ back_url }}" class="cq-return"><span class="cq-line">Quay lại kết quả gửi thông báo</span></a></p>
   {% endif %}
 
@@ -64,20 +68,19 @@
             Tạm hoãn · Chưa công bố thời gian mới
             {% if activity.start_at or activity.end_at %}<small>Lịch cũ: {{ schedule(activity) }}</small>{% endif %}
           {% elif activity.start_at and activity.end_at and (activity.start_at | vn_date) != (activity.end_at | vn_date) %}
-            <span>Từ {{ (activity.start_at | vn_date).split(', ', 1)[-1] }}{% if activity.start_has_time %} · {{ activity.start_at | vn_time }}{% endif %}</span>
-            <span>Đến {{ (activity.end_at | vn_date).split(', ', 1)[-1] }} · {{ activity.end_at | vn_time }}</span>
-            {% if not activity.start_has_time %}<small>Chưa rõ giờ bắt đầu</small>{% endif %}
+            <span class="cq-datetime-line">Từ {{ (activity.start_at | vn_date).split(', ', 1)[-1] }} · {% if activity.start_has_time %}{{ activity.start_at | vn_time }}{% else %}Chưa rõ giờ{% endif %}</span>
+            <span class="cq-datetime-line">Đến {{ (activity.end_at | vn_date).split(', ', 1)[-1] }} · {{ activity.end_at | vn_time }}</span>
             {% if activity.year_inferred %}<small>Năm suy đoán</small>{% endif %}
           {% elif activity.start_at is not none %}
-            <span>{{ activity.start_at | vn_date }}{% if activity.year_inferred %} (năm suy đoán){% endif %}</span>
-            <small>
+            <span class="cq-datetime-line">{{ activity.start_at | vn_date }}{% if activity.year_inferred %} (năm suy đoán){% endif %}</span>
+            <small class="cq-datetime-line">
               {%- if activity.start_has_time -%}{{ activity.start_at | vn_time }}{% endif -%}
               {%- if activity.end_at -%}
                 {% if activity.start_has_time %}–{% else %}Kết thúc {% endif %}{{ activity.end_at | vn_time if activity.end_at | vn_date == activity.start_at | vn_date else activity.end_at | vn_datetime }}
               {%- elif not activity.start_has_time -%}Chưa rõ giờ{% endif -%}
             </small>
           {% elif activity.end_at %}
-            Kết thúc {{ activity.end_at | vn_datetime }}
+            <span class="cq-datetime-line">Kết thúc {{ activity.end_at | vn_datetime }}</span>
           {% else %}
             Chưa rõ thời gian
           {% endif %}
@@ -104,8 +107,9 @@
         <dt>{{ icon("clock") }} Hạn đăng ký</dt>
         <dd>
           {% set deadline = (activity.registration_deadline | vn_datetime).split(' · ', 1) %}
-          <span>{{ deadline[0] }}</span>
-          {% if deadline | length > 1 %}<small>{{ deadline[1] }}</small>{% endif %}
+          <span class="cq-datetime-line">{{ deadline[0] }}</span>
+          {% if deadline | length > 1 %}<small class="cq-datetime-line">{{ deadline[1] }}</small>{% endif %}
+          {% if registration_closed|default(false) %}<small class="cq-deadline-closed">Đã hết hạn đăng ký</small>{% endif %}
         </dd>
       </div>
       {% endif %}
@@ -135,6 +139,7 @@
   {% else %}
   <section class="activity-partial-slots cq-detail-actions cq-panel" aria-labelledby="activity-actions-title">
     <h2 id="activity-actions-title">Lịch của bạn</h2>
+    {% if st == "published" %}
     <section id="partial-slot-conflict" class="partial-slot" aria-label="Kiểm tra trùng lịch" aria-live="polite">
       <div class="slot-loading"
            hx-get="/partials/conflict/{{ activity.id }}"
@@ -151,11 +156,14 @@
         </button>
       </div>
     </section>
-    {% if st == "published" and safe_registration_url %}
-      <a class="cq-register-link" href="{{ safe_registration_url }}" role="button"
-         target="_blank" rel="noopener noreferrer nofollow">Đăng ký với ban tổ chức</a>
+    {% if safe_registration_url %}
+      {% if registration_closed|default(false) %}
+        <p class="cq-muted">Đã hết hạn đăng ký với ban tổ chức.</p>
+      {% else %}
+        <a class="cq-register-link" href="{{ safe_registration_url }}" role="button"
+           target="_blank" rel="noopener noreferrer nofollow">Đăng ký với ban tổ chức</a>
+      {% endif %}
     {% endif %}
-    {% if st == "published" %}
     <section id="partial-slot-track-button" class="partial-slot" aria-label="Theo dõi hoạt động" aria-live="polite">
       <div class="slot-loading" hx-get="/partials/track-button/{{ activity.id }}" hx-trigger="load"
            hx-swap="innerHTML" hx-target="#partial-slot-track-button">
@@ -164,7 +172,6 @@
                 hx-target="#partial-slot-track-button" hx-swap="innerHTML">Thử lại</button>
       </div>
     </section>
-    {% endif %}
     <details class="cq-detail-more">
       <summary>Điểm rèn luyện và mức phù hợp</summary>
     <section id="partial-slot-drl-panel" class="partial-slot" aria-label="Điểm rèn luyện dự kiến" aria-live="polite">
@@ -200,6 +207,11 @@
       </div>
     </section>
     </details>
+    {% elif st == "cancelled" %}
+      <p class="cq-muted">Hoạt động đã bị hủy nên không thể theo dõi hoặc tham gia.</p>
+    {% else %}
+      <p class="cq-muted">Hoạt động chưa công bố nên chưa kiểm tra trùng lịch, theo dõi hoặc ước tính ĐRL.</p>
+    {% endif %}
   </section>
   {% endif %}
   </aside>
@@ -223,6 +235,7 @@
   <details class="activity-partial-slots cq-detail-secondary">
     <summary>Phản hồi và lịch sử chỉnh sửa</summary>
     <section id="partial-slot-feedback" class="partial-slot" aria-label="Báo cáo thông tin sai" aria-live="polite">
+      {% if st == "published" %}
       <div class="slot-loading"
            hx-get="/partials/feedback/{{ activity.id }}"
            hx-trigger="load"
@@ -237,6 +250,9 @@
           Thử lại
         </button>
       </div>
+      {% else %}
+      <p class="cq-muted">Chức năng báo cáo sai sót chỉ khả dụng sau khi hoạt động được công bố.</p>
+      {% endif %}
     </section>
     <section id="partial-slot-revisions" class="partial-slot" aria-label="Lịch sử chỉnh sửa" aria-live="polite">
       {% if not show_public_history %}

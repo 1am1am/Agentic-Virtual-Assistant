@@ -7,9 +7,10 @@ Module doc: docs/modules/M09_Ingestion_and_User_Verification.md
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import replace
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 
 from fastapi import (
@@ -24,7 +25,7 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request as StarletteRequest
@@ -43,7 +44,7 @@ from app.contracts.enums import (
     RawStatus,
     VerificationTaskType,
 )
-from app.contracts.ingestion import SubmissionDTO
+from app.contracts.ingestion import PipelineOutcome, SubmissionDTO
 from app.contracts.verification import VerificationPayload
 from app.core import deps as _deps
 from app.core.deps import get_app_settings, get_db, require_admin, require_user
@@ -57,7 +58,9 @@ from app.modules.ingestion.content import (
     TextTooLongError,
     TextTooShortError,
     ValidationError,
+    compute_content_hash,
     parse_activity_edit_from_form,
+    preserve_activity_form_values,
 )
 from app.modules.ingestion.facebook import MAX_BODY_BYTES as _MAX_PUSH_BYTES
 from app.modules.ingestion.facebook import SIGNATURE_HEADER as _SIGNATURE_HEADER
@@ -315,26 +318,96 @@ def _source_name(url: str | None) -> str:
     return {"zalo.me": "Zalo", "fb.com": "Facebook"}.get(host, host)
 
 
+_MAX_SUBMISSIONS_PAGE = 200
+
+
 @router.get("/submissions", response_class=HTMLResponse)
 def list_my_submissions_page(
     request: Request,
+    page: int = Query(default=1, ge=1, le=_MAX_SUBMISSIONS_PAGE),
     db: Session = Depends(get_db_dep),
     user: CurrentUser = Depends(require_user_dep),
 ) -> HTMLResponse:
     """Render 'Bài tôi đã gửi': strictly the current user's own submissions and activity statuses."""
+    size = 50
+    stop = page * size
+    mine = RawAnnouncement.submitted_by == user.id
     rows = list(
         db.scalars(
             select(RawAnnouncement)
-            .where(RawAnnouncement.submitted_by == user.id)
-            .order_by(RawAnnouncement.created_at.desc())
-            .limit(50)
+            .where(mine)
+            .order_by(RawAnnouncement.created_at.desc(), RawAnnouncement.id.desc())
+            .limit(stop + 1)
         ).all()
     )
+    # An old raw may be linked to a newer manual activity. Exclude represented IDs
+    # across the user's entire history, not merely the raw rows of this page.
+    linked_ids: set[UUID] = set()
+    outcomes = (
+        db.scalars(select(func.jsonb_array_elements(RawAnnouncement.outcome)).where(mine))
+        if len(rows) > stop
+        else (o for row in rows for o in row.outcome or [])
+    )
+    for outcome in outcomes:
+        if isinstance(outcome, dict) and outcome.get("activity_id"):
+            with contextlib.suppress(ValueError):
+                linked_ids.add(UUID(str(outcome["activity_id"])))
+    direct = _catalog_service.submission_posts(
+        db, user.id, linked_ids=linked_ids, unlinked_limit=stop + 1
+    )
+    timeline = sorted([*rows, *direct], key=lambda item: (item.created_at, item.id), reverse=True)
+    window = timeline[stop - size : stop]
+    rows = [r for r in window if isinstance(r, RawAnnouncement)]
+    submissions, posts = ingestion_service._submission_history(db, user.id, rows)
     entries: list[dict[str, Any]] = []
     # Collapse only unsuccessful reads of the same link on the same local day.
     # Keep every original result addressable, including earlier attempts.
     failures: dict[tuple[str, str, str], list[RawAnnouncement]] = {}
-    for row in rows:
+    for row in window:
+        if not isinstance(row, RawAnnouncement):
+            if row.title:
+                direct_act = {
+                    "id": row.id,
+                    "can_view": True,
+                    "title": row.title,
+                    "status": row.status,
+                }
+            elif row.status == ActivityStatus.REJECTED and row.ever_published:
+                direct_act = {
+                    "id": None,
+                    "can_view": False,
+                    "title": (
+                        "Hoạt động này từng được công bố nhưng hiện không còn hiển thị "
+                        "trên CampusQuest."
+                    ),
+                    "status": None,
+                }
+            elif row.status == ActivityStatus.REJECTED and row.initial_rejected:
+                direct_act = {
+                    "id": None,
+                    "can_view": False,
+                    "title": "Hoạt động này đã không được quản trị viên duyệt.",
+                    "status": ActivityStatus.REJECTED,
+                }
+            else:
+                direct_act = {
+                    "id": None,
+                    "can_view": False,
+                    "title": "Hoạt động này hiện không còn hiển thị trên CampusQuest.",
+                    "status": None,
+                }
+            entries.append(
+                {
+                    "raw_id": None,
+                    "created_at": row.created_at,
+                    "raw_status": "done",
+                    "attempts": [],
+                    "preview_text": "",
+                    "url": None,
+                    "activities": [direct_act],
+                }
+            )
+            continue
         attempts: list[RawAnnouncement] = []
         if (
             row.status == RawStatus.FAILED
@@ -351,62 +424,35 @@ def list_my_submissions_page(
             failures[key] = attempts
         activities: list[dict[str, Any]] = []
         seen_aids: set[UUID] = set()
-        for raw_out in row.outcome or []:
-            if not isinstance(raw_out, dict):
-                continue
-            aid_raw = raw_out.get("activity_id")
-            if not aid_raw:
-                kind_str = str(raw_out.get("kind") or "")
-                msg_vi = str(raw_out.get("message_vi") or "").strip()
-                if kind_str == PipelineOutcomeKind.PENDING_REVIEW.value:
+        for out in submissions[row.id].outcomes:
+            if out.activity_id:
+                if out.activity_id in seen_aids:
+                    continue
+                seen_aids.add(out.activity_id)
+                post = posts.get(out.activity_id)
+                if post and post.title:
                     activities.append(
                         {
-                            "id": None,
-                            "title": msg_vi or "Bài đăng đang chờ quản trị viên duyệt.",
-                            "status": ActivityStatus.PENDING_REVIEW,
-                            "can_view": False,
-                        }
-                    )
-                elif kind_str == PipelineOutcomeKind.REUSED_PREVIOUS.value and (
-                    "chưa được duyệt" in msg_vi.casefold()
-                    or "không được duyệt" in msg_vi.casefold()
-                ):
-                    activities.append(
-                        {
-                            "id": None,
-                            "title": msg_vi or "Hoạt động chưa được duyệt.",
-                            "status": ActivityStatus.REJECTED,
-                            "can_view": False,
+                            "id": post.id,
+                            "title": post.title,
+                            "status": post.status,
+                            "can_view": True,
                         }
                     )
                 continue
-            try:
-                aid = UUID(str(aid_raw))
-            except ValueError:
+            # A duplicate contributor has no link while waiting or after rejection.
+            # Use the stored outcome kind, never localized text or the reason itself.
+            if out.kind == PipelineOutcomeKind.PENDING_REVIEW:
+                status = ActivityStatus.PENDING_REVIEW
+            elif out.kind == PipelineOutcomeKind.REUSED_PREVIOUS:
+                status = ActivityStatus.REJECTED
+            elif out.kind == PipelineOutcomeKind.MERGED:
+                status = None
+            else:
                 continue
-            if aid in seen_aids:
-                continue
-            seen_aids.add(aid)
-            try:
-                act = _catalog_service.get_activity(db, aid, viewer_user_id=user.id)
-                activities.append(
-                    {
-                        "id": act.id,
-                        "title": act.title,
-                        "status": act.status,
-                        "can_view": True,
-                    }
-                )
-            except Exception:
-                # Activity may have been rejected by admin or merged; still show non-clickable status.
-                activities.append(
-                    {
-                        "id": aid,
-                        "title": raw_out.get("message_vi") or "Hoạt động đã gửi",
-                        "status": "rejected",
-                        "can_view": False,
-                    }
-                )
+            activities.append(
+                {"id": None, "title": out.message_vi, "status": status, "can_view": False}
+            )
         raw_text = (row.raw_text or "").strip()
         preview = (raw_text[:160] + "…") if len(raw_text) > 160 else raw_text
         entries.append(
@@ -418,16 +464,28 @@ def list_my_submissions_page(
                 "created_at": row.created_at,
                 "url": row.url,
                 "source_name": _source_name(row.url),
-                "needs_text": row.fetch_status
+                "needs_text": row.status == RawStatus.FAILED
+                and row.fetch_status
                 in (FetchStatus.UNSUPPORTED, FetchStatus.BLOCKED, FetchStatus.FAILED),
                 "attempts": attempts,
                 "preview_text": preview,
                 "activities": activities,
             }
         )
+    has_more_items = len(timeline) > stop
+    back_target = f"/submissions?page={page}" if page > 1 else "/submissions"
     return render_template(
         "ingestion/submissions.html",
-        {"request": request, "current_user": user, "submissions": entries},
+        {
+            "request": request,
+            "current_user": user,
+            "submissions": entries,
+            "page": page,
+            "more": has_more_items and page < _MAX_SUBMISSIONS_PAGE,
+            "limit_reached": has_more_items and page >= _MAX_SUBMISSIONS_PAGE,
+            "max_page": _MAX_SUBMISSIONS_PAGE,
+            "activity_back_query": urlencode({"back": back_target}),
+        },
     )
 
 
@@ -447,7 +505,7 @@ def _refetchable_activity_ids(db: Session, user_id: UUID, submission: Any) -> se
             act = _catalog_service.get_activity(db, aid, viewer_user_id=user_id)
         except Exception:
             continue
-        if act.status != ActivityStatus.CANCELLED and (act.canonical_url or act.source_urls):
+        if act.status == ActivityStatus.PUBLISHED and (act.canonical_url or act.source_urls):
             refetchable.add(aid)
     return refetchable
 
@@ -462,6 +520,31 @@ def _failed_source(db: Session, user: CurrentUser, submission: SubmissionDTO) ->
         )
     ).first()
     return row.url if row and row.submitted_by == user.id else None
+
+
+def _can_retry_failed_url(db: Session, user: CurrentUser, submission: SubmissionDTO) -> bool:
+    """Allow retrying URL fetch only for the owner's failed URL with a valid stored link (#46)."""
+    if submission.status != RawStatus.FAILED or submission.fetch_status != FetchStatus.FAILED:
+        return False
+    row = db.scalars(
+        select(RawAnnouncement).where(
+            RawAnnouncement.id == submission.raw_announcement_id,
+            RawAnnouncement.submitted_by == user.id,
+        )
+    ).first()
+    if (
+        row is None
+        or row.input_type != InputType.URL.value
+        or row.status != RawStatus.FAILED.value
+        or row.fetch_status != FetchStatus.FAILED.value
+        or not row.url
+    ):
+        return False
+    try:
+        parsed = urlsplit(row.url.strip())
+    except ValueError:
+        return False
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
 
 
 @router.get("/submissions/{raw_id}", response_class=HTMLResponse)
@@ -479,6 +562,7 @@ def get_submission_page(
             "current_user": user,
             "submission": submission,
             "source_url": _failed_source(db, user, submission),
+            "can_retry_url": _can_retry_failed_url(db, user, submission),
             "refetchable_activity_ids": _refetchable_activity_ids(db, user.id, submission),
         },
     )
@@ -499,6 +583,7 @@ def get_submission_status_partial(
             "current_user": user,
             "submission": submission,
             "source_url": _failed_source(db, user, submission),
+            "can_retry_url": _can_retry_failed_url(db, user, submission),
             "refetchable_activity_ids": _refetchable_activity_ids(db, user.id, submission),
         },
     )
@@ -515,6 +600,34 @@ def post_retry_submission(
     ingestion_service.get_submission(db, user.id, raw_id)
     row = db.scalars(select(RawAnnouncement).where(RawAnnouncement.id == raw_id)).first()
     if row is not None:
+        if (
+            row.input_type == InputType.URL.value
+            and row.url
+            and row.fetch_status != FetchStatus.OK.value
+        ):
+            # Re-fetch failed URL before re-running pipeline (#46).
+            fetch_res = ingestion_service.fetch_url(row.url)
+            if fetch_res.final_url:
+                row.url = fetch_res.final_url
+            row.fetch_status = fetch_res.status.value
+            if fetch_res.status != FetchStatus.OK or not fetch_res.text:
+                err_msg = fetch_res.error_vi or "Không thể tải nội dung từ đường dẫn này."
+                row.fetch_error = err_msg
+                row.status = RawStatus.FAILED.value
+                row.outcome = [
+                    PipelineOutcome(
+                        kind=PipelineOutcomeKind.FAILED,
+                        activity_id=None,
+                        message_vi=err_msg,
+                    ).model_dump(mode="json")
+                ]
+                db.commit()
+                return _redirect_or_hx(request, f"/submissions/{raw_id}")
+            row.raw_text = fetch_res.text
+            row.content_hash = compute_content_hash(fetch_res.text)
+            row.fetch_error = None
+            if fetch_res.published_date is not None:
+                row.reference_date = fetch_res.published_date
         row.status = RawStatus.RECEIVED.value
         db.commit()
         background_tasks.add_task(ingestion_service.process_raw_announcement, raw_id)
@@ -592,7 +705,7 @@ async def post_manual_activity_form(
                     "current_user": user,
                     "raw_id": from_raw_id,
                     "source_text": source_text,
-                    "activity": edit,
+                    "activity": preserve_activity_form_values(form_dict),
                     "field_errors": details,
                     "error_message_vi": "Vui lòng nhập đầy đủ Tên hoạt động và Thời gian bắt đầu.",
                 },
@@ -607,7 +720,7 @@ async def post_manual_activity_form(
                 "current_user": user,
                 "raw_id": from_raw_id,
                 "source_text": source_text,
-                "activity": None,
+                "activity": preserve_activity_form_values(form_dict),
                 "field_errors": getattr(exc, "details", None) or {},
                 "error_message_vi": getattr(exc, "message_vi", str(exc)),
             },
@@ -640,6 +753,41 @@ async def post_manual_activity_form(
         _moderation_service.evaluate_submission_moderation(
             db, outcome.activity_id, source_kind="text", is_new_submission=True
         )
+
+    if from_raw_id is not None and outcome.activity_id is not None:
+        raw_row = db.scalars(
+            select(RawAnnouncement).where(
+                RawAnnouncement.id == from_raw_id,
+                RawAnnouncement.submitted_by == user.id,
+            )
+        ).first()
+        if raw_row is not None:
+            final_status = outcome.status
+            get_admin = getattr(_catalog_service, "get_activity_for_admin", None)
+            if callable(get_admin):
+                with contextlib.suppress(Exception):
+                    final_status = get_admin(db, outcome.activity_id).status
+            if final_status == ActivityStatus.PENDING_REVIEW:
+                manual_out = PipelineOutcome(
+                    kind=PipelineOutcomeKind.PENDING_REVIEW,
+                    activity_id=outcome.activity_id,
+                    message_vi="Đã nhập hoạt động thủ công và gửi vào hàng chờ quản trị viên duyệt.",
+                )
+            elif final_status == ActivityStatus.PENDING_CONFIRMATION:
+                manual_out = PipelineOutcome(
+                    kind=PipelineOutcomeKind.NEEDS_CONFIRMATION,
+                    activity_id=outcome.activity_id,
+                    message_vi="Hoạt động nhập thủ công cần xác nhận thêm thông tin.",
+                )
+            else:
+                manual_out = PipelineOutcome(
+                    kind=PipelineOutcomeKind.CREATED_PUBLISHED,
+                    activity_id=outcome.activity_id,
+                    message_vi="Đã nhập và công bố hoạt động thủ công thành công.",
+                )
+            raw_row.status = RawStatus.DONE.value
+            raw_row.outcome = [manual_out.model_dump(mode="json")]
+            db.commit()
 
     return _redirect_or_hx(request, f"/activities/{outcome.activity_id}")
 

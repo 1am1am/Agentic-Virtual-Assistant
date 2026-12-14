@@ -20,7 +20,15 @@
     {% set needs_text = submission.fetch_status in ('unsupported', 'blocked', 'failed') %}
     <h1>{{ 'Bổ sung nội dung' if needs_text else 'Chưa thể xử lý bài viết' }}</h1>
     {% if needs_text %}
-      <p>CampusQuest không đọc được đường dẫn này. Bạn có thể dán nội dung bài viết để tiếp tục.</p>
+      <p>CampusQuest không đọc được đường dẫn này. Bạn có thể {% if can_retry_url|default(false) %}thử tải lại hoặc {% endif %}dán nội dung bài viết để tiếp tục.</p>
+      {% if can_retry_url|default(false) %}
+        <div class="status-actions">
+          <form method="post" action="/submissions/{{ submission.raw_announcement_id }}/retry" onsubmit="const btn = this.querySelector('button[type=submit]'); if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Đang thử tải lại…'; }">
+            <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
+            <button type="submit" class="post-action"><span class="cq-line">Thử tải lại</span></button>
+          </form>
+        </div>
+      {% endif %}
       <div class="submit-form-panel">
         <form method="post" action="/submit/text">
           <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
@@ -66,6 +74,11 @@
           <p>{{ out.message_vi }}</p>
           {% if out.activity_id %}{{ action('/confirm/' ~ out.activity_id, 'Kiểm tra thông tin') }}{% endif %}
         {% elif kind in ('merged', 'reused_previous') %}
+          {% if kind == 'reused_previous' and not out.activity_id %}
+            <h2>Đã từ chối</h2>
+          {% elif kind == 'merged' and not out.activity_id %}
+            <h2>Đã ẩn hoặc gỡ</h2>
+          {% endif %}
           <p>{{ out.message_vi }}</p>
           {% if out.activity_id %}
             <div class="status-actions">
@@ -76,6 +89,10 @@
                   <button type="submit" class="post-action"><span class="cq-line">Kiểm tra cập nhật</span></button>
                 </form>
               {% endif %}
+            </div>
+          {% elif kind == 'merged' %}
+            <div class="status-actions">
+              {{ action('/activities', 'Khám phá hoạt động khác') }}
             </div>
           {% endif %}
         {% elif kind == 'notice_target_not_found' %}

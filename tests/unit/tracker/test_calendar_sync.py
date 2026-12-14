@@ -360,3 +360,19 @@ def test_changed_handler_fetches_the_activity_once_for_many_trackers(
     monkeypatch.setattr(integrations, "get_activity", counting)
     handlers.handle_activity_changed(db, _changed(act, [ActivityField.TITLE], significant=False))
     assert len(calls) == 1
+
+
+def test_direct_registration_then_return_to_saved_removes_synced_event(
+    env, db, clock, fake
+) -> None:
+    user = env.user()
+    cal_id = _enable(env, db, user)
+    p = _to(db, user, _activity(), PS.REGISTERED)
+    _push(db, clock)
+    [link] = _links(db, user).values()
+    key = (cal_id, link.google_event_id)
+    assert fake.events[key]["status"] == "confirmed"
+    saved = service.transition(db, user, p.id, TransitionRequest(to_status=PS.INTERESTED))
+    assert saved.status == PS.INTERESTED
+    _push(db, clock)
+    assert fake.events[key]["status"] == "cancelled"

@@ -25,8 +25,8 @@
   {% if activity.tags and activity.tags|length > 1 %}
     <div><dt>Chủ đề khác</dt><dd>{% for tag in activity.tags[1:] %}{{ tag | tag_label }}{{ ', ' if not loop.last }}{% endfor %}</dd></div>
   {% endif %}
-  {% if safe_registration_url and (guest|default(false) or st != 'published') %}
-    <div><dt>Đăng ký</dt><dd><a href="{{ safe_registration_url }}" target="_blank" rel="noopener noreferrer nofollow">Mở đường dẫn đăng ký {{ nav_icon("external") }}</a></dd></div>
+  {% if safe_registration_url and (guest|default(false) or st != 'published' or registration_closed|default(false)) %}
+    <div><dt>Đăng ký</dt><dd><a href="{{ safe_registration_url }}" target="_blank" rel="noopener noreferrer nofollow">Mở đường dẫn đăng ký{{ ' (đã hết hạn)' if registration_closed|default(false) else '' }} {{ nav_icon("external") }}</a></dd></div>
   {% elif activity.registration_url and not safe_registration_url %}
     <div><dt>Đăng ký</dt><dd><span class="unsafe-url-text">{{ activity.registration_url }}</span></dd></div>
   {% endif %}
@@ -107,16 +107,39 @@
 {% for key, label, present in fields if present %}
   {% set _ = groups.get(sources.get(key), groups.unknown).append(label) %}
 {% endfor %}
-{% set mixed = groups.values()|select|list|length > 1 %}
-{% if mixed %}
+{% if groups.user and groups.ai %}
+  {% set source_help = {
+    'user': 'Người dùng đã nhập, chỉnh sửa hoặc xác nhận các thông tin sau.',
+    'ai': 'AI đọc các thông tin sau từ thông báo gốc.',
+    'unknown': 'Chưa có thông tin về nguồn của các mục sau.'
+  } %}
   <details class="cq-extra-facts cq-provenance">
-    <summary><span class="cq-line">Nguồn thông tin</span><span class="cq-source-types">{{ 'Người dùng' if groups.user }}{{ ' · ' if groups.user and groups.ai }}{{ 'AI' if groups.ai }}</span></summary>
-    <dl class="activity-facts-list">
+    <summary><span class="cq-line">Nguồn thông tin</span></summary>
+    <dl class="cq-source-list">
       {% for source, labels in groups.items() if labels %}
-        <div><dt>{{ field_source(source) }}</dt><dd>{{ labels|join(' · ') }}</dd></div>
+        <div>
+          <dt>
+            {% if source == 'unknown' %}
+              <span class="field-source field-source-unknown">Chưa rõ nguồn</span>
+            {% else %}
+              {{ field_source(source) }}
+            {% endif %}
+          </dt>
+          <dd>
+            <small>{{ source_help[source] }}</small>
+            <span>{{ labels|join(' · ') }}</span>
+          </dd>
+        </div>
       {% endfor %}
     </dl>
   </details>
-{% else %}
-  <p class="cq-provenance">{% if groups.unknown %}Nguồn thông tin · {% endif %}{{ field_source('user' if groups.user else 'ai' if groups.ai else none) }}</p>
+{% elif groups.user or groups.ai or groups.unknown %}
+  <p class="cq-provenance">
+    {% if groups.user or groups.ai %}
+      {{ field_source('user' if groups.user else 'ai') }}
+      {% if groups.unknown %} · Một số mục chưa rõ nguồn{% endif %}
+    {% else %}
+      <span class="field-source field-source-unknown">Chưa rõ nguồn</span>
+    {% endif %}
+  </p>
 {% endif %}

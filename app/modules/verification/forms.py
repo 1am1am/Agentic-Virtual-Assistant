@@ -545,9 +545,9 @@ def parse_activity_edit_from_form(
         ("end_at", ActivityField.END),
         ("registration_deadline", ActivityField.REGISTRATION_DEADLINE),
     ):
-        if key not in form:
+        if key not in form and f"{key}_time" not in form:
             continue
-        value = str(form.get(key) or "").strip()
+        value = ingestion_service.schedule_input(form, key, field)
         parsed, has_time = ingestion_service.parse_form_datetime(value, field)
         if existing is not None:
             current = getattr(existing, key)

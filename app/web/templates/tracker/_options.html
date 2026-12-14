@@ -1,0 +1,33 @@
+{# Shared by initial planning, direct registration and later selection edits. #}
+<details class="cq-tr-panel-section"{% if is_standalone or required or (error and err_sec == "options") %} open{% endif %}>
+  <summary id="tr-panel-opts-{{ p.id }}">{{ "Buổi tham gia và vai trò" if sessions and roles else ("Buổi tham gia" if sessions else "Tùy chọn vai trò") }}</summary>
+  <div class="cq-tr-panel-content">
+    {% if error and err_sec == "options" %}
+      <p class="cq-error" role="alert" tabindex="-1">{{ error }}</p>
+    {% endif %}
+    {% if sessions %}
+      <input type="hidden" name="sessions_submitted" value="true">
+      <fieldset>
+        <legend>Chọn buổi tham gia{% if required %} (bắt buộc){% endif %}</legend>
+        {% for s in sessions %}
+          <label>
+            <input type="checkbox" name="session_ids" value="{{ s.id }}" {% if s.id in selected_sess %}checked{% endif %}>
+            {{ s.label or "Buổi " ~ loop.index }} — {{ s.start_at | vn_datetime(has_time=s.start_has_time) }}
+          </label>
+        {% endfor %}
+      </fieldset>
+    {% endif %}
+    {% if roles %}
+      <label for="panel-role-{{ p.id }}">Chọn vai trò</label>
+      <select id="panel-role-{{ p.id }}" name="role">
+        <option value="participant" {% if active_role == "participant" %}selected{% endif %}>{{ role_labels["participant"] }}</option>
+        {% for r in roles %}
+          <option value="{{ r }}" {% if active_role == r %}selected{% endif %}>{{ role_labels[r] }}</option>
+        {% endfor %}
+      </select>
+    {% endif %}
+    {% if going %}
+      <button type="submit" name="to_status" value="{{ p.status }}">Lưu lựa chọn</button>
+    {% endif %}
+  </div>
+</details>

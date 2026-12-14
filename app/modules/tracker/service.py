@@ -342,9 +342,12 @@ def transition(
 
     row.selected_session_ids = selected
     if target != current:
-        if target == PS.PLANNED:
+        # Direct registration starts the same score estimate as planning.
+        if target == PS.PLANNED or (current == PS.INTERESTED and target == PS.REGISTERED):
             evaluation = integrations.get_current_evaluation(db, row.activity_id)
             row.evaluation_id_at_planning = evaluation.id if evaluation else None
+        elif target == PS.INTERESTED:
+            row.evaluation_id_at_planning = None
         row.status = target.value
         _append_history(row, target, now)
     row.updated_at = now

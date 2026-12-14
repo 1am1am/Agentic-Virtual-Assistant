@@ -785,6 +785,13 @@ def test_old_url_with_one_activity_shortcut_then_refetch_adds_second_activity(
         session,
         refetch_sub.raw_announcement_id,  # type: ignore[arg-type]
     )
+    monkeypatch.setattr(
+        ingestion_service._catalog_service,
+        "submission_posts",
+        lambda db, user, *, linked_ids: [
+            _make_activity_dto(aid, created_by=user_id) for aid in linked_ids
+        ],
+    )
     after_refetch = ingestion_service.get_submission(
         session,
         user_id,

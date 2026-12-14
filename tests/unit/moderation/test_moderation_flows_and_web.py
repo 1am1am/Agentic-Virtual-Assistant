@@ -214,6 +214,22 @@ class InMemoryModerationCatalog:
             return act
         raise NotFoundError("Không tìm thấy hoạt động.")
 
+    def submission_posts(
+        self,
+        db: Any,
+        viewer_id: UUID,
+        *,
+        linked_ids: set[UUID],
+        unlinked_limit: int = 0,
+    ) -> list[ActivityDTO]:
+        if unlinked_limit:
+            return [
+                a
+                for a in self.activities.values()
+                if a.created_by == viewer_id and a.id not in linked_ids
+            ][:unlinked_limit]
+        return [self.get_activity(db, aid, viewer_user_id=viewer_id) for aid in linked_ids]
+
     def get_activity_for_admin(self, _db: Any, activity_id: UUID) -> ActivityDTO:
         act = self.activities.get(activity_id)
         if act is None:
@@ -441,6 +457,7 @@ def _setup_env(
     monkeypatch.setattr(moderation_service, "_catalog_service", catalog)
     monkeypatch.setattr(feedback_mod, "_catalog_service", catalog)
     monkeypatch.setattr(ingestion_web, "_catalog_service", catalog)
+    monkeypatch.setattr(ingestion_web.ingestion_service, "_catalog_service", catalog)
     monkeypatch.setattr(moderation_service, "load_moderation_policy", lambda path=None: policy)
     monkeypatch.setattr(
         accounts,

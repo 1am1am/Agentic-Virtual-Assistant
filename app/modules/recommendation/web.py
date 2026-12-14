@@ -394,10 +394,17 @@ def recommendations_page(
 
     categories = _category_names(db)
 
+    # Only fill blank cards. A conditional award is not a personal gain or a ranking input.
+    missing_gain_ids = [item.activity.id for item in items if item.useful_gain.max <= 0]
+    card_evaluations = (
+        drl_service.get_current_evaluations(db, missing_gain_ids) if missing_gain_ids else {}
+    )
+
     return templates.TemplateResponse(
         request,
         "recommendation/list.html",
         {
+            "card_evaluations": card_evaluations,
             "recommendations": rec_list,
             "items": items,
             "search_query": q.strip(),

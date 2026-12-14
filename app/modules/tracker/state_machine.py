@@ -8,11 +8,12 @@ Pure functions only: the clock is passed in as ``now`` (IO-18).
 
 | From                    | Allowed to                                   |
 |-------------------------|----------------------------------------------|
-| interested              | planned, withdrawn                           |
-| planned                 | registered, withdrawn, attended*             |
-| registered              | attended*, withdrawn, missed                 |
+| interested              | planned, registered, withdrawn               |
+| planned                 | interested, registered, withdrawn, attended*, missed* |
+| registered              | interested, attended*, withdrawn, missed*    |
 | attended                | confirmed, not_awarded, missed (correction)  |
-| withdrawn / missed      | planned (only if the activity has not ended) |
+| withdrawn               | planned (only before the end)               |
+| missed                  | attended*, planned (only before the end)     |
 | confirmed / not_awarded | — (official points are edited on the M5 dashboard) |
 
 * only after the (selected) session start. "attended" never means officially confirmed.
@@ -32,12 +33,12 @@ PS = ParticipationStatus
 
 TRANSITIONS: Mapping[ParticipationStatus, frozenset[ParticipationStatus]] = MappingProxyType(
     {
-        PS.INTERESTED: frozenset({PS.PLANNED, PS.WITHDRAWN}),
-        PS.PLANNED: frozenset({PS.REGISTERED, PS.WITHDRAWN, PS.ATTENDED}),
-        PS.REGISTERED: frozenset({PS.ATTENDED, PS.WITHDRAWN, PS.MISSED}),
+        PS.INTERESTED: frozenset({PS.PLANNED, PS.REGISTERED, PS.WITHDRAWN}),
+        PS.PLANNED: frozenset({PS.INTERESTED, PS.REGISTERED, PS.WITHDRAWN, PS.ATTENDED, PS.MISSED}),
+        PS.REGISTERED: frozenset({PS.INTERESTED, PS.ATTENDED, PS.WITHDRAWN, PS.MISSED}),
         PS.ATTENDED: frozenset({PS.CONFIRMED, PS.NOT_AWARDED, PS.MISSED}),
         PS.WITHDRAWN: frozenset({PS.PLANNED}),
-        PS.MISSED: frozenset({PS.PLANNED}),
+        PS.MISSED: frozenset({PS.PLANNED, PS.ATTENDED}),
         PS.CONFIRMED: frozenset(),
         PS.NOT_AWARDED: frozenset(),
     }
@@ -105,15 +106,28 @@ def check_transition(
             f"Không thể chuyển từ “{STATUS_LABELS_VI[current]}” sang “{STATUS_LABELS_VI[target]}”."
         )
     cancelled = activity.status == ActivityStatus.CANCELLED
+    if (
+        target == PS.MISSED
+        and current == PS.PLANNED
+        and (
+            cancelled
+            or activity.schedule_postponed
+            or timing.attendance_start(activity, selected_session_ids) is None
+        )
+    ):
+        raise InvalidTransitionError("Chưa thể ghi nhận vắng mặt khi chưa có lịch diễn ra.")
+    if current == PS.INTERESTED and target == PS.REGISTERED and activity.schedule_postponed:
+        raise InvalidTransitionError("Hoạt động đang tạm hoãn, chưa thể ghi nhận đăng ký.")
     if cancelled and target in (PS.PLANNED, PS.REGISTERED, PS.ATTENDED):
         raise InvalidTransitionError(
             "Hoạt động đã bị hủy nên không thể chuyển sang trạng thái này."
         )
-    if target == PS.ATTENDED:
+    if target == PS.ATTENDED or (target == PS.MISSED and not cancelled):
         start = timing.attendance_start(activity, selected_session_ids)
         if start is not None and now < start:
+            label = STATUS_LABELS_VI[target]
             raise InvalidTransitionError(
-                "Chỉ có thể đánh dấu “Đã tham gia” sau khi buổi hoạt động bắt đầu."
+                f"Chỉ có thể đánh dấu “{label}” sau khi buổi hoạt động bắt đầu."
             )
     if target == PS.PLANNED and current in (PS.WITHDRAWN, PS.MISSED):
         end = timing.activity_end(activity)

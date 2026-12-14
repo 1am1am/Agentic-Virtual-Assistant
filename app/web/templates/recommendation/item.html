@@ -4,11 +4,34 @@
 {% set activity = rec.activity %}
 {% set interest_matches = activity.tags | select("in", user_interest_tags) | list %}
 {% call activity_card(activity, show_cta=false, compact=true, cover_index=cover_index, gallery=gallery,
+                      venue=activity.venue|default(none),
                       participation=(bookmarks|default({})).get(activity.id), authed=is_authenticated|default(false), csrf_token=csrf_token|default(''),
                       csrf_field_name=csrf_field_name|default('csrf_token')) %}
   <div class="cq-discovery-card-score">
     {% if rec.useful_gain.max > 0 %}
       <span class="cq-discovery-gain" title="Điểm rèn luyện ước tính">+{{ rec.useful_gain.min | points }}{% if rec.useful_gain.max != rec.useful_gain.min %}–{{ rec.useful_gain.max | points }}{% endif %} điểm</span>
+    {% else %}
+      {% set evaluation = (card_evaluations|default({})).get(activity.id) %}
+      {% set role_labels = {"volunteer": "tình nguyện viên", "organizer": "thành viên ban tổ chức", "competitor": "thí sinh"} %}
+      {% if evaluation %}
+        {% for opt in evaluation.options if opt.role_condition in role_labels
+            and opt.basis in ("explicit", "estimated")
+            and (opt.points_max or opt.points_min or 0) > 0 %}
+          <span class="cq-role-award">
+            <span class="cq-discovery-gain">
+              {{ "Ước tính" if opt.basis == "estimated" else "Theo thông báo" }}
+              {% if opt.points_min is none %}
+                tối đa {{ opt.points_max | points }}
+              {% elif opt.points_max is none %}
+                từ {{ opt.points_min | points }}
+              {% else %}
+                {{ opt.points_min | points }}{% if opt.points_min != opt.points_max %}–{{ opt.points_max | points }}{% endif %}
+              {% endif %} ĐRL
+            </span>
+            <span>Khi tham gia với vai trò {{ role_labels[opt.role_condition] }}</span>
+          </span>
+        {% endfor %}
+      {% endif %}
     {% endif %}
     {% if rec.conflict.status == "conflict" or rec.conflict.status == "partial" %}
       <span class="badge cq-discovery-card-warning">

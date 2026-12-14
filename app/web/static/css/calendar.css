@@ -416,7 +416,7 @@ a.cq-cal-span-bar:focus-visible { outline: 2px solid var(--cq-ink); outline-offs
 .cq-cal-modal__dialog {
   position: relative;
   z-index: 1;
-  inline-size: min(100%, 38rem);
+  inline-size: min(100%, 42rem);
   max-block-size: 90vh;
   overflow-y: auto;
   padding: var(--cq-s5);
@@ -467,14 +467,37 @@ a.cq-cal-span-bar:focus-visible { outline: 2px solid var(--cq-ink); outline-offs
 .cq-cal-modal__summary { font-size: var(--cq-text-sm); margin-block-end: var(--cq-s3); }
 .cq-cal-modal__track { margin-block-end: var(--cq-s4); }
 .cq-cal-modal__track form { margin: 0; }
+.cq-cal-modal__track .cq-track-button :is(form > button, .cq-track-selected) {
+  inline-size: fit-content;
+  justify-content: flex-start;
+  padding-inline: 0;
+}
 .cq-cal-modal__actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: var(--cq-s2);
   padding-block-start: var(--cq-s3);
   border-block-start: 1px solid var(--cq-rule);
 }
-.cq-cal-modal__actions :where(a, button) { margin: 0; }
+.cq-cal-modal__actions > a,
+.cq-cal-modal__actions > button {
+  width: auto;
+  inline-size: auto;
+  flex: 0 0 auto;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--cq-tap);
+  padding: var(--cq-s2) var(--cq-s3);
+  font-size: var(--cq-text-sm);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.cq-cal-modal__actions > button[data-modal-close] {
+  margin-inline-start: auto;
+}
 
 .cq-cal-day-list {
   margin: 0 0 var(--cq-s4);
@@ -568,8 +591,25 @@ a.cq-cal-span-bar:focus-visible { outline: 2px solid var(--cq-ink); outline-offs
   .cq-cal-day-list a.cq-cal-day-pill,
   .cq-cal-day-list a.cq-cal-day-pill:hover { grid-template-columns: minmax(0, 1fr); gap: var(--cq-s1); }
   .cq-cal-day-pill__meta { justify-content: flex-start; }
-  .cq-cal-modal__actions > * { inline-size: 100%; }
+  .cq-cal-modal__actions { flex-wrap: wrap; }
+  .cq-cal-modal__actions > a,
+  .cq-cal-modal__actions > button { inline-size: 100%; width: 100%; margin-inline-start: 0; }
 }
 .cq-calendar-final .cq-cal-cell button.cq-cal-day-choice[aria-pressed="true"]:not(.secondary) {
   background: var(--cq-action); color: var(--cq-surface);
+}
+/* Postponed activities: override layer pill/span/day-list borders with dashed warning edge */
+.cq-cal-cell a.cq-cal-pill.cq-cal-pill--postponed,
+.cq-cal-cell a.cq-cal-pill.cq-cal-pill--postponed:hover,
+.cq-cal-span-bar.cq-cal-pill--postponed,
+a.cq-cal-span-bar.cq-cal-pill--postponed,
+.cq-cal-day-list a.cq-cal-day-pill.cq-cal-pill--postponed,
+.cq-cal-day-list a.cq-cal-day-pill.cq-cal-pill--postponed:hover {
+  --cq-pill-edge: var(--cq-warning);
+  border-inline-start: 3px dashed var(--cq-warning);
+}
+.cq-cal-cell a.cq-cal-pill.cq-cal-pill--postponed .cq-cal-pill__time,
+a.cq-cal-span-bar.cq-cal-pill--postponed .cq-cal-pill__time,
+.cq-cal-day-list a.cq-cal-day-pill.cq-cal-pill--postponed .cq-cal-day-pill__time {
+  color: var(--cq-warning-ink);
 }

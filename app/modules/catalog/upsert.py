@@ -705,6 +705,10 @@ _CANDIDATE_SESSION_COLUMNS = (
 )
 
 
+class _CandidateChronologyError(ValueError):
+    """Stored candidate has end_at earlier than start_at."""
+
+
 def _validate_candidate_dates(payload: dict[str, Any]) -> None:
     """Validate loaded UTC/start precision/chronology without inference."""
     start, end, timed = payload["start_at"], payload["end_at"], payload["start_has_time"]
@@ -718,7 +722,7 @@ def _validate_candidate_dates(payload: dict[str, Any]) -> None:
     if start is not None and not timed:
         _validate_date_only_start(start)
     if start is not None and end is not None and end < start:
-        raise ValueError("Candidate end precedes start")
+        raise _CandidateChronologyError("Candidate end precedes start")
 
 
 def _stored_candidate_vector(value: Any) -> list[float] | None:

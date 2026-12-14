@@ -8,6 +8,7 @@ Contract: docs/03 §4.4; module: docs/modules/M06_Activity_Catalog_and_Dedup.md.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, replace
@@ -34,6 +35,7 @@ from app.contracts.activity import (
     DedupFeatures,
     FieldChange,
     FieldConflict,
+    FieldWarning,
     RevisionDTO,
     SessionDTO,
     SimilarityBreakdown,
@@ -86,6 +88,7 @@ from app.modules.catalog.merge import (
     _validate_date_only_start,
     _validate_finite_recursive,
 )
+from app.modules.catalog.search import SubmissionPost as SubmissionPost
 from app.modules.catalog.search import (
     _can_offer_duplicate_hint,
     _can_rank_dedup_candidate,
@@ -110,6 +113,7 @@ from app.modules.catalog.search import (
     _select_source_urls_for_activities,
 )
 from app.modules.catalog.search import lock_public_schedule as lock_public_schedule
+from app.modules.catalog.search import submission_posts as submission_posts
 from app.modules.catalog.storage import CATALOG_MODELS, _CatalogModelsBundle
 from app.modules.catalog.summary import template_change_summary
 from app.modules.catalog.upsert import (
@@ -117,6 +121,7 @@ from app.modules.catalog.upsert import (
     _CANDIDATE_SESSION_COLUMNS,
     _baseline_dates_disjoint,
     _candidate_features,
+    _CandidateChronologyError,
     _creation_lock_key,
     _format_same_display,
     _new_extraction_row,
@@ -1011,6 +1016,20 @@ def _field_payload(activity: ActivityDTO, field: ActivityField) -> dict[str, Any
     return {column: _to_json_value(getattr(activity, column)) for column in columns}
 
 
+logger = logging.getLogger(__name__)
+
+
+def _validate_projected_chronology(projected: ActivityDTO, io: _CatalogMutationIO) -> None:
+    """Reject end_at < start_at on the combined parent or any session before writing."""
+    for item in (projected, *projected.sessions):
+        if item.start_at is not None and item.end_at is not None and item.end_at < item.start_at:
+            _raise_edit_error(
+                io,
+                "Thời gian kết thúc không được trước thời gian bắt đầu.",
+                ActivityField.END if item is projected else ActivityField.SESSIONS,
+            )
+
+
 def _project_user_edit(
     existing: ActivityDTO, edit: ActivityEdit, io: _CatalogMutationIO
 ) -> tuple[ActivityDTO, list[FieldChange]]:
@@ -1065,6 +1084,7 @@ def _project_user_edit(
             ActivityField.SESSIONS if "sessions" in edit.model_fields_set else ActivityField.START
         )
         _raise_edit_error(io, "Thời gian hoặc giá trị chỉnh sửa chưa hợp lệ.", field)
+    _validate_projected_chronology(projected, io)
     return projected, _content_changes(existing, projected)
 
 
@@ -1143,6 +1163,50 @@ def apply_user_changes(
     return _apply_activity_changes(db, actor_user_id, activity_id, edit, reason)
 
 
+_YEAR_INFERRED_CODE = "year_inferred"
+
+
+def _reconcile_year_inferred(
+    existing: ActivityDTO,
+    projected: ActivityDTO,
+    resolved_fields: frozenset[ActivityField],
+) -> tuple[list[FieldWarning], bool]:
+    """Clear per-field year_inferred warnings only for date fields explicitly edited or confirmed.
+
+    Preserves warnings on untouched date fields. For legacy rows with `year_inferred=True`
+    but no per-field `year_inferred` warning entries, only clears the flag conservatively when
+    every present date field on the projected activity has been resolved.
+    """
+    existing_warnings = list(existing.warnings)
+    if not existing.year_inferred and not any(
+        w.code == _YEAR_INFERRED_CODE for w in existing_warnings
+    ):
+        return existing_warnings, False
+
+    had_inferred_warnings = any(w.code == _YEAR_INFERRED_CODE for w in existing_warnings)
+    remaining = [
+        w
+        for w in existing_warnings
+        if not (w.code == _YEAR_INFERRED_CODE and w.field in resolved_fields)
+    ]
+    if had_inferred_warnings:
+        return remaining, any(w.code == _YEAR_INFERRED_CODE for w in remaining)
+
+    # Legacy fallback (year_inferred=True without per-field warnings): be conservative.
+    present_date_fields: set[ActivityField] = set()
+    if projected.start_at is not None:
+        present_date_fields.add(ActivityField.START)
+    if projected.end_at is not None:
+        present_date_fields.add(ActivityField.END)
+    if projected.sessions:
+        present_date_fields.add(ActivityField.SESSIONS)
+    if projected.registration_deadline is not None:
+        present_date_fields.add(ActivityField.REGISTRATION_DEADLINE)
+    if present_date_fields and present_date_fields <= resolved_fields:
+        return remaining, False
+    return remaining, existing.year_inferred
+
+
 def _apply_activity_changes(
     db: Session,
     actor_user_id: UUID | None,
@@ -1195,6 +1259,11 @@ def _apply_activity_changes(
         _check_reviewed_version(parent.updated_at, expected_updated_at)
         if parent.status not in (ActivityStatus.PUBLISHED, ActivityStatus.PENDING_REVIEW):
             raise InvalidStateError("Chỉ có thể sửa hoạt động đã công bố hoặc đang chờ duyệt.")
+    elif (
+        revision_reason == RevisionReason.SUBMITTER_EDIT
+        and parent.status != ActivityStatus.PUBLISHED
+    ):
+        raise InvalidStateError("Chỉ có thể chỉnh sửa trực tiếp hoạt động đã công bố.")
     session_rows = db.scalars(
         _select_activity_sessions(models, requested_id).execution_options(populate_existing=True)
     ).all()
@@ -1259,6 +1328,13 @@ def _apply_activity_changes(
             changes,
             timestamp,
         )
+        if actor_id is not None:
+            resolved = frozenset(change.field for change in changes)
+            new_warnings, new_year_inferred = _reconcile_year_inferred(
+                existing, projected, resolved
+            )
+            parent.warnings = [w.model_dump(mode="json") for w in new_warnings]
+            parent.year_inferred = new_year_inferred
     else:
         parent.updated_at = timestamp
     if clears_postponed and hasattr(parent, "schedule_postponed"):
@@ -1352,6 +1428,8 @@ def publish_activity(
         activity_id=requested_id,
         source_url=existing.canonical_url,
     )
+    resolved_fields = frozenset(confirmed) | frozenset(change.field for change in changes)
+    new_warnings, new_year_inferred = _reconcile_year_inferred(existing, projected, resolved_fields)
     payload = projected.model_dump(mode="python")
     payload.update(
         status=target_status,
@@ -1359,6 +1437,8 @@ def publish_activity(
         confirmed_at=timestamp,
         updated_at=timestamp,
         uncertain_fields=[],
+        warnings=new_warnings,
+        year_inferred=new_year_inferred,
         field_sources=sources,
     )
     result = ActivityDTO.model_validate(payload)
@@ -1379,6 +1459,8 @@ def publish_activity(
     parent.confirmed_at = timestamp
     parent.updated_at = timestamp
     parent.uncertain_fields = []
+    parent.warnings = [w.model_dump(mode="json") for w in new_warnings]
+    parent.year_inferred = new_year_inferred
     parent.field_sources = {field.value: source.value for field, source in sources.items()}
     if revision is not None:
         _stage_revision(db, models, revision)
@@ -3128,12 +3210,27 @@ def _rank_upsert_candidates(
             raise ValueError("Duplicate candidate identity")
         identities.add(identity["id"])
     # Validate every parent before the one scoped child read. No deferred loads.
-    features = [
-        _candidate_features(
-            _snapshot_fields(getattr(candidate, "_mapping", candidate), _CANDIDATE_COLUMNS), []
-        )
-        for candidate in rows
-    ]
+    # Isolate pre-existing records with inverted dates for unrelated articles so
+    # one corrupt row cannot break dedup for other valid submissions (#64).
+    valid_rows = []
+    valid_identities: set[UUID] = set()
+    features: list[DedupFeatures] = []
+    for candidate in rows:
+        snapshot = _snapshot_fields(getattr(candidate, "_mapping", candidate), _CANDIDATE_COLUMNS)
+        try:
+            feature = _candidate_features(snapshot, [])
+        except _CandidateChronologyError:
+            if canonical_url is not None and snapshot["canonical_url"] == canonical_url:
+                raise
+            logger.warning(
+                "Skipping dedup candidate %s with inverted parent schedule", snapshot["id"]
+            )
+            continue
+        valid_rows.append(candidate)
+        valid_identities.add(snapshot["id"])
+        features.append(feature)
+    rows = valid_rows
+    identities = valid_identities
     starts: dict[UUID, list[datetime]] = {identity: [] for identity in identities}
     if features:
         session_model = runtime.models.ActivitySession
@@ -3144,6 +3241,8 @@ def _rank_upsert_candidates(
         children = db.execute(query).all()
         snapshots = []
         child_ids: set[UUID] = set()
+        corrupt_session_aids: set[UUID] = set()
+        feature_urls = {feature.activity_id: feature.canonical_url for feature in features}
         for child in children:
             snapshot = _snapshot_fields(
                 getattr(child, "_mapping", child), _CANDIDATE_SESSION_COLUMNS
@@ -3157,11 +3256,32 @@ def _rank_upsert_candidates(
                 or snapshot["position"] < 0
             ):
                 raise ValueError("Malformed or misowned candidate session")
-            _validate_candidate_dates(snapshot)
+            try:
+                _validate_candidate_dates(snapshot)
+            except _CandidateChronologyError:
+                aid = snapshot["activity_id"]
+                if canonical_url is not None and feature_urls.get(aid) == canonical_url:
+                    raise
+                corrupt_session_aids.add(aid)
+                child_ids.add(snapshot["id"])
+                continue
             child_ids.add(snapshot["id"])
             snapshots.append(snapshot)
+        if corrupt_session_aids:
+            for aid in sorted(corrupt_session_aids):
+                logger.warning("Skipping dedup candidate %s with inverted session schedule", aid)
+            kept = [
+                (row, feature)
+                for row, feature in zip(rows, features, strict=True)
+                if feature.activity_id not in corrupt_session_aids
+            ]
+            rows = [row for row, _ in kept]
+            features = [feature for _, feature in kept]
+            identities -= corrupt_session_aids
+            for aid in corrupt_session_aids:
+                starts.pop(aid, None)
         for snapshot in sorted(snapshots, key=lambda s: (s["activity_id"], s["position"], s["id"])):
-            if snapshot["start_at"] is not None:
+            if snapshot["activity_id"] in identities and snapshot["start_at"] is not None:
                 starts[snapshot["activity_id"]].append(snapshot["start_at"])
     incoming = dedup_features(clean, embedding, canonical_url)
     unique_url = bool(

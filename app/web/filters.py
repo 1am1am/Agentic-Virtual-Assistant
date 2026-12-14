@@ -262,13 +262,14 @@ def vn_time(value: datetime | None) -> str:
     return f"{to_local(value):%H:%M}"
 
 
-def vn_input_datetime(value: datetime | None, has_time: bool = True) -> str:
+def vn_input_datetime(value: datetime | str | None, has_time: bool = True) -> str:
     """Format an aware datetime as the value of an HTML date/time input, in ``Asia/Ho_Chi_Minh``.
 
     ``has_time=True`` gives ``YYYY-MM-DDTHH:MM`` (``<input type="datetime-local">``);
     ``has_time=False`` gives ``YYYY-MM-DD`` of the Vietnamese calendar day (``<input type="date">``,
     IO-33: a date-only value is stored as 00:00 local). Any aware datetime is accepted, not only UTC.
-    ``None`` gives ``""``; a naive datetime raises ``ValueError`` (a bug, IO-31). Seconds are dropped.
+    ``None`` gives ``""``; a ``str`` (e.g. preserved raw form input on validation error) is returned
+    as-is; a naive datetime raises ``ValueError`` (a bug, IO-31). Seconds are dropped.
 
     >>> from datetime import UTC
     >>> vn_input_datetime(datetime(2026, 12, 12, 1, 0, tzinfo=UTC))
@@ -280,6 +281,8 @@ def vn_input_datetime(value: datetime | None, has_time: bool = True) -> str:
     """
     if value is None:
         return ""
+    if isinstance(value, str):
+        return value
     local = to_local(value)
     if has_time:
         return f"{local:%Y-%m-%dT%H:%M}"

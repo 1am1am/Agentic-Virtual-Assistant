@@ -76,7 +76,7 @@ def _score_status_label(entry: ScoreEntryDTO) -> str:
     if entry.stage == ScoreStage.ATTENDED:
         return "Ước tính (Đã tham gia)"
     if entry.stage == ScoreStage.PLANNED:
-        return "Ước tính (Dự kiến)"
+        return "Ước tính (Tiềm năng)"
     return "Ước tính"
 
 

@@ -202,7 +202,8 @@ main.sources-page > header:first-child { margin: 0; }
   .sources-page:has(.source-tools[open]) .source-tray .cq-tray__head { position: static; }
 }
 
-.sources-page .source-tray:has([data-expand-source][aria-expanded="false"]) .cq-tray__head {
+.sources-page .source-tray:has([data-expand-source][aria-expanded="false"]) .cq-tray__head,
+.sources-page .source-tray:not(:has([data-expand-source])) .cq-tray__head {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
@@ -210,6 +211,9 @@ main.sources-page > header:first-child { margin: 0; }
   justify-content: space-between;
   gap: var(--cq-s2);
   position: static;
+}
+.sources-page .source-tray:not(:has([data-expand-source])) > :not(.cq-tray__head) {
+  grid-column: 1 / -1;
 }
 .sources-page .source-tray + .source-tray { border-top: 1px solid var(--cq-rule); }
 .sources-page .source-tray button[data-expand-source] {

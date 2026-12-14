@@ -52,7 +52,7 @@ def is_hard_filtered(
     hidden_ids: set[UUID],
 ) -> bool:
     """[pure] Return True if the activity must be excluded before ranking (spec §6.6.7)."""
-    if activity.status != ActivityStatus.PUBLISHED:
+    if activity.status != ActivityStatus.PUBLISHED or activity.schedule_postponed:
         return True
     if activity.id in tracked_ids or activity.id in hidden_ids:
         return True

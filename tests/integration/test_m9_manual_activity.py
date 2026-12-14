@@ -112,7 +112,8 @@ def test_manual_activity_accepts_visible_source_or_no_source(
     edit_path = f"/activities/{activity_id}/edit"
     edit = BeautifulSoup(client.get(edit_path).text, "html.parser")
     assert edit.select_one("form.activity-edit-form")["action"] == edit_path
-    assert edit.select_one('input[name="start_at"]')["value"] == "2026-12-21T09:00"
+    assert edit.select_one('input[name="start_at"][type="date"]')["value"] == "2026-12-21"
+    assert edit.select_one('input[name="start_at_time"][type="time"]')["value"] == "09:00"
 
 
 @pytest.mark.parametrize("has_time", [True, False])
@@ -147,12 +148,15 @@ def test_untouched_confirmation_keeps_ai_schedule_source(
     form = BeautifulSoup(client.get(path).text, "html.parser").select_one(
         "form.confirmation-main-form"
     )
-    value = "2026-12-12T08:00" if has_time else "2026-12-12"
-    assert form.select_one('input[name="start_at"]')["value"] == value
+    expected_day = "2026-12-12"
+    expected_time = "08:00" if has_time else ""
+    assert form.select_one('input[name="start_at"]')["value"] == expected_day
+    assert form.select_one('input[name="start_at_time"]')["value"] == expected_time
     confirmed = client.post(
         path,
         data={
-            "start_at": value,
+            "start_at": expected_day,
+            "start_at_time": expected_time,
             "csrf_token": form.select_one('input[name="csrf_token"]')["value"],
         },
     )
@@ -265,3 +269,137 @@ def test_ai_failure_fallback_keeps_csrf_after_missing_required_field(
             )
         )
         assert linked_raw_id == raw_id
+
+
+@pytest.mark.parametrize("edit_existing", [False, True])
+def test_split_schedule_stays_intact_on_error_and_saves_local_precision(
+    edit_existing: bool,
+    session_factory: sessionmaker[Session],
+    make_user: Callable[..., UUID],
+    login_as: Callable[..., TestClient],
+) -> None:
+    owner = make_user(OWNER_EMAIL)
+    client = login_as(OWNER_EMAIL)
+    path = MANUAL_PATH
+    if edit_existing:
+        with session_factory.begin() as db:
+            activity = Activity(
+                title="Có giờ",
+                start_at=datetime(2026, 12, 18, 2, tzinfo=UTC),
+                start_has_time=True,
+                status="published",
+                confidence_level="high",
+                created_by=owner,
+            )
+            db.add(activity)
+            db.flush()
+            path = f"/activities/{activity.id}/edit"
+    data = {
+        "csrf_token": _manual_form_csrf(client.get(path).text),
+        "title": "Lịch sinh hoạt tháng 12",
+        "start_at": "2026-12-22",
+        "start_at_time": "",
+        "end_at": "2026-12-21",
+        "end_at_time": "08:00",
+        "registration_deadline": "2026-12-20",
+        "registration_deadline_time": "",
+    }
+    result = client.post(path, data=data)
+    assert result.status_code == 422
+    soup = BeautifulSoup(result.text, "html.parser")
+    for key, value in data.items():
+        if key != "csrf_token":
+            assert soup.select_one(f'input[name="{key}"]')["value"] == value
+    assert soup.select_one("#field-end-at-error")
+    data.update(end_at="", end_at_time="19:00")
+    orphan_time = client.post(path, data=data)
+    assert orphan_time.status_code == 422
+    assert "Hãy chọn ngày" in orphan_time.text
+    assert (
+        BeautifulSoup(orphan_time.text, "html.parser").select_one("#field-end-at-time")["value"]
+        == "19:00"
+    )
+    data.update(end_at="2026-12-23" if edit_existing else "", end_at_time="")
+    result = client.post(path, data=data)
+    assert result.status_code == 303
+    aid = UUID(result.headers["location"].split("/")[-1])
+    with session_factory() as db:
+        saved = db.get(Activity, aid)
+        assert saved is not None and not saved.start_has_time
+        assert saved.start_at == datetime(2026, 12, 21, 17, tzinfo=UTC)
+        assert saved.registration_deadline == datetime(2026, 12, 20, 16, 59, tzinfo=UTC)
+        assert saved.end_at == (
+            datetime(2026, 12, 23, 16, 59, tzinfo=UTC) if edit_existing else None
+        )
+
+
+def test_direct_history_pages_owner_only_and_no_duplicate_across_pages(
+    session_factory: sessionmaker[Session],
+    make_user: Callable[..., UUID],
+    login_as: Callable[..., TestClient],
+) -> None:
+    owner = make_user(OWNER_EMAIL)
+    client = login_as(OWNER_EMAIL)
+    outsider = login_as(VIEWER_EMAIL)
+    with session_factory.begin() as db:
+        # A raw submission older than the first 50 rows references the newest activity.
+        for i in range(51):
+            db.add(
+                RawAnnouncement(
+                    input_type="text",
+                    submitted_by=owner,
+                    raw_text=f"Bài {i}",
+                    reference_date=to_local(now()).date(),
+                    fetch_status="not_applicable",
+                    status="done",
+                    outcome=[],
+                    created_at=datetime(2026, 11, 1, 0, i, tzinfo=UTC),
+                )
+            )
+        a = Activity(
+            title="Bài đã có nguồn",
+            status="published",
+            confidence_level="high",
+            created_by=owner,
+            created_at=datetime(2026, 12, 3, tzinfo=UTC),
+        )
+        b = Activity(
+            title="Bài nhập trực tiếp",
+            status="pending_review",
+            confidence_level="high",
+            created_by=owner,
+            created_at=datetime(2026, 12, 4, tzinfo=UTC),
+        )
+        db.add_all([a, b])
+        db.flush()
+        aid, bid = a.id, b.id
+        db.add(
+            RawAnnouncement(
+                input_type="text",
+                submitted_by=owner,
+                raw_text="Nguồn cũ",
+                reference_date=to_local(now()).date(),
+                fetch_status="not_applicable",
+                status="done",
+                outcome=[
+                    {"kind": "created_published", "activity_id": str(aid), "message_vi": "Đã tạo"}
+                ],
+                created_at=datetime(2026, 10, 1, tzinfo=UTC),
+            )
+        )
+    first = client.get("/submissions")
+    assert first.status_code == 200 and "Bài nhập trực tiếp" in first.text
+    assert "Bài đã có nguồn" not in first.text and "?page=2" in first.text
+    assert len(BeautifulSoup(first.text, "html.parser").select("article.post-row")) == 50
+    second = client.get("/submissions?page=2")
+    assert "Bài đã có nguồn" in second.text and "Bài nhập trực tiếp" not in second.text
+    assert len(BeautifulSoup(second.text, "html.parser").select("article.post-row")) == 3
+    assert str(bid) not in outsider.get("/submissions").text
+    admin_id = make_user("history-admin@hcmus.edu.vn", role="admin")
+    with session_factory.begin() as db:
+        from app.modules.moderation import service as moderation_service
+
+        moderation_service.reject_activity(db, admin_id, bid, reason_vi="Không hợp lệ.")
+    rejected = client.get("/submissions")
+    assert "Đã từ chối" in rejected.text
+    assert str(bid) not in rejected.text and "Bài nhập trực tiếp" not in rejected.text

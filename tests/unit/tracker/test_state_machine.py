@@ -12,6 +12,10 @@ from tests.m8_support import make_activity, make_session, vn
 PS = ParticipationStatus
 ALLOWED = {
     (PS.INTERESTED, PS.PLANNED),
+    (PS.INTERESTED, PS.REGISTERED),
+    (PS.PLANNED, PS.INTERESTED),
+    (PS.PLANNED, PS.MISSED),
+    (PS.REGISTERED, PS.INTERESTED),
     (PS.INTERESTED, PS.WITHDRAWN),
     (PS.PLANNED, PS.REGISTERED),
     (PS.PLANNED, PS.WITHDRAWN),
@@ -24,6 +28,7 @@ ALLOWED = {
     (PS.ATTENDED, PS.MISSED),
     (PS.WITHDRAWN, PS.PLANNED),
     (PS.MISSED, PS.PLANNED),
+    (PS.MISSED, PS.ATTENDED),
 }
 # Activity in the past relative to NOW_AFTER, in the future relative to NOW_BEFORE.
 ACTIVITY = make_activity(
@@ -74,7 +79,25 @@ def test_cancelled_activity_cannot_be_planned() -> None:
 
 def test_allowed_transitions_hide_attended_before_start() -> None:
     before = state_machine.allowed_transitions(PS.PLANNED, ACTIVITY, vn(2026, 11, 20))
-    assert before == [PS.REGISTERED, PS.WITHDRAWN]
+    assert before == [PS.INTERESTED, PS.REGISTERED, PS.WITHDRAWN]
     during = state_machine.allowed_transitions(PS.PLANNED, ACTIVITY, NOW_DURING)
-    assert during == [PS.REGISTERED, PS.ATTENDED, PS.WITHDRAWN]
+    assert during == [PS.INTERESTED, PS.REGISTERED, PS.ATTENDED, PS.MISSED, PS.WITHDRAWN]
     assert state_machine.allowed_transitions(PS.CONFIRMED, ACTIVITY, NOW_DURING) == []
+
+
+def test_new_actions_follow_schedule_and_selected_session() -> None:
+    first = make_session(vn(2026, 11, 21, 8), vn(2026, 11, 21, 10))
+    second = make_session(vn(2026, 11, 22, 8), vn(2026, 11, 22, 10))
+    act = make_activity(sessions=[first, second])
+    with pytest.raises(InvalidTransitionError):
+        state_machine.check_transition(PS.PLANNED, PS.MISSED, act, NOW_DURING, [second.id])
+    state_machine.check_transition(PS.PLANNED, PS.MISSED, act, NOW_DURING, [first.id])
+    assert PS.MISSED not in state_machine.allowed_transitions(
+        PS.PLANNED, make_activity(), NOW_DURING
+    )
+    for change in ({"schedule_postponed": True}, {"status": ActivityStatus.CANCELLED}):
+        blocked = ACTIVITY.model_copy(update=change)
+        assert PS.MISSED not in state_machine.allowed_transitions(PS.PLANNED, blocked, NOW_DURING)
+        assert PS.REGISTERED not in state_machine.allowed_transitions(
+            PS.INTERESTED, blocked, NOW_DURING
+        )

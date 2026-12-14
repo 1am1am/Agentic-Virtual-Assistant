@@ -775,7 +775,7 @@ def _sync_contributor_outcomes(
                         {
                             "kind": PipelineOutcomeKind.REUSED_PREVIOUS.value,
                             "activity_id": None,
-                            "message_vi": f"Hoạt động chưa được duyệt — Lý do: {reject_reason_vi}",
+                            "message_vi": f"Quản trị viên đã từ chối hoạt động. Lý do: {reject_reason_vi}",
                         }
                     )
             else:

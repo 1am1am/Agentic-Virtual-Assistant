@@ -49,7 +49,7 @@ def test_track_is_idempotent_and_schedules_deadline(env, db, clock) -> None:
     assert [h.status for h in again.status_history] == [PS.INTERESTED]
     assert [n.type for n in outbox(user)] == [NT.REMINDER_DEADLINE]
     assert fakes.SYNC_CALLS[-1].status == PS.INTERESTED
-    assert first.allowed_transitions == [PS.PLANNED, PS.WITHDRAWN]
+    assert first.allowed_transitions == [PS.PLANNED, PS.REGISTERED, PS.WITHDRAWN]
     assert first.conflict is not None and first.conflict.status == ConflictStatus.NO_CONFLICT
     assert "participation" in [e.reason for e in queued_events(db)]
 
@@ -211,3 +211,32 @@ def test_list_tracker_user_ids_filters_by_status(env, db, clock) -> None:
     service.track(db, b, act.id)
     assert service.list_tracker_user_ids(db, act.id, [PS.PLANNED, PS.REGISTERED]) == [a]
     assert service.list_tracker_user_ids(db, act.id, []) == []
+
+
+@pytest.mark.parametrize("target", [PS.PLANNED, PS.REGISTERED])
+def test_leave_plan_keeps_bookmark_and_deadline_only(env, db, clock, target, monkeypatch) -> None:
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from app.modules.tracker import integrations
+
+    user = env.user()
+    act = blood_donation()
+    evaluation = SimpleNamespace(id=uuid4())
+    monkeypatch.setattr(integrations, "get_current_evaluation", lambda db, aid: evaluation)
+    p = service.track(db, user, act.id)
+    req = TransitionRequest(to_status=target, role=ParticipantRole.VOLUNTEER)
+    active = service.transition(db, user, p.id, req)
+    assert [h.status for h in active.status_history] == [PS.INTERESTED, target]
+    assert fakes.SYNC_CALLS[-1].evaluation_id == evaluation.id
+    assert len(outbox(user, [NT.REMINDER_START])) == 2
+
+    saved = service.transition(db, user, p.id, TransitionRequest(to_status=PS.INTERESTED))
+    assert not service.is_removed_bookmark(saved)
+    assert saved.role == ParticipantRole.VOLUNTEER
+    assert [n.type for n in outbox(user)] == [NT.REMINDER_DEADLINE]
+    assert fakes.SYNC_CALLS[-1].status == PS.INTERESTED
+    assert fakes.SYNC_CALLS[-1].evaluation_id is None
+    service.remove_bookmark(db, user, act.id)
+    assert service.is_removed_bookmark(service.get_participation(db, user, p.id))
+    assert not outbox(user)

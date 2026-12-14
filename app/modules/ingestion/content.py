@@ -17,6 +17,7 @@ from dataclasses import field as _dataclass_field
 from datetime import UTC, date, datetime, time
 from functools import lru_cache
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import parse_qsl, urljoin, urlsplit
 
@@ -613,6 +614,18 @@ def parse_form_datetime(value: str, field: ActivityField) -> tuple[datetime | No
         raise ValidationError(message, details={field.value: message}) from exc
 
 
+def schedule_input(form: Mapping[str, Any], key: str, field: ActivityField) -> str:
+    """Compose the separate date and optional time, accepting legacy ISO inputs too."""
+    value = str(form.get(key) or "").strip()
+    clock = str(form.get(f"{key}_time") or "").strip()
+    if not clock:
+        return value
+    if not value:
+        message = "Hãy chọn ngày trước khi nhập giờ."
+        raise ValidationError(message, details={field.value: message})
+    return f"{value}T{clock}"
+
+
 def parse_activity_edit_from_form(form: Mapping[str, Any]) -> ActivityEdit:
     """Parse HTML manual activity form fields into an `ActivityEdit`."""
     kwargs: dict[str, Any] = {}
@@ -646,10 +659,53 @@ def parse_activity_edit_from_form(form: Mapping[str, Any]) -> ActivityEdit:
         ("end_at", ActivityField.END),
         ("registration_deadline", ActivityField.REGISTRATION_DEADLINE),
     ):
-        if value := str(form.get(key) or "").strip():
+        if value := schedule_input(form, key, field):
             parsed, has_time = parse_form_datetime(value, field)
             kwargs[key] = parsed
             if field == ActivityField.START:
                 kwargs["start_has_time"] = has_time
 
     return ActivityEdit(**kwargs)
+
+
+def preserve_activity_form_values(
+    form: Mapping[str, Any],
+    *,
+    existing: Any | None = None,
+) -> SimpleNamespace:
+    """Build a template-safe namespace preserving raw submitted form values on ValidationError (#48)."""
+    data: dict[str, Any] = {}
+    for key in (
+        "title",
+        "summary",
+        "organizer",
+        "format",
+        "location_text",
+        "campus_code",
+        "online_platform",
+        "start_at",
+        "end_at",
+        "registration_deadline",
+        "registration_url",
+        "required_evidence",
+    ):
+        if key in form:
+            data[key] = str(form.get(key) or "").strip()
+        elif existing is not None:
+            data[key] = getattr(existing, key, None)
+        else:
+            data[key] = None
+    # Preserve the submitted precision, including a blank date paired with a time.
+    for key in ("start_at", "end_at", "registration_deadline"):
+        if key in form or f"{key}_time" in form:
+            day, _, clock = str(form.get(key) or "").strip().replace(" ", "T").partition("T")
+            data[key] = day
+            data[f"{key}_time"] = str(form.get(f"{key}_time", clock) or "").strip()
+    data["start_has_time"] = (
+        bool(data["start_at_time"])
+        if "start_at_time" in data
+        else getattr(existing, "start_has_time", True)
+    )
+    if existing is not None and hasattr(existing, "field_sources"):
+        data["field_sources"] = existing.field_sources
+    return SimpleNamespace(**data)

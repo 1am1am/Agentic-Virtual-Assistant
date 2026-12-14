@@ -29,22 +29,12 @@
   'competition_sports': ('sports',)
 } %}
 {% macro activity_cover(activity, tag, index, gallery) %}
-  {% set covers = cover_groups.get(tag, ('pathways', 'notes', 'team', 'atrium', 'library')) %}
-  {% if activity.campus_code == 'online' %}
-    {% set covers = ('signal', 'notes') + covers %}
-  {% elif activity.campus_code == 'other' and tag == 'career' %}
-    {% set covers = ('atrium', 'pathways') + covers %}
-  {% elif activity.campus_code == 'other' and tag == 'academic_seminar' %}
-    {% set covers = ('library', 'pathways') + covers %}
-  {% endif %}
-  {% set available = covers | reject('in', gallery.recent) | list %}
-  {% set cover = available[0] if available else (gallery.recent | select('in', covers) | first) %}
-  {% set gallery.recent = (gallery.recent + [cover])[-8:] %}
-  <img src="{{ cover_paths[cover] }}" alt="" width="720" height="480"{% if index > 3 %} loading="lazy"{% endif %}>
+  <img src="/static/img/catalog/hcmus-default-cover.webp" alt="" width="720" height="480"{% if index > 3 %} loading="lazy"{% endif %}>
 {% endmacro %}
 
-{% macro activity_card(activity, extras=None, show_cta=None, compact=false, cover_index=0, gallery=none, authed=false, csrf_token='', csrf_field_name='csrf_token', participation=none, show_bookmark=true, venue=none) %}
+{% macro activity_card(activity, extras=None, show_cta=None, compact=false, cover_index=0, gallery=none, authed=false, csrf_token='', csrf_field_name='csrf_token', participation=none, show_bookmark=true, venue=none, back_url=none, schedule=none) %}
 {% set render_cta = (extras is none) if show_cta is none else show_cta %}
+{% set detail_href = '/activities/' ~ activity.id ~ ('?back=' ~ (back_url | urlencode) if back_url else '') %}
 {% set start_str = none %}
 {% if activity.start_at is not none and not (activity.schedule_postponed | default(false)) %}
   {% set start_str = (activity.start_at | vn_datetime) if activity.start_has_time else (activity.start_at | vn_date) %}
@@ -53,12 +43,12 @@
 {% set first_tag_val = first_tag.value if first_tag.value is defined else first_tag %}
 {% set gallery = gallery or namespace(recent=[]) %}
 <article class="activity-card{% if compact %} activity-card--catalog{% endif %}" data-activity-id="{{ activity.id }}">
-  <a href="/activities/{{ activity.id }}" class="activity-card__cover-link" aria-hidden="true" tabindex="-1">
+  <a href="{{ detail_href }}" class="activity-card__cover-link" aria-hidden="true" tabindex="-1">
     <span class="activity-card__cover">{{ activity_cover(activity, first_tag_val, cover_index, gallery) }}</span>
   </a>
   <div class="activity-card__body">
     <h3 class="activity-title">
-      <a href="/activities/{{ activity.id }}"><span class="activity-card__title-line clamp-2" title="{{ activity.title }}">{{ activity.title }}</span></a>
+      <a href="{{ detail_href }}"><span class="activity-card__title-line clamp-2" title="{{ activity.title }}">{{ activity.title }}</span></a>
     </h3>
     <div class="activity-card__top">
       <div class="activity-card__when">
@@ -66,6 +56,13 @@
         <span class="visually-hidden">Thời gian</span>
         {% if activity.schedule_postponed | default(false) %}
           {{ postponed_badge() }} Chưa có lịch mới
+        {% elif schedule and schedule.start_at and (schedule.session_note or schedule.is_general_multi) %}
+          <span class="activity-card__range">
+            <span class="activity-card__date">{{ schedule.start_at | vn_datetime(schedule.end_at, has_time=schedule.has_time) }}</span>
+            {% if schedule.session_note %}<span>{{ schedule.session_note }}</span>
+            {% elif schedule.is_next_session %}<span>Buổi tiếp theo{% if schedule.next_session_label %} · {{ schedule.next_session_label }}{% endif %} (Lịch chung)</span>
+            {% else %}<span>Lịch chung</span>{% endif %}
+          </span>
         {% elif start_str %}
           {% set start = start_str.split(' · ', 1) %}
           {% set end = (activity.end_at | vn_datetime).split(' · ', 1) if activity.end_at else [] %}

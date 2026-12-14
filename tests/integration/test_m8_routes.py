@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 
 import pytest
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from app.config import Settings
@@ -261,11 +262,13 @@ def test_tracker_flow_conflict_partial_and_xss(setup) -> None:
     page = client.get("/tracker")
     assert page.status_code == 200
     assert "<script>alert(1)</script>" not in page.text and "&lt;script&gt;" in page.text
-    assert 'value="planned"><span class="cq-line">Tham gia</span>' in page.text
-    assert 'value="withdrawn"><span class="cq-line">Không tham gia</span>' in page.text
+    assert 'value="planned"' in page.text and "Lên kế hoạch" in page.text
+    assert 'name="remove" value="true"' in page.text and "Bỏ theo dõi" in page.text
+    assert 'value="registered"' in page.text and "Tôi đã đăng ký" in page.text
+    assert "Mở trang đăng ký" not in page.text
     pid = page.text.split('id="p-')[1].split('"')[0]
     planned = client.post(f"/tracker/{pid}/transition", headers=HX, data={"to_status": "planned"})
-    assert planned.status_code == 200 and "Dự định tham gia" in planned.text
+    assert planned.status_code == 200 and "Đã lên kế hoạch" in planned.text
     early = client.post(f"/tracker/{pid}/transition", headers=HX, data={"to_status": "attended"})
     assert early.status_code == 409 and "sau khi buổi hoạt động bắt đầu" in early.text
     conflict = client.get(f"/partials/conflict/{act.id}")
@@ -325,11 +328,11 @@ def test_gallery_bookmark_is_reversible_or_shows_an_inline_conflict(setup) -> No
     assert f'id="p-{pid}"' in client.get("/tracker").text
     client.post(f"/tracker/{pid}/transition", headers=HX, data={"to_status": "planned"})
     assert client.post(path, headers=HX, data={"remove": "true"}).status_code == 409
-    assert "Dự định tham gia" in client.get("/tracker").text
+    assert "Đã lên kế hoạch" in client.get("/tracker").text
     current = client.post(path, headers=HX)
     assert 'name="expected_status" value="planned"' in current.text
     assert 'href="/tracker' not in current.text
-    assert 'class="cq-plan-details">' in client.get("/tracker").text
+    assert f'hx-get="/tracker/{pid}/panel' in client.get("/tracker").text
     for status in ("planned", "registered"):
         if status == "registered":
             for target in ("planned", "registered"):
@@ -370,3 +373,74 @@ def test_partials_render_error_state_instead_of_failing(setup) -> None:
     missing = "00000000-0000-4000-8000-00000000dead"
     r = client.get(f"/partials/conflict/{missing}")
     assert r.status_code == 200 and "Không tải được phần này" in r.text
+
+
+def test_tracker_direct_registration_and_return_to_saved(setup) -> None:
+    client, _, _ = setup
+    activity = register(
+        make_activity(
+            start_at=vn(2026, 11, 28, 9),
+            start_has_time=True,
+            roles_offered=["participant", "volunteer"],
+            registration_url="https://example.org/register",
+        )
+    )
+    client.post(f"/tracker/track/{activity.id}", headers=HX)
+    pid = client.get("/tracker").text.split('id="p-')[1].split('"')[0]
+    headers = {**HX, "HX-Target": f"tracker-options-{pid}"}
+    panel = client.get(f"/tracker/{pid}/panel", headers=headers)
+    html = BeautifulSoup(panel.text, "html.parser")
+    assert html.select_one('a[href="https://example.org/register"]')
+    for target in ("planned", "registered"):
+        button = html.select_one(f'button[value="{target}"]')
+        assert button is not None and button.find_parent("details") is None
+        assert button.find_parent("form").select_one('select[name="role"]')
+    assert "Đã lưu" in client.get("/tracker").text
+
+    result = client.post(
+        f"/tracker/{pid}/transition?variant=panel",
+        headers=headers,
+        data={"to_status": "registered", "role": "volunteer"},
+    )
+    assert result.status_code == 200
+    registered = BeautifulSoup(result.text, "html.parser")
+    assert registered.select_one('[data-participation-status="registered"]')
+    assert (
+        registered.select_one('button[value="interested"]').get_text(strip=True)
+        == "Rút khỏi kế hoạch"
+    )
+    assert registered.select_one('input[name="expected_status"][value="registered"]')
+    assert not registered.select_one('button[value="missed"]')
+    assert "liên hệ ban tổ chức" in result.text
+
+    result = client.post(
+        f"/tracker/{pid}/transition?variant=workspace", headers=HX, data={"to_status": "interested"}
+    )
+    assert result.status_code == 200 and "vẫn nằm trong mục Đã lưu" in result.text
+    assert f'id="p-{pid}"' in client.get("/tracker?tab=saved").text
+    assert 'value="volunteer" selected' in client.get(f"/tracker/{pid}/panel", headers=headers).text
+    assert (
+        client.post(
+            f"/tracker/track/{activity.id}?variant=tracker_list",
+            headers=HX,
+            data={"remove": "true", "expected_status": "registered"},
+        ).status_code
+        == 409
+    )
+    assert f'id="p-{pid}"' in client.get("/tracker").text
+
+
+def test_tracker_expired_form_does_not_block_self_report(setup) -> None:
+    client, _, _ = setup
+    act = register(
+        make_activity(
+            start_at=vn(2026, 11, 28, 9),
+            registration_url="https://example.org/register",
+            registration_deadline=vn(2026, 10, 20, 9),
+        )
+    )
+    client.post(f"/tracker/track/{act.id}", headers=HX)
+    pid = client.get("/tracker").text.split('id="p-')[1].split('"')[0]
+    page = client.get(f"/tracker/{pid}/panel")
+    assert "Mở trang đăng ký" not in page.text
+    assert "Tôi đã đăng ký" in page.text

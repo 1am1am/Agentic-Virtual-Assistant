@@ -26,32 +26,37 @@
         </article>
       {% endif %}
 
-      <section class="cq-personal-card cq-reg-overview" aria-label="Bảng nhóm tiêu chí và trần điểm">
-        <h2>Tiêu chí đánh giá</h2>
-        <ul class="cq-reg-overview-list">
-          {% for section in category_sections %}
-            <li>
-              <a href="#cat-{{ section.category.code }}" data-reg-overview="{{ section.category.code }}">
-                {{ short_category(section.category) }}
-                <strong>{{ "%g"|format(section.category.max_points) }} điểm</strong>
-              </a>
-            </li>
-          {% endfor %}
-        </ul>
-      </section>
+      <div class="cq-reg-top-grid">
+        <section class="cq-personal-card cq-reg-overview" aria-label="Bảng nhóm tiêu chí và trần điểm">
+          <h2>Tiêu chí đánh giá</h2>
+          <ul class="cq-reg-overview-list">
+            {% for section in category_sections %}
+              <li>
+                <a href="#cat-{{ section.category.code }}" data-reg-overview="{{ section.category.code }}">
+                  {{ short_category(section.category) }}
+                  <strong>{{ "%g"|format(section.category.max_points) }} điểm</strong>
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        </section>
+        <section class="cq-personal-card cq-reg-quick-search" aria-label="Tra cứu nhanh quy tắc điểm rèn luyện">
+          <h2>Tra cứu nhanh quy tắc</h2>
+          <p class="cq-muted">{{ active_regulation.name }} · {{ term_scope_label }}</p>
+          <div class="cq-reg-toolbar" role="region" aria-label="Lọc nhanh quy tắc điểm rèn luyện">
+            <select id="reg-category" aria-label="Lọc theo nhóm tiêu chí">
+              <option value="all">Tất cả nhóm tiêu chí</option>
+              {% for section in category_sections %}
+                <option value="{{ section.category.code }}">{{ short_category(section.category, plain=true) }}</option>
+              {% endfor %}
+            </select>
+            <input id="reg-search-input" type="search" placeholder="Tìm theo nội dung quy tắc" aria-label="Tìm nhanh quy tắc điểm rèn luyện">
+          </div>
+          <p id="reg-filter-status" class="cq-muted cq-reg-filter-status" role="status"></p>
+        </section>
+      </div>
       <details id="reg-rule-details" class="cq-reg-rules-section">
         <summary>Quy tắc tính điểm và căn cứ</summary>
-        <p>{{ active_regulation.name }} · {{ term_scope_label }}</p>
-        <div class="cq-panel cq-reg-toolbar" role="region" aria-label="Lọc nhanh quy tắc điểm rèn luyện">
-          <select id="reg-category" aria-label="Lọc theo nhóm tiêu chí">
-            <option value="all">Tất cả nhóm tiêu chí</option>
-            {% for section in category_sections %}
-              <option value="{{ section.category.code }}">{{ short_category(section.category, plain=true) }}</option>
-            {% endfor %}
-          </select>
-          <input id="reg-search-input" type="search" placeholder="Tìm theo nội dung quy tắc" aria-label="Tìm nhanh quy tắc điểm rèn luyện">
-        </div>
-        <p id="reg-filter-status" class="cq-muted cq-reg-filter-status" role="status"></p>
 
         <div class="cq-reg-groups">
           {% for section in category_sections %}
@@ -136,8 +141,16 @@
       }
     }
 
-    category.addEventListener('change', applyFilter);
-    if (searchInput) searchInput.addEventListener('input', applyFilter);
+    category.addEventListener('change', function () {
+      if (rules) rules.open = true;
+      applyFilter();
+    });
+    if (searchInput) {
+      searchInput.addEventListener('input', function () {
+        if (rules && searchInput.value.trim()) rules.open = true;
+        applyFilter();
+      });
+    }
 
     var rules = document.getElementById('reg-rule-details');
     document.querySelectorAll('[data-reg-overview]').forEach(function (link) {

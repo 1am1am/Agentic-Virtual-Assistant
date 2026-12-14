@@ -80,10 +80,17 @@ def event_details(activity: ActivityDTO, activity_url: str, *, end_assumed: bool
     return "\n".join(lines)
 
 
+def can_export_to_calendar(activity: ActivityDTO) -> bool:
+    """True only for published activities whose schedule is not postponed (#45, #52, #61)."""
+    return activity.status == ActivityStatus.PUBLISHED and not activity.schedule_postponed
+
+
 def google_calendar_link(
     activity: ActivityDTO, session: SessionDTO | None, activity_url: str
 ) -> str | None:
     """Build a pre-filled Google Calendar event creation URL, or ``None`` if start time is unknown."""
+    if not can_export_to_calendar(activity):
+        return None
     if session is not None:
         resolved = resolve_event_times(session.start_at, session.start_has_time, session.end_at)
     else:
@@ -103,7 +110,7 @@ def google_calendar_day_link(
     activity: ActivityDTO, session: SessionDTO | None, activity_url: str
 ) -> str | None:
     """Offer an all-day draft for a known local date with no announced start time."""
-    if activity.status == ActivityStatus.CANCELLED or activity.schedule_postponed:
+    if not can_export_to_calendar(activity):
         return None
     schedule = session if session is not None else activity
     if schedule.start_at is None or schedule.start_has_time:

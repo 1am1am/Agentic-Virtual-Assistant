@@ -492,6 +492,8 @@ async def post_confirm_page(
     for key in ("start_at", "end_at", "registration_deadline"):
         if key in form:
             form_dict[key] = form.get(key)
+        if f"{key}_time" in form:
+            form_dict[f"{key}_time"] = form.get(f"{key}_time")
 
     notice_action_raw = str(form.get("notice_action") or "").strip().lower()
     notice_target_raw = str(form.get("notice_target_activity_id") or "").strip()
@@ -532,8 +534,11 @@ async def post_confirm_page(
                     "summary",
                     "organizer",
                     "start_at",
+                    "start_at_time",
                     "end_at",
+                    "end_at_time",
                     "registration_deadline",
+                    "registration_deadline_time",
                     "location_text",
                     "campus_code",
                     "online_platform",
@@ -592,6 +597,10 @@ def get_submitter_edit_page(
         raise NotSubmitterError("Chỉ người đăng hoạt động mới có quyền chỉnh sửa.")
     if activity.status == ActivityStatus.PENDING_CONFIRMATION:
         return _redirect_or_hx(request, f"/confirm/{id}")
+    if activity.status == ActivityStatus.PENDING_REVIEW:
+        raise InvalidStateError(
+            "Hoạt động đang chờ quản trị viên duyệt nên không thể chỉnh sửa trực tiếp."
+        )
     if activity.status == ActivityStatus.CANCELLED:
         raise InvalidStateError("Hoạt động đã hủy không thể chỉnh sửa.")
     return render_template(
@@ -621,6 +630,10 @@ async def post_submitter_edit_page(
         raise NotSubmitterError("Chỉ người đăng hoạt động mới có quyền chỉnh sửa.")
     if activity.status == ActivityStatus.PENDING_CONFIRMATION:
         return _redirect_or_hx(request, f"/confirm/{id}")
+    if activity.status == ActivityStatus.PENDING_REVIEW:
+        raise InvalidStateError(
+            "Hoạt động đang chờ quản trị viên duyệt nên không thể chỉnh sửa trực tiếp."
+        )
     if activity.status == ActivityStatus.CANCELLED:
         raise InvalidStateError("Hoạt động đã hủy không thể chỉnh sửa.")
 
@@ -644,7 +657,9 @@ async def post_submitter_edit_page(
                 "raw_id": None,
                 "edit_action_url": f"/activities/{id}/edit",
                 "source_text": None,
-                "activity": activity,
+                "activity": _ingestion_service.preserve_activity_form_values(
+                    form_dict, existing=activity
+                ),
                 "field_errors": getattr(exc, "details", None) or {},
                 "error_message_vi": getattr(exc, "message_vi", str(exc)),
             },

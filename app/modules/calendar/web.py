@@ -399,36 +399,48 @@ def calendar_activity_modal(
         if selected_session is not None
         else (participation.selected_session_ids if participation else None)
     )
-    conflict = profile_service.check_conflict(
-        db, user.id, activity, selected_session_ids=selected_ids
+    is_publishable_schedule = (
+        activity.status == ActivityStatus.PUBLISHED and not activity.schedule_postponed
     )
+    if is_publishable_schedule:
+        conflict = profile_service.check_conflict(
+            db, user.id, activity, selected_session_ids=selected_ids
+        )
+        url = activity_url(activity.id)
+        link_session = selected_session or (
+            activity.sessions[0] if len(activity.sessions) == 1 else None
+        )
+        gcal_link = service.google_calendar_link(activity, link_session, url)
 
-    url = activity_url(activity.id)
-    link_session = selected_session or (
-        activity.sessions[0] if len(activity.sessions) == 1 else None
-    )
-    gcal_link = service.google_calendar_link(activity, link_session, url)
-
-    if selected_session is not None:
-        ics_url = f"/activities/{activity.id}/calendar.ics?session_id={selected_session.id}"
-        has_ics = (
-            links.resolve_event_times(
-                selected_session.start_at, selected_session.start_has_time, selected_session.end_at
+        if selected_session is not None:
+            ics_url = f"/activities/{activity.id}/calendar.ics?session_id={selected_session.id}"
+            has_ics = (
+                links.resolve_event_times(
+                    selected_session.start_at,
+                    selected_session.start_has_time,
+                    selected_session.end_at,
+                )
+                is not None
             )
-            is not None
-        )
-    elif activity.sessions:
-        ics_url = f"/activities/{activity.id}/calendar.ics"
-        has_ics = any(
-            links.resolve_event_times(s.start_at, s.start_has_time, s.end_at) is not None
-            for s in activity.sessions
-        )
+        elif activity.sessions:
+            ics_url = f"/activities/{activity.id}/calendar.ics"
+            has_ics = any(
+                links.resolve_event_times(s.start_at, s.start_has_time, s.end_at) is not None
+                for s in activity.sessions
+            )
+        else:
+            ics_url = f"/activities/{activity.id}/calendar.ics"
+            has_ics = (
+                links.resolve_event_times(
+                    activity.start_at, activity.start_has_time, activity.end_at
+                )
+                is not None
+            )
     else:
-        ics_url = f"/activities/{activity.id}/calendar.ics"
-        has_ics = (
-            links.resolve_event_times(activity.start_at, activity.start_has_time, activity.end_at)
-            is not None
-        )
+        conflict = None
+        gcal_link = None
+        ics_url = ""
+        has_ics = False
 
     primary_category_code = month_view.primary_drl_category(evaluation)
     primary_category_name: str | None = None
@@ -1050,11 +1062,12 @@ def add_to_calendar_partial(
     url = activity_url(activity.id)
 
     cancelled = activity.status == ActivityStatus.CANCELLED
+    exportable = links.can_export_to_calendar(activity)
     sync_label = service.get_activity_sync_label(db, user.id, activity.id)
     selected = set(participation.selected_session_ids)
     chosen: list[SessionDTO | None] = (
         []
-        if cancelled
+        if not exportable
         else [session for session in activity.sessions if not selected or session.id in selected]
         if activity.sessions
         else [None]
@@ -1118,6 +1131,10 @@ def download_activity_ics(
 ) -> Response:
     """GET /activities/{activity_id}/calendar.ics — tải tệp .ics cho hoạt động hoặc một buổi."""
     activity = catalog_service.get_activity(db, activity_id, viewer_user_id=user.id)
+    if not links.can_export_to_calendar(activity):
+        raise ValidationError(
+            "Hoạt động đã hủy, tạm hoãn hoặc chưa công bố nên không thể tải tệp lịch."
+        )
     target_sessions = []
     if session_id is not None:
         matched = [s for s in activity.sessions if s.id == session_id]

@@ -1,6 +1,28 @@
 {# Full activity edit form with highlighted uncertain fields | Owner: M9 | Conventions: docs/modules/Frontend_and_User_Interface.md #}
 {% from "components/field_source_label.html" import common_source, source_legend, source_mark %}
 
+{% macro schedule_fields(activity, key, field_id, error, hint, required=false) -%}
+  {% set timed = not required or not activity or activity.start_has_time %}
+  {% set value = (activity[key] | vn_input_datetime(timed)) if activity else '' %}
+  {% set clock = activity[key ~ '_time'] if activity and activity[key ~ '_time'] is defined else value[11:16] %}
+  {% set described = field_id ~ '-error' if error else field_id ~ '-hint' %}
+  <div class="cq-schedule-fields">
+    <label>Ngày{% if not required %} (nếu có){% endif %}
+      <input type="date" id="{{ field_id }}" name="{{ key }}" value="{{ value[:10] }}"
+             {% if required %}required{% endif %} {% if error %}aria-invalid="true"{% endif %} aria-describedby="{{ described }}">
+    </label>
+    <label>Giờ (nếu biết)
+      <input type="time" id="{{ field_id }}-time" name="{{ key }}_time" value="{{ clock }}"
+             {% if error %}aria-invalid="true"{% endif %} aria-describedby="{{ described }}">
+    </label>
+  </div>
+  {% if error %}
+    <small id="{{ field_id }}-error" class="field-error-text" role="alert">{{ error }}</small>
+  {% else %}
+    <small id="{{ field_id }}-hint" class="cq-schedule-hint">{{ hint }}</small>
+  {% endif %}
+{%- endmacro %}
+
 {% macro render_activity_form(activity, uncertain_map, field_errors, form_action, submit_label="Lưu và công bố", show_confirm_checkboxes=True) %}
 <form method="post" action="{{ form_action }}" class="activity-edit-form">
   <input type="hidden" name="{{ csrf_field_name|default('csrf_token') }}" value="{{ csrf_token|default('') }}">
@@ -113,18 +135,7 @@
         <span>{{ start_uncertain.message_vi }}</span>
       </div>
     {% endif %}
-    <input
-      type="text"
-      id="field-start-at"
-      aria-describedby="field-start-at-help"
-      name="start_at"
-      placeholder="YYYY-MM-DDTHH:MM"
-      value="{{ activity.start_at | vn_input_datetime(activity.start_has_time) if activity is defined and activity else '' }}"
-    >
-    <small id="field-start-at-help" class="cq-hint">Giờ Việt Nam, dạng 2026-12-01T08:00. Chưa rõ giờ thì chỉ nhập ngày 2026-12-01.</small>
-    {% if field_errors is defined and field_errors.get('start') %}
-      <small class="field-error-text">{{ field_errors.get('start') }}</small>
-    {% endif %}
+    {{ schedule_fields(activity, 'start_at', 'field-start-at', field_errors.get('start'), 'Chưa rõ giờ bắt đầu thì chỉ cần chọn ngày.', true) }}
     {% if show_confirm_checkboxes and start_uncertain %}
       <label class="confirm-checkbox-label">
         <input type="checkbox" name="confirmed_fields" value="start">
@@ -147,15 +158,7 @@
         <span>{{ end_uncertain.message_vi }}</span>
       </div>
     {% endif %}
-    <input
-      type="text"
-      id="field-end-at"
-      aria-describedby="field-end-at-help"
-      name="end_at"
-      placeholder="YYYY-MM-DDTHH:MM"
-      value="{{ activity.end_at | vn_input_datetime if activity is defined and activity else '' }}"
-    >
-    <small id="field-end-at-help" class="cq-hint">Giờ Việt Nam, dạng 2026-12-01T08:00. Chưa rõ giờ thì chỉ nhập ngày 2026-12-01.</small>
+    {{ schedule_fields(activity, 'end_at', 'field-end-at', field_errors.get('end'), 'Để trống nếu chưa biết ngày kết thúc. Nếu chỉ chọn ngày, hệ thống tính đến 23:59.', false) }}
     {% if show_confirm_checkboxes and end_uncertain %}
       <label class="confirm-checkbox-label">
         <input type="checkbox" name="confirmed_fields" value="end">
@@ -249,15 +252,7 @@
         <span>{{ reg_dl_uncertain.message_vi }}</span>
       </div>
     {% endif %}
-    <input
-      type="text"
-      id="field-registration-deadline"
-      aria-describedby="field-registration-deadline-help"
-      name="registration_deadline"
-      placeholder="YYYY-MM-DDTHH:MM"
-      value="{{ activity.registration_deadline | vn_input_datetime if activity is defined and activity else '' }}"
-    >
-    <small id="field-registration-deadline-help" class="cq-hint">Giờ Việt Nam, dạng 2026-12-01T08:00. Chưa rõ giờ thì chỉ nhập ngày 2026-12-01.</small>
+    {{ schedule_fields(activity, 'registration_deadline', 'field-registration-deadline', field_errors.get('registration_deadline'), 'Nếu chỉ chọn ngày, hạn đăng ký là 23:59 ngày đó.', false) }}
     {% if show_confirm_checkboxes and reg_dl_uncertain %}
       <label class="confirm-checkbox-label">
         <input type="checkbox" name="confirmed_fields" value="registration_deadline">

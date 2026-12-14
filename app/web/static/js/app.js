@@ -140,7 +140,7 @@
   });
 
   body.addEventListener("htmx:beforeSwap", ({ detail }) => {
-    if (detail.xhr.status < 400) return;
+    if (!detail.xhr || detail.xhr.status < 400) return;
     const track = trackRequests.get(detail.xhr);
     if (track && ![404, 409, 422].includes(detail.xhr.status)) {
       detail.shouldSwap = false;
@@ -171,7 +171,8 @@
   }
 
   body.addEventListener("htmx:afterSettle", event => {
-    const { xhr } = event.detail;
+    const xhr = event.detail?.xhr;
+    if (!xhr) return;
     if (trackRequests.has(xhr) && document.activeElement === body) {
       event.target.querySelector(".cq-track-selected, [data-track-form] button, [data-track-feedback][role=alert]")?.focus({ preventScroll: true });
     }
@@ -230,6 +231,17 @@
   const calendarOptions = document.querySelector(".cq-cal-enhanced-filters");
   if (calendarOptions && matchMedia("(max-width: 57.99rem)").matches) calendarOptions.open = false;
 
+  // Clicking the clock/calendar icon zone (right 48px) always opens the native picker via showPicker().
+  document.addEventListener("click", event => {
+    const input = event.target instanceof HTMLInputElement ? event.target : null;
+    if (!input || !["date", "time", "datetime-local"].includes(input.type)) return;
+    if (typeof input.showPicker !== "function") return;
+    const rect = input.getBoundingClientRect();
+    if (rect.right - event.clientX <= 48) {
+      try { input.showPicker(); } catch { /* ignore browsers blocking showPicker */ }
+    }
+  });
+
   // Dismiss the floating filter without losing the current query.
   const adminSearch = document.querySelector(".cq-admin-search");
   if (adminSearch) {
@@ -287,44 +299,52 @@
     window.addEventListener("hashchange", syncEditor);
   }
 
-  const tracker = document.querySelector(".tracker-page");
-  const trackerFilters = tracker?.querySelector("[data-tracker-filters]");
-  if (trackerFilters) {
-    const groups = new Map(Array.from(tracker.querySelectorAll("[data-tracker-group]"),
-      group => [group.dataset.trackerGroup, group]));
-    const statuses = {
-      active: new Set(["interested", "planned", "registered"]),
-      attended: new Set(["attended", "confirmed", "not_awarded"])
-    };
-    let filter = "all";
-
-    function renderTrackerGroups() {
-      let visible = 0;
-      for (const item of tracker.querySelectorAll("[data-participation-status]")) {
-        const group = groups.get(item.dataset.participationStatus);
-        if (group && item.parentElement !== group) group.append(item);
-      }
-      for (const [status, group] of groups) {
-        const count = group.querySelectorAll("[data-participation-status]").length;
-        group.querySelector("[data-tracker-count]").textContent = count;
-        group.hidden = !count || (filter !== "all" && !statuses[filter].has(status));
-        if (!group.hidden) visible += count;
-      }
-      tracker.querySelector("[data-tracker-empty]").hidden = visible > 0;
-    }
-
-    trackerFilters.hidden = false;
-    trackerFilters.addEventListener("click", event => {
-      const item = event.target.closest("[data-tracker-filter]");
-      if (!item) return;
-      filter = item.dataset.trackerFilter;
-      for (const button of trackerFilters.querySelectorAll("button")) {
-        button.setAttribute("aria-pressed", String(button === item));
-      }
-      renderTrackerGroups();
+  // Tracker cards are replaced by HTMX on filtering, paging and transitions.
+  // Use live elements after Back/Forward, and restore only the edited card.
+  {
+    const requests = new WeakMap();
+    body.addEventListener("htmx:beforeRequest", ({ detail }) => {
+      const card = detail.elt.closest("#tracker-workspace .cq-participation");
+      if (!card || !detail.elt.matches("form")) return;
+      requests.set(detail.xhr, {
+        id: card.id,
+        neighbor: card.nextElementSibling?.id || card.previousElementSibling?.id,
+        expanded: Boolean(card.querySelector(".cq-plan-details[open]")),
+      });
     });
-    tracker.addEventListener("htmx:afterSettle", event => {
-      if (event.detail.xhr.status < 400) renderTrackerGroups();
+
+    body.addEventListener("htmx:afterSettle", ({ detail }) => {
+      const ws = document.getElementById("tracker-workspace");
+      if (!ws) return;
+      if (detail.target?.matches(".cq-tr-options")) {
+        const card = detail.target.closest(".cq-participation");
+        const proof = card?.querySelector("[data-evidence-label]");
+        if (proof) proof.hidden = !detail.target.querySelector(".cq-tr-evidence-list");
+        const invalid = detail.target.querySelector("[aria-invalid='true']");
+        (invalid || detail.target.querySelector("[role='alert']"))?.focus();
+        return;
+      }
+      if (detail.target?.id !== "tracker-workspace") return;
+      const edit = requests.get(detail.xhr);
+      const current = edit && document.getElementById(edit.id);
+      const details = current?.querySelector(".cq-plan-details");
+      if (details && edit.expanded) details.open = true;
+      const tab = ws.querySelector("[aria-current='page']");
+      const first = ws.querySelector(".activity-title a");
+      const neighbor = edit?.neighbor && document.getElementById(edit.neighbor);
+      const focus = ws.querySelector("[role='alert']") ||
+        (edit && (details?.querySelector("summary") || neighbor?.querySelector(".activity-title a"))) ||
+        (detail.requestConfig?.elt?.closest(".cq-tr-pagination") && first) ||
+        tab || first || ws.querySelector("[tabindex='-1']");
+      focus?.focus();
+    });
+
+    body.addEventListener("keydown", event => {
+      if (event.key !== "Escape") return;
+      const details = event.target.closest("#tracker-workspace details[open]");
+      if (!details) return;
+      details.open = false;
+      details.querySelector("summary")?.focus();
     });
   }
 

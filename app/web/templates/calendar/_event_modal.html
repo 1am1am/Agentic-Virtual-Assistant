@@ -29,7 +29,9 @@
     <div>
       <dt>Thời gian</dt>
       <dd>
-        {% if selected_session %}
+        {% if activity.schedule_postponed %}
+          Tạm hoãn · Chưa có lịch mới
+        {% elif selected_session %}
           {% if selected_session.label %}<strong>{{ selected_session.label }}</strong> · {% endif %}
           {% if selected_session.start_at %}
             {{ selected_session.start_at | vn_datetime(selected_session.end_at, has_time=selected_session.start_has_time) }}
@@ -73,31 +75,37 @@
     {% endif %}
   </dl>
 
+  {% if conflict is not none and not activity.schedule_postponed %}
   <div class="cq-cal-modal__conflict">
     {{ conflict_badge(conflict) }}
   </div>
+  {% endif %}
 
   {% if activity.summary %}
     <p class="cq-cal-modal__summary">{{ activity.summary }}</p>
   {% endif %}
 
+  {% if not activity.schedule_postponed %}
   <div class="cq-cal-modal__track">
-    {% if activity.status == "cancelled" and not participation %}
-      <p class="cq-muted">Hoạt động đã hủy nên không thể theo dõi.</p>
+    {% if activity.status == "cancelled" %}
+      <p class="cq-muted">Hoạt động đã hủy nên không thể theo dõi hoặc tham gia.</p>
+    {% elif activity.status != "published" %}
+      <p class="cq-muted">Hoạt động chưa công bố nên chưa thể theo dõi.</p>
     {% else %}
       {% with activity_id=activity.id, error=none %}
         {% include "components/track_button.html" %}
       {% endwith %}
     {% endif %}
   </div>
+  {% endif %}
 </div>
 
 <div class="cq-cal-modal__actions">
-  <a href="/activities/{{ activity.id }}" role="button" class="outline">Xem chi tiết</a>
-  {% if gcal_link and activity.status != "cancelled" %}
+  <a href="/activities/{{ activity.id }}?back=/calendar" role="button" class="outline">Xem chi tiết</a>
+  {% if gcal_link and activity.status == "published" and not activity.schedule_postponed %}
     <a href="{{ gcal_link }}" role="button" class="outline" target="_blank" rel="noopener noreferrer nofollow">Thêm vào Google Calendar</a>
   {% endif %}
-  {% if has_ics and activity.status != "cancelled" %}
+  {% if has_ics and activity.status == "published" and not activity.schedule_postponed %}
     <a href="{{ ics_url }}" role="button" class="secondary outline">Tải .ics</a>
   {% endif %}
   <button type="button" class="secondary outline" data-modal-close>Đóng</button>

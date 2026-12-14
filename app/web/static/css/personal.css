@@ -416,7 +416,35 @@ dialog.cq-confirm-dialog p { margin: 0 0 var(--cq-s2); color: var(--cq-ink-2); f
 .cq-reg-back img { inline-size: 1rem; block-size: 1rem; transform: rotate(180deg); }
 .cq-reg-back:hover { background: var(--cq-mint); text-decoration: none; }
 
-.cq-reg-overview { max-inline-size: 40rem; }
+.cq-reg-top-grid {
+  display: grid;
+  gap: var(--cq-s5);
+  align-items: start;
+}
+@media (min-width: 56rem) {
+  .cq-reg-top-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
+.cq-reg-overview { max-inline-size: none; }
+.cq-reg-quick-search {
+  display: grid;
+  gap: var(--cq-s3);
+  padding: var(--cq-section-inset);
+  background: var(--cq-section-bg);
+  border-radius: .75rem;
+}
+.cq-reg-quick-search h2 { margin: 0; font-size: var(--cq-text-lg); }
+.cq-reg-quick-search > p { margin: 0; font-size: var(--cq-text-sm); line-height: 1.5; }
+.cq-reg-quick-search .cq-reg-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--cq-s3);
+  padding: 0;
+  position: static;
+  box-shadow: none;
+  background: transparent;
+}
 .cq-reg-overview-list {
   display: grid;
   margin: 0;
@@ -567,8 +595,8 @@ main.cq-calendar-final .cq-page-head p { color: var(--cq-muted); font-size: var(
 }
 
 .cq-cal-final-aside { display: grid; gap: var(--cq-s3); min-inline-size: 0; }
+.cq-cal-final-aside > .cq-personal-card { padding: var(--cq-s2) 0; }
 .cq-cal-final-aside > .cq-personal-card, .cq-cal-tools > .cq-personal-link {
-  padding: var(--cq-s2) 0;
   border: 0;
   border-radius: 0;
   box-shadow: none;
@@ -765,6 +793,36 @@ main.cq-calendar-final .cq-page-head p { color: var(--cq-muted); font-size: var(
 .cq-dashboard .cq-drl-table-details:is([open], :has(> summary:hover)) > summary { color: var(--cq-action); }
 .cq-drl-category-table [data-tier-col] { transition: background-color 220ms ease, color 220ms ease; }
 .cq-dashboard .cq-cat-toggle[hidden] { display: none; }
+.cq-tracker-hidden {
+  margin-block-start: var(--cq-s6);
+  padding: var(--cq-s4);
+  border: 1px solid var(--cq-rule);
+  border-radius: var(--cq-radius-card);
+  background: var(--cq-paper-2);
+}
+.cq-tracker-hidden h2 {
+  margin: 0 0 var(--cq-s2);
+  font-size: var(--cq-text-sm);
+  font-weight: 600;
+  color: var(--cq-muted);
+}
+.cq-tracker-hidden ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--cq-s2);
+}
+.cq-tracker-hidden li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--cq-s2);
+  font-size: var(--cq-text-sm);
+  color: var(--cq-ink-2);
+}
+.cq-tracker-hidden li small { color: var(--cq-muted); font-size: var(--cq-text-xs); }
 .cq-cat-toggle-chevron { transition: transform 260ms ease; }
 @media (prefers-reduced-motion: no-preference) {
   @supports (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
@@ -847,9 +905,15 @@ main.cq-calendar-final .cq-page-head p { color: var(--cq-muted); font-size: var(
 }
 .cq-cal-tools .cq-cal-enhanced-filters { padding-block-start: var(--cq-s3); border-top: 1px solid var(--cq-rule); }
 @media (min-width: 58rem) and (min-height: 40rem) {
-  .cq-cal-tools { position: sticky; top: calc(var(--cq-header-h) + var(--cq-s2)); z-index: 2; }
+  .cq-cal-final-aside {
+    position: sticky;
+    top: calc(var(--cq-header-h) + var(--cq-s2));
+    align-self: start;
+    max-block-size: calc(100dvh - var(--cq-header-h) - var(--cq-s4));
+    overflow-y: auto;
+  }
 }
-.cq-personal .cq-reg-overview, .cq-personal .cq-settings-panel {
+.cq-personal .cq-reg-overview, .cq-personal .cq-reg-quick-search, .cq-personal .cq-settings-panel {
   padding: var(--cq-section-inset);
   background: var(--cq-section-bg);
   border-radius: .75rem;
