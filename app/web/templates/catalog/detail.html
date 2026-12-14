@@ -157,18 +157,23 @@
       </div>
     </section>
     {% if safe_registration_url %}
-      {% if registration_closed|default(false) %}
+      {% if activity.schedule_postponed %}
+        <p class="cq-muted">Hoạt động đang tạm hoãn — tạm ẩn đăng ký mới cho đến khi có lịch mới.</p>
+      {% elif activity_ended|default(false) %}
+        <p class="cq-muted">Hoạt động đã kết thúc.</p>
+      {% elif registration_closed|default(false) %}
         <p class="cq-muted">Đã hết hạn đăng ký với ban tổ chức.</p>
       {% else %}
         <a class="cq-register-link" href="{{ safe_registration_url }}" role="button"
            target="_blank" rel="noopener noreferrer nofollow">Đăng ký với ban tổ chức</a>
       {% endif %}
     {% endif %}
+    {% set track_qs = ('?back=' ~ (back_url|urlencode)) if (back_url and back_url.startswith('/tracker')) else '' %}
     <section id="partial-slot-track-button" class="partial-slot" aria-label="Theo dõi hoạt động" aria-live="polite">
-      <div class="slot-loading" hx-get="/partials/track-button/{{ activity.id }}" hx-trigger="load"
+      <div class="slot-loading" hx-get="/partials/track-button/{{ activity.id }}{{ track_qs }}" hx-trigger="load"
            hx-swap="innerHTML" hx-target="#partial-slot-track-button">
         <p>Đang tải…</p>
-        <button type="button" class="secondary outline retry-button" hx-get="/partials/track-button/{{ activity.id }}"
+        <button type="button" class="secondary outline retry-button" hx-get="/partials/track-button/{{ activity.id }}{{ track_qs }}"
                 hx-target="#partial-slot-track-button" hx-swap="innerHTML">Thử lại</button>
       </div>
     </section>

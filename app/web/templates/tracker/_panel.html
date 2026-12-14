@@ -162,7 +162,8 @@
     </details>
   {% endif %}
 
-  {% if show_add_to_calendar and p.status in ("planned", "registered") and p.activity.status == "published" and not is_postponed and not item_ended and not sync_enabled|default(false) %}
+  {% set has_start_date = (p.activity.start_at is not none) or (sched and sched.start_at is not none) %}
+  {% if show_add_to_calendar and p.status in ("planned", "registered") and p.activity.status == "published" and not is_postponed and not item_ended and has_start_date and not sync_enabled|default(false) %}
     <details class="cq-tr-panel-section"{% if is_standalone %} open{% endif %} aria-labelledby="tr-panel-cal-{{ p.id }}">
       <summary id="tr-panel-cal-{{ p.id }}">Thêm lịch thủ công</summary>
       <div class="cq-tr-panel-content">

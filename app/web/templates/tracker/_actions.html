@@ -1,7 +1,9 @@
-{# A bookmark removes the card. Leaving a plan keeps it in Saved. #}
+{# A bookmark removes the card. Leaving a plan keeps it in the tracker list. #}
 {% set allowed = p.allowed_transitions %}
 {% set going = p.status in ("planned", "registered") %}
 {% set active = not is_cancelled and not is_postponed %}
+{% set ended_saved = p.status == "interested" and item_ended|default(false) %}
+{% set has_start_date = (p.activity.start_at is not none) or (sessions and (sessions | selectattr("start_at") | list)) %}
 {% set inline = needs_picker and not is_standalone|default(false) %}
 {% if allowed and (active or going or is_cancelled) %}
 <form class="cq-tr-action-form" method="post" action="/tracker/{{ p.id }}/transition{% if needs_picker or is_standalone|default(false) %}?variant=panel{% endif %}"
@@ -16,16 +18,22 @@
   {% if needs_picker %}{% include "tracker/_options.html" %}{% endif %}
   <div class="cq-tracker-primary-actions">
     {% if active %}
-      {% if "planned" in allowed %}
-        <button type="submit" name="to_status" value="planned"{% if p.status == "missed" %} class="secondary outline"{% endif %}>{{ "Lên kế hoạch lại" if p.status == "missed" else "Lên kế hoạch" }}</button>
-      {% endif %}
-      {% if "attended" in allowed %}
-        <button type="submit" name="to_status" value="attended">{{ "Sửa thành đã tham gia" if p.status == "missed" else "Tôi đã tham gia" }}</button>
-      {% elif "registered" in allowed %}
-        <button type="submit" name="to_status" value="registered"{% if p.status == "interested" %} class="secondary outline"{% endif %} title="Chỉ ghi nhận trên CampusQuest">Tôi đã đăng ký</button>
-      {% endif %}
-      {% if "missed" in allowed %}
-        <button type="submit" name="to_status" value="missed" class="secondary outline">{{ "Sửa thành vắng mặt" if p.status == "attended" else "Tôi vắng mặt" }}</button>
+      {% if ended_saved %}
+        {% if "attended" in allowed %}
+          <button type="submit" name="to_status" value="attended">Ghi nhận đã tham gia</button>
+        {% endif %}
+      {% else %}
+        {% if "planned" in allowed %}
+          <button type="submit" name="to_status" value="planned"{% if p.status == "missed" %} class="secondary outline"{% endif %}>{{ "Lên kế hoạch lại" if p.status == "missed" else "Lên kế hoạch" }}</button>
+        {% endif %}
+        {% if "attended" in allowed %}
+          <button type="submit" name="to_status" value="attended">{{ "Sửa thành đã tham gia" if p.status == "missed" else "Tôi đã tham gia" }}</button>
+        {% elif "registered" in allowed %}
+          <button type="submit" name="to_status" value="registered"{% if p.status == "interested" %} class="secondary outline"{% endif %} title="Chỉ ghi nhận trên CampusQuest">Tôi đã đăng ký</button>
+        {% endif %}
+        {% if "missed" in allowed %}
+          <button type="submit" name="to_status" value="missed" class="secondary outline">{{ "Sửa thành vắng mặt" if p.status == "attended" else "Tôi vắng mặt" }}</button>
+        {% endif %}
       {% endif %}
     {% endif %}
     {% if is_cancelled and "withdrawn" in allowed %}
@@ -34,8 +42,11 @@
       <button type="submit" name="to_status" value="interested" class="secondary outline" aria-describedby="leave-plan-{{ p.id }}">Rút khỏi kế hoạch</button>
     {% endif %}
   </div>
+  {% if going and active and not has_start_date %}
+    <small class="cq-tr-hint">Chưa có ngày diễn ra để ghi nhận tham gia.</small>
+  {% endif %}
   {% if going and "interested" in allowed and not is_cancelled %}
-    <small id="leave-plan-{{ p.id }}" class="cq-tr-hint">Rút kế hoạch vẫn giữ bài trong Đã lưu.{% if sync_enabled|default(false) %} Lịch đã đồng bộ sẽ được gỡ.{% endif %}{% if p.status == "registered" %} Muốn hủy đăng ký, hãy liên hệ ban tổ chức.{% endif %}</small>
+    <small id="leave-plan-{{ p.id }}" class="cq-tr-hint">Rút khỏi kế hoạch vẫn giữ hoạt động trong danh sách theo dõi.{% if sync_enabled|default(false) %} Lịch đã đồng bộ sẽ được gỡ.{% endif %}{% if p.status == "registered" %} Muốn hủy đăng ký, hãy liên hệ ban tổ chức.{% endif %}</small>
   {% endif %}
 </form>
 {% endif %}

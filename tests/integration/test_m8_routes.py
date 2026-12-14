@@ -416,7 +416,7 @@ def test_tracker_direct_registration_and_return_to_saved(setup) -> None:
     result = client.post(
         f"/tracker/{pid}/transition?variant=workspace", headers=HX, data={"to_status": "interested"}
     )
-    assert result.status_code == 200 and "vẫn nằm trong mục Đã lưu" in result.text
+    assert result.status_code == 200 and "Bạn vẫn theo dõi hoạt động này." in result.text
     assert f'id="p-{pid}"' in client.get("/tracker?tab=saved").text
     assert 'value="volunteer" selected' in client.get(f"/tracker/{pid}/panel", headers=headers).text
     assert (

@@ -790,7 +790,7 @@ def test_calendar_activity_modal_track_and_tracked_states(
     tracked_resp = client.get(f"/calendar/modal/activity/{act.id}")
     assert tracked_resp.status_code == 200
     assert "Đã đăng ký" in tracked_resp.text
-    assert f"/tracker#p-{part.id}" in tracked_resp.text
+    assert f"/tracker?focus={part.id}#p-{part.id}" in tracked_resp.text
 
     # Unknown session -> 404
     assert client.get(f"/calendar/modal/activity/{act.id}?session_id={uuid4()}").status_code == 404

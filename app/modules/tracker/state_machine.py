@@ -26,6 +26,7 @@ from uuid import UUID
 
 from app.contracts.activity import ActivityDTO
 from app.contracts.enums import ActivityStatus, ParticipationStatus
+from app.core import timeutil
 from app.core.errors import InvalidTransitionError
 from app.modules.tracker import timing
 
@@ -33,7 +34,7 @@ PS = ParticipationStatus
 
 TRANSITIONS: Mapping[ParticipationStatus, frozenset[ParticipationStatus]] = MappingProxyType(
     {
-        PS.INTERESTED: frozenset({PS.PLANNED, PS.REGISTERED, PS.WITHDRAWN}),
+        PS.INTERESTED: frozenset({PS.PLANNED, PS.REGISTERED, PS.ATTENDED, PS.WITHDRAWN}),
         PS.PLANNED: frozenset({PS.INTERESTED, PS.REGISTERED, PS.WITHDRAWN, PS.ATTENDED, PS.MISSED}),
         PS.REGISTERED: frozenset({PS.INTERESTED, PS.ATTENDED, PS.WITHDRAWN, PS.MISSED}),
         PS.ATTENDED: frozenset({PS.CONFIRMED, PS.NOT_AWARDED, PS.MISSED}),
@@ -106,6 +107,15 @@ def check_transition(
             f"Không thể chuyển từ “{STATUS_LABELS_VI[current]}” sang “{STATUS_LABELS_VI[target]}”."
         )
     cancelled = activity.status == ActivityStatus.CANCELLED
+    if current == PS.INTERESTED and target == PS.ATTENDED:
+        if cancelled or activity.schedule_postponed:
+            raise InvalidTransitionError(
+                "Hoạt động đang tạm hoãn hoặc đã hủy nên không thể ghi nhận tham gia."
+            )
+        if not timeutil.activity_is_ended(activity, now, selected_session_ids):
+            raise InvalidTransitionError(
+                "Hãy lên kế hoạch hoặc ghi nhận đăng ký trước khi hoạt động kết thúc."
+            )
     if (
         target == PS.MISSED
         and current == PS.PLANNED
@@ -124,6 +134,10 @@ def check_transition(
         )
     if target == PS.ATTENDED or (target == PS.MISSED and not cancelled):
         start = timing.attendance_start(activity, selected_session_ids)
+        # Disallow initial check-in when the activity has no start date at all (BUG 04);
+        # keep attended <-> missed corrections unlocked so prior records can always be fixed.
+        if start is None and current in (PS.INTERESTED, PS.PLANNED, PS.REGISTERED):
+            raise InvalidTransitionError("Chưa có ngày diễn ra để ghi nhận tham gia.")
         if start is not None and now < start:
             label = STATUS_LABELS_VI[target]
             raise InvalidTransitionError(

@@ -29,6 +29,7 @@ from app.core.timeutil import LOCAL_TZ
 from app.modules.profile.schedule import TimedRange, overall_range, overlaps, session_range
 
 MSG_UNKNOWN = "Chưa rõ thời gian nên chưa kiểm tra được trùng lịch"
+MSG_POSTPONED = "Chưa thể kiểm tra trùng lịch vì hoạt động đang tạm hoãn."
 MSG_NO_CONFLICT = "Không trùng lịch"
 MSG_END_ASSUMED = " Một số buổi chưa có giờ kết thúc nên tạm tính 2 giờ."
 NO_GOOGLE_SUFFIX = " (chưa có lịch Google)"
@@ -129,6 +130,14 @@ def detect_conflict(
     Lỗi: không có.
     Tác dụng: không có.
     """
+    if activity.schedule_postponed:
+        return ConflictResult(
+            status=ConflictStatus.UNKNOWN,
+            feasible_session_ids=[],
+            conflicting_session_ids=[],
+            conflicts_with=[],
+            message_vi=MSG_POSTPONED,
+        )
     options = _build_options(activity, selected_session_ids)
     timed = [o for o in options if o.ranges is not None]
     has_untimed = len(timed) < len(options)
