@@ -16,6 +16,12 @@
     {% if prioritize_drl %}<span>Ưu tiên ĐRL</span>{% endif %}
   </p>
   {% if suggestions.items %}
+    {% if suggestions.items[0].review_reason %}
+      <p>Chưa tìm thấy hoạt động phù hợp có đủ thông tin. Bạn có thể xem thêm những lựa chọn sau.</p>
+    {% endif %}
+    {% if prioritize_drl and not suggestions.items | selectattr("recommendation.useful_gain.max", "gt", 0) | list %}
+      <p>Chưa xác định được ĐRL hữu ích cho các hoạt động này.</p>
+    {% endif %}
     <p class="cq-assistant-source">{{ schedule_label }}</p>
     <ul class="cq-assistant-answer-list">
       {% for suggestion in suggestions.items %}
@@ -26,11 +32,8 @@
     <p>Chưa đủ dữ liệu để kiểm tra trùng lịch tuần này.</p>
     <p><a href="/profile#busy-slots">Cập nhật lịch bận</a> hoặc <a href="/calendar/settings">kết nối Google Calendar</a>.</p>
   {% else %}
-    {% if prioritize_drl %}
-      <p>Chưa tìm thấy hoạt động hợp lịch có ĐRL hữu ích trong khoảng này.</p>
-    {% else %}
-      <p>Chưa tìm thấy hoạt động phù hợp với lịch và điều kiện tham gia trong khoảng này.</p>
-    {% endif %}
+    <p>Chưa tìm thấy hoạt động phù hợp trong khoảng này. Các hoạt động bạn đã theo dõi hoặc ẩn không nằm trong gợi ý mới.</p>
+    <a href="/tracker">Xem hoạt động đã theo dõi</a>
     <a href="/recommendations">Xem thêm gợi ý</a>
   {% endif %}
   {% set next_window = "week" if window == "weekend" else "weekend" %}

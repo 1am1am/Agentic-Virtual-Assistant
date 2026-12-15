@@ -274,6 +274,7 @@ def quick_answer(
             limit=3,
             first_day=first_day,
             prioritize_drl=drl,
+            show_alternatives=True,
         )
         context["week_from"] = first_day
         context["week_to"] = sunday
