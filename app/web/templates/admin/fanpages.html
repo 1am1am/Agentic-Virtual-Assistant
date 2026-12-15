@@ -16,10 +16,6 @@
   </header>
 
   <section id="fanpages" class="cq-admin-fanpages" aria-labelledby="crawler-title">
-    <p>
-      Crawler đọc các fanpage này mỗi ngày một lần. Thay đổi có hiệu lực từ lần chạy tiếp theo.
-      Chỉ thêm trang công khai của Trường, Khoa, Đoàn – Hội và câu lạc bộ.
-    </p>
     {% if fanpage_saved_vi %}<p role="status" class="cq-admin-fanpages__ok">{{ fanpage_saved_vi }}</p>{% endif %}
     {% if fanpage_error_vi %}<p role="alert" class="cq-admin-fanpages__error">{{ fanpage_error_vi }}</p>{% endif %}
 
