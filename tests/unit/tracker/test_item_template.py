@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
+import pytest
+
 from app.core.templating import templates
+from app.modules.tracker.evidence import LINK_HINT_VI
 from app.web.filters import register_filters
 from tests.unit.calendar.conftest import make_activity, vn
 
@@ -75,6 +79,7 @@ def test_cancelled_activity_hides_duplicate_badge_and_evidence_forms() -> None:
     assert "/evidence" not in html_no_ev
 
     ev = SimpleNamespace(id=uuid4(), kind="note", value="Ảnh điểm danh cũ", size_bytes=None)
+    p.status = "attended"
     html_with_ev = templates.env.get_template("tracker/_panel.html").render(
         p=p,
         activity=None,
@@ -127,7 +132,7 @@ def test_postponed_missed_and_ended_hide_new_evidence_and_add_to_calendar() -> N
     assert "Minh chứng tham gia" not in html_postponed
     assert "Thêm lịch thủ công" not in html_postponed
 
-    # Missed: hides new evidence form, keeps existing evidence read-only
+    # Missed: hides evidence
     past_act = make_activity(
         status="published",
         start_at=vn(2026, 12, 10, 9, 0),
@@ -180,7 +185,7 @@ def test_postponed_missed_and_ended_hide_new_evidence_and_add_to_calendar() -> N
         now_utc=now_utc,
     )
     assert "Thêm lịch thủ công" not in html_ended
-    assert "Minh chứng tham gia" in html_ended
+    assert "Minh chứng tham gia" not in html_ended
     row_ended = templates.env.get_template("tracker/item.html").render(
         p=p_ended,
         activity=None,
@@ -191,6 +196,78 @@ def test_postponed_missed_and_ended_hide_new_evidence_and_add_to_calendar() -> N
         now_utc=now_utc,
     )
     assert 'data-activity-ended="true"' in row_ended
+
+
+def _render_evidence(template: str, part_status: str, items: bool = True, **activity_over) -> str:
+    register_filters(templates.env)
+    p = SimpleNamespace(
+        id=uuid4(),
+        status=part_status,
+        role="participant",
+        has_evidence=True,
+        activity=make_activity(**activity_over),
+        allowed_transitions=[],
+        selected_session_ids=[],
+        conflict=None,
+        note=None,
+    )
+    ev = SimpleNamespace(id=uuid4(), kind="note", value="Ảnh điểm danh cũ", size_bytes=None)
+    return templates.env.get_template(template).render(
+        p=p,
+        activity=None,
+        role_labels={},
+        show_add_to_calendar=False,
+        evidence_items=[ev] if items else [],
+        evidence_link_hint=LINK_HINT_VI,
+    )
+
+
+@pytest.mark.parametrize("status", ["interested", "planned", "registered", "missed", "withdrawn"])
+def test_evidence_section_hidden_before_attending(status) -> None:
+    html = _render_evidence("tracker/_panel.html", status)
+    assert "Minh chứng tham gia" not in html
+    assert "Ảnh điểm danh cũ" not in html
+    assert "/evidence" not in html
+
+
+def test_attended_shows_form_and_link_hint() -> None:
+    html = _render_evidence("tracker/_panel.html", "attended", items=False)
+    assert "Minh chứng tham gia" in html
+    assert "/evidence?variant=panel" in html
+    assert 'id="panel-ev-link-hint-' in html and "https://drive.google.com" in html
+
+
+@pytest.mark.parametrize(
+    "change", [{"status": "cancelled"}, {"status": "published", "schedule_postponed": True}]
+)
+def test_attended_inactive_activity_is_read_only(change) -> None:
+    html = _render_evidence("tracker/_panel.html", "attended", **change)
+    assert "Ảnh điểm danh cũ" in html
+    assert "nên chưa thêm được minh chứng" in html
+    assert "/evidence" not in html
+
+
+@pytest.mark.parametrize("status", ["confirmed", "not_awarded"])
+def test_scored_participation_views_evidence_read_only(status) -> None:
+    html = _render_evidence("tracker/_panel.html", status)
+    assert "Ảnh điểm danh cũ" in html and "/evidence" not in html
+    empty = _render_evidence("tracker/_panel.html", status, items=False)
+    assert "Minh chứng tham gia" not in empty
+
+
+@pytest.mark.parametrize(
+    ("status", "shown"),
+    [("planned", False), ("attended", True), ("confirmed", True), ("not_awarded", True)],
+)
+def test_evidence_label_follows_status(status, shown) -> None:
+    html = _render_evidence("tracker/item.html", status)
+    assert ("<small data-evidence-label>" in html) is shown
+    assert ("<small data-evidence-label hidden>" in html) is not shown
+
+
+def test_link_hint_css_rule_is_kept() -> None:
+    css = Path("app/web/static/css/m8.css").read_text(encoding="utf-8")
+    assert '.ev-manual:has(select[name="kind"]' in css and ".ev-link-hint" in css
 
 
 def test_is_participation_ended_respects_missing_end_and_selected_sessions() -> None:

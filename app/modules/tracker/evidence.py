@@ -7,6 +7,8 @@ Module doc: docs/modules/M08_Profile_Schedule_and_Tracker.md
 Evidence is personal data: it is only shown to its owner and never reaches the LLM (IO-57).
 "Evidence is a flag, not a status" (spec §6.6.9): saving evidence sets
 ``participations.has_evidence`` and never changes the participation status.
+New evidence is accepted only for an "attended" participation of an activity that is neither
+cancelled nor postponed (Plan 9); evidence saved earlier stays in the database.
 
 Files (spec §6.6.12): JPEG/PNG/WebP/PDF, at most ``EVIDENCE_MAX_BYTES``, type decided by the
 content (magic bytes, never by the client's name or header), stored under a random name in
@@ -26,12 +28,20 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.contracts.enums import EvidenceKind
+from app.contracts.activity import ActivityDTO
+from app.contracts.enums import ActivityStatus, EvidenceKind, ParticipationStatus
 from app.core.errors import NotFoundError, ValidationError
 from app.models.tracker import EVIDENCE_MAX_BYTES, Evidence, Participation
 
 MAX_NOTE_CHARS = 2000
 MAX_URL_CHARS = 2000
+NOT_ATTENDED_VI = "Bạn chỉ thêm được minh chứng khi đã đánh dấu “Đã tham gia” hoạt động này."
+ACTIVITY_INACTIVE_VI = "Hoạt động đã hủy hoặc tạm hoãn nên chưa thêm được minh chứng."
+LINK_HINT_VI = (
+    "Dán đường dẫn đầy đủ bắt đầu bằng https:// (hoặc http://), ví dụ "
+    "https://drive.google.com/file/d/…/view. Không có dấu cách, tối đa 2000 ký tự. "
+    "Nhớ mở quyền xem nếu là link Google Drive/Facebook."
+)
 UPLOAD_DEVELOPING_VI = (
     "Tính năng tải tệp minh chứng (ảnh/PDF) đang phát triển. "
     "Hiện bạn có thể lưu ghi chú hoặc đường dẫn tới minh chứng."
@@ -74,6 +84,26 @@ def upload_enabled() -> bool:
     return os.getenv("FEATURE_EVIDENCE_UPLOAD", "false").strip().lower() in {"1", "true", "yes"}
 
 
+def ensure_can_add(participation: Participation, activity: ActivityDTO | None) -> None:
+    """[pure] Chỉ cho thêm minh chứng khi đã tham gia và hoạt động không hủy/hoãn.
+
+    Đầu vào: participation, activity (của participation; None = không còn đọc được).
+    Đầu ra: None.
+    Cam kết: không đổi gì.
+    Lỗi: ValidationError(NOT_ATTENDED_VI) nếu status != attended;
+         ValidationError(ACTIVITY_INACTIVE_VI) nếu activity None, cancelled hoặc tạm hoãn.
+    Tác dụng: không có.
+    """
+    if participation.status != ParticipationStatus.ATTENDED:
+        raise ValidationError(NOT_ATTENDED_VI)
+    if (
+        activity is None
+        or activity.status == ActivityStatus.CANCELLED
+        or activity.schedule_postponed
+    ):
+        raise ValidationError(ACTIVITY_INACTIVE_VI)
+
+
 def clean_note(text: str) -> str:
     """[pure] Kiểm tra ghi chú minh chứng.
 
@@ -101,20 +131,27 @@ def clean_link(text: str) -> str:
 
     Đầu vào: text.
     Đầu ra: URL đã trim.
-    Cam kết: có scheme http(s) và tên miền; ≤ 2000 ký tự.
-    Lỗi: ValidationError(details={"text": ...}).
+    Cam kết: scheme http(s), tên miền có dấu chấm, không có khoảng trắng; ≤ 2000 ký tự.
+    Lỗi: ValidationError(details={"text": LINK_HINT_VI}).
     Tác dụng: không có.
 
     >>> clean_link("https://drive.google.com/x")
     'https://drive.google.com/x'
     """
     value = (text or "").strip()
-    parts = urlsplit(value)
-    if parts.scheme not in ("http", "https") or not parts.netloc or len(value) > MAX_URL_CHARS:
-        raise ValidationError(
-            "Đường dẫn minh chứng chưa hợp lệ.",
-            details={"text": "Cần một đường dẫn bắt đầu bằng https://"},
-        )
+    try:
+        parts = urlsplit(value)
+        host = parts.hostname or ""
+    except ValueError:  # e.g. an unclosed IPv6 bracket
+        parts, host = None, ""
+    if (
+        parts is None
+        or parts.scheme not in ("http", "https")
+        or "." not in host
+        or any(ch.isspace() for ch in value)
+        or len(value) > MAX_URL_CHARS
+    ):
+        raise ValidationError("Đường dẫn minh chứng chưa hợp lệ.", details={"text": LINK_HINT_VI})
     return value
 
 

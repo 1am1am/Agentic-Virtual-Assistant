@@ -46,7 +46,7 @@
     {% endif %}
     <div class="cq-tr-status">
       <span class="cq-tr-status-badge cq-tr-status--{{ p.status }}">{{ t_labels.get(p.status, p.status) }}</span>
-      <small data-evidence-label{% if not p.has_evidence %} hidden{% endif %}>Có minh chứng</small>
+      <small data-evidence-label{% if not (p.has_evidence and p.status in ("attended", "confirmed", "not_awarded")) %} hidden{% endif %}>Có minh chứng</small>
       {% if p.conflict and p.conflict.status in ("conflict", "partial") and not is_cancelled and not is_postponed %}
         <small>Trùng lịch{% if p.conflict.status == "partial" %} một phần{% endif %}</small>
       {% endif %}

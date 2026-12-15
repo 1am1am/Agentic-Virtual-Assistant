@@ -1,10 +1,13 @@
 """POST/GET evidence file routes: flag, multipart, owner-only download, headers, no LLM."""
 
+from uuid import UUID
+
 import pytest
 
 from app.modules.tracker import evidence
 from tests.integration.test_m8_routes import HX, setup  # noqa: F401
 from tests.m8_support import clock, env, make_activity, register  # noqa: F401
+from tests.unit.tracker.conftest import mark_attended
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
 
@@ -15,18 +18,20 @@ def enabled(tmp_path, monkeypatch):
     monkeypatch.setenv("EVIDENCE_STORAGE_DIR", str(tmp_path / "ev"))
 
 
-def _participation(client) -> str:
+def _participation(client, m8) -> str:
     act = register(make_activity())
     client.post(f"/tracker/track/{act.id}", headers=HX)
     page = client.get("/tracker").text
     pid = page.split('id="p-')[1].split('"')[0]
-    client.post(f"/tracker/{pid}/transition", headers=HX, data={"to_status": "planned"})
+    with m8.session() as db:
+        mark_attended(db, UUID(pid))
+        db.commit()
     return pid
 
 
 def test_upload_download_and_headers(setup, enabled, capture_gateway_payloads) -> None:  # noqa: F811
-    client, users, _ = setup
-    pid = _participation(client)
+    client, users, m8 = setup
+    pid = _participation(client, m8)
     resp = client.post(
         f"/tracker/{pid}/evidence/file", headers=HX, files={"file": ("x.png", PNG, "image/png")}
     )
@@ -44,8 +49,8 @@ def test_upload_download_and_headers(setup, enabled, capture_gateway_payloads) -
 
 
 def test_wrong_content_is_rejected_even_with_image_name(setup, enabled) -> None:  # noqa: F811
-    client, _, _ = setup
-    pid = _participation(client)
+    client, _, m8 = setup
+    pid = _participation(client, m8)
     resp = client.post(
         f"/tracker/{pid}/evidence/file",
         headers=HX,
@@ -56,8 +61,8 @@ def test_wrong_content_is_rejected_even_with_image_name(setup, enabled) -> None:
 
 def test_flag_off_shows_developing_and_rejects(setup, monkeypatch) -> None:  # noqa: F811
     monkeypatch.delenv("FEATURE_EVIDENCE_UPLOAD", raising=False)
-    client, _, _ = setup
-    pid = _participation(client)
+    client, _, m8 = setup
+    pid = _participation(client, m8)
     panel = client.get(f"/tracker/{pid}/panel", headers=HX).text
     assert "đang phát triển" in panel
     assert 'type="file"' not in panel
@@ -69,8 +74,8 @@ def test_flag_off_shows_developing_and_rejects(setup, monkeypatch) -> None:  # n
 
 
 def test_flag_on_shows_form_and_kind_file_hint(setup, enabled) -> None:  # noqa: F811
-    client, _, _ = setup
-    pid = _participation(client)
+    client, _, m8 = setup
+    pid = _participation(client, m8)
     page = client.get(f"/tracker/{pid}/panel", headers=HX).text
     assert 'type="file"' in page and '<option value="file"' not in page
     # One choice, two ways: type it in, or upload a file (2026-12-13).

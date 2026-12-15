@@ -13,9 +13,11 @@ from app.contracts.enums import (
 )
 from app.contracts.tracker import TransitionRequest
 from app.core.errors import InvalidTransitionError, NotFoundError, ValidationError
-from app.modules.tracker import service
+from app.models.tracker import Participation
+from app.modules.tracker import evidence, service
 from tests import m8_fakes as fakes
 from tests.m8_support import make_activity, make_session, queued_events, register, vn
+from tests.unit.tracker.conftest import mark_attended
 
 PS = ParticipationStatus
 NT = NotificationType
@@ -193,6 +195,7 @@ def test_planned_activity_becomes_busy_for_other_activities(env, db, clock) -> N
 def test_evidence_note_and_link(env, db, clock) -> None:
     user = env.user()
     p = service.track(db, user, blood_donation().id)
+    mark_attended(db, p.id)
     service.add_evidence_note(db, user, p.id, EvidenceKind.NOTE, "Đã nộp ảnh")
     service.add_evidence_note(db, user, p.id, EvidenceKind.LINK, "https://drive.example.com/x")
     with pytest.raises(ValidationError):
@@ -200,7 +203,72 @@ def test_evidence_note_and_link(env, db, clock) -> None:
     with pytest.raises(ValidationError):
         service.add_evidence_note(db, user, p.id, EvidenceKind.FILE, "x")
     refreshed = service.get_participation(db, user, p.id)
-    assert refreshed.has_evidence and refreshed.status == PS.INTERESTED
+    assert refreshed.has_evidence and refreshed.status == PS.ATTENDED
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        PS.INTERESTED,
+        PS.PLANNED,
+        PS.REGISTERED,
+        PS.MISSED,
+        PS.WITHDRAWN,
+        PS.CONFIRMED,
+        PS.NOT_AWARDED,
+    ],
+)
+def test_evidence_requires_attended(env, db, clock, status) -> None:
+    user = env.user()
+    p = service.track(db, user, blood_donation().id)
+    db.get(Participation, p.id).status = status.value
+    db.flush()
+    with pytest.raises(ValidationError) as err:
+        service.add_evidence_note(db, user, p.id, EvidenceKind.NOTE, "x")
+    assert err.value.message_vi == evidence.NOT_ATTENDED_VI
+    assert not service.get_participation(db, user, p.id).has_evidence
+
+
+@pytest.mark.parametrize("change", [{"status": "cancelled"}, {"schedule_postponed": True}])
+def test_evidence_blocked_when_activity_cancelled_or_postponed(env, db, clock, change) -> None:
+    user = env.user()
+    act = blood_donation()
+    p = service.track(db, user, act.id)
+    mark_attended(db, p.id)
+    register(act.model_copy(update=change))
+    with pytest.raises(ValidationError) as err:
+        service.add_evidence_note(db, user, p.id, EvidenceKind.NOTE, "x")
+    assert err.value.message_vi == evidence.ACTIVITY_INACTIVE_VI
+    assert not service.get_participation(db, user, p.id).has_evidence
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://drive.google.com/file/d/1AbC/view",
+        "https://www.facebook.com/photo/?fbid=123",
+        "http://ctsv.example.edu.vn/diem-danh/123",
+    ],
+)
+def test_clean_link_accepts(url) -> None:
+    assert evidence.clean_link(f"  {url} ") == url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "drive.google.com/file/d/1AbC",
+        "https://abc",
+        "https://drive.google.com/a b",
+        "javascript:alert(1)",
+        "https://[abc",
+        "https://drive.google.com/" + "a" * 2000,
+    ],
+)
+def test_clean_link_rejects(url) -> None:
+    with pytest.raises(ValidationError) as err:
+        evidence.clean_link(url)
+    assert err.value.details == {"text": evidence.LINK_HINT_VI}
 
 
 def test_list_tracker_user_ids_filters_by_status(env, db, clock) -> None:
