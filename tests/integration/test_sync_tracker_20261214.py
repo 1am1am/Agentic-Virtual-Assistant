@@ -171,7 +171,7 @@ def test_items_1_to_4_tracker_unbookmark_cards_filters_sort_and_pagination(
     panel = client.get(f"/tracker/{pid_ended}/panel")
     assert panel.status_code == 200
     assert "Hoạt động cần cập nhật đã qua" in panel.text
-    assert "Minh chứng tham gia" in panel.text
+    assert "Minh chứng tham gia" not in panel.text  # chưa "Đã tham gia" nên chưa có minh chứng
 
     # Item 1: Unbookmark last item on page 2 of upcoming -> removed immediately & clamps back to page 1!
     last_aid = created_ids[12]
