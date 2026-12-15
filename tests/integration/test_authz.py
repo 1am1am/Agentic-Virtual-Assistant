@@ -72,6 +72,7 @@ from app.main import create_app
 from app.models.catalog import Activity
 from app.models.ingestion import RawAnnouncement
 from app.models.platform import User
+from app.models.tracker import Participation
 from app.modules.notifications import service as notifications_service
 from app.modules.profile import service as profile_service
 from app.modules.tracker import service as tracker_service
@@ -167,6 +168,14 @@ def _participation(db: Session, owner_id: UUID) -> UUID:
     return tracker_service.track(db, owner_id, _published_activity(db)).id
 
 
+def _attended_participation(db: Session, owner_id: UUID) -> UUID:
+    """M8 tracker: evidence is only accepted for an "attended" participation (Plan 9)."""
+    pid = _participation(db, owner_id)
+    db.get(Participation, pid).status = "attended"
+    db.flush()
+    return pid
+
+
 def _raw_announcement(db: Session, owner_id: UUID) -> UUID:
     """M9 ingestion: a processed text announcement submitted by the owner."""
     row = RawAnnouncement(
@@ -218,7 +227,7 @@ AUTHZ_CASES: list[AuthzCase] = [
     ),
     AuthzCase(
         name="tracker-evidence",
-        setup=lambda db, owner_id: f"/tracker/{_participation(db, owner_id)}/evidence",
+        setup=lambda db, owner_id: f"/tracker/{_attended_participation(db, owner_id)}/evidence",
         method="POST",
         form={"kind": "note", "text": "Ghi chú minh chứng"},
         missing_path=f"/tracker/{uuid.uuid4()}/evidence",

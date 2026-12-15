@@ -43,7 +43,8 @@ def _sample_edit(
     location_text: str = "Hội trường I, 227 Nguyễn Văn Cừ",
     start_at: datetime | None = None,
 ) -> ActivityEdit:
-    start = start_at or datetime(2026, 12, 15, 1, 30, tzinfo=UTC)
+    # Relative to now: a fixed date makes the activity "already started" and hides it from /activities.
+    start = start_at or (datetime.now(UTC) + timedelta(days=10)).replace(second=0, microsecond=0)
     return ActivityEdit(
         title=title,
         summary="Buổi chia sẻ thực chiến về AI và ứng dụng cho sinh viên.",
@@ -64,7 +65,7 @@ def _sample_extraction(
     location_text: str = "Phòng I.23, 227 Nguyễn Văn Cừ",
     start_at: datetime | None = None,
 ) -> NormalizedActivity:
-    start = start_at or datetime(2026, 12, 18, 2, 0, tzinfo=UTC)
+    start = start_at or (datetime.now(UTC) + timedelta(days=13)).replace(second=0, microsecond=0)
     return NormalizedActivity(
         title=title,
         summary=summary,

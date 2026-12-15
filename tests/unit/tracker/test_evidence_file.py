@@ -10,6 +10,7 @@ from app.core.errors import NotFoundError, ValidationError
 from app.models.tracker import EVIDENCE_MAX_BYTES, Evidence
 from app.modules.tracker import evidence, service
 from tests.m8_support import make_activity, register
+from tests.unit.tracker.conftest import mark_attended
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
 JPG = b"\xff\xd8\xff\xe0" + b"0" * 32
@@ -27,6 +28,7 @@ def store(tmp_path, monkeypatch):
 def _tracked(env, db):
     user = env.user()
     p = service.track(db, user, register(make_activity()).id)
+    mark_attended(db, p.id)
     return user, p
 
 
@@ -54,11 +56,32 @@ def test_flag_off_saves_nothing(env, db, monkeypatch, tmp_path) -> None:
     assert not service.get_participation(db, user, p.id).has_evidence
 
 
+def test_file_requires_attended(env, db, store) -> None:
+    user = env.user()
+    p = service.track(db, user, register(make_activity()).id)
+    with pytest.raises(ValidationError) as err:
+        service.add_evidence_file(db, user, p.id, PNG)
+    assert err.value.message_vi == evidence.NOT_ATTENDED_VI
+    assert not store.exists()
+
+
+def test_file_blocked_when_activity_cancelled(env, db, store) -> None:
+    user = env.user()
+    act = register(make_activity())
+    p = service.track(db, user, act.id)
+    mark_attended(db, p.id)
+    register(act.model_copy(update={"status": "cancelled"}))
+    with pytest.raises(ValidationError) as err:
+        service.add_evidence_file(db, user, p.id, PNG)
+    assert err.value.message_vi == evidence.ACTIVITY_INACTIVE_VI
+    assert not store.exists()
+
+
 def test_save_and_open_roundtrip(env, db, store) -> None:
     user, p = _tracked(env, db)
     service.add_evidence_file(db, user, p.id, PNG)
     assert service.get_participation(db, user, p.id).has_evidence
-    assert service.get_participation(db, user, p.id).status == PS.INTERESTED
+    assert service.get_participation(db, user, p.id).status == PS.ATTENDED
     (item,) = evidence.list_evidence(db, user, p.id)
     assert item.kind == "file" and item.mime_type == "image/png" and item.size_bytes == len(PNG)
     path, mime = evidence.open_file(db, user, item.id)

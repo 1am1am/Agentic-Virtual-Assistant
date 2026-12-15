@@ -174,8 +174,10 @@
     </details>
   {% endif %}
 
-  {% set can_add_evidence = (not is_cancelled) and (not is_postponed) and (p.status in ("planned", "registered", "attended", "confirmed", "not_awarded")) %}
-  {% if can_add_evidence or evidence_items %}
+  {# Thêm mới: chỉ Đã tham gia + hoạt động không hủy/hoãn. Xem: Đã tham gia, Đã ghi điểm, Không được cộng điểm. #}
+  {% set can_add_evidence = p.status == "attended" and not is_cancelled and not is_postponed %}
+  {% set can_view_evidence = p.status in ("attended", "confirmed", "not_awarded") %}
+  {% if can_view_evidence and (p.status == "attended" or evidence_items) %}
     <details class="cq-tr-panel-section"{% if is_standalone or evidence_items or (error and err_sec == "evidence") %} open{% endif %} aria-labelledby="tr-panel-ev-{{ p.id }}">
       <summary id="tr-panel-ev-{{ p.id }}">Minh chứng tham gia</summary>
       <div class="cq-tr-panel-content">
@@ -196,6 +198,9 @@
               </li>
             {% endfor %}
           </ul>
+        {% endif %}
+        {% if p.status == "attended" and (is_cancelled or is_postponed) %}
+          <p class="cq-hint">Hoạt động đã {{ "hủy" if is_cancelled else "tạm hoãn" }} nên chưa thêm được minh chứng.</p>
         {% endif %}
         {% if can_add_evidence %}
           {% set ev_mode = evidence_mode|default('manual') %}
@@ -221,7 +226,8 @@
               {% endif %}
             </select>
             <label for="panel-ev-text-{{ p.id }}">Nội dung</label>
-            <input id="panel-ev-text-{{ p.id }}" name="text" value="{{ evidence_text|default('') }}" maxlength="2000"{% if error and err_sec == "evidence" %} aria-invalid="true"{% endif %}>
+            <input id="panel-ev-text-{{ p.id }}" name="text" value="{{ evidence_text|default('') }}" maxlength="2000" aria-describedby="panel-ev-link-hint-{{ p.id }}"{% if error and err_sec == "evidence" %} aria-invalid="true"{% endif %}>
+            <small id="panel-ev-link-hint-{{ p.id }}" class="cq-hint ev-link-hint">{{ evidence_link_hint }}</small>
             <button type="submit">Lưu minh chứng</button>
           </form>
           {% if upload_enabled %}
