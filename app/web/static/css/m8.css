@@ -224,6 +224,10 @@ details:has(.ev-mode input[value="file"]:checked) .ev-manual,
 .cq-tr-panel-section:has(.ev-mode input[value="manual"]:checked) .ev-file,
 .cq-tr-panel-section:has(.ev-mode input[value="file"]:checked) .ev-manual { display: none; }
 
+/* The link guidance shows only while "Đường dẫn" is chosen. A browser without :has() skips this
+   rule, so the guidance is then always visible. */
+.ev-manual:has(select[name="kind"] option[value="link"]:not(:checked)) .ev-link-hint { display: none; }
+
 /* Tracker gallery and inline actions */
 .cq-tr-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cq-s4); }
 .cq-tr-live-notice {

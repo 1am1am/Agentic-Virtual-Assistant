@@ -218,7 +218,7 @@ def test_week_sunday_boundary_sessions_and_limit(
             _activity(db, f"Lựa chọn {n}", _at(13, 11 + n))
     assert (
         len(BeautifulSoup(student.get(WEEK).text, "html.parser").select(".cq-assistant-suggestion"))
-        == 3
+        == 2
     )
 
 
@@ -370,6 +370,59 @@ def test_quick_changes_use_delivery_window_and_do_not_read_messages(
         )
 
 
+def test_changes_highlight_dates_without_replaying_the_notification(
+    onboard: Callable[[str], TestClient],
+    session_factory: sessionmaker[Session],
+) -> None:
+    student = onboard(A)
+    with session_factory.begin() as db:
+        owner = _uid(db, A)
+        activity = _activity(db, "Thử thách sống khỏe", _at(10))
+        _plan(db, owner, activity)
+        activity_id = activity.id
+        changes = [
+            {"field": "title", "old": "Tên cũ", "new": activity.title},
+            {"field": "summary", "old": "Mô tả rất dài " * 60, "new": "Nội dung mới"},
+            {"field": "roles_offered", "old": ["competitor"], "new": ["participant"]},
+            {"field": "required_evidence", "old": None, "new": "https://example.test/proof"},
+            {"field": "end", "old": "2026-12-30T16:59:00Z", "new": "2026-12-31T16:59:00Z"},
+            {
+                "field": "start",
+                "old": None,
+                "new": {
+                    "start_at": "2026-12-09T17:00:00Z",
+                    "start_has_time": False,
+                },
+            },
+            {"field": "registration_deadline", "old": "2026-12-08T08:00:00", "new": None},
+        ]
+        db.add(
+            _notification(
+                owner,
+                activity_id,
+                f"Hoạt động đã thay đổi: {activity.title}",
+                timeutil.now(),
+                payload={"changes": changes},
+                message_vi="Bản đầy đủ " * 50,
+            )
+        )
+    for headers in ({}, HX):
+        result = student.get(CHANGES, headers=headers)
+        assert result.status_code == 200
+        card = BeautifulSoup(result.text, "html.parser").select_one(".cq-assistant-answer-list li")
+        assert card.h4.text == "Thử thách sống khỏe"
+        assert card.find("s").text == "30/12/2026 · 23:59"
+        assert [value.text for value in card.select("p strong")] == [
+            "10/12/2026",
+            "31/12/2026 · 23:59",
+        ]
+        assert all("08:00" not in line.text for line in card.select("p"))
+        assert "hạn đăng ký" in card.text and "minh chứng" in card.text
+        assert card.a["href"] == f"/tracker/review/{activity_id}"
+        for raw in ("Bản đầy đủ", "Mô tả", "participant", "Tên cũ", "example.test"):
+            assert raw not in str(card)
+
+
 def test_review_rechecks_and_rejects_stale_or_foreign_confirmation(
     onboard: Callable[[str], TestClient],
     csrf_for: Callable[[TestClient], str],
@@ -458,6 +511,7 @@ def test_review_rechecks_and_rejects_stale_or_foreign_confirmation(
         changed = db.get(Activity, activity_id)
         changed.schedule_postponed = True
     assert "Chưa có lịch mới" in a.get(path).text
+    assert "Tạm hoãn, chưa có lịch mới" in a.get(CHANGES, headers=HX).text
     with session_factory.begin() as db:
         changed = db.get(Activity, activity_id)
         changed.status = "cancelled"
@@ -472,6 +526,7 @@ def test_review_rechecks_and_rejects_stale_or_foreign_confirmation(
             ),
         )
     assert "Hoạt động đã hủy" in a.get(path).text
+    assert "Đã hủy" in a.get(CHANGES, headers=HX).text
     assert "Xác nhận đổi buổi" not in a.get(path).text
     assert path in a.get("/notifications").text
     with session_factory.begin() as db:
@@ -646,7 +701,8 @@ def test_assistant_followups_refine_and_restore_the_active_filters(
     drl = BeautifulSoup(weekend.text, "html.parser").find("a", string="Ưu tiên ĐRL")["href"]
     prioritized = a.get(drl)
     assert prioritized.status_code == 200 and "<html" in prioritized.text
-    assert "Chưa tìm thấy hoạt động hợp lịch có ĐRL hữu ích" in prioritized.text
+    assert "Workshop thứ Bảy" in prioritized.text and "Workshop thứ Ba" not in prioritized.text
+    assert "Chưa xác định được ĐRL hữu ích" in prioritized.text
     assert "Ưu tiên ĐRL" in prioritized.text
     reset = BeautifulSoup(prioritized.text, "html.parser").find("a", string="Bỏ ưu tiên ĐRL")[
         "href"
@@ -654,3 +710,70 @@ def test_assistant_followups_refine_and_restore_the_active_filters(
     assert "window=weekend" in reset
     assert "Workshop thứ Bảy" in a.get(reset).text
     assert a.get(f"{WEEK}?window=bad", headers=HX).status_code == 422
+
+
+def test_week_distinguishes_uncertain_options_from_verified_matches(
+    onboard: Callable[[str], TestClient],
+    csrf_for: Callable[[TestClient], str],
+    session_factory: sessionmaker[Session],
+) -> None:
+    student = onboard(A)
+    _busy(student, csrf_for, 12, 15)
+    with session_factory.begin() as db:
+        _activity(db, "Cuộc thi dài ngày", _at(2, 0), start_has_time=False, end_at=_at(15, 0))
+        _activity(db, "Kết thúc trước cuối tuần", _at(2, 0), start_has_time=False, end_at=_at(10))
+        _activity(db, "Chỉ ghi ngày", _at(13, 0), start_has_time=False, end_at=None)
+        _activity(db, "Workshop chi hội", _at(12), eligibility={"other_conditions": "Hội viên"})
+        _activity(db, "Trùng giờ học", _at(12, 15), eligibility={"other_conditions": "Hội viên"})
+        _activity(
+            db,
+            "Sai khoa",
+            _at(12, 0),
+            start_has_time=False,
+            eligibility={"faculty_codes": ["other"]},
+        )
+        _activity(db, "Quá hạn", _at(12), registration_deadline=_at(6))
+        _activity(db, "Đã hủy", _at(13), status="cancelled")
+    response = student.get(f"{WEEK}?window=weekend&drl=true", headers=HX)
+    assert response.status_code == 200
+    text = response.text
+    assert "Chưa rõ giờ" in text and "Cần kiểm tra điều kiện tham gia" in text
+    cards = BeautifulSoup(text, "html.parser").select(".cq-assistant-suggestion h4")
+    assert len(cards) == 2 and cards[0].text == "Workshop chi hội"
+    assert cards[1].text in {"Cuộc thi dài ngày", "Chỉ ghi ngày"}
+    assert "Chưa phát hiện trùng lịch" not in text and "00:00" not in text
+    for excluded in ("Kết thúc trước cuối tuần", "Sai khoa", "Quá hạn", "Đã hủy", "Trùng giờ học"):
+        assert excluded not in text
+    today = student.get("/assistant/today", headers=HX).text
+    assert "Workshop chi hội" not in today and "Cuộc thi dài ngày" not in today
+    with session_factory.begin() as db:
+        _activity(db, "Buổi hợp lịch", _at(12, 10))
+    matched = student.get(f"{WEEK}?window=weekend&drl=true", headers=HX).text
+    assert "Buổi hợp lịch" in matched and "Chưa phát hiện trùng lịch" in matched
+    assert "Workshop chi hội" not in matched and "Cuộc thi dài ngày" not in matched
+
+
+def test_home_registered_ongoing_plan_until_end(
+    onboard: Callable[[str], TestClient],
+    freeze_now: Callable[..., datetime],
+    session_factory: sessionmaker[Session],
+) -> None:
+    student = onboard(A)
+    with session_factory.begin() as db:
+        activity = _activity(
+            db, "Kế hoạch dài ngày", _at(8, 0), start_has_time=False, end_at=_at(12)
+        )
+        user = _uid(db, A)
+        pid = _plan(db, user, activity)
+        tracker.transition(
+            db, user, pid, TransitionRequest(to_status=ParticipationStatus.REGISTERED)
+        )
+    freeze_now("2026-12-10T08:00:00+07:00")
+    card = BeautifulSoup(student.get("/").text, "html.parser").select_one(".cq-discovery-upcoming")
+    assert (
+        "Đang diễn ra" in card.text
+        and "Đã đăng ký" in card.text
+        and "Kế hoạch dài ngày" in card.text
+    )
+    freeze_now("2026-12-12T09:00:00+07:00")
+    assert "Bạn chưa có kế hoạch sắp tới" in student.get("/").text

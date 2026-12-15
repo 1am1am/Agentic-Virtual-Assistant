@@ -21,6 +21,8 @@
           <img src="/static/icons/discovery/calendar.svg" width="16" height="16" alt="">
           {% if next_plan.activity.schedule_postponed %}
             <span>Tạm hoãn · Chưa có lịch mới</span>
+          {% elif next_plan.ongoing_until %}
+            <span>Đang diễn ra đến {{ next_plan.ongoing_until | vn_datetime(has_time=next_plan.start_has_time) }}</span>
           {% elif next_plan.start_at %}
             <span>{{ next_plan.start_at | vn_datetime(has_time=next_plan.start_has_time) }}{% if not next_plan.start_has_time %} · Chưa rõ giờ{% endif %}</span>
           {% else %}

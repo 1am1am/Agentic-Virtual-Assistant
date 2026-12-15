@@ -271,9 +271,10 @@ def quick_answer(
             user.id,
             now,
             sunday,
-            limit=3,
+            limit=2,
             first_day=first_day,
             prioritize_drl=drl,
+            show_alternatives=True,
         )
         context["week_from"] = first_day
         context["week_to"] = sunday
@@ -299,8 +300,17 @@ def quick_answer(
     elif question == "recent-changes":
         plans = tracker_service.list_participations(db, user.id, statuses=assistant.PLAN_STATUSES)
         changes = _recent_changes(db, user.id, now, plans)
+        activities = {plan.activity.id: plan.activity for plan in plans}
         context["changes"] = [
-            (entry, notifications_service.plan_review_link(entry.notification)) for entry in changes
+            (
+                assistant.plan_change(
+                    activities[entry.notification.activity_id], entry.notification
+                ),
+                entry,
+                notifications_service.plan_review_link(entry.notification),
+            )
+            for entry in changes
+            if entry.notification.activity_id in activities
         ]
 
     return templates.TemplateResponse(

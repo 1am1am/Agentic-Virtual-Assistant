@@ -89,6 +89,17 @@ def _own_row(
     return row
 
 
+def _evidence_row(db: Session, user_id: UUID, participation_id: UUID) -> Participation:
+    """Own row that may receive new evidence (ownership first, so strangers still get 404)."""
+    row = _own_row(db, user_id, participation_id)
+    try:
+        activity = integrations.get_activity(db, row.activity_id, viewer_user_id=user_id)
+    except NotFoundError:
+        activity = None
+    evidence.ensure_can_add(row, activity)
+    return row
+
+
 def _snapshot(
     row: Participation, official_points: list[OfficialPoints] | None = None
 ) -> ParticipationSnapshot:
@@ -692,11 +703,13 @@ def add_evidence_note(
 
     Đầu vào: db, user_id, participation_id, kind ("note" | "link"), text.
     Đầu ra: None.
-    Cam kết: chỉ chủ sở hữu; has_evidence = True; trạng thái không đổi (minh chứng là cờ).
-    Lỗi: NotFoundError; ValidationError (nội dung sai, kind="file" → "đang phát triển").
+    Cam kết: chỉ chủ sở hữu; chỉ khi Đã tham gia và hoạt động không hủy/hoãn;
+             has_evidence = True; trạng thái không đổi (minh chứng là cờ).
+    Lỗi: NotFoundError; ValidationError (chưa tham gia, hoạt động hủy/hoãn, nội dung sai,
+         kind="file" → "đang phát triển").
     Tác dụng: INSERT evidence (flush).
     """
-    row = _own_row(db, user_id, participation_id)
+    row = _evidence_row(db, user_id, participation_id)
     evidence.save_note_or_link(db, row, user_id, EvidenceKind(kind), text)
 
 
@@ -705,12 +718,13 @@ def add_evidence_file(db: Session, user_id: UUID, participation_id: UUID, data: 
 
     Đầu vào: db, user_id, participation_id, data (bytes tệp).
     Đầu ra: None.
-    Cam kết: chỉ chủ sở hữu; loại tệp theo nội dung; has_evidence = True; trạng thái không đổi;
-             tệp không bao giờ gửi cho LLM.
-    Lỗi: NotFoundError; ValidationError (cờ tắt, tệp trống/quá lớn/sai loại, quá 5 tệp).
+    Cam kết: chỉ chủ sở hữu; chỉ khi Đã tham gia và hoạt động không hủy/hoãn; loại tệp theo
+             nội dung; has_evidence = True; trạng thái không đổi; tệp không bao giờ gửi cho LLM.
+    Lỗi: NotFoundError; ValidationError (chưa tham gia, hoạt động hủy/hoãn, cờ tắt,
+         tệp trống/quá lớn/sai loại, quá 5 tệp).
     Tác dụng: ghi tệp, INSERT evidence (flush).
     """
-    row = _own_row(db, user_id, participation_id)
+    row = _evidence_row(db, user_id, participation_id)
     evidence.save_file(db, row, user_id, data)
 
 

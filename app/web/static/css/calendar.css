@@ -153,7 +153,16 @@ main.cq-calendar-final > .cq-cal-page-head:first-child { margin: 0; }
   font-variant-numeric: tabular-nums;
   color: inherit;
 }
-.cq-cal-cell.is-past .cq-cal-day-choice:not([aria-pressed="true"]) .cq-cal-day-num { color: var(--cq-muted); }
+.cq-cal-cell.is-past {
+  background: color-mix(in srgb, var(--cq-rule) 30%, var(--cq-surface));
+}
+.cq-cal-cell.is-past .cq-cal-day-choice[aria-pressed="false"] .cq-cal-day-num,
+.cq-cal-cell.is-past button.cq-cal-more:not(:hover, :focus-visible) {
+  color: var(--cq-muted);
+  font-weight: 400;
+}
+.cq-cal-cell.is-past .cq-cal-date-dot { background: var(--cq-gray); }
+.cq-cal-cell .cq-cal-day-choice[aria-pressed="true"] .cq-cal-date-dot { background: currentColor; }
 .cq-cal-today-tag {
   padding: 0 var(--cq-s1);
   border-radius: var(--cq-radius-pill);
@@ -164,9 +173,24 @@ main.cq-calendar-final > .cq-cal-page-head:first-child { margin: 0; }
 }
 
 /* --- pills & truncation ------------------------------------------------------------------------ */
-.cq-cal-cell.is-past .cq-cal-pill,
-.cq-cal-span-bar.is-past {
-  --cq-cal-event-bg: color-mix(in srgb, var(--cq-pill-bg, var(--cq-surface)) 35%, var(--cq-neutral-bg));
+.cq-cal-cell.is-past .cq-cal-pill:not(:hover, :focus-visible),
+.cq-cal-span-bar.is-past:not(:hover, :focus-visible) {
+  --cq-cal-event-bg: color-mix(in srgb, var(--cq-rule) 60%, var(--cq-surface));
+  --cq-pill-ink: var(--cq-muted);
+  --cq-pill-edge: var(--cq-gray);
+}
+
+/* A single link can span today. Desaturate only the part over earlier cells. */
+@media (min-width: 641px) {
+  .cq-cal-week:has(.is-today) .cq-cal-cell.is-past { position: relative; }
+  .cq-cal-week:has(.is-today) .cq-cal-cell.is-past::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--cq-s2) + var(--cq-tap) + var(--cq-s1)) 0 0;
+    z-index: 3;
+    pointer-events: none;
+    backdrop-filter: grayscale(1);
+  }
 }
 
 .cq-cal-cell__pills {

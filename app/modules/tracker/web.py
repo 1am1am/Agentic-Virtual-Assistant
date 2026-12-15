@@ -523,6 +523,12 @@ def _official_scores_for_participation(
     ]
 
 
+def _evidence_error_section(error: str) -> str:
+    """The evidence form is gone when adding is not allowed, so that error goes on top."""
+    blocked = (evidence.NOT_ATTENDED_VI, evidence.ACTIVITY_INACTIVE_VI)
+    return "general" if error in blocked else "evidence"
+
+
 def _item(
     request: Request,
     db: Session,
@@ -578,6 +584,7 @@ def _item(
         "official_scores": _official_scores_for_participation(db, user.id, p),
         "evidence_items": evidence.list_evidence(db, user.id, p.id),
         "upload_enabled": evidence.upload_enabled(),
+        "evidence_link_hint": evidence.LINK_HINT_VI,
     }
     return _render(request, template, context, status=status, trigger=trigger)
 
@@ -991,7 +998,7 @@ def add_evidence(
                 user,
                 current,
                 error=error,
-                error_section="evidence",
+                error_section=_evidence_error_section(error),
                 status=status,
                 template="tracker/panel_page.html",
                 tab=tab,
@@ -1009,7 +1016,7 @@ def add_evidence(
         user,
         current,
         error=error,
-        error_section="evidence" if error else "general",
+        error_section=_evidence_error_section(error) if error else "general",
         status=status,
         trigger=None if error else TRIGGER,
         template="tracker/_panel.html",
@@ -1049,7 +1056,7 @@ async def add_evidence_file(
                 user,
                 current,
                 error=error,
-                error_section="evidence",
+                error_section=_evidence_error_section(error),
                 status=status,
                 template="tracker/panel_page.html",
                 tab=tab,
@@ -1068,7 +1075,7 @@ async def add_evidence_file(
         user,
         current,
         error=error,
-        error_section="evidence" if error else "general",
+        error_section=_evidence_error_section(error) if error else "general",
         status=status,
         trigger=None if error else TRIGGER,
         template="tracker/_panel.html",

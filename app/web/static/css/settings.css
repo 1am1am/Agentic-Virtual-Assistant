@@ -147,6 +147,15 @@
 
 .cq-discord .cq-settings-links { background: transparent; padding: 0; border: 0; box-shadow: none; }
 
+.cq-calendar-status > .form-actions > .cq-confirm { margin: 0; min-inline-size: 0; }
+.cq-calendar-status .cq-confirm > summary[role="button"] {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 0;
+  font: inherit;
+}
+.cq-calendar-status .cq-confirm[open] { flex-basis: 100%; }
+
 /* Calendar reminder rows (Plan 7): show the inputs that match the chosen kind, no script needed. */
 .cq-reminder-row {
   display: flex;
