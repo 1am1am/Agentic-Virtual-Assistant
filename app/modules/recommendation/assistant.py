@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.contracts.activity import ActivityDTO, ActivitySummaryDTO, SessionDTO
 from app.contracts.enums import (
+    ActivityField,
     ActivityStatus,
     AttendanceRequirement,
     ConflictStatus,
@@ -15,6 +16,7 @@ from app.contracts.enums import (
     IntervalKind,
     ParticipationStatus,
 )
+from app.contracts.notifications import NotificationDTO
 from app.contracts.recommendation import RecommendationFilters, RecommendationItem
 from app.contracts.tracker import ParticipationDTO
 from app.core import timeutil
@@ -24,6 +26,68 @@ from app.modules.profile import service as profile
 from app.modules.recommendation import service
 
 PLAN_STATUSES = [ParticipationStatus.PLANNED, ParticipationStatus.REGISTERED]
+
+_DATES = (ActivityField.REGISTRATION_DEADLINE, ActivityField.START, ActivityField.END)
+_DETAILS = (
+    ActivityField.SESSIONS,
+    ActivityField.LOCATION,
+    ActivityField.FORMAT,
+    ActivityField.ATTENDANCE,
+    ActivityField.ELIGIBILITY,
+    ActivityField.REGISTRATION_URL,
+    ActivityField.EVIDENCE,
+    ActivityField.EXPLICIT_DRL,
+)
+
+
+@dataclass(frozen=True)
+class PlanChange:
+    title: str
+    status: str | None = None
+    dates: tuple[tuple[ActivityField, str | None, str], ...] = ()
+    details: tuple[ActivityField, ...] = ()
+
+
+def _change_time(value: object) -> str | None:
+    """Format a catalog timestamp, preserving date-only starts and rejecting naive times."""
+    has_time = True
+    if isinstance(value, dict):
+        has_time = value.get("start_has_time") is not False
+        value = value.get("start_at")
+    if not isinstance(value, str):
+        return None
+    try:
+        local = timeutil.to_local(datetime.fromisoformat(value))
+    except (ValueError, OverflowError):
+        return None
+    return local.strftime("%d/%m/%Y · %H:%M" if has_time else "%d/%m/%Y")
+
+
+def plan_change(activity: ActivitySummaryDTO, notice: NotificationDTO) -> PlanChange:
+    """Summarize the latest delivered revision without echoing free-form change logs."""
+    if activity.status == ActivityStatus.CANCELLED:
+        return PlanChange(activity.title, "Đã hủy")
+    if activity.schedule_postponed:
+        return PlanChange(activity.title, "Tạm hoãn, chưa có lịch mới")
+
+    changes = {change.field: change for change in notice.payload.changes}
+    if not changes:
+        # Older notices may only have a heading and a field identifier.
+        title = notice.title_vi.removeprefix("Hoạt động đã thay đổi: ")
+        return PlanChange(title, details=(notice.payload.field,) if notice.payload.field else ())
+
+    dates = []
+    for field in _DATES:
+        if field in changes:
+            change = changes[field]
+            old, new = _change_time(change.old), _change_time(change.new)
+            if old != new:
+                dates.append((field, old, new or "Chưa rõ"))
+    shown = {field for field, _, _ in dates}
+    details = [field for field in (*_DATES, *_DETAILS) if field in changes and field not in shown]
+    if not dates and not details:
+        details = list(changes)
+    return PlanChange(activity.title, dates=tuple(dates), details=tuple(details[:3]))
 
 
 @dataclass(frozen=True)

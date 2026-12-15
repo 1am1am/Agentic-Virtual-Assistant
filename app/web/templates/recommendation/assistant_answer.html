@@ -78,15 +78,25 @@
   {% endif %}
 {% elif question == "recent-changes" %}
   {% if changes %}
-    <p>Cập nhật gần nhất theo từng hoạt động trong bảy ngày qua.</p>
+    <p class="cq-assistant-source">Cập nhật mới nhất của từng hoạt động trong 7 ngày qua</p>
     <ul class="cq-assistant-answer-list">
-      {% for entry, review_link in changes %}
+      {% for change, entry, review_link in changes %}
         <li>
-          <h4>{{ entry.notification.title_vi }}</h4>
-          <p>{{ entry.notification.message_vi }}</p>
-          <p><time datetime="{{ entry.delivered_at.isoformat() }}">{{ entry.delivered_at | vn_datetime }}</time></p>
-          {% if review_link %}<a href="{{ review_link }}">Kiểm tra lại kế hoạch</a>
-          {% else %}<a href="/activities/{{ entry.notification.activity_id }}">Xem hoạt động</a>{% endif %}
+          <div class="cq-assistant-suggestion">
+            <h4>{{ change.title }}</h4>
+            {% if change.status %}<p><strong>{{ change.status }}</strong></p>{% endif %}
+            {% for field, old, new in change.dates %}
+              <p>{{ field | field_label }} {% if old %}<s>{{ old }}</s> → {% endif %}<strong>{{ new }}</strong></p>
+            {% endfor %}
+            {% if change.details %}
+              <p>Đã cập nhật {{ change.details | map('field_label') | map('lower') | join(', ') }}.</p>
+            {% endif %}
+            <div class="cq-assistant-meta">
+              <time datetime="{{ entry.delivered_at.isoformat() }}">Cập nhật {{ entry.delivered_at | vn_datetime }}</time>
+              {% if review_link %}<a href="{{ review_link }}">Kiểm tra lại kế hoạch</a>
+              {% else %}<a href="/activities/{{ entry.notification.activity_id }}">Xem hoạt động</a>{% endif %}
+            </div>
+          </div>
         </li>
       {% endfor %}
     </ul>
